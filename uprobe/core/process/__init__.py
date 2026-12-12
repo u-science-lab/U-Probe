@@ -1,7 +1,9 @@
 import pandas as pd 
 import re
 from .otp import avoid_otp
+from .cross_hybridization import cross_hybridization as _cross_hybridization
 from .equal_space import equal_space
+from .homogeneity import homogeneity as _homogeneity
 from .off_target_pool import limit_off_target_pool
 from .regions import region_bounds
 from .summary import process_summary
@@ -221,8 +223,42 @@ def remove_overlap(df: pd.DataFrame,
     keep = _non_overlapping(df, group_cols, bounds, location_interval, prefer, ids, sites_of)
     return _with_site_report(df.loc[keep].copy(), keep, ids, sites_of).reset_index(drop=True)
 
-# post_process runs its steps in this order, whatever their order in the protocol.
-STEP_ORDER = ('filters', 'avoid_otp', 'remove_overlap', 'off_target_pool', 'equal_space', 'sorts')
+# The API evaluates isoform coverage after final numbering.
+OPTIMIZER_STEPS = ('cross_hybridization', 'homogeneity', 'isoform_coverage')
+STEP_ORDER = ('filters', 'avoid_otp', 'remove_overlap', 'off_target_pool',
+              'cross_hybridization', 'equal_space', 'homogeneity', 'sorts', 'isoform_coverage')
+
+
+def step_enabled(config: dict, name: str) -> bool:
+    """Whether a post_process section requests execution."""
+    settings = config.get(name)
+    if name in OPTIMIZER_STEPS and isinstance(settings, dict):
+        enabled = settings.get('enabled')
+        if enabled is True or enabled is False:
+            return enabled
+        return _has_step_options(settings)
+    if name == 'equal_space' and isinstance(settings, dict):
+        if any(step_enabled(config, key) for key in OPTIMIZER_STEPS):
+            return _has_step_options(settings)
+    return bool(settings)
+
+
+def _has_step_options(settings: dict) -> bool:
+    return any(value is not None and value != '' for value in settings.values())
+
+
+def validate_optimizer_settings(protocol: dict, *, properties: bool = False) -> None:
+    """Apply optimizer checks at the workflow and standalone API boundaries."""
+    settings = protocol.get('post_process')
+    if not isinstance(settings, dict) or not any(name in settings for name in OPTIMIZER_STEPS):
+        return
+    from ..validate import optimizer_config_errors, optimizer_property_errors
+
+    errors = optimizer_config_errors(protocol)
+    if properties and not errors:
+        errors = optimizer_property_errors(protocol)
+    if errors:
+        raise ValueError('; '.join(f"{'.'.join(map(str, path))}: {message}" for path, message in errors))
 
 def post_process(df: pd.DataFrame, 
                  config: dict
@@ -234,6 +270,7 @@ def post_process(df: pd.DataFrame,
     """
     stages = []
     pool_report = None
+    optimizer_report = {}
     # Per-target counts after each stage (aligned with `stages`) for the run summary.
     target_counts = []
     target_col = next((c for c in ('target', 'gene') if c in df.columns), None)
@@ -245,7 +282,7 @@ def post_process(df: pd.DataFrame,
             counts = df[target_col].dropna().astype(str).value_counts() if target_col in df.columns else {}
             target_counts.append({str(k): int(v) for k, v in counts.items()})
         previous_count = len(df)
-    processes = config.get('post_process', {})
+    processes = config.get('post_process') or {}
     if 'filters' in processes and processes['filters']:
         logger.info("Filtering the table")
         filters = processes['filters']
@@ -253,7 +290,7 @@ def post_process(df: pd.DataFrame,
         record('Filters')
     if "avoid_otp" in processes and processes['avoid_otp']:
         logger.info("Avoiding OTP")
-        config = processes['avoid_otp']
+        otp_config = processes['avoid_otp']
         mapped_sites_cols = []
         for col in df.columns:
             if not col.endswith('_num') and f"{col}_num" in df.columns:
@@ -276,7 +313,7 @@ def post_process(df: pd.DataFrame,
                     if isinstance(sample_val[0], (tuple, list)) and len(sample_val[0]) == 3:
                         mapped_sites_cols.append(col)
         if mapped_sites_cols:
-            for target, target_config in config.items():
+            for target, target_config in otp_config.items():
                 target_regions = target_config.get('target_regions', [])
                 density_thresh = float(target_config.get('density_thresh', 1e-4))
                 search_range = tuple(map(float, target_config.get('search_range', [-1000000, 1000000])))
@@ -347,10 +384,19 @@ def post_process(df: pd.DataFrame,
         logger.info("Limiting probes per off-target gene")
         df, pool_report = limit_off_target_pool(df, processes['off_target_pool'], processes.get('sorts'))
         record('Off-target pool limit')
-    if "equal_space" in processes and processes['equal_space']:
+    if step_enabled(processes, 'cross_hybridization'):
+        logger.info('Removing cross-hybridization conflicts')
+        df, optimizer_report['cross_hybridization'] = _cross_hybridization(
+            df, processes['cross_hybridization'], protocol=config)
+        record('Cross-hybridization')
+    if step_enabled(processes, 'equal_space'):
         logger.info("Equalizing space")
         df = equal_space(df, processes['equal_space'])
         record('Equal spacing')
+    if step_enabled(processes, 'homogeneity'):
+        logger.info('Selecting probes by property homogeneity')
+        df, optimizer_report['homogeneity'] = _homogeneity(df, processes['homogeneity'], protocol=config)
+        record('Homogeneity')
     if 'sorts' in processes and processes['sorts']:
         logger.info("Sorting the table")
         sorts = processes['sorts']
@@ -368,4 +414,6 @@ def post_process(df: pd.DataFrame,
     df.attrs['post_process_target_counts'] = target_counts
     if pool_report is not None:
         df.attrs['off_target_pool'] = pool_report
+    if optimizer_report:
+        df.attrs['optimizer'] = optimizer_report
     return df

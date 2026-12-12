@@ -1,0 +1,4 @@
+optimizer_toy:
+  fasta: tests/examples/optimizer/reference.fa
+  gtf: tests/examples/optimizer/annotation.gtf
+  align_index: []

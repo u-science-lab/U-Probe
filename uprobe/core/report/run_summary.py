@@ -17,6 +17,7 @@ import pandas as pd
 from uprobe import __version__
 from ..hybridization import effective_conditions
 from ..offtarget import COPIES_SUFFIX, OFF_TARGETS_SUFFIX, UNEXPRESSED_SUFFIX, parse_gene_hits
+from ..process import step_enabled
 from ..process.equal_space import number_desired
 from ..process.oligo_sites import report_from_table
 
@@ -118,10 +119,9 @@ def _hybridization_conditions(protocol):
         return None
 
 
-def _requested_probes(protocol, target):
-    """post_process.equal_space.number_desired for one target, or None."""
-    post_process = protocol.get("post_process")
-    value = number_desired(post_process.get("equal_space"), target) if isinstance(post_process, dict) else None
+def _requested_probes(selection, target):
+    """The enabled selector's requested count for one target, or None."""
+    value = number_desired(selection, target)
     return value if type(value) is int and value > 0 else None
 
 
@@ -199,6 +199,7 @@ def build_run_summary(protocol: dict, run: dict, output_dir=None) -> dict:
         valid, invalid = None, []
 
     final = run.get("final")
+    optimizer = final.attrs.get("optimizer") if final is not None else None
     stages = list(final.attrs.get("post_process_stages", [])) if final is not None else []
     stage_counts = list(final.attrs.get("post_process_target_counts", [])) if final is not None else []
     if len(stage_counts) != len(stages):
@@ -211,6 +212,11 @@ def build_run_summary(protocol: dict, run: dict, output_dir=None) -> dict:
 
     names = list(dict.fromkeys((requested if valid is None else valid) + list(windows or {})))
     transcripts = run.get("transcripts") or {}
+    post_process = protocol.get("post_process")
+    if not isinstance(post_process, dict):
+        post_process = {}
+    selector = "homogeneity" if step_enabled(post_process, "homogeneity") else "equal_space"
+    selection = post_process.get(selector) if step_enabled(post_process, selector) else None
     targets = {}
     eliminated = {}
     for name in names:
@@ -219,7 +225,7 @@ def build_run_summary(protocol: dict, run: dict, output_dir=None) -> dict:
             "probes_constructed": constructed.get(name, 0) if constructed is not None else None,
             "after_stage": {},
             "final": final_counts.get(name, 0) if final_counts is not None else 0,
-            "requested_probes": _requested_probes(protocol, name),
+            "requested_probes": _requested_probes(selection, name),
             "top_removal_stage": None,
             # {selection, chosen_by, ids}: e.g. mane, Ensembl_canonical (no MANE Select), [ENSMUST...].
             "transcripts": transcripts.get(name),
@@ -239,7 +245,7 @@ def build_run_summary(protocol: dict, run: dict, output_dir=None) -> dict:
     error = run.get("error")
     final_total = len(final) if final is not None else 0
     without_probes = [name for name, entry in targets.items() if entry["final"] == 0]
-    # Targets that kept fewer probes than equal_space requested (all passing ones are kept).
+    # Targets that kept fewer probes than the selector requested.
     shortfall = {name: {"requested": entry["requested_probes"], "final": entry["final"]}
                  for name, entry in targets.items()
                  if final is not None and entry["requested_probes"] and entry["final"] < entry["requested_probes"]}
@@ -295,7 +301,7 @@ def build_run_summary(protocol: dict, run: dict, output_dir=None) -> dict:
     if short:
         warnings.append({"code": "fewer_probes_than_requested", "targets": list(short), "counts": short,
                          "message": f"{len(short)} target(s) have fewer probes than requested "
-                                    "(post_process.equal_space.number_desired); all their passing probes were kept."})
+                                    f"(post_process.{selector}.number_desired); all their passing probes were kept."})
     # From the final table's own rows (n_sites, oligo_sites): each kept oligo once, none that a later step left out.
     multi_site = report_from_table(final) if final is not None else []
     if multi_site:
@@ -351,7 +357,7 @@ def build_run_summary(protocol: dict, run: dict, output_dir=None) -> dict:
 
     started, finished = run.get("started"), run.get("finished")
     genome_source = run.get("genome_source")
-    return {
+    result = {
         "schema_version": SUMMARY_SCHEMA_VERSION,
         "uprobe_version": __version__,
         "protocol_name": protocol.get("name"),
@@ -391,6 +397,14 @@ def build_run_summary(protocol: dict, run: dict, output_dir=None) -> dict:
         "flags": {"no_filtered_probes": bool(run.get("no_filtered_probes")), "raw_file": raw_file},
         "warnings": warnings,
     }
+    if optimizer:
+        result["optimizer"] = optimizer
+        if "isoform_coverage" in optimizer:
+            result["inputs"]["isoform_coverage"] = {
+                "scope": "all_annotated_transcripts",
+                "sequence_source": "reference_fasta_and_gtf",
+            }
+    return result
 
 
 def summary_json(summary: dict) -> str:

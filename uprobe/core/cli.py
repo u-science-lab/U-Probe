@@ -10,6 +10,7 @@ import pandas as pd
 
 
 from .api import UProbeAPI
+from .process import OPTIMIZER_STEPS, step_enabled, validate_optimizer_settings
 from .utils import get_logger
 from uprobe import __version__
 
@@ -333,7 +334,8 @@ def _is_blank_step(value) -> bool:
     return value in ({}, [], None)
 
 
-def _validate_and_normalize_protocol(protocol_config: dict, genome: dict = None) -> dict:
+def _validate_and_normalize_protocol(protocol_config: dict, genome: dict = None, *,
+                                     check_optimizers: bool = True) -> dict:
     """
     Validate protocol configuration and inject defaults for optional fields.
     Dynamically generates attributes and post_process based on probes structure.
@@ -381,6 +383,8 @@ def _validate_and_normalize_protocol(protocol_config: dict, genome: dict = None)
 
     from .layout import validate_layout_references
     validate_layout_references(protocol_config)
+    if check_optimizers:
+        validate_optimizer_settings(protocol_config)
 
     # 2. Determine mode (DNA vs RNA)
     source = protocol_config['extracts']['target_region'].get('source', 'genome')
@@ -400,7 +404,8 @@ def _validate_and_normalize_protocol(protocol_config: dict, genome: dict = None)
             pp.pop('avoid_otp', None)
         # Drop empty/None/list stubs at top-level, and steps whose options are
         # all blank, e.g. `remove_overlap: {location_interval: }`
-        pp = {k: v for k, v in pp.items() if not _is_blank_step(v)}
+        pp = {name: settings for name, settings in pp.items()
+              if (step_enabled(pp, name) if name in OPTIMIZER_STEPS else not _is_blank_step(settings))}
         protocol_config['post_process'] = pp
     
     # 3. Auto-complete attributes if missing (dynamic generation based on probes structure)
@@ -431,6 +436,8 @@ def _validate_and_normalize_protocol(protocol_config: dict, genome: dict = None)
     if pool:
         from .process.off_target_pool import check_pool_attributes, pool_settings
         check_pool_attributes(pool_settings(pool)[0], protocol_config['attributes'])
+    if check_optimizers:
+        validate_optimizer_settings(protocol_config, properties=True)
 
     # 5. Auto-complete summary if missing (dynamic generation based on mode and attributes)
     if 'summary' not in protocol_config or not protocol_config['summary']:
@@ -823,7 +830,7 @@ def construct_probes(protocol, genomes, targets, output):
                    'of its own. [default: 10]')
 def post_process(protocol, genomes, probes, output, raw, threads):
     """
-    Post-process probes (add attributes and apply filters).
+    Post-process probes (add attributes and apply configured selectors).
     
     Adds various attributes to probes and applies filtering criteria
     as specified in the protocol.
@@ -836,7 +843,7 @@ def post_process(protocol, genomes, probes, output, raw, threads):
             output_dir=Path(output)
         )
         df_probes = pd.read_csv(probes)       
-        df_processed = uprobe.post_process_probes(df_probes, raw_csv=raw, threads=threads)
+        df_processed = uprobe.post_process_probes(df_probes, raw_csv=raw, threads=threads, write_summary=True)
         if df_processed.empty:
             log.warning("No probes remaining after post-processing!")
         else:

@@ -19,8 +19,9 @@ from .gen.fun import (GTF_RUN_FIELDS, RNA_SOURCES, TranscriptSelectionError, gen
                       validate_targets)
 from .gen.expression import PROBE_INDEX, probe_index_nodes
 from .gen.probe import construct_probes
-from .process import post_process
+from .process import OPTIMIZER_STEPS, STEP_ORDER, post_process, step_enabled, validate_optimizer_settings
 from .process.equal_space import positions_along_target
+from .process.isoform_coverage import isoform_coverage
 from .report import generate_plot_report
 from .report.html import save_html_report
 from .report.formatting import prepare_result_table
@@ -328,12 +329,32 @@ class UProbeAPI:
         return probe_df
 
     def post_process_probes(self, df_probes: pd.DataFrame, raw_csv: bool = False,
-                            threads: int = 10, skip_target_validation: bool = False) -> pd.DataFrame:
+                            threads: int = 10, skip_target_validation: bool = False, *,
+                            write_summary: bool = False) -> pd.DataFrame:
         """Add the attributes, post-process and save the tables.
 
         ``threads`` is used by the aligner and Jellyfish steps of attributes that
-        set no ``threads`` of their own.
+        set no ``threads`` of their own. Standalone callers can opt into the
+        ordinary run summary when optimizer stages are enabled.
         """
+        stages = self.protocol.get('post_process') or {}
+        if not write_summary or not any(step_enabled(stages, name) for name in OPTIMIZER_STEPS):
+            return self._post_process_probes(df_probes, raw_csv, threads)
+        genome_targets, direct_targets = self._parse_targets()
+        run = {'started': datetime.now().astimezone(), 'step': 'post_process',
+               'requested_targets': genome_targets + list(direct_targets), 'combined': df_probes}
+        try:
+            result = self._post_process_probes(df_probes, raw_csv, threads)
+        except Exception as error:
+            run['error'] = error
+            self._write_run_summary(run)
+            raise
+        self._add_post_process_results(run, result)
+        self._write_run_summary(run)
+        return result
+
+    def _post_process_probes(self, df_probes: pd.DataFrame, raw_csv: bool, threads: int) -> pd.DataFrame:
+        validate_optimizer_settings(self.protocol)
         df_probes = self._annotate_modifications(df_probes)
         self.no_filtered_probes = False
         self.raw_file = None
@@ -361,9 +382,9 @@ class UProbeAPI:
             raw_xlsx, raw_tsv = self._save_table(df_final, raw_path, raw_tsv_path, 'raw')
             self.output_files.update(raw_xlsx=raw_xlsx, raw_tsv=raw_tsv)
 
-        post_process_config = self.protocol.get('post_process', {})
-        has_post_processing = any(post_process_config.get(key) for key in 
-                                ['filters', 'sorts', 'remove_overlap', 'off_target_pool', 'equal_space', 'avoid_otp'])
+        post_process_config = self.protocol.get('post_process') or {}
+        has_post_processing = any(step_enabled(post_process_config, name)
+                                  for name in STEP_ORDER if name != 'isoform_coverage')
         
         if has_post_processing:
             log.info("Post-processing probes...")
@@ -381,25 +402,44 @@ class UProbeAPI:
                 attrs = dict(df_processed.attrs)  # stages and off-target pool report
                 df_processed = df_final.iloc[:0].copy()
                 df_processed.attrs.update(attrs)
+                self._evaluate_isoform_coverage(df_processed)
                 # Do not leave a header-only result table (including on reruns).
                 (self.output_dir / self._csv_filename).unlink(missing_ok=True)
                 tsv_path.unlink(missing_ok=True)
                 return df_processed
-            else:
-                df_processed = self._number_final_probes(df_processed, threads)
-                output_path = self.output_dir / f"{name}_{time_str}.xlsx"
-                log.info(f"Saving {df_processed.shape[0]} processed probes to {output_path}")
-                xlsx, tsv = self._save_table(df_processed, output_path, tsv_path, 'final')
-                self.output_files.update(xlsx=xlsx, tsv=tsv)
-                return df_processed
         else:
             log.info("No post-processing steps configured, using raw data as final result")
-            df_final = self._number_final_probes(df_final, threads)
-            output_path = self.output_dir / f"{name}_{time_str}.xlsx"
-            log.info(f"Saving {df_final.shape[0]} probes to {output_path}")
-            xlsx, tsv = self._save_table(df_final, output_path, tsv_path, 'final')
-            self.output_files.update(xlsx=xlsx, tsv=tsv)
-            return df_final
+            df_processed = df_final
+        df_processed = self._number_final_probes(df_processed, threads)
+        self._evaluate_isoform_coverage(df_processed)
+        output_path = self.output_dir / self._csv_filename
+        log.info(f"Saving {df_processed.shape[0]} probes to {output_path}")
+        xlsx, tsv = self._save_table(df_processed, output_path, tsv_path, 'final')
+        self.output_files.update(xlsx=xlsx, tsv=tsv)
+        return df_processed
+
+    def _evaluate_isoform_coverage(self, df: pd.DataFrame) -> None:
+        post = self.protocol.get('post_process') or {}
+        if not step_enabled(post, 'isoform_coverage'):
+            return
+        genome_targets, direct_targets = self._parse_targets()
+        extract = (self.protocol.get('extracts') or {}).get('target_region') or {}
+        transcripts, errors = {}, {}
+        gtf = getattr(self, '_gtf', None)
+        self._gtf = None
+        if genome_targets and extract.get('source') in RNA_SOURCES:
+            from .gen.evaluation_transcripts import load_evaluation_transcripts
+
+            transcripts, errors = load_evaluation_transcripts(self.genome or {}, genome_targets, df_gtf=gtf)
+        # Direct targets are not eligible even if no candidate row survived.
+        protocol = {**self.protocol, 'targets': genome_targets + list(direct_targets)}
+        report = isoform_coverage(df, post['isoform_coverage'], protocol=protocol,
+                                  evaluation_transcripts=transcripts)
+        report.update({target: {'status': 'insufficient_data', 'reason': reason}
+                       for target, reason in errors.items()})
+        report.update({target: {'status': 'not_applicable', 'reason': 'no transcript definition'}
+                       for target in direct_targets})
+        df.attrs['optimizer'] = {**df.attrs.get('optimizer', {}), 'isoform_coverage': report}
 
     def _number_final_probes(self, df: pd.DataFrame, threads: int = 10, skip_target_validation: bool = False) -> pd.DataFrame:
         """Rebuild the probes that read probe_index with the final probe numbers.
@@ -433,7 +473,9 @@ class UProbeAPI:
                  f"{', '.join(rebuilt)}" + (f"; recomputed {', '.join(affected)}" if affected else ""))
         df = self._annotate_modifications(df)
         if affected:
+            attrs = dict(df.attrs)
             df = add_attributes(df, {**self.protocol, 'attributes': affected}, self.genome, {}, threads)
+            df.attrs.update(attrs)
         return df
 
     def _save_table(self, df: pd.DataFrame, xlsx_path: Path, tsv_path: Path, kind: str):
@@ -483,6 +525,8 @@ class UProbeAPI:
             run['error'] = error
             self._write_run_summary(run)
             raise
+        finally:
+            self._gtf = None
         self._write_run_summary(run)
         return result
 
@@ -511,18 +555,20 @@ class UProbeAPI:
         # 3. Generate Target Region Sequences
         run['step'] = 'extract_target_regions'
         df_targets = self.generate_target_seqs()
-        self._gtf = None  # parsed once for validation and extraction; free it for the attributes
+        assess_isoforms = step_enabled(self.protocol.get('post_process') or {}, 'isoform_coverage')
+        if not assess_isoforms:
+            self._gtf = None  # release the annotation before attribute computation
         run['targets'] = df_targets
         run['transcripts'] = self.transcripts_used
         if df_targets.empty:
             run['status'] = 'no_target_sequences'
-            return pd.DataFrame()
+            return self._empty_probe_result(run, assess_isoforms)
         # 4. Construct Probes
         run['step'] = 'construct_probes'
         df_probes = self.construct_probes(df_targets)
         if df_probes.empty:
             run['status'] = 'no_probes_constructed'
-            return pd.DataFrame()
+            return self._empty_probe_result(run, assess_isoforms)
         df_combined = pd.concat([df_targets.reset_index(drop=True), df_probes.reset_index(drop=True)], axis=1)
         run['combined'] = df_combined
         # Probes that failed to build are ''; stop if that is every candidate
@@ -531,13 +577,11 @@ class UProbeAPI:
         if probe_names and not df_probes[probe_names].astype(str).ne('').all(axis=1).any():
             log.error("No probe could be built for any candidate. Check the probe expressions and encoding.")
             run['status'] = 'no_probes_constructed'
-            return pd.DataFrame()
+            return self._empty_probe_result(run, assess_isoforms)
         # 5. Post-process
         run['step'] = 'post_process'
         df_processed = self.post_process_probes(df_combined, raw_csv=raw_csv, threads=threads)
-        run.update(raw=self._report_raw_data, final=df_processed, files=dict(self.output_files),
-                   no_filtered_probes=self.no_filtered_probes, raw_file=self.raw_file,
-                   off_targets=self.off_target_report, excel_limits=self.excel_limits)
+        self._add_post_process_results(run, df_processed)
         # 6. Generate Report (if configured)
         run['step'] = 'report'
         summary_config = self.protocol.get('summary', {})
@@ -552,6 +596,18 @@ class UProbeAPI:
             run['files']['html'] = Path(html).name if html else None
         log.info("--- U-Probe Workflow Completed ---")
         return df_processed
+
+    def _empty_probe_result(self, run: dict, assess_isoforms: bool) -> pd.DataFrame:
+        result = pd.DataFrame()
+        if assess_isoforms:
+            self._evaluate_isoform_coverage(result)
+            run['final'] = result
+        return result
+
+    def _add_post_process_results(self, run: dict, result: pd.DataFrame) -> None:
+        run.update(raw=self._report_raw_data, final=result, files=dict(self.output_files),
+                   no_filtered_probes=self.no_filtered_probes, raw_file=self.raw_file,
+                   off_targets=self.off_target_report, excel_limits=self.excel_limits)
 
     def _write_run_summary(self, run: dict) -> None:
         """Write summary.json; failing to summarize never fails the run itself."""

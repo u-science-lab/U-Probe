@@ -18,12 +18,14 @@ import copy
 import difflib
 import json
 import logging
+import math
 import re
 import shutil
 import string
 import typing as T
 from dataclasses import dataclass, field
 from pathlib import Path
+from string import Formatter
 from types import SimpleNamespace
 
 import yaml
@@ -67,7 +69,14 @@ ATTRIBUTE_ALIASES = {'n_mapped_genes': 'mapped_genes'}
 ATTRIBUTE_KEYS = ('target', 'type', 'aligner', 'threads', 'kmer_len', 'size', 'hybridization',
                   'max_mismatches', 'strand', 'exempt_copies', 'tm_method', 'of', 'sequence', 'locus_only',
                   'oligos', 'max_gap', 'bases', 'window', 'positions')
-POST_PROCESS_KEYS = ('filters', 'sorts', 'avoid_otp', 'remove_overlap', 'off_target_pool', 'equal_space', 'summary')
+OPTIMIZER_OPTIONS = {
+    'cross_hybridization': ('aligner', 'perc_identity', 'coverage', 'min_alignment_length', 'strategy',
+                            'oligos', 'allowed_interactions'),
+    'homogeneity': ('number_desired', 'properties', 'normalization', 'n_iterations', 'random_seed'),
+    'isoform_coverage': ('min_probes_per_isoform',),
+}
+POST_PROCESS_KEYS = ('filters', 'sorts', 'avoid_otp', 'remove_overlap', 'off_target_pool', 'equal_space',
+                     *OPTIMIZER_OPTIONS, 'summary')
 DNA_ONLY_STEPS = ('avoid_otp',)
 SORT_KEYS = ('is_ascending', 'is_descending')
 # Attribute types whose lower values are better; sorting them descending ranks the worst first.
@@ -283,6 +292,199 @@ def _fasta_lengths(fasta) -> T.Dict[str, int]:
         return {name: len(fa[name]) for name in fa.keys()}
 
 
+def _optimizer_part(probes, name):
+    """A named part needs to be present in its ancestors' actual templates."""
+    owner, *parts = name.split('.')
+    node = probes.get(owner) if isinstance(probes, dict) else None
+    for part in parts:
+        if not isinstance(node, dict) or not isinstance(node.get('template'), str):
+            return False
+        children = node.get('parts')
+        if not isinstance(children, dict) or part not in children:
+            return False
+        try:
+            fields = {field for _, field, spec, conversion in Formatter().parse(node['template'])
+                      if not spec and not conversion}
+        except ValueError:
+            return False
+        if part not in fields:
+            return False
+        node = children[part]
+    return isinstance(node, dict)
+
+
+def _cross_optimizer_errors(config, probes, path):
+    from .process.cross_hybridization import _settings
+
+    interactions = config.get('allowed_interactions', [])
+    errors = []
+    if isinstance(interactions, list):
+        for index, rule in enumerate(interactions):
+            if not isinstance(rule, dict):
+                continue  # reported by the shared settings parser
+            rule_path = path + ('allowed_interactions', index)
+            for key in rule.keys() - {'parts', 'scope'}:
+                errors.append((rule_path + (key,), f'unknown interaction option {key!r}'))
+            if rule.get('scope') not in ('unit', 'pool'):
+                errors.append((rule_path + ('scope',), 'scope must be unit or pool'))
+            parts = rule.get('parts')
+            if isinstance(parts, list):
+                for offset, part in enumerate(parts):
+                    if not isinstance(part, str) or '.' not in part or not _optimizer_part(probes, part):
+                        errors.append((rule_path + ('parts', offset), f'unknown or unresolvable probe part {part!r}'))
+    selected = config.get('oligos')
+    if isinstance(selected, list):
+        for index, name in enumerate(selected):
+            if not isinstance(name, str) or not _optimizer_part(probes, name):
+                errors.append((path + ('oligos', index), f'unknown or unresolvable probe or part {name!r}'))
+    if not errors:
+        try:
+            _settings(config, {'probes': probes})
+        except ValueError as exc:
+            errors.append((path, str(exc)))
+    if not shutil.which('blastn'):
+        errors.append((path + ('aligner',), 'BLASTN is required for cross_hybridization and is not on PATH'))
+    return errors
+
+
+def _homogeneity_optimizer_errors(config, targets, path):
+    for key in ('normalization', 'n_iterations', 'random_seed'):
+        if key not in config:
+            continue
+        value = config[key]
+        if key == 'normalization':
+            if value not in ('minmax', 'zscore', 'none'):
+                yield path + (key,), 'normalization must be minmax, zscore or none'
+        elif not (type(value) is int and value >= 0) and not (key == 'random_seed' and value is None):
+            yield path + (key,), f'{key} must be a nonnegative integer'
+
+    for target in targets:
+        if target not in config or target in OPTIMIZER_OPTIONS['homogeneity'] or target == 'enabled':
+            continue
+        entry = config[target]
+        if not isinstance(entry, dict) or 'number_desired' not in entry:
+            yield path + (target,), 'target override must be a mapping with number_desired'
+            continue
+        for option, value in entry.items():
+            if option != 'number_desired':
+                yield path + (target, option), f'unknown target override option {option!r}'
+            elif type(value) is not int or value < 1:
+                yield path + (target, option), 'number_desired must be a positive integer'
+    if 'number_desired' in config:
+        count = config['number_desired']
+        if type(count) is not int or count < 1:
+            yield path + ('number_desired',), 'number_desired must be a positive integer'
+
+    properties = config.get('properties')
+    if not isinstance(properties, dict) or not properties:
+        yield path + ('properties',), 'properties must map attribute column names to weights'
+        return
+    positive = False
+    for name, weight in properties.items():
+        if not isinstance(name, str) or not name:
+            yield path + ('properties', name), 'property names must be nonempty strings'
+        try:
+            valid = type(weight) in (int, float) and math.isfinite(weight) and weight >= 0
+        except OverflowError:
+            valid = False
+        if not valid:
+            yield path + ('properties', name), 'property weight must be finite and nonnegative'
+        elif weight > 0:
+            positive = True
+    if not positive:
+        yield path + ('properties',), 'at least one property weight must be positive'
+
+
+def optimizer_config_errors(protocol):
+    """Check raw optimizer options for both run normalization and static validation."""
+    from .process import step_enabled
+
+    post_process = protocol.get('post_process')
+    if not isinstance(post_process, dict):
+        return []
+    targets = protocol.get('targets')
+    if isinstance(targets, dict):
+        targets = set(targets)
+    elif isinstance(targets, list):
+        targets = {name for item in targets for name in (
+            item if isinstance(item, dict) else (item,) if isinstance(item, str) else ())}
+    else:
+        targets = set()
+    errors = []
+    index_nodes = None
+    probes = protocol.get('probes')
+    for name, options in OPTIMIZER_OPTIONS.items():
+        config = post_process.get(name)
+        path = ('post_process', name)
+        if config is None or config is False:
+            continue
+        if not isinstance(config, dict):
+            errors.append((path, f'{name} must be a mapping'))
+            continue
+        if 'enabled' in config and type(config['enabled']) is not bool:
+            errors.append((path + ('enabled',), 'enabled must be true or false'))
+        allowed = {'enabled', *options}
+        if name == 'homogeneity':
+            allowed |= targets
+        for option in config:
+            if option not in allowed:
+                errors.append((path + (option,), f'unknown {name} option {option!r}'))
+        if not step_enabled(post_process, name):
+            continue
+        if name != 'isoform_coverage':
+            if index_nodes is None:
+                index_nodes = probe_index_nodes(probes)
+            # Both selectors deduplicate by the full rendered physical unit.
+            if index_nodes:
+                errors.append((path, f'{name} cannot select probes whose sequences depend on probe_index'))
+        if name == 'cross_hybridization':
+            errors.extend(_cross_optimizer_errors(config, probes, path))
+        elif name == 'homogeneity':
+            from .cli import _is_blank_step
+            errors.extend(_homogeneity_optimizer_errors(config, (key for key in config if key in targets), path))
+            if step_enabled(post_process, 'equal_space') and not _is_blank_step(post_process['equal_space']):
+                errors.append((path, 'homogeneity and equal_space cannot both be enabled'))
+        else:
+            count = config.get('min_probes_per_isoform', 1)
+            if type(count) is not int or count < 1:
+                errors.append((path + ('min_probes_per_isoform',), 'min_probes_per_isoform must be a positive integer'))
+    return errors
+
+
+def optimizer_property_errors(protocol):
+    """Check homogeneity columns after the default attributes have been generated."""
+    from .hybridization import comparable_tm_columns
+    from .process import step_enabled
+
+    post_process = protocol.get('post_process')
+    if not isinstance(post_process, dict) or not step_enabled(post_process, 'homogeneity'):
+        return []
+    config = post_process['homogeneity']
+    properties = config.get('properties') if isinstance(config, dict) else None
+    if not isinstance(properties, dict):
+        return []
+    columns = {'start', 'end', 'target_start', 'target_end', 'n_trans'}
+    extract = (protocol.get('extracts') or {}).get('target_region') or {}
+    parts = (extract.get('layout') or {}).get('parts') or {}
+    columns.update(f'target_parts.{part}.{field}' for part in parts for field in ('length', 'start', 'end'))
+    if step_enabled(post_process, 'avoid_otp'):
+        columns.update(OTP_COLUMNS)
+    for name, attribute in (protocol.get('attributes') or {}).items():
+        if isinstance(attribute, dict):
+            kind = str(attribute.get('type')).lower()
+            if kind == 'mapped_sites':
+                columns.add(f'{name}_num')
+            elif kind in ATTRIBUTE_TYPES and kind != 'blocks':
+                columns.add(name)
+    try:
+        if comparable_tm_columns(protocol):
+            columns.add('tm_diff')
+    except (ValueError, TypeError, AttributeError):
+        pass  # the attribute and hybridization checks report invalid definitions
+    return [(('post_process', 'homogeneity', 'properties', name), f'{name!r} is not a known numeric candidate column')
+            for name in properties if name not in columns]
+
+
 class _Validator:
     def __init__(self, protocol, genomes=None, check_targets=False, files=None, lines=None):
         self.protocol = protocol
@@ -372,8 +574,14 @@ class _Validator:
         self.check_probes()
         self.check_encoding()
         self.check_hybridization()
+        optimizer_errors = optimizer_config_errors(self.protocol)
+        for path, message in optimizer_errors:
+            self.error(path, message)
         protocol, generated = self.normalize()
         self.check_attributes(protocol, 'attributes' in generated)
+        if not optimizer_errors and not self.has_errors('attributes', 'extracts', 'hybridization', 'probes'):
+            for path, message in optimizer_property_errors(protocol):
+                self.error(path, message)
         self.check_gene_expression(protocol)
         if 'post_process' in generated:
             self.check_default_tm_filters(protocol)
@@ -914,12 +1122,14 @@ class _Validator:
         if any(key not in p for key in REQUIRED_KEYS):
             return p, set()
         from .cli import _is_blank_step, _validate_and_normalize_protocol
+        from .process import step_enabled
         generated = {key for key in ('attributes', 'summary') if not p.get(key)}
         rna = self.region().get('source', 'genome') != 'genome'
         post_process = p.get('post_process')
         if isinstance(post_process, dict):
             post_process = {k: v for k, v in post_process.items()
-                            if not _is_blank_step(v) and not (rna and k in DNA_ONLY_STEPS)}
+                            if (step_enabled(post_process, k) if k in OPTIMIZER_OPTIONS else not _is_blank_step(v))
+                            and not (rna and k in DNA_ONLY_STEPS)}
         if not post_process:
             generated.add('post_process')
         logger = logging.getLogger('uprobe.core.cli')
@@ -929,7 +1139,7 @@ class _Validator:
             # As `uprobe run`, which picks the aligner of a generated off-target attribute by genome.
             genome = self.genomes.get(p['genome']) if isinstance(self.genomes, dict) \
                 and isinstance(p.get('genome'), str) else None
-            return _validate_and_normalize_protocol(copy.deepcopy(p), genome), generated
+            return _validate_and_normalize_protocol(copy.deepcopy(p), genome, check_optimizers=False), generated
         except Exception as exc:
             if not any(f.severity == 'error' for f in self.findings):  # otherwise already explained
                 self.error((), f'`uprobe run` rejects this protocol: {exc}', 'fix the section named in the message')
@@ -1134,6 +1344,7 @@ class _Validator:
     # -- post_process ----------------------------------------------------
     def check_post_process(self, protocol):
         from .cli import _is_blank_step
+        from .process import step_enabled
         raw = self.protocol.get('post_process')
         rna = self.source not in (None, 'genome')
         if isinstance(raw, dict) and rna:
@@ -1150,7 +1361,8 @@ class _Validator:
             return
         # As in _validate_and_normalize_protocol, when normalization was skipped.
         post_process = {k: v for k, v in post_process.items()
-                        if not _is_blank_step(v) and not (rna and k in DNA_ONLY_STEPS)}
+                        if (step_enabled(post_process, k) if k in OPTIMIZER_OPTIONS else not _is_blank_step(v))
+                        and not (rna and k in DNA_ONLY_STEPS)}
         columns = self.known_columns(protocol)
         for key in post_process:
             if key not in POST_PROCESS_KEYS:
