@@ -4,7 +4,7 @@
 //! index ([`DeclRef`]) and by name; `order` lists the dependency order. Values print back as
 //! canonical UPL text with defaults written out ([`Value::text`], [`Expr::text`]).
 
-use crate::builtins::{Dim, Kind};
+use crate::builtins::{self, Cost, Dim, Kind};
 use std::fmt;
 use upl_syntax::ast::{BaseType, CmpOp, Unit};
 use upl_syntax::Span;
@@ -165,11 +165,46 @@ pub enum ExprKind {
     /// `list[i]`, 1-based.
     Element(Box<Expr>, i64),
     /// `s[a .. b]` as written (1-based, negative from the 3' end).
-    Slice(Box<Expr>, i64, i64),
+    Slice(Box<Expr>, Pos, Pos),
     Error,
 }
 
+/// A slice position: an int literal, or an int table column read from the target's row.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Pos {
+    Lit(i64),
+    /// `table.column`; `min` and `max` are the smallest and largest value over all rows.
+    Cell {
+        table: usize,
+        column: usize,
+        text: String,
+        min: i64,
+        max: i64,
+    },
+}
+
+impl fmt::Display for Pos {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Pos::Lit(v) => write!(f, "{v}"),
+            Pos::Cell { text, .. } => f.write_str(text),
+        }
+    }
+}
+
 impl Expr {
+    /// Whether the expression reads a number (not a sequence) from a table column.
+    pub fn reads_number_cell(&self) -> bool {
+        match &self.kind {
+            ExprKind::Cell { .. } => self.ty.is_numeric(),
+            ExprKind::Neg(e) => e.reads_number_cell(),
+            ExprKind::Add(a, b) if self.ty == Type::Int => {
+                a.reads_number_cell() || b.reads_number_cell()
+            }
+            _ => false,
+        }
+    }
+
     pub fn error(span: Span) -> Expr {
         Expr {
             span,
@@ -351,12 +386,87 @@ pub struct Arg {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Call {
     pub span: Span,
+    /// The function; `plugin.function` for an external call.
     pub name: &'static str,
     pub kind: Kind,
     pub args: Vec<Arg>,
+    /// `Some` for a call of a plugin function (`upl.md` section 15).
+    pub external: Option<Box<External>>,
+}
+
+/// What to do when a plugin fails on one candidate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OnError {
+    /// Remove the candidate and report it (the default).
+    Drop,
+    /// Stop the run.
+    Fail,
+}
+
+/// The type of a parameter or result of an external function, as declared.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ExternType {
+    Seq,
+    Int,
+    Float,
+    Bool,
+    /// A quantity delivered in this unit.
+    Unit(Unit),
+    Conditions,
+    Measure,
+    Words(Vec<String>),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExternParam {
+    pub name: String,
+    pub ty: ExternType,
+}
+
+/// The plugin side of an external call: everything the executor needs besides the arguments.
+#[derive(Debug, Clone, PartialEq)]
+pub struct External {
+    pub plugin: String,
+    /// The function name inside the plugin (`fn` on the wire).
+    pub function: String,
+    /// The declared signature on one line, as the plugin reports it in its handshake.
+    pub signature: String,
+    pub cost: Cost,
+    /// Flag `reference`: the request carries the bound reference.
+    pub needs_reference: bool,
+    /// Flag `per_target` (steps): one call per target instead of one for the pool.
+    pub per_target: bool,
+    /// Measurements only: the call argument `on_error`.
+    pub on_error: OnError,
+    /// Parameters in signature order (without `on_error`).
+    pub params: Vec<ExternParam>,
+    /// The declared result of a measurement.
+    pub result: Option<ExternType>,
 }
 
 impl Call {
+    pub fn is_external(&self) -> bool {
+        self.external.is_some()
+    }
+    /// The plugin of an external call.
+    pub fn plugin(&self) -> Option<&str> {
+        self.external.as_ref().map(|x| x.plugin.as_str())
+    }
+    /// The cost class of a measurement or step, built-in or external.
+    pub fn cost(&self) -> Cost {
+        match &self.external {
+            Some(x) => x.cost,
+            None => builtins::cost(self.name),
+        }
+    }
+    /// Whether the call reads the bound reference.
+    pub fn needs_reference(&self) -> bool {
+        match &self.external {
+            Some(x) => x.needs_reference,
+            None => builtins::NEEDS_REFERENCE.contains(&self.name),
+        }
+    }
+
     pub fn arg(&self, name: &str) -> Option<&Arg> {
         self.args.iter().find(|a| a.name == name)
     }
@@ -557,6 +667,27 @@ pub struct Step {
     pub from: Vec<String>,
 }
 
+/// One function of an `extern` block.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PluginFn {
+    pub span: Span,
+    /// `measure` or `step`.
+    pub kind: &'static str,
+    pub name: String,
+    /// The signature on one line, in canonical form.
+    pub signature: String,
+    /// Called by the protocol.
+    pub used: bool,
+}
+
+/// An `extern NAME { ... }` block: the interface of a plugin the protocol needs.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Plugin {
+    pub span: Span,
+    pub name: String,
+    pub functions: Vec<PluginFn>,
+}
+
 /// The entries of `Protocol::order`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Item {
@@ -575,6 +706,8 @@ pub struct Protocol {
     pub name: String,
     pub description: Option<String>,
     pub reference: Reference,
+    /// The declared plugins, in source order.
+    pub plugins: Vec<Plugin>,
     pub targets: Vec<Target>,
     pub tables: Vec<Table>,
     pub conditions: Vec<Record>,

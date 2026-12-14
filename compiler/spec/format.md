@@ -19,12 +19,20 @@ and every `from` clause. A file with a syntax error is not formatted.
 
 - Two-space indentation, no tabs, no trailing white space, one line feed at the end.
 - Leading comments, then `protocol NAME "description"` on one line.
-- Declarations are sorted by kind in the order of the `Decl` production (`reference`,
+- Declarations are sorted by kind in the order of the `Decl` production (`extern`, `reference`,
   `targets`, `table`, `conditions`, `sample`, `site`, `part`, `oligo`, `modify`, `measure`,
   `require`, `select`, `emit`, `summary`). Within one kind the source order is kept. A
   declaration moves together with its comments.
 - One empty line between declarations of different kinds. Between two declarations of one
   kind an empty line is kept if the source has one (several collapse into one).
+- `extern NAME {` ... `}` prints one signature per line, in source order, without empty lines.
+  A signature is `measure name(p: type, q: type = default) -> type flags`: one space after `:`
+  and around `=`, `->` and `|`, flags in the order `heavy reference per_target` separated by
+  one space. In a block that holds both kinds, `step` is followed by four spaces so that the
+  function names line up with those of `measure`. A signature longer than the limit breaks
+  after `(` with one parameter per line. The one-line form with single spaces is the form a
+  plugin reports and `plugin describe` prints.
+- A call of a plugin function is `plugin.name(...)`, without spaces around `.`.
 - `targets`, `table` and `select` print one entry per line inside `{` ... `}`, without empty
   lines between entries; an empty `select` is `select {}`.
 

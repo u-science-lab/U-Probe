@@ -193,6 +193,8 @@ before `pool_limit`, because 0.7.0 ranks the pool by the sort keys.
 | `avoid_otp.<target>.search_range: [-a, b]` | `upstream: a nt, downstream: b nt`; same default 1,000,000 nt each |
 | `avoid_otp.<target>.avoid_target_overlap` | `overlap_target: true \| false` |
 | `avoid_otp` with settings that differ between targets | one `avoid_clusters` step per group of targets |
+| `avoid_otp` with several `mapped_sites` attributes | `avoid_clusters([m1, m2], ...)`: the hits are pooled, as in 0.7.0 |
+| `encoding[target]['n']` (an integer) as a slice end, a negative slice start or a list index | `site[1 .. encoding.n]`, `site[encoding.tail .. -1]`, `cycle(encoding.RO, encoding.pick + 1)` |
 | `remove_overlap.location_interval` | `spacing(N nt)` |
 | `remove_overlap.prefer` | `spacing(N nt, prefer: m)` |
 | `off_target_pool.attribute`, `max_probes_per_gene` | `pool_limit(m, n, max_per_gene: N)` |

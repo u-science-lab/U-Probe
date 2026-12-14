@@ -38,6 +38,6 @@ pub mod parser;
 pub mod span;
 
 pub use diagnostic::{codes, Diagnostic, Fix, Label, Severity};
-pub use format::{format, format_file};
+pub use format::{extern_sig_text, format, format_file};
 pub use parser::{check_structure, parse, Parse};
 pub use span::{LineIndex, Span};

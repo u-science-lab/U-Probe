@@ -31,6 +31,9 @@ every span carries `start`, `end` and the line and column of both ends (`from`, 
 | `E0400`-`E0499` | sequences and lengths (checks 11-17) | `upl-check` |
 | `E0500`-`E0599` | consistency (checks 18-26) | `upl-check` |
 | `E0600`-`E0699` | reserved: binding to a reference | later |
+| `E0700`-`E0719` | plugins: `extern` blocks and external calls (`upl.md` 15, checks 27-29) | `upl-check` |
+| `E0720`-`E0739` | binding of plugins to the registry | `uprobe-upl plugin check` |
+| `E0740`-`E0799` | reserved: execution of plugins | later |
 | `W0001`-`W0999` | warnings | `upl-check` |
 | `M0001`-`M0099` | migration of 0.7.0 protocol YAML | `upl-migrate` |
 
@@ -60,9 +63,10 @@ every span carries `start`, `end` and the line and column of both ends (`from`, 
 | `E0019` | Malformed range: no start, no end, a second `..`, `in` without `low .. high`, or a part length range that does not end with a quantity. | the token found | |
 | `E0020` | Expected a name (identifier or string). | the token found | |
 | `E0021` | Nesting deeper than 64 levels, or more than 256 operands or suffixes in one chain. | where the limit is passed | |
-| `E0022` | Unknown table column type; the types are `seq`, `int`, `float`. | the type | |
+| `E0022` | Unknown table column type; the types are `seq`, `int`, `float` and the units. | the type | |
 | `E0023` | Invalid table cell: not a string, a number or a `[...]` list of cells; or an empty row or list cell. | the cell | |
 | `E0024` | `protocol` repeated or not first. | the keyword | |
+| `E0025` | Unknown type in an `extern` signature; the types are `seq`, `int`, `float`, `bool`, a unit, `conditions`, `measure` and a word set `a \| b` of two or more words. | the type | |
 
 ## File structure
 
@@ -182,6 +186,8 @@ of zero elements.
 | `E0408` | two modifications at one site | there is already a modification after base 3; one per site |  |
 | `E0409` | modification position outside the oligo | `after: 35` must be below the minimum length of `probe_a`, 35 nt |  |
 | `E0410` | `allow` pair names a sequence without a known span | part `extra` is not a `+` operand of an emitted oligo, so its place in an oligo is unknown; name an oligo or such a part |  |
+| `E0411` | table column used as an argument of `windows` | `step` of `windows` cannot be read from a table column in this version: windows are the same for every target; `amp.n` is a per-target value |  |
+| `E0412` | number column used where a constant or a measurement is needed | `mismatches` is one constant for the whole protocol; a table column (`amp.n`) is allowed as a slice position, as an argument of a select step and on the right of a comparison in `require` |  |
 
 ### Consistency (`E0500`-`E0599`)
 
@@ -205,6 +211,37 @@ of zero elements.
 | `E0515` | `start`/`end` of something that is not the site or a site part | `start` gives a position on the target: its argument must be `site` or a site part |  |
 | `E0516` | `index` used outside `part` and `oligo` | `index` is the number of the unit after selection; it may be used only in a `part` or `oligo` |  |
 
+### Plugins (`E0700`-`E0719`)
+
+`extern` blocks and calls of their functions (`upl.md` section 15, checks 27-29). Arguments of an
+external call are checked by the same code as those of a built-in and report the same codes
+(`E0200`-`E0299`, `E0501` for conditions that lack `temperature`, `sodium` or `probe`).
+
+| Code | Meaning | Example message | Fix |
+|---|---|---|---|
+| `E0700` | plugin declared twice | plugin `lab` is declared twice; write all its functions in one `extern` block |  |
+| `E0701` | function declared twice in one plugin | `f` is declared twice in plugin `lab` (measurements and steps share one namespace) |  |
+| `E0702` | parameter declared twice, or reserved (`on_error` in a measurement) | parameter `s` is declared twice |  |
+| `E0703` | parameter type not allowed in this signature: `measure` in a measurement, `seq` in a step, a measurement without `seq`, a word repeated in a word set | a measurement cannot take a `measure` parameter (`m`); only a `step` receives measurement values |  |
+| `E0704` | invalid default in an extern signature | invalid default of `s`: a `seq` parameter cannot have a default; it names something of the protocol |  |
+| `E0705` | flag repeated or not allowed for this kind of function | `per_target` applies to a `step`; a measurement is always computed per candidate |  |
+| `E0710` | unknown plugin namespace | unknown plugin `lab`; did you mean `labs`?; a plugin is declared with `extern lab { ... }` (`uprobe-upl plugin describe lab` prints the block) | `labs` |
+| `E0711` | unknown function of a plugin | unknown function `scor` of plugin `lab`; did you mean `score`? | `score` |
+| `E0712` | external step used as a measurement, or the reverse; an external call in an expression or as the site | `lab.g` is declared as a step; `measure` needs a measurement |  |
+| `E0713` | external function with the flag `reference` in a protocol without a reference | `lab.f` has the flag `reference` and reads the bound reference, but the protocol declares no `reference` |  |
+
+### Binding of plugins (`E0720`-`E0739`)
+
+Reported by `uprobe-upl plugin check FILE` (and later by `run`), never by `check`: they depend
+on the plugins registered on this machine. They are not in the checker's code table.
+
+| Code | Meaning | Example message | Fix |
+|---|---|---|---|
+| `E0720` | plugin not registered | plugin `demo` is not registered on this machine; register it with `uprobe-upl plugin add demo -- COMMAND [ARGS...]` |  |
+| `E0721` | the installed plugin has no such function | plugin `demo` has no function `missing`; `uprobe-upl plugin describe demo` prints what it has |  |
+| `E0722` | declared and installed signatures differ; both are quoted | signature mismatch for `demo.thin`: declared: `step thin(by: measure, keep_every: float, seed: int)`; installed: `step thin(by: measure, keep_every: int, seed: int)` | the installed signature |
+| `E0723` | the plugin could not be started or did not complete the handshake (changed since registration, exited, timed out, wrong plugin name) | plugin `demo`: `plugin.py` changed since it was registered; run `uprobe-upl plugin add` again |  |
+
 ### Warnings (`W0001`-`W0999`)
 
 Warnings do not fail `check` (exit code 0) and do not prevent `explain`.
@@ -220,6 +257,7 @@ Warnings do not fail `check` (exit code 0) and do not prevent `explain`.
 | `W0007` | `method: local` on a sequence shorter than 22 nt | `method: local` never aligns a sequence of at most 20 nt (below 22 nt); use `end_to_end` |  |
 | `W0008` | `strand: both` or `antisense` on a sense sequence | `strand: both` on a sense sequence counts sites that a probe for it cannot bind | `sense` |
 | `W0009` | concentration with an implausible unit | `sodium: 390 nM` is outside the plausible range (1 mM to 5 M); did you mean `390 mM`? | `390 mM` |
+| `W0010` | plugin declared but never called | plugin `lab` is declared but none of its functions is called; the declaration still has to match the installed plugin |  |
 
 `W0001` is not reported for a numeric measurement when `summary` or its `columns:` is left
 out: the default `columns` lists it. A `conditions` declaration that no measurement names is

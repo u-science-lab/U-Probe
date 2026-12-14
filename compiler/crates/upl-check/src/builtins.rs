@@ -562,7 +562,13 @@ pub static BUILTINS: &[Sig] = &[
         Kind::Step,
         Res::None,
         &[
-            pos("m", Ty::Measure(MeasureOf::Function("mapped_sites"))),
+            pos(
+                "m",
+                Ty::Either(
+                    &Ty::Measure(MeasureOf::Function("mapped_sites")),
+                    &Ty::List(&Ty::Measure(MeasureOf::Function("mapped_sites"))),
+                ),
+            ),
             named("on_target", Ty::Map(MapKey::Target, &Ty::List(&Ty::Str))),
             def("density", Ty::Float, "0.0001").within(0.0, INF),
             def("upstream", LEN, "1_000_000 nt").within(0.0, INF),
@@ -661,6 +667,89 @@ pub static BUILTINS: &[Sig] = &[
         ],
     ),
 ];
+
+/// How expensive one evaluation is; the planner orders filters by it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Cost {
+    /// Arithmetic on the sequence.
+    Cheap,
+    /// A folding call; also an external measurement without the flag `heavy`.
+    Medium,
+    /// A search in the reference; also an external measurement with the flag `heavy`.
+    Heavy,
+}
+
+impl Cost {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Cost::Cheap => "cheap",
+            Cost::Medium => "medium",
+            Cost::Heavy => "heavy",
+        }
+    }
+}
+
+/// Built-in measurements and steps that read the bound reference.
+pub const NEEDS_REFERENCE: &[&str] = &[
+    "mapped_genes",
+    "mapped_sites",
+    "kmer_count",
+    "avoid_clusters",
+    "isoform_coverage",
+];
+
+/// The cost class of a built-in measurement or step.
+pub fn cost(name: &str) -> Cost {
+    match name {
+        "fold" => Cost::Medium,
+        "mapped_genes"
+        | "mapped_sites"
+        | "kmer_count"
+        | "avoid_clusters"
+        | "cross_hybridization" => Cost::Heavy,
+        _ => Cost::Cheap,
+    }
+}
+
+/// The values of the call argument `on_error` of an external measurement.
+pub const ON_ERROR: &[&str] = &["fail", "drop"];
+
+/// The signature of an external function in the representation of [`BUILTINS`]. Signatures
+/// live for the whole process (calls refer to them as `&'static Sig`), so each distinct
+/// `key` (plugin and canonical signature text) is built and kept once.
+pub fn intern(key: &str, build: impl FnOnce() -> Sig) -> &'static Sig {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock, PoisonError};
+    static TABLE: OnceLock<Mutex<HashMap<String, &'static Sig>>> = OnceLock::new();
+    let mut table = TABLE
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    if let Some(sig) = table.get(key) {
+        return sig;
+    }
+    let sig: &'static Sig = Box::leak(Box::new(build()));
+    table.insert(key.to_string(), sig);
+    sig
+}
+
+/// Keeps a string for the whole process (used only while building an interned signature).
+pub fn leak(s: &str) -> &'static str {
+    Box::leak(s.to_string().into_boxed_str())
+}
+
+/// A parameter of an external signature: `seq` parameters may be given by position.
+pub fn extern_param(name: &'static str, ty: Ty, default: Option<&'static str>) -> Param {
+    Param {
+        name,
+        positional: matches!(ty, Ty::Seq),
+        variadic: false,
+        ty,
+        req: default.map_or(Req::Required, Req::Default),
+        bound: None,
+    }
+}
 
 pub fn lookup(name: &str) -> Option<&'static Sig> {
     BUILTINS.iter().find(|s| s.name == name)

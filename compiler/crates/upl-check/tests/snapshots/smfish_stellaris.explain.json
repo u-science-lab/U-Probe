@@ -483,6 +483,7 @@
     }
   ],
   "explain_version": 1,
+  "plugins": [],
   "protocol": {
     "description": "smFISH probe set of 20-nt singly labelled oligos (Raj et al. 2008, Stellaris-style)",
     "name": "smfish_stellaris"

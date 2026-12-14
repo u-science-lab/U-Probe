@@ -1,115 +1,40 @@
-# External measurements and selection steps
+# External measurements and selection steps: plugins
 
-Status: proposal, not implemented. It extends `upl.md`; where the two disagree, `upl.md` wins
-until this is merged into it.
+The language side is part of `upl.md`: section 2 (grammar of `extern` blocks and `plugin.fn`
+calls), section 15 (declarations, calls, the normative semantic contract, binding and trust) and
+checks 27-30 of section 13. This document holds what a plugin author and the tool need beyond
+the language: the wire protocol, the Python helper, registration, and what the executor still
+has to do. Diagnostics are in `diagnostics.md` (`E0700`-`E0723`).
 
 ## 1. Purpose
 
-Built-in measurements and selection steps live in one signature table inside the compiler.
-Adding one means changing the compiler. This document defines how a measurement or a selection
-step implemented **outside** the compiler (in any language) is declared in a UPL file, checked
-like a built-in, and executed through a small protocol.
+A probe design sometimes needs a quantity or a selection rule that the compiler does not have:
+a thermodynamic model, a laboratory's specificity score, an optimiser. A plugin provides it as
+a program that answers requests on standard input and output. The protocol file declares the
+interface it expects (`extern NAME { ... }`), so `check` and `explain` work without the plugin.
 
-Typical uses: multi-strand thermodynamics with NUPACK, a laboratory's own scoring model, a
-selection heuristic written in Python, a wrapper around an existing tool.
+## 2. Language
 
-What stays true with externals:
-
-- `check` needs no plugin installed. The UPL file declares the signature; types and units are
-  checked from the declaration alone.
-- `explain` shows external calls like built-in ones, marked `external`.
-- The lock file records the plugin's name, version and content hash for every external result.
-- A UPL file can never name a program to run. It names a **plugin**, and only plugins the user
-  has registered on this machine can be resolved (section 6).
-
-## 2. Declaring a plugin's interface
+See `upl.md` section 15. In short:
 
 ```upl
-extern nupack {
-  measure complex_dg(a: seq, b: seq, at: conditions, material: dna | rna = dna) -> kcal/mol
-  measure pair_fraction(a: seq, b: seq, at: conditions) -> float
+extern demo {
+  measure toy_tm(s: seq, at: conditions, model: basic | salt = basic) -> C
+  step    thin(by: measure, keep_every: int, seed: int)
 }
-
-extern labtools {
-  measure secondary_hits(s: seq, panel: int) -> int heavy reference
-  step    thin_by_family(by: measure, max_per_family: int, seed: int)
-}
+measure tm_est = demo.toy_tm(binding, at: hyb, model: salt, on_error: fail)
+select { demo.thin(by: tm_est, keep_every: 2, seed: 7) }
 ```
 
-Grammar additions:
-
-```ebnf
-Decl      = … | "extern" IDENT "{" { ExternSig } "}" .
-ExternSig = "measure" IDENT "(" Params ")" "->" RetType { Flag }
-          | "step" IDENT "(" Params ")" { Flag } .
-Params    = [ Param { "," Param } ] .
-Param     = IDENT ":" PType [ "=" Value ] .
-PType     = "seq" | "int" | "float" | "bool" | UNIT | "conditions" | "measure"
-          | IDENT { "|" IDENT } .                    (* a closed set of words *)
-RetType   = "int" | "float" | "bool" | UNIT .
-Flag      = "heavy" | "reference" | "per_target" .
-```
-
-- `UNIT` as a type means "a quantity of this dimension, delivered in this unit" (`nt`, `C`,
-  `mM`, `kcal/mol`, …). The compiler converts written values to that unit before the call and
-  treats the result as a quantity in the declared unit.
-- A parameter with `= Value` has a static default, shown by `explain` like any other default.
-- `conditions` passes a declared conditions block as a record of numbers in base units.
-- `measure` (steps only) passes the values of an already computed measurement.
-- Flags:
-  - `heavy`: expensive; the planner computes it after all filters that do not depend on it.
-    Without the flag a measurement is treated like a folding call (medium cost).
-  - `reference`: the plugin also receives the paths of the bound reference (section 4.3). Such
-    a measurement cannot be evaluated before binding.
-  - `per_target` (steps only): the step is called once per target instead of once for the pool.
-
-Calls use the plugin name as a namespace, so they cannot collide with built-ins:
-
-```upl
-measure dimer = nupack.complex_dg(probe_odd, probe_even, at: hyb)
-require dimer >= -9 kcal/mol
-
-select {
-  spacing(2 nt)
-  labtools.thin_by_family(by: genes, max_per_family: 2, seed: 1)
-  take_evenly(20)
-}
-```
-
-Static checks (new diagnostics): unknown plugin namespace; unknown function in a plugin;
-argument type or unit mismatch; a `step` used in `measure` or the reverse; an external
-measurement with flag `reference` used in a protocol without a reference; duplicate signature;
-a declared signature that the installed plugin does not implement (reported at binding).
+`compiler/examples/extern_demo.upl` is a complete protocol against the demo plugin
+`compiler/python/examples/demo_plugin.py`.
 
 ## 3. Semantic contract
 
-A plugin must behave like a built-in of the same kind. The compiler relies on this.
-
-**Measurements**
-
-1. **Pure.** The result depends only on the arguments (and, with `reference`, on the reference
-   content). Same input, same output, on any machine. No dependence on call order or batch
-   composition.
-2. Therefore the compiler may evaluate each distinct argument tuple once, reorder calls, split
-   them into batches, run batches in parallel, skip candidates already removed, and cache
-   results on disk keyed by (plugin hash, function, arguments).
-3. One scalar result of the declared type per item. A plugin may return extra named **detail**
-   values per item; they are written to the output table and cannot be used in `require` or
-   `select`.
-4. An item may fail with a message. The candidate is then removed and reported under one
-   warning code with the plugin's message; a protocol can instead make failures fatal with the
-   call argument `on_error: fail`.
-
-**Selection steps**
-
-1. The step receives the current candidates and returns a **subset of their identifiers**, in
-   any order. It cannot add or change candidates. The compiler verifies this on every call.
-2. Deterministic for fixed arguments; a step that uses randomness must take a `seed` parameter.
-3. Later steps see only the returned candidates, in the returned order.
-
-A plugin that cannot meet these rules (for example a web service whose answers change) is not a
-valid plugin. The compiler does not try to detect impurity, except through the lock file:
-`run --locked` recomputes a sample of cached external results and fails on a mismatch.
+Normative text: `upl.md` section 15.3. Measurements are pure functions of their arguments (and
+of the reference, with the flag); steps return a duplicate-free subset of the candidates they
+receive and are deterministic. The client verifies what can be verified per response (section
+4); purity is checked only through the lock file.
 
 ## 4. Wire protocol
 
@@ -126,9 +51,11 @@ error is forwarded to the log. Every request has an `id`; the response repeats i
                  "measure pair_fraction(a: seq, b: seq, at: conditions) -> float"]}
 ```
 
-Signatures are compared with the `extern` block after normalising whitespace. A function the
-file declares but the plugin lacks, or with a different signature, is a binding error that
-quotes both forms. Extra functions in the plugin are ignored.
+Signatures are compared with the `extern` block in canonical form: white space collapsed and
+removed except between two word characters, flags in the order `heavy reference per_target`.
+A function the file declares but the plugin lacks (`E0721`), or with a different signature
+(`E0722`, quoting both forms), is a binding error. Extra functions in the plugin are ignored.
+The `plugin` name of the response must be the registered name.
 
 ### 4.2 Measurement batch
 
@@ -146,6 +73,10 @@ quotes both forms. Extra functions in the plugin are ignored.
   per-candidate ones (all `seq` parameters). Batch size is chosen by the compiler.
 - Numbers are in the declared units. Sequences are upper-case DNA letters as built.
 - A whole-batch failure is `{"id":7,"ok":false,"error":"…"}` and stops the run.
+- The client rejects a response that does not hold exactly one result per item sent, a `k` it
+  did not send, a value that is not a finite number of the declared type (a whole number for
+  `int`, `true`/`false` for `bool`; `NaN` and infinities are not valid JSON and are protocol
+  errors), or `details` for an unknown `k`.
 
 ### 4.3 Reference
 
@@ -163,31 +94,51 @@ are read-only inputs.
 ← {"id":9,"ok":true,"keep":["GAPDH:118","GAPDH:240"]}
 ```
 
-A `measure` parameter appears in each candidate under the parameter's name.
+A `measure` parameter appears in each candidate under the parameter's name. `keep` must be a
+subset of the identifiers sent, without duplicates; anything else is rejected by the client.
 
 ### 4.5 Shutdown
 
 `{"id":n,"op":"bye"}`; the plugin exits. The compiler kills a plugin that does not answer
-within the per-request timeout (default 600 s, set per plugin at registration).
+within the per-request timeout (default 600 s, set per plugin at registration with
+`--timeout SECS`). A plugin that exits or closes its output in the middle of a request is an
+error of that request, not a hang.
 
 ## 5. Writing a plugin
 
-The protocol is small enough to implement directly. A helper package for Python is planned so
-that a plugin is a few lines and its `extern` block is generated, not typed:
+The protocol is small enough to implement directly. For Python, `compiler/python/upl_plugin`
+(standard library only, Python 3.9 or later) turns decorated functions into a plugin and
+derives the `extern` block from the annotations:
 
 ```python
-from upl_plugin import Plugin, Seq, Conditions, KcalPerMol
+from typing import Literal
+from upl_plugin import C, Conditions, Measure, Nt, Plugin, Seq
 
-p = Plugin("nupack", version="0.3.1")
+p = Plugin("demo", version="0.1.0")
 
 @p.measure
-def complex_dg(a: Seq, b: Seq, at: Conditions, material: str = "dna") -> KcalPerMol:
-    ...
+def toy_tm(s: Seq, at: Conditions, model: Literal["basic", "salt"] = "basic") -> C:
+    ...                      # called once per item; an exception is that item's error
+
+@p.measure(heavy=True)
+def pair_score(a: Seq, b: Seq, window: Nt = 2) -> int:
+    ...                      # may return (value, {"detail": ...})
+
+@p.step
+def thin(candidates, by: Measure, keep_every: int, seed: int):
+    ...                      # `by` is the list of values aligned with `candidates`;
+                             # return the ids to keep
 
 if __name__ == "__main__":
-    p.run()          # speaks the wire protocol
-                     # `python plugin.py --describe` prints the extern block
+    p.run()                  # speaks the wire protocol
+                             # `python plugin.py --describe` prints the extern block
 ```
+
+Types: `Seq`, `int`, `float`, `bool`, the units `Nt`, `C`, `M`, `MM`, `UM`, `NM`, `KcalPerMol`,
+`Conditions`, `Measure` (steps), `Literal[...]` for a word set. Flags are decorator arguments
+(`heavy=True`, `reference=True`, `per_target=True`). Standard output belongs to the protocol;
+the helper redirects `print` to standard error. Tests: `python3 -m unittest discover -s
+compiler/python/tests`.
 
 Existing Python code in U-Probe 0.7.0 (for example the three probe-set optimisers) can be
 exposed this way without being rewritten.
@@ -197,25 +148,53 @@ exposed this way without being rewritten.
 A UPL file may come from another person or from an agent. Running it must not run a program the
 user did not choose.
 
-- Plugins are registered per user: `uprobe-upl plugin add NAME -- COMMAND [ARGS…]`, stored in
-  the user's configuration with the resolved executable path and its content hash.
-- `extern NAME { … }` resolves only against that registry. An unregistered name is a binding
-  error with the registration command as the hint. There is no lookup on `PATH`.
-- `uprobe-upl plugin list` and `plugin describe NAME` (prints the `extern` block reported by the
-  plugin) help an agent write the declaration correctly.
+| Command | Effect |
+|---|---|
+| `uprobe-upl plugin add NAME [--timeout SECS] -- COMMAND [ARGS…]` | Registers the plugin: resolves `COMMAND` to an absolute path, records its SHA-256 and that of every argument that is an existing file (the script of an interpreter), and the per-request timeout. Replaces an earlier registration of `NAME`. |
+| `uprobe-upl plugin list [--json]` | The registered plugins with command, hashes and timeout. |
+| `uprobe-upl plugin remove NAME` | Removes the registration. |
+| `uprobe-upl plugin describe NAME` | Starts the plugin and prints the `extern` block it reports, in canonical form, ready to paste. |
+| `uprobe-upl plugin check FILE.upl` | Static check, then binding: every `extern` block against its installed plugin. `--json` as for `check`. Exit 0, 1 (diagnostics) or 2 (usage, unreadable file). |
+
+- The registry is `plugins.toml` in the user's configuration directory (`uprobe-upl/` under the
+  platform's configuration directory, or `$UPL_CONFIG_DIR`): one `[[plugin]]` table per plugin
+  with `name`, `command`, `args`, `sha256`, `timeout_secs` and `[[plugin.files]]` (`path`,
+  `sha256`).
+- `extern NAME { … }` resolves only against that registry. An unregistered name is the binding
+  error `E0720`, with the registration command as the hint. There is no lookup on `PATH`.
+- Before every start the recorded hashes are compared with the files. A changed or missing file
+  is an error (`E0723`): an edited plugin has to be registered again. Modules that a script
+  imports are not hashed.
 - A plugin runs with the user's own rights; the compiler does not sandbox it. Registration is
   the trust decision.
 
-## 7. Effect on the compiler
+## 7. Implementation state and what the executor must still do
 
-- Built-ins and externals share one signature representation in the checker, and one execution
-  interface in the executor (`fn measure_batch(fn, args, items) -> results`). A built-in is an
-  in-process implementation of the interface; an external is a proxy that speaks section 4.
-- Plan nodes carry, for every measurement: cost class, whether it needs the reference, and
-  whether it is external. The existing passes (dead measurement elimination, filter ordering,
-  deduplication, batching) apply to externals unchanged, because of the contract in section 3.
-- Optional first-party features with heavy or restrictively licensed dependencies (ViennaRNA
-  folding is the first candidate) can ship as plugins, keeping the main binary self-contained.
+Implemented: the language (`upl-syntax`, `upl-check`), the registry and the client (crate
+`upl-plugin`: `Registry`, `Client::start`, `bind`, `measure_batch`, `step`, `shutdown`), the
+`plugin` commands and the Python helper. The checked protocol (HIR) records for every call
+whether it is external, its plugin, cost class, whether it needs the reference, and for external
+calls the declared parameter types and units, `on_error` and `per_target`.
+
+Left to the plan and execution work:
+
+- **Value conversion.** Convert quantities to the declared unit of each parameter, build the
+  `conditions` record (`temperature_c`, `sodium_mM`, `magnesium_mM`, `dntp_mM`, `probe_nM`,
+  `formamide_pct`), the `reference` object (4.3) and the candidate objects (4.4); read results
+  back as quantities of the declared unit.
+- **`on_error`.** `measure_batch` returns one `Result` per item; apply `drop` (remove the
+  candidate, one warning per measurement with the plugin's message and a count) or `fail`.
+- **Caching.** Key results by plugin hash (executable and file hashes of the registry entry),
+  function, signature, batch arguments and item; with `reference`, also the reference hashes.
+- **Lock file entries.** Record per plugin: name, reported version, hashes, the bound
+  signatures; `run --locked` refuses other hashes and recomputes a sample of cached results.
+- **Batch sizing.** The client sends what it is given as one request; choose batch sizes (and
+  split by timeout budget), deduplicate argument tuples first.
+- **Parallelism.** One `Client` is one process and one request at a time; for parallel batches
+  start several clients of the same entry. `per_target` steps are one `step` call per target.
+- **Details.** Write the `details` of a batch to the output table as extra columns.
+- **Ordering.** Use the cost class (`heavy` after every independent filter) and
+  `needs_reference` exactly as for built-ins.
 
 ## 8. Not in this version
 

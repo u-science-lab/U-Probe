@@ -11,6 +11,7 @@ use crate::span::Span;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Kw {
     Protocol,
+    Extern,
     Reference,
     Targets,
     Gene,
@@ -39,8 +40,9 @@ pub enum Kw {
 }
 
 impl Kw {
-    pub const ALL: [Kw; 26] = [
+    pub const ALL: [Kw; 27] = [
         Kw::Protocol,
+        Kw::Extern,
         Kw::Reference,
         Kw::Targets,
         Kw::Gene,
@@ -71,6 +73,7 @@ impl Kw {
     pub fn as_str(self) -> &'static str {
         match self {
             Kw::Protocol => "protocol",
+            Kw::Extern => "extern",
             Kw::Reference => "reference",
             Kw::Targets => "targets",
             Kw::Gene => "gene",
@@ -107,7 +110,8 @@ impl Kw {
     pub fn starts_decl(self) -> bool {
         matches!(
             self,
-            Kw::Reference
+            Kw::Extern
+                | Kw::Reference
                 | Kw::Targets
                 | Kw::Table
                 | Kw::Conditions
@@ -159,6 +163,12 @@ pub enum TokenKind {
     Gt,
     Ge,
     EqEq,
+    /// `->`, before the result type of an extern signature.
+    Arrow,
+    /// `|`, between the words of a closed set in an extern signature.
+    Pipe,
+    /// The unit `kcal/mol` written without a number: a type in an extern signature.
+    KcalPerMol,
     Eof,
 }
 
@@ -379,7 +389,9 @@ impl Lexer<'_> {
             (b'.', b'.') => (TokenKind::DotDot, 2),
             (b'.', _) => (TokenKind::Dot, 1),
             (b'+', _) => (TokenKind::Plus, 1),
+            (b'-', b'>') => (TokenKind::Arrow, 2),
             (b'-', _) => (TokenKind::Minus, 1),
+            (b'|', _) => (TokenKind::Pipe, 1),
             (b'<', b'=') => (TokenKind::Le, 2),
             (b'<', _) => (TokenKind::Lt, 1),
             (b'>', b'=') => (TokenKind::Ge, 2),
@@ -401,7 +413,7 @@ impl Lexer<'_> {
                 '%' => "; `%` is a unit and must follow a number",
                 '/' => "; comments start with `//`",
                 '\'' => "; strings use double quotes",
-                '*' | '!' | ';' | '|' | '&' => "; UPL has no such operator",
+                '*' | '!' | ';' | '&' => "; UPL has no such operator",
                 _ => "",
             };
             self.diagnostics.push(Diagnostic::error(
@@ -491,9 +503,17 @@ pub fn lex(src: &str) -> Lexed {
             while is_ident_char(lx.byte(end)) {
                 end += 1;
             }
-            lx.pos = end;
-            let kind = Kw::lookup(&src[start..end]).map_or(TokenKind::Ident, TokenKind::Kw);
-            (kind, Span::new(start, end))
+            if &src[start..end] == "kcal"
+                && src[end..].starts_with("/mol")
+                && !is_ident_char(lx.byte(end + 4))
+            {
+                lx.pos = end + 4;
+                (TokenKind::KcalPerMol, Span::new(start, end + 4))
+            } else {
+                lx.pos = end;
+                let kind = Kw::lookup(&src[start..end]).map_or(TokenKind::Ident, TokenKind::Kw);
+                (kind, Span::new(start, end))
+            }
         } else if b.is_ascii_digit() {
             lx.number()
         } else if b == b'"' {

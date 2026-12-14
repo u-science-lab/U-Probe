@@ -1,7 +1,10 @@
-//! `uprobe-upl`: the command line of the UPL front end (parse, format, check, explain, migrate).
+//! `uprobe-upl`: the command line of the UPL front end (parse, format, check, explain, migrate)
+//! and of the plugin registry (`plugin add | list | remove | describe | check`).
 //!
 //! Exit codes: 0 success (warnings included); 1 the input has errors (or, with `fmt --check`,
 //! is not in canonical form); 2 usage error or unreadable file.
+
+mod plugin;
 
 use clap::{Parser, Subcommand};
 use std::io::Write;
@@ -13,7 +16,7 @@ use upl_syntax::diagnostic::{has_errors, render_text, to_json};
 #[command(
     name = "uprobe-upl",
     version,
-    about = "UPL tools: parse, format, check, explain and migrate"
+    about = "UPL tools: parse, format, check, explain, migrate, and the plugin registry"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -73,6 +76,11 @@ enum Command {
         /// Print one JSON object: {"output", "diagnostics", "exact"}
         #[arg(long)]
         json: bool,
+    },
+    /// Manage the plugins that implement external measurements and selection steps
+    Plugin {
+        #[command(subcommand)]
+        command: plugin::PluginCommand,
     },
 }
 
@@ -255,6 +263,7 @@ fn main() -> ExitCode {
             genomes,
             json,
         } => migrate(protocol, output.as_deref(), genomes.as_deref(), *json),
+        Command::Plugin { command } => plugin::run(command),
     };
     result.unwrap_or_else(|code| code)
 }

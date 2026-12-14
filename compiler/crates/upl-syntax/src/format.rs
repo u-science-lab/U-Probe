@@ -353,6 +353,16 @@ fn block(head: Doc, entries: Vec<Doc>, dangling: &[Comment]) -> Vec<Doc> {
 fn decl_doc(kind: &DeclKind) -> Doc {
     let mut out = Vec::new();
     match kind {
+        DeclKind::Extern(d) => {
+            // `step` is padded to the width of `measure` when the block holds both kinds.
+            let pad = d.sigs.iter().any(|s| s.kind == SigKind::Measure);
+            let entries = d.sigs.iter().map(|s| sig_doc(s, pad)).collect();
+            out.extend(block(
+                text(format!("extern {}", d.name.name)),
+                entries,
+                &d.dangling,
+            ));
+        }
         DeclKind::Reference(d) => out.push(text(format!("reference {}", name(&d.name)))),
         DeclKind::Targets(d) => {
             let entries = d.targets.iter().map(target_doc).collect();
@@ -486,7 +496,69 @@ fn step_doc(s: &Step) -> Doc {
 }
 
 fn call_doc(c: &Call) -> Doc {
-    Doc::Concat(vec![text(c.name.name.clone()), args_doc(&c.args)])
+    let head = match &c.plugin {
+        Some(p) => format!("{}.{}", p.name, c.name.name),
+        None => c.name.name.clone(),
+    };
+    Doc::Concat(vec![text(head), args_doc(&c.args)])
+}
+
+fn param_text(p: &Param) -> String {
+    let mut s = format!("{}: {}", p.name.name, p.ty.text());
+    if let Some(default) = &p.default {
+        s.push_str(" = ");
+        s.push_str(&print(&expr_doc(default)));
+    }
+    s
+}
+
+/// The flags of a signature in canonical order (`heavy reference per_target`).
+fn flags_text(sig: &ExternSig) -> String {
+    let mut flags: Vec<FlagKind> = sig.flags.iter().map(|f| f.kind).collect();
+    flags.sort();
+    flags.iter().map(|f| format!(" {}", f.as_str())).collect()
+}
+
+fn sig_tail(sig: &ExternSig) -> String {
+    let mut s = String::new();
+    if let Some(ret) = &sig.ret {
+        s.push_str(&format!(" -> {}", ret.text()));
+    }
+    s.push_str(&flags_text(sig));
+    s
+}
+
+/// One signature on one line, as a plugin reports it in its handshake:
+/// `measure f(a: seq, m: dna | rna = dna) -> kcal/mol heavy` or `step g(by: measure, seed: int)`.
+pub fn extern_sig_text(sig: &ExternSig) -> String {
+    let params: Vec<String> = sig.params.iter().map(param_text).collect();
+    format!(
+        "{} {}({}){}",
+        sig.kind.as_str(),
+        sig.name.name,
+        params.join(", "),
+        sig_tail(sig)
+    )
+}
+
+fn sig_doc(sig: &ExternSig, pad: bool) -> Doc {
+    let mut out = Vec::new();
+    leading(&sig.trivia, &mut out);
+    let head = match (sig.kind, pad) {
+        (SigKind::Step, true) => "step    ",
+        (SigKind::Step, false) => "step ",
+        (SigKind::Measure, _) => "measure ",
+    };
+    out.push(text(format!("{head}{}", sig.name.name)));
+    let params = sig
+        .params
+        .iter()
+        .map(|p| (text(param_text(p)), Vec::new()))
+        .collect();
+    out.push(bracketed("(", params, ")"));
+    out.push(text(sig_tail(sig)));
+    trailing(&sig.trivia, &mut out);
+    Doc::Concat(out)
 }
 
 fn args_doc(args: &Args) -> Doc {

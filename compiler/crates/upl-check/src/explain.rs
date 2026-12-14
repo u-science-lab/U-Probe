@@ -59,6 +59,40 @@ fn cell_json(cell: &Cell) -> Json {
     }
 }
 
+/// The `external` object of a call of a plugin function.
+fn external_json(x: &hir::External, step: bool) -> Json {
+    let mut out = json!({
+        "plugin": x.plugin,
+        "function": x.function,
+        "signature": x.signature,
+        "cost": x.cost.as_str(),
+        "needs_reference": x.needs_reference,
+    });
+    if step {
+        out["per_target"] = json!(x.per_target);
+    } else {
+        out["on_error"] = json!(match x.on_error {
+            hir::OnError::Drop => "drop",
+            hir::OnError::Fail => "fail",
+        });
+    }
+    out
+}
+
+fn external_text(x: &hir::External) -> String {
+    let mut notes = vec![
+        format!("external: plugin {}", x.plugin),
+        x.cost.as_str().to_string(),
+    ];
+    if x.needs_reference {
+        notes.push("reads the reference".to_string());
+    }
+    if x.per_target {
+        notes.push("per target".to_string());
+    }
+    notes.join(", ")
+}
+
 fn reads(p: &Protocol, reads: &[DeclRef]) -> Vec<String> {
     reads.iter().map(|d| p.decl_name(*d).to_string()).collect()
 }
@@ -127,7 +161,7 @@ fn item_json(p: &Protocol, item: Item) -> Json {
         }
         Item::Decl(DeclRef::Measure(i)) => {
             let m = &p.measures[i];
-            json!({
+            let mut out = json!({
                 "kind": "measure",
                 "name": m.name,
                 "function": m.call.name,
@@ -136,7 +170,11 @@ fn item_json(p: &Protocol, item: Item) -> Json {
                 "index_dependent": m.index_dependent,
                 "reads": reads(p, &m.reads),
                 "from": m.from,
-            })
+            });
+            if let Some(x) = &m.call.external {
+                out["external"] = external_json(x, false);
+            }
+            out
         }
         Item::Require(i) => {
             let r = &p.requires[i];
@@ -149,11 +187,17 @@ fn item_json(p: &Protocol, item: Item) -> Json {
         }
         Item::Select => json!({
             "kind": "select",
-            "steps": p.select.iter().flatten().map(|s| json!({
-                "step": s.call.name,
-                "args": args_json(&s.call),
-                "from": s.from,
-            })).collect::<Vec<_>>(),
+            "steps": p.select.iter().flatten().map(|s| {
+                let mut out = json!({
+                    "step": s.call.name,
+                    "args": args_json(&s.call),
+                    "from": s.from,
+                });
+                if let Some(x) = &s.call.external {
+                    out["external"] = external_json(x, true);
+                }
+                out
+            }).collect::<Vec<_>>(),
         }),
         Item::Emit => json!({
             "kind": "emit",
@@ -300,6 +344,14 @@ pub fn after_binding(p: &Protocol) -> Vec<Fact> {
             "the `on_target` regions of `avoid_clusters` lie inside their chromosomes".to_string(),
         );
     }
+    for plugin in &p.plugins {
+        let name = plugin.name.as_str();
+        fact(
+            "plugin_installed",
+            name,
+            format!("plugin `{name}` is registered on this machine and implements the declared signatures"),
+        );
+    }
     fact(
         "measurement_values",
         "measure",
@@ -317,6 +369,15 @@ pub fn to_json(p: &Protocol) -> Json {
         "explain_version": SCHEMA_VERSION,
         "protocol": { "name": p.name, "description": p.description },
         "reference": { "name": p.reference.name, "from": p.reference.from },
+        "plugins": p.plugins.iter().map(|plugin| json!({
+            "name": plugin.name,
+            "functions": plugin.functions.iter().map(|f| json!({
+                "kind": f.kind,
+                "name": f.name,
+                "signature": f.signature,
+                "used": f.used,
+            })).collect::<Vec<_>>(),
+        })).collect::<Vec<_>>(),
         "targets": p.targets.iter().map(|t| json!({
             "kind": t.kind.as_str(),
             "name": t.name,
@@ -377,6 +438,16 @@ pub fn to_text(p: &Protocol) -> String {
         "reference {}\n",
         hir::name_text(&p.reference.name)
     ));
+    for plugin in &p.plugins {
+        out.push_str(&format!(
+            "plugin {}    [external; must be registered: `uprobe-upl plugin add {} -- COMMAND`]\n",
+            plugin.name, plugin.name
+        ));
+        for f in &plugin.functions {
+            let mark = if f.used { "called" } else { "not called" };
+            out.push_str(&format!("    {}    [{mark}]\n", f.signature));
+        }
+    }
     out.push_str("targets\n");
     for t in &p.targets {
         out.push_str(&format!(
@@ -460,11 +531,14 @@ pub fn to_text(p: &Protocol) -> String {
             }
             Item::Decl(DeclRef::Measure(i)) => {
                 let m = &p.measures[i];
-                let note = if m.index_dependent {
-                    "; index-dependent"
+                let mut note = if m.index_dependent {
+                    "; index-dependent".to_string()
                 } else {
-                    ""
+                    String::new()
                 };
+                if let Some(x) = &m.call.external {
+                    note.push_str(&format!("; {}", external_text(x)));
+                }
                 out.push_str(&format!(
                     "measure {} = {}    [{}{note}]\n",
                     m.name, m.call.name, m.ty
@@ -475,7 +549,12 @@ pub fn to_text(p: &Protocol) -> String {
             Item::Select => {
                 out.push_str("select\n");
                 for s in p.select.iter().flatten() {
-                    out.push_str(&format!("  {}\n", s.call.name));
+                    match &s.call.external {
+                        Some(x) => {
+                            out.push_str(&format!("  {}    [{}]\n", s.call.name, external_text(x)))
+                        }
+                        None => out.push_str(&format!("  {}\n", s.call.name)),
+                    }
                     args_text(&s.call, &mut out);
                 }
             }

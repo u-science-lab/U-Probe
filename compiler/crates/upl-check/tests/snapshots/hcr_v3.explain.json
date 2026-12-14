@@ -729,6 +729,7 @@
     }
   ],
   "explain_version": 1,
+  "plugins": [],
   "protocol": {
     "description": "HCR v3.0 split-initiator probe pairs, 2 x 25 nt with a 2-nt gap (Choi et al. 2018)",
     "name": "hcr_v3"

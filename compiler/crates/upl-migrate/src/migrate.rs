@@ -279,6 +279,8 @@ pub(crate) const IUPAC: &str = "ACGTRYSWKMBDHVN";
 enum Tv {
     Seq(String, bool),
     Int(i64),
+    /// An `int` column of the row the target binds: its UPL text and the value of every row.
+    Col(String, Vec<i64>),
     /// `probe_index + c`.
     Idx(i64),
     /// `(probe_index + c) % n`.
@@ -1586,7 +1588,18 @@ impl<'a> Mig<'a> {
                             }
                             (ColTy::Seq, Some(r)) => Ok(Tv::Seq(col.cells[r].clone(), false)),
                             (ColTy::SeqList(_), _) => Ok(Tv::List(ci, row)),
-                            _ => e("M0025", format!("the number `{k}` of the encoding table cannot be used in an expression: UPL arithmetic takes integer constants and `index` only")),
+                            (ColTy::Int, Some(r)) => match col.cells[r].parse() {
+                                Ok(v) => Ok(Tv::Int(v)),
+                                Err(_) => e("M0025", format!("the number `{k}` of the encoding table is not an integer")),
+                            },
+                            (ColTy::Int, None) => match col.cells.iter().map(|c| c.parse()).collect::<Result<Vec<i64>, _>>() {
+                                Ok(values) => {
+                                    self.table_read = true;
+                                    Ok(Tv::Col(format!("{}.{}", table.name, col.upl), values))
+                                }
+                                Err(_) => e("M0025", format!("the number `{k}` of the encoding table is not an integer")),
+                            },
+                            _ => e("M0025", format!("the number `{k}` of the encoding table is not an integer: only `int` columns can be a slice bound or a list index")),
                         }
                     }
                     Tv::List(ci, row) => {
@@ -1610,6 +1623,16 @@ impl<'a> Mig<'a> {
                                         Ok(Tv::Seq(cell, false))
                                     }
                                 }
+                            }
+                            // 0-based `list[k]` is `cycle(list, k + 1)`, also for a negative `k`
+                            // (`cycle(list, 0)` is the last element), as long as Python accepts
+                            // the index in every row.
+                            (Tv::Col(text, values), None) => {
+                                if let Some(bad) = values.iter().find(|v| !(-n..n).contains(v)) {
+                                    return e("M0012", format!("index {bad} (`{text}`) is out of range for the {n} elements of `{}`: 0.7.0 builds an empty probe", col.yaml));
+                                }
+                                self.table_read = true;
+                                Ok(Tv::Seq(format!("cycle({}.{}, {text} + 1)", table.name, col.upl), false))
                             }
                             (Tv::IdxMod(c, m), None) if m == n => {
                                 self.table_read = true;
@@ -1652,18 +1675,36 @@ impl<'a> Mig<'a> {
                 let Tv::Seq(x, sum) = self.eval(base, dep)? else {
                     return e("M0024", "only sequences can be sliced (a slice of a list has no UPL form)".into());
                 };
+                // A bound read from an `int` column keeps its value in UPL when the 0-based,
+                // end-exclusive Python position and the 1-based, inclusive UPL position are
+                // the same number: a positive end, a negative start.
                 let mut b = [None, None, None];
+                let mut cols: [Option<String>; 2] = [None, None];
                 for (slot, bound) in bounds.iter().enumerate() {
                     if let Some(bound) = bound {
                         match self.eval(bound, dep)? {
                             Tv::Int(i) => b[slot] = Some(i),
-                            _ => return e("M0024", "slice bounds must be integer constants (a bound that reads `probe_index` or the table has no UPL form)".into()),
+                            Tv::Col(text, values) if slot == 1 => {
+                                if values.iter().any(|v| *v <= 0) {
+                                    return e("M0024", format!("the slice end `{text}` is 0 or negative in some row: only a positive end read from the table has a UPL form (a negative Python end `-k` is the UPL position `-(k + 1)`)"));
+                                }
+                                cols[1] = Some(text);
+                            }
+                            Tv::Col(text, values) if slot == 0 => {
+                                if values.iter().any(|v| *v >= 0) {
+                                    return e("M0024", format!("the slice start `{text}` is 0 or positive in some row: a 0-based start read from the table would be the UPL position `{text} + 1`, which a slice cannot compute; store the 1-based position in the table"));
+                                }
+                                cols[0] = Some(text);
+                            }
+                            _ => return e("M0024", "slice bounds must be integer constants or an integer of the encoding table (a bound that reads `probe_index` has no UPL form)".into()),
                         }
                     }
                 }
                 let xp = if sum { format!("({x})") } else { x.clone() };
                 match b {
-                    [None, None, Some(-1)] => return Ok(Tv::Seq(format!("reverse({x})"), false)),
+                    [None, None, Some(-1)] if cols.iter().all(Option::is_none) => {
+                        return Ok(Tv::Seq(format!("reverse({x})"), false))
+                    }
                     [_, _, Some(s)] if s != 1 => {
                         return e("M0024", format!("slice step {s}: only `[::-1]` (UPL `reverse`) has a UPL form"));
                     }
@@ -1677,6 +1718,11 @@ impl<'a> Mig<'a> {
                     Some(h) if h > 0 => h,
                     Some(h) => h - 1,
                 };
+                if cols.iter().any(Option::is_some) {
+                    let start = cols[0].clone().unwrap_or_else(|| start.to_string());
+                    let end = cols[1].clone().unwrap_or_else(|| end.to_string());
+                    return Ok(Tv::Seq(format!("{xp}[{start} .. {end}]"), false));
+                }
                 if start == 1 && end == -1 {
                     return Ok(Tv::Seq(x, sum));
                 }

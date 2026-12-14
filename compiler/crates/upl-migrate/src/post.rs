@@ -1370,15 +1370,11 @@ impl Mig<'_> {
             if sites.is_empty() {
                 self.note("M0008", &path, line, "`avoid_otp` finds no mapped_sites attribute: 0.7.0 logs an error and skips the step; it is dropped");
             } else {
-                let mut todo = None;
-                if sites.len() > 1 {
-                    self.warn("M0034", &path, line, format!("not expressible: 0.7.0 pools the genome hits of all mapped_sites attributes ({}) in `avoid_otp`; `avoid_clusters` takes one measurement, `{}` is written", sites.join(", "), sites[0]));
-                    todo = Some(format!(
-                        "0.7.0 pooled the hits of {}; avoid_clusters reads only {}",
-                        sites.join(", "),
-                        sites[0]
-                    ));
-                }
+                // 0.7.0 pools the hits of every mapped_sites attribute; so does a list.
+                let sites_arg = match &sites[..] {
+                    [one] => one.clone(),
+                    many => format!("[{}]", many.join(", ")),
+                };
                 // One step per group of targets with the same settings.
                 let mut groups: Vec<(String, Vec<String>)> = Vec::new();
                 for (target, k, cfg) in otp.entries() {
@@ -1447,18 +1443,14 @@ impl Mig<'_> {
                 for (settings, entries) in groups {
                     let mut text = format!(
                         "avoid_clusters({}, on_target: {{{}}}",
-                        sites[0],
+                        sites_arg,
                         entries.join(", ")
                     );
                     if !settings.is_empty() {
                         text.push_str(&format!(", {settings}"));
                     }
                     text.push(')');
-                    let mut d = Decl::new(path.clone(), text);
-                    if let Some(t) = &todo {
-                        Self::todo(&mut d, t);
-                    }
-                    self.steps.push(d);
+                    self.steps.push(Decl::new(path.clone(), text));
                 }
             }
         }

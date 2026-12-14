@@ -1,7 +1,7 @@
 //! Calls against the signature table, argument values, expressions and conditions.
 
 use crate::builtins::{self, Bound, Dim, Kind, MapKey, MeasureOf, Param, Req, Res, Sig, Ty};
-use crate::check::{article, froms, Checker};
+use crate::check::{article, froms, Cells, Checker};
 use crate::codes;
 use crate::explicit::{parse_arg, Insert};
 use crate::hir::{self, DeclRef, Expr, ExprKind, Len, Type, Value, ValueKind};
@@ -58,6 +58,9 @@ fn unit_suffix(ty: &Type) -> &'static str {
         _ => "",
     }
 }
+
+/// The values a slice position takes: one per table row (`Some(row)`), or one constant.
+type RowValues = Vec<(Option<usize>, i64)>;
 
 impl Checker<'_> {
     // -----------------------------------------------------------------------------------------
@@ -141,6 +144,13 @@ impl Checker<'_> {
                 },
             }
         }
+        let outer = self.cells;
+        self.cells = match sig.kind {
+            Kind::Step | Kind::SeqFn => Cells::Allowed,
+            Kind::Windows | Kind::Source => Cells::Windows,
+            Kind::Measurement | Kind::Record => Cells::Constant,
+            Kind::Helper => outer,
+        };
         let mut out = Vec::new();
         for (p, given) in sig.params.iter().zip(slots) {
             if given.is_empty() {
@@ -203,20 +213,75 @@ impl Checker<'_> {
                 });
             }
         }
+        self.cells = outer;
         hir::Call {
             span,
             name: sig.name,
             kind: sig.kind,
             args: out,
+            external: None,
         }
+    }
+
+    /// Reports a number read from a table column where the position does not allow one.
+    fn number_cell(&mut self, x: &Expr, what: &str) {
+        if !x.reads_number_cell() {
+            return;
+        }
+        match self.cells {
+            Cells::Allowed => {}
+            Cells::Windows => self.error(
+                codes::COLUMN_IN_WINDOWS,
+                x.span,
+                format!(
+                    "`{what}` of `windows` cannot be read from a table column in this version: windows are the same for every target; `{}` is a per-target value",
+                    x.text()
+                ),
+            ),
+            Cells::Constant => self.error(
+                codes::COLUMN_NOT_ALLOWED,
+                x.span,
+                format!(
+                    "`{what}` is one constant for the whole protocol; a table column (`{}`) is allowed as a slice position, as an argument of a select step and on the right of a comparison in `require`",
+                    x.text()
+                ),
+            ),
+        }
+    }
+
+    /// The values of a number column over all rows, quantities in base units.
+    fn column_values(&self, table: usize, column: usize) -> Vec<(String, f64)> {
+        let t = &self.tables[table];
+        let scale = match t.columns[column].base {
+            ast::BaseType::Quantity(unit) => builtins::unit_scale(unit),
+            _ => 1.0,
+        };
+        t.rows
+            .iter()
+            .filter_map(|r| match r.cells.get(column) {
+                Some(hir::Cell::Int(v)) => Some((r.name.clone(), *v as f64 * scale)),
+                Some(hir::Cell::Float(v)) => Some((r.name.clone(), *v * scale)),
+                _ => None,
+            })
+            .collect()
     }
 
     fn bound(&mut self, value: &Value, b: Bound, p: &Param) {
         match &value.kind {
             ValueKind::Expr(e) => {
-                let Some(v) = e.constant() else { return };
-                let below = v < b.lo || (b.open_lo && v == b.lo);
-                if !(below || v > b.hi) {
+                let outside = |v: f64| v < b.lo || (b.open_lo && v == b.lo) || v > b.hi;
+                // A per-target parameter: every row of the column has to be inside the bounds.
+                let row = match &e.kind {
+                    ExprKind::Cell { table, column, .. } => self
+                        .column_values(*table, *column)
+                        .into_iter()
+                        .find(|(_, v)| outside(*v)),
+                    _ => None,
+                };
+                let Some(v) = e.constant().or(row.as_ref().map(|(_, v)| *v)) else {
+                    return;
+                };
+                if !outside(v) {
                     return;
                 }
                 let unit = unit_suffix(&e.ty);
@@ -226,10 +291,14 @@ impl Checker<'_> {
                     (false, true) => format!("between {}{unit} and {}{unit}", b.lo, b.hi),
                     (true, true) => format!("above {}{unit} and at most {}{unit}", b.lo, b.hi),
                 };
+                let found = match row {
+                    Some((row, v)) => format!("{v}{unit} in row `{row}` of `{}`", e.text()),
+                    None => format!("`{}`", e.text()),
+                };
                 self.error(
                     codes::OUT_OF_BOUNDS,
                     e.span,
-                    format!("`{}` must be {rule}, found `{}`", p.name, e.text()),
+                    format!("`{}` must be {rule}, found {found}", p.name),
                 );
             }
             ValueKind::Range(lo, hi) => {
@@ -306,6 +375,7 @@ impl Checker<'_> {
                 };
                 let x = self.expr(e, false);
                 self.coerce(&x, &want, what);
+                self.number_cell(&x, what);
                 Self::of_expr(x)
             }
             (Ty::Str | Ty::Bases | Ty::Pattern, _) => {
@@ -372,8 +442,10 @@ impl Checker<'_> {
                 };
                 let lo = self.expr(start, false);
                 self.coerce(&lo, &want, what);
+                self.number_cell(&lo, what);
                 let hi = self.expr(end, false);
                 self.coerce(&hi, &want, what);
+                self.number_cell(&hi, what);
                 self.reversed(&lo, &hi, v.span);
                 Value {
                     span: v.span,
@@ -563,6 +635,10 @@ impl Checker<'_> {
                 let Some(ast::ExprKind::Call(c)) = expr.map(|e| &e.kind) else {
                     return self.mismatch(v, ty, what);
                 };
+                if c.plugin.is_some() {
+                    self.extern_misplaced(c);
+                    return error_value(v.span);
+                }
                 match builtins::lookup(&c.name.name) {
                     Some(sig) if names.contains(&sig.name) => {
                         let call = self.call(c.name.span, &c.args, c.span, sig);
@@ -604,7 +680,7 @@ impl Checker<'_> {
             }
             (Ty::Either(a, b), kind) => {
                 let fits = |t: &Ty| match (t, kind) {
-                    (Ty::Enum(_), _) => name.is_some(),
+                    (Ty::Enum(_) | Ty::Measure(_), _) => name.is_some(),
                     (Ty::List(_), ast::ValueKind::List(_)) => true,
                     (Ty::Call(_), ast::ValueKind::Expr(e)) => {
                         matches!(e.kind, ast::ExprKind::Call(_))
@@ -1082,6 +1158,10 @@ impl Checker<'_> {
     }
 
     fn call_expr(&mut self, c: &ast::Call, span: Span) -> Expr {
+        if c.plugin.is_some() {
+            self.extern_misplaced(c);
+            return Expr::error(span);
+        }
         let sig = match builtins::lookup(&c.name.name) {
             Some(sig) if sig.kind == Kind::SeqFn => sig,
             Some(sig) if sig.kind == Kind::Measurement => {
@@ -1226,6 +1306,7 @@ impl Checker<'_> {
             ast::BaseType::Seq => Type::Seq,
             ast::BaseType::Int => Type::Int,
             ast::BaseType::Float => Type::Float,
+            ast::BaseType::Quantity(unit) => Dim::of(unit).map_or(Type::Float, Type::Quantity),
         };
         let ty = match column.count {
             Some(n) => Type::List(Box::new(base_ty), Some(n)),
@@ -1245,28 +1326,82 @@ impl Checker<'_> {
         }
     }
 
-    fn slice(&mut self, base: &ast::Expr, start: &ast::Expr, end: &ast::Expr, span: Span) -> Expr {
-        let b = self.expr(base, true);
-        let mut position = |e: &ast::Expr| {
-            let (negative, number) = match &e.kind {
-                ast::ExprKind::Number(n) if !n.float => (false, Some(n)),
-                ast::ExprKind::Neg(inner) => match &inner.kind {
-                    ast::ExprKind::Number(n) if !n.float => (true, Some(n)),
-                    _ => (true, None),
-                },
-                _ => (false, None),
+    /// A slice position: a non-zero int literal, or an int column of a table (one value per
+    /// row). Returns the position and its possible values with the row each comes from.
+    fn slice_pos(&mut self, e: &ast::Expr) -> Option<(hir::Pos, RowValues)> {
+        const RULE: &str = "a slice position is an int literal or an int table column, 1-based (`1` is the first base, `-1` the last); there is no position 0";
+        if let ast::ExprKind::Field { base, name } = &e.kind {
+            let x = self.field(base, name, e.span);
+            let ExprKind::Cell {
+                table,
+                column,
+                text,
+            } = &x.kind
+            else {
+                if x.ty != Type::Error {
+                    self.error(codes::BAD_SLICE, e.span, RULE);
+                }
+                return None;
             };
-            let v = number.and_then(|n| self.int(n)).filter(|v| *v != 0);
-            if v.is_none() {
+            if x.ty != Type::Int {
                 self.error(
                     codes::BAD_SLICE,
                     e.span,
-                    "a slice position is an int literal, 1-based (`1` is the first base, `-1` the last); there is no position 0",
+                    format!("{RULE}; `{text}` is {}", article(&x.ty)),
                 );
+                return None;
             }
-            v.map(|v| if negative { -v } else { v })
+            let t = &self.tables[*table];
+            let values: Vec<(Option<usize>, i64)> = t
+                .rows
+                .iter()
+                .enumerate()
+                .filter_map(|(ri, r)| match r.cells.get(*column) {
+                    Some(hir::Cell::Int(v)) => Some((Some(ri), *v)),
+                    _ => None,
+                })
+                .collect();
+            // A row with a wrong cell was reported with the table.
+            if values.len() != t.rows.len() || values.is_empty() {
+                return None;
+            }
+            if let Some((Some(ri), _)) = values.iter().find(|(_, v)| *v == 0) {
+                let row = t.rows[*ri].name.clone();
+                self.error(
+                    codes::BAD_SLICE,
+                    e.span,
+                    format!("`{text}` is 0 in row `{row}`; positions are 1-based and there is no position 0"),
+                );
+                return None;
+            }
+            let pos = hir::Pos::Cell {
+                table: *table,
+                column: *column,
+                text: text.clone(),
+                min: values.iter().map(|(_, v)| *v).min().unwrap_or(0),
+                max: values.iter().map(|(_, v)| *v).max().unwrap_or(0),
+            };
+            return Some((pos, values));
+        }
+        let (negative, number) = match &e.kind {
+            ast::ExprKind::Number(n) if !n.float => (false, Some(n)),
+            ast::ExprKind::Neg(inner) => match &inner.kind {
+                ast::ExprKind::Number(n) if !n.float => (true, Some(n)),
+                _ => (true, None),
+            },
+            _ => (false, None),
         };
-        let (a, z) = (position(start), position(end));
+        let v = number.and_then(|n| self.int(n)).filter(|v| *v != 0);
+        if v.is_none() {
+            self.error(codes::BAD_SLICE, e.span, RULE);
+        }
+        let v = v.map(|v| if negative { -v } else { v })?;
+        Some((hir::Pos::Lit(v), vec![(None, v)]))
+    }
+
+    fn slice(&mut self, base: &ast::Expr, start: &ast::Expr, end: &ast::Expr, span: Span) -> Expr {
+        let b = self.expr(base, true);
+        let (a, z) = (self.slice_pos(start), self.slice_pos(end));
         if b.ty != Type::Seq {
             if b.ty != Type::Error {
                 let hint = if matches!(b.ty, Type::List(..)) {
@@ -1285,7 +1420,7 @@ impl Checker<'_> {
             }
             return Expr::error(span);
         }
-        let (Some(a), Some(z)) = (a, z) else {
+        let (Some((a, a_values)), Some((z, z_values))) = (a, z) else {
             return Expr::error(span);
         };
         let mut len = None;
@@ -1293,8 +1428,8 @@ impl Checker<'_> {
             let clamp = |n: u64| i64::try_from(n).unwrap_or(i64::MAX / 4).min(i64::MAX / 4);
             let (min, max) = (clamp(l.min), clamp(l.max));
             let mut inside = true;
-            for (v, e) in [(a, start), (z, end)] {
-                if v.abs() > min {
+            for (values, e) in [(&a_values, start), (&z_values, end)] {
+                if let Some((_, v)) = values.iter().find(|(_, v)| v.abs() > min) {
                     inside = false;
                     self.error(
                         codes::SLICE_BOUNDS,
@@ -1310,28 +1445,44 @@ impl Checker<'_> {
             if !inside {
                 return Expr::error(span);
             }
-            // Number of bases for the shortest and the longest base sequence.
-            let count = |n: i64| {
-                let from = if a < 0 { n + a + 1 } else { a };
-                let to = if z < 0 { n + z + 1 } else { z };
-                to - from + 1
-            };
-            let (c1, c2) = (count(min), count(max));
-            if c1 < 1 || c2 < 1 {
-                self.error(
-                    codes::BAD_SLICE,
-                    start.span.to(end.span),
-                    format!(
-                        "the slice is empty or reversed: position {a} is after position {z} in a sequence of {} nt",
-                        if c1 < 1 { min } else { max }
-                    ),
-                );
-                return Expr::error(span);
+            // Two columns of one table are read from the same row; otherwise every
+            // combination can occur.
+            let same_table = matches!(
+                (&a, &z),
+                (hir::Pos::Cell { table: t1, .. }, hir::Pos::Cell { table: t2, .. }) if t1 == t2
+            );
+            let mut range: Option<Len> = None;
+            for (ra, va) in &a_values {
+                for (rz, vz) in &z_values {
+                    if same_table && ra != rz {
+                        continue;
+                    }
+                    // Number of bases for the shortest and the longest base sequence.
+                    let count = |n: i64| {
+                        let from = if *va < 0 { n + va + 1 } else { *va };
+                        let to = if *vz < 0 { n + vz + 1 } else { *vz };
+                        to - from + 1
+                    };
+                    let (c1, c2) = (count(min), count(max));
+                    if c1 < 1 || c2 < 1 {
+                        self.error(
+                            codes::BAD_SLICE,
+                            start.span.to(end.span),
+                            format!(
+                                "the slice is empty or reversed: position {va} is after position {vz} in a sequence of {} nt",
+                                if c1 < 1 { min } else { max }
+                            ),
+                        );
+                        return Expr::error(span);
+                    }
+                    let one = Len {
+                        min: c1.min(c2) as u64,
+                        max: c1.max(c2) as u64,
+                    };
+                    range = Some(range.map_or(one, |r| r.union(one)));
+                }
             }
-            len = Some(Len {
-                min: c1.min(c2) as u64,
-                max: c1.max(c2) as u64,
-            });
+            len = range;
         }
         Expr {
             span,
@@ -1373,12 +1524,14 @@ impl Checker<'_> {
             }
             ast::CondKind::Compare { lhs, op, rhs } => {
                 let l = self.expr(lhs, false);
+                self.measured_side(&l);
                 let r = self.expr(rhs, false);
                 self.comparable(&l, &r);
                 hir::Cond::Compare(l, *op, r)
             }
             ast::CondKind::In { value, low, high } => {
                 let v = self.expr(value, false);
+                self.measured_side(&v);
                 let lo = self.expr(low, false);
                 let hi = self.expr(high, false);
                 self.comparable(&v, &lo);
@@ -1386,6 +1539,20 @@ impl Checker<'_> {
                 self.reversed(&lo, &hi, low.span.to(high.span));
                 hir::Cond::In(v, lo, hi)
             }
+        }
+    }
+
+    /// The left side of a comparison is a measurement; a table column goes on the right.
+    fn measured_side(&mut self, l: &Expr) {
+        if l.reads_number_cell() {
+            self.error(
+                codes::COLUMN_NOT_ALLOWED,
+                l.span,
+                format!(
+                    "the left side of a comparison is a measurement; write the table column `{}` on the right",
+                    l.text()
+                ),
+            );
         }
     }
 

@@ -74,6 +74,8 @@ codes! {
     MODIFICATION_SITE = "E0408", "two modifications at one site";
     MODIFICATION_POSITION = "E0409", "modification position outside the oligo";
     BAD_ALLOW_PAIR = "E0410", "`allow` pair names a sequence without a known span";
+    COLUMN_IN_WINDOWS = "E0411", "table column used as an argument of `windows`";
+    COLUMN_NOT_ALLOWED = "E0412", "number column used where a constant or a measurement is needed";
 
     // E0500-E0599: consistency.
     TARGET_SOURCE = "E0500", "target kind does not fit the source";
@@ -94,6 +96,18 @@ codes! {
     POSITION_OF = "E0515", "`start`/`end` of something that is not the site or a site part";
     INDEX_MISUSE = "E0516", "`index` used outside `part` and `oligo`";
 
+    // E0700-E0719: extern declarations and external calls (E0720-E0739: binding, below).
+    DUPLICATE_PLUGIN = "E0700", "plugin declared twice";
+    DUPLICATE_SIGNATURE = "E0701", "function declared twice in one plugin";
+    DUPLICATE_PARAMETER = "E0702", "parameter declared twice, or reserved";
+    EXTERN_PARAM_TYPE = "E0703", "parameter type not allowed in this signature";
+    EXTERN_DEFAULT = "E0704", "invalid default in an extern signature";
+    EXTERN_FLAG = "E0705", "flag repeated or not allowed for this kind of function";
+    UNKNOWN_PLUGIN = "E0710", "unknown plugin namespace";
+    UNKNOWN_PLUGIN_FUNCTION = "E0711", "unknown function of a plugin";
+    EXTERN_WRONG_KIND = "E0712", "external step used as a measurement, or the reverse";
+    EXTERN_NEEDS_REFERENCE = "E0713", "external function with the flag `reference` in a protocol without a reference";
+
     // W0001-W0999: warnings.
     UNUSED_MEASURE = "W0001", "measurement that nothing reads";
     UNUSED_PART = "W0002", "part that nothing reads";
@@ -104,4 +118,31 @@ codes! {
     LOCAL_TOO_SHORT = "W0007", "`method: local` on a sequence shorter than 22 nt";
     STRAND_ON_SENSE = "W0008", "`strand: both` or `antisense` on a sense sequence";
     IMPLAUSIBLE_UNIT = "W0009", "concentration with an implausible unit";
+    UNUSED_PLUGIN = "W0010", "plugin declared but never called";
+}
+
+/// Binding an `extern` block to an installed plugin (`uprobe-upl plugin check`, later `run`).
+/// These need the plugin registry and are not reported by `check`.
+pub mod binding {
+    pub const NOT_REGISTERED: &str = "E0720";
+    pub const MISSING_FUNCTION: &str = "E0721";
+    pub const SIGNATURE_MISMATCH: &str = "E0722";
+    pub const PLUGIN_FAILED: &str = "E0723";
+
+    /// Every binding code with its one-line title.
+    pub const ALL: &[(&str, &str)] = &[
+        (NOT_REGISTERED, "plugin not registered on this machine"),
+        (
+            MISSING_FUNCTION,
+            "function declared but not implemented by the installed plugin",
+        ),
+        (
+            SIGNATURE_MISMATCH,
+            "declared signature differs from the installed plugin",
+        ),
+        (
+            PLUGIN_FAILED,
+            "plugin did not start or did not answer the handshake",
+        ),
+    ];
 }

@@ -22,6 +22,7 @@ pub mod codes;
 pub mod explain;
 mod explicit;
 mod expr;
+mod externs;
 pub mod hir;
 pub mod util;
 

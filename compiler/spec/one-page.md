@@ -6,6 +6,7 @@ line breaks do not matter; `//` starts a comment. Full specification: `upl.md`.
 ```ebnf
 File   = "protocol" IDENT [STRING] { Decl } .
 Decl   = "reference" Name
+       | "extern" IDENT "{" { ("measure" IDENT Params "->" Type | "step" IDENT Params) { Flag } } "}"
        | "targets" "{" { ("gene" Name | "region" STRING | "sequence" Name "=" STRING)
                          { "with" IDENT Name } } "}"
        | "table" IDENT "(" IDENT ":" Type { "," IDENT ":" Type } ")" "{" { Name "=" "[" Cells "]" } "}"
@@ -17,8 +18,8 @@ Decl   = "reference" Name
        | "select" "{" { Call } "}"
        | "emit" IDENT { "," IDENT }
        | "summary" Args .
-Type   = ("seq" | "int" | "float") [ "[" INT "]" ] .      Name = IDENT | STRING .
-Call   = IDENT Args .   Args = "(" [ Arg { "," Arg } ] ")" .   Arg = [ IDENT ":" ] Value .
+Type   = ("seq" | "int" | "float" | UNIT) [ "[" INT "]" ] .   Name = IDENT | STRING .
+Call   = [ IDENT "." ] IDENT Args .   Args = "(" [ Arg { "," Arg } ] ")" .   Arg = [ IDENT ":" ] Value .
 Value  = Expr [ ".." Expr ] | IDENT QUANTITY [ ".." QUANTITY ] | IDENT ("ascending"|"descending")
        | "[" [ Value { "," Value } ] "]" | "{" [ Name ":" Value { "," Name ":" Value } ] "}" .
 Expr   = Unary { "+" Unary } .   Unary = ["-"] Postfix .
@@ -45,6 +46,11 @@ Rules that are easy to get wrong:
   List elements: `code.readouts[1]` is the first. `cycle(list, k)` counts round the list:
   `cycle(code.readouts, index + 1)`. There is no remainder operator.
 - `TABLE.column` reads the row the target binds with `with TABLE ROW`.
+- `extern P { measure f(s: seq, at: conditions, w: nt = 2 nt, mode: a | b = a) -> C  step g(by: measure, n: int) }`
+  declares functions of plugin `P` (flags after a signature: `heavy`, `reference`, `per_target`); call them as
+  `P.f(...)` in `measure` (extra argument `on_error: fail | drop`, default `drop`) and `P.g(...)` in `select`.
+- `int` and unit columns (`n: int`, `min_tm: C`) are per-target numbers: allowed as slice positions, select-step
+  arguments and the right side of a `require` comparison; not in `windows` or measurement arguments.
 - `index` (1, 2, 3, ... along each target after selection) may be used in `part`/`oligo` only;
   nothing that depends on it can be measured for `require` or `select`.
 - Measurement functions are called only in `measure`; `require` and `select` use the names.
@@ -53,7 +59,7 @@ Rules that are easy to get wrong:
 - `uprobe-upl check FILE` reports every static error with a code, a span and often a fix;
   `uprobe-upl explain FILE --json` shows every resolved default and static length.
   Unused `measure` (not in `summary` columns), `part`, `table` and `sample` are warnings.
-- Keywords cannot be names: `protocol reference targets gene region sequence with table
+- Keywords cannot be names: `protocol extern reference targets gene region sequence with table
   conditions sample site part oligo modify measure require select emit summary from and or not
   in ascending descending`.
 
@@ -97,7 +103,7 @@ select steps:
   take_uniform(n?, per_target?:, by: {m: weight}, seed: n, normalize = minmax, iterations = 1000)
                                                              normalize: minmax | zscore | none
   avoid_clusters(m, on_target: {"chr:s-e": ["chr:s-e"]}, density = 0.0001, upstream = 1_000_000 nt,
-                 downstream = 1_000_000 nt, overlap_target = true)   m: mapped_sites; genome source only
+                 downstream = 1_000_000 nt, overlap_target = true)   m: mapped_sites or [m1, m2]; genome source only
   order(m ascending, n descending)             isoform_coverage(min_probes = 1)   (last; evaluation only)
 summary(columns = every numeric measurement, stats = [count, mean, std, min, max], report = none,
         embed_raw = false)                     report: rna | dna | none; stats also: median q25 q75 range

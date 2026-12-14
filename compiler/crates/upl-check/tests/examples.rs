@@ -18,7 +18,7 @@ fn examples() -> Vec<(String, String)> {
         })
         .collect();
     out.sort();
-    assert_eq!(out.len(), 9);
+    assert_eq!(out.len(), 10);
     out
 }
 

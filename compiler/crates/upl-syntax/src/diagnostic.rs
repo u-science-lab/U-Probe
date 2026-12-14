@@ -28,6 +28,7 @@ pub mod codes {
     pub const BAD_COLUMN_TYPE: &str = "E0022";
     pub const BAD_CELL: &str = "E0023";
     pub const DUPLICATE_PROTOCOL: &str = "E0024";
+    pub const BAD_EXTERN_TYPE: &str = "E0025";
 
     pub const MISSING_DECLARATION: &str = "E0030";
     pub const REPEATED_DECLARATION: &str = "E0031";
@@ -60,6 +61,7 @@ pub mod codes {
         (BAD_COLUMN_TYPE, "unknown table column type"),
         (BAD_CELL, "invalid table cell"),
         (DUPLICATE_PROTOCOL, "protocol header repeated or not first"),
+        (BAD_EXTERN_TYPE, "unknown type in an extern signature"),
         (MISSING_DECLARATION, "required declaration missing"),
         (REPEATED_DECLARATION, "single declaration repeated"),
     ];

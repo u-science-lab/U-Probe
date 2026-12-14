@@ -172,7 +172,10 @@ pub struct Decl {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+// A file holds few declarations; boxing `Require` would buy nothing.
+#[allow(clippy::large_enum_variant)]
 pub enum DeclKind {
+    Extern(Extern),
     Reference(Reference),
     Targets(Targets),
     Table(Table),
@@ -193,6 +196,7 @@ impl DeclKind {
     /// The keyword that starts the declaration.
     pub fn keyword(&self) -> &'static str {
         match self {
+            DeclKind::Extern(_) => "extern",
             DeclKind::Reference(_) => "reference",
             DeclKind::Targets(_) => "targets",
             DeclKind::Table(_) => "table",
@@ -213,20 +217,21 @@ impl DeclKind {
     /// Position of the declaration kind in the `Decl` production: the canonical order.
     pub fn rank(&self) -> u8 {
         match self {
-            DeclKind::Reference(_) => 0,
-            DeclKind::Targets(_) => 1,
-            DeclKind::Table(_) => 2,
-            DeclKind::Conditions(_) => 3,
-            DeclKind::Sample(_) => 4,
-            DeclKind::Site(_) => 5,
-            DeclKind::Part(_) => 6,
-            DeclKind::Oligo(_) => 7,
-            DeclKind::Modify(_) => 8,
-            DeclKind::Measure(_) => 9,
-            DeclKind::Require(_) => 10,
-            DeclKind::Select(_) => 11,
-            DeclKind::Emit(_) => 12,
-            DeclKind::Summary(_) => 13,
+            DeclKind::Extern(_) => 0,
+            DeclKind::Reference(_) => 1,
+            DeclKind::Targets(_) => 2,
+            DeclKind::Table(_) => 3,
+            DeclKind::Conditions(_) => 4,
+            DeclKind::Sample(_) => 5,
+            DeclKind::Site(_) => 6,
+            DeclKind::Part(_) => 7,
+            DeclKind::Oligo(_) => 8,
+            DeclKind::Modify(_) => 9,
+            DeclKind::Measure(_) => 10,
+            DeclKind::Require(_) => 11,
+            DeclKind::Select(_) => 12,
+            DeclKind::Emit(_) => 13,
+            DeclKind::Summary(_) => 14,
         }
     }
 
@@ -240,11 +245,131 @@ impl DeclKind {
             DeclKind::Part(d) | DeclKind::Oligo(d) => &d.from,
             DeclKind::Measure(d) => &d.from,
             DeclKind::Require(d) => &d.from,
-            DeclKind::Targets(_)
+            DeclKind::Extern(_)
+            | DeclKind::Targets(_)
             | DeclKind::Select(_)
             | DeclKind::Emit(_)
             | DeclKind::Summary(_) => &[],
         }
+    }
+}
+
+/// `"extern" IDENT "{" { ExternSig } "}"`: the interface of a plugin (`upl.md` section 15).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Extern {
+    pub name: Ident,
+    pub sigs: Vec<ExternSig>,
+    /// Comments before the closing brace.
+    pub dangling: Vec<Comment>,
+}
+
+/// One signature of an `extern` block:
+/// `"measure" IDENT "(" Params ")" "->" RetType { Flag }` or `"step" IDENT "(" Params ")" { Flag }`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ExternSig {
+    pub span: Span,
+    pub trivia: Trivia,
+    pub kind: SigKind,
+    pub name: Ident,
+    pub params: Vec<Param>,
+    /// The result type; `Some` exactly for a `measure`.
+    pub ret: Option<PType>,
+    /// Flags as written, in source order.
+    pub flags: Vec<Flag>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum SigKind {
+    Measure,
+    Step,
+}
+
+impl SigKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SigKind::Measure => "measure",
+            SigKind::Step => "step",
+        }
+    }
+}
+
+/// `Param = IDENT ":" PType [ "=" Default ]`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Param {
+    pub span: Span,
+    pub name: Ident,
+    pub ty: PType,
+    /// The static default: a word, a number or a quantity (optionally negated).
+    pub default: Option<Expr>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PType {
+    pub span: Span,
+    pub kind: PTypeKind,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub enum PTypeKind {
+    Seq,
+    Int,
+    Float,
+    Bool,
+    /// A quantity of the unit's dimension, delivered in this unit.
+    Unit(Unit),
+    Conditions,
+    /// The values of a measurement (steps only).
+    Measure,
+    /// A closed set of two or more words.
+    Words(Vec<Ident>),
+}
+
+impl PType {
+    /// The canonical text of the type.
+    pub fn text(&self) -> String {
+        match &self.kind {
+            PTypeKind::Seq => "seq".to_string(),
+            PTypeKind::Int => "int".to_string(),
+            PTypeKind::Float => "float".to_string(),
+            PTypeKind::Bool => "bool".to_string(),
+            PTypeKind::Unit(u) => u.as_str().to_string(),
+            PTypeKind::Conditions => "conditions".to_string(),
+            PTypeKind::Measure => "measure".to_string(),
+            PTypeKind::Words(words) => {
+                let words: Vec<&str> = words.iter().map(|w| w.name.as_str()).collect();
+                words.join(" | ")
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Flag {
+    pub span: Span,
+    pub kind: FlagKind,
+}
+
+/// The flags of an extern signature; the order of the variants is the canonical order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+pub enum FlagKind {
+    Heavy,
+    Reference,
+    PerTarget,
+}
+
+impl FlagKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            FlagKind::Heavy => "heavy",
+            FlagKind::Reference => "reference",
+            FlagKind::PerTarget => "per_target",
+        }
+    }
+
+    pub fn lookup(word: &str) -> Option<FlagKind> {
+        [FlagKind::Heavy, FlagKind::Reference, FlagKind::PerTarget]
+            .into_iter()
+            .find(|f| f.as_str() == word)
     }
 }
 
@@ -319,6 +444,8 @@ pub enum BaseType {
     Seq,
     Int,
     Float,
+    /// A quantity column: plain numbers in this unit (`min_tm: C`).
+    Quantity(Unit),
 }
 
 impl BaseType {
@@ -327,6 +454,7 @@ impl BaseType {
             BaseType::Seq => "seq",
             BaseType::Int => "int",
             BaseType::Float => "float",
+            BaseType::Quantity(unit) => unit.as_str(),
         }
     }
 }
@@ -424,7 +552,10 @@ pub struct Summary {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Call {
+    /// From the plugin namespace, if any, to the closing parenthesis.
     pub span: Span,
+    /// The plugin namespace of an external call, `nupack` in `nupack.complex_dg(...)`.
+    pub plugin: Option<Ident>,
     pub name: Ident,
     pub args: Args,
 }

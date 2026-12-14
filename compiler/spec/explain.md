@@ -22,10 +22,15 @@ Object keys are printed in alphabetical order.
 | `protocol` | `{"name", "description"}`; `description` is `null` when absent |
 | `reference` | `{"name", "from"}` |
 | `targets` | array of TARGET, in source order |
+| `plugins` | array of PLUGIN, one per `extern` block in source order; always present, empty without plugins |
 | `declarations` | array of DECLARATION in dependency order (below) |
 | `after_binding` | array of FACT: what is known only after binding to a reference |
 
 `from` is everywhere the array of source strings of the `from` clauses (empty when none).
+
+PLUGIN: `{"name", "functions"}`; `functions` is an array of `{"kind": "measure" | "step", "name",
+"signature", "used"}` with the signature in the one-line canonical form (the text compared with
+the installed plugin at binding) and `used` telling whether the protocol calls the function.
 
 TARGET: `{"kind": "gene" | "region" | "sequence", "name", "sequence", "bindings", "from"}`.
 `name` is the gene name, the region text or the name of a literal sequence; `sequence` is the
@@ -43,12 +48,19 @@ Order: tables, conditions and samples in source order; the site; then every `par
 | `conditions`, `sample` | `name`, `args` (array of ARG), `from` |
 | `site` | `function` (`windows`), `source` (`genome`, `mrna`, `cds`, `utr`, `literal`), `args`, `length` (LENGTH of the window), `parts`: array of `{"name", "declared", "length"}`, `from` |
 | `part`, `oligo` | `name`, `expr` (canonical text), `type` (`seq`), `length` (LENGTH), `index_dependent`, `reads` (names of the declarations the expression reads), `from`; an `oligo` also has `emitted` (always `true` in a valid protocol) |
-| `measure` | `name`, `function`, `type` (scalar type of the column), `args`, `index_dependent`, `reads`, `from` |
+| `measure` | `name`, `function` (`plugin.name` for an external one), `type` (scalar type of the column), `args`, `index_dependent`, `reads`, `from`; an external measurement also has `external` (below) |
 | `modify` | `name` (the oligo), `args`, `from` |
 | `require` | `condition` (canonical text), `reads`, `from` |
-| `select` | `steps`: array of `{"step", "args", "from"}`, in execution order. Absent when the protocol has no `select`. |
+| `select` | `steps`: array of `{"step", "args", "from"}`, in execution order; an external step also has `external`. Absent when the protocol has no `select`. |
 | `emit` | `oligos`: names in `emit` order (the unit) |
 | `summary` | `args`, `written`: `false` when the source has no `summary` declaration (then every argument is defaulted) |
+
+`external` is present only on calls of plugin functions: `{"plugin", "function", "signature",
+"cost": "medium" | "heavy", "needs_reference"}` plus `on_error` (`"drop"` or `"fail"`) on a
+measurement and `per_target` on a step. The text form marks the same calls with
+`[external: plugin NAME, COST]`. Table column types are printed as written, units included
+(`C`, `nt`); a slice by a table column appears in `expr` as written and its `length` is the
+range over all rows.
 
 LENGTH is `{"min", "max"}` in nt, both included; `min == max` for an exact length. For a site
 part, `declared` is the range written in `parts:` and `length` the range that is possible given
@@ -98,6 +110,7 @@ FACT: `{"fact", "subject", "text"}`. `fact` is a stable identifier, `subject` wh
 | `gene_biotypes` | reference | a `mapped_genes` with `exempt` |
 | `isoform_sets` | reference | `isoform_coverage` |
 | `on_target_regions` | `avoid_clusters` | `avoid_clusters` |
+| `plugin_installed` | plugin | every `extern` block: the plugin is registered and reports the declared signatures |
 | `measurement_values` | `measure` | always: every measurement value, `require` outcome and selection result |
 
 ## Related commands

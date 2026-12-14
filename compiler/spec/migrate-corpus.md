@@ -77,13 +77,14 @@ YAML (`...` elisions), four elide parts that their templates name, one reads an 
 ## Not expressible in UPL
 
 Found while translating; reported as `M0034` (or the listed code), with a proposed change of
-the language. None occurs in the corpus above.
+the language. None occurs in the corpus above. Two proposals have been adopted and now
+translate exactly.
 
 | 0.7.0 feature | Migration | Proposal |
 |---|---|---|
-| `avoid_otp` pools the genome hits of every `mapped_sites` attribute (the generated DNA attributes hold one per probe part). | `M0034` warning: `avoid_clusters` is written on the first, with a `TODO(migrate)` comment. | Let `avoid_clusters` take one or more `mapped_sites` measurements, as `pool_limit` does. |
+| `avoid_otp` pools the genome hits of every `mapped_sites` attribute (the generated DNA attributes hold one per probe part). | Exact since `avoid_clusters` takes a list: `avoid_clusters([sites_a, sites_b], ...)`. No diagnostic. | Adopted (`upl.md` D30). |
 | `avoid_otp.<target>.search_range` that is not `[-upstream, downstream]` (both bounds on one side, or fractional). | `M0034` error. | None; a window that does not contain the hit is not meaningful. Keep as an error. |
 | `cross_hybridization` over probes that read `probe_index` (rotating readouts): 0.7.0 aligns the sequences built under extraction-order numbering. | `M0014` warning per sequence, `M0034` error when none is left. | Allow index-dependent sequences in `cross_hybridization(oligos:)` when the step comes after the last step that removes units, or let it take the index-independent parts (`oligos: [probe_binding]`) and say so in the guide. |
 | A template or literal that is the empty sequence (`template: ""`). | `M0034` error. | None needed; an empty part can be left out. |
-| A number of the `encoding` table used as a slice bound or list index (`target_region[0:encoding[target]['n']]`). | `M0025` error (row 23 of `yaml-mapping.md` covers "arbitrary YAML values"). | If per-target lengths are wanted: allow `int` table cells as slice bounds, checked against the minimum over the rows. |
+| A number of the `encoding` table used as a slice bound or list index (`target_region[0:encoding[target]['n']]`). | Exact for an integer column used as a positive slice end (`site[1 .. encoding.n]`), a negative slice start (`site[encoding.tail .. -1]`) or a list index within the list (`cycle(encoding.RO, encoding.pick + 1)`). Still `M0024`: a 0-based start (`+ 1` is needed) or a negative end (`- 1`) read from the table, in any row; `M0012`: an index outside the list; `M0025`: a non-integer number. | Adopted for `int` and unit columns (`upl.md` D31). Slice positions take no arithmetic, so the two shifted cases stay errors; the table can store the 1-based position. |
 | A slice whose bound exceeds the window (Python clips it). | `M0099` error quoting the checker (row 22). | None; the clipped form can be written exactly. |

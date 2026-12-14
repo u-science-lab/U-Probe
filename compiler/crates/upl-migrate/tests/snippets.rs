@@ -910,3 +910,75 @@ fn every_code_is_documented() {
         );
     }
 }
+
+#[test]
+fn avoid_otp_pools_every_mapped_sites_attribute() {
+    // 0.7.0 pools the hits of all mapped_sites attributes; `avoid_clusters` takes the list.
+    let m = dna(&[
+        ("attributes", "attributes:\n  sites: {target: p.b, type: mapped_sites, aligner: bowtie2}\n  whole: {target: p, type: mapped_sites, aligner: bowtie2}"),
+        ("post_process", "post_process:\n  avoid_otp:\n    chr1:1000-90000: {target_regions: ['chr1:1000-90000']}"),
+        ("summary", "summary: {report_name: dna_report, attributes: []}"),
+    ]);
+    assert_has(
+        &m,
+        &["avoid_clusters([sites, whole], on_target: {\"chr1:1000-90000\": [\"chr1:1000-90000\"]})"],
+    );
+    assert!(!has(&m, "M0034") && m.exact, "{}", m.render("t"));
+    assert!(!upl(&m).contains("TODO"));
+}
+
+#[test]
+fn encoding_integers_as_slice_bounds_and_list_indices() {
+    const ENCODING: &str = "encoding:\n  GAPDH: {RO: [AAAA, CCCC, GGGG], n: 20, tail: -12, pick: 2, last: -1}\n  ACTB: {RO: [TTTT, ACAC, GTGT], n: 25, tail: -9, pick: 0, last: -3}";
+    let probes = |b: &str| {
+        format!("probes:\n  p:\n    template: '{{b}}'\n    parts:\n      b: {{expr: \"{b}\"}}")
+    };
+    let run_b = |b: &str| {
+        run(&[
+            ("targets", "targets: [GAPDH, ACTB]"),
+            ("encoding", ENCODING),
+            ("probes", &probes(b)),
+        ])
+    };
+    // A positive end: Python `[0:n]` and UPL `[1 .. n]` name the same last base.
+    let m = run_b("rc(target_region[0:encoding[target]['n']])");
+    assert_has(
+        &m,
+        &[
+            "table encoding(RO: seq[3], n: int, tail: int, pick: int, last: int)",
+            "oligo p = rc(site[1 .. encoding.n])",
+        ],
+    );
+    assert!(m.exact, "{}", m.render("t"));
+    let m = run_b("target_region[3:encoding[target]['n']]");
+    assert_has(&m, &["oligo p = site[4 .. encoding.n]"]);
+    // A negative start is the same position in both.
+    let m = run_b("target_region[encoding[target]['tail']:]");
+    assert_has(&m, &["oligo p = site[encoding.tail .. -1]"]);
+    assert!(m.exact, "{}", m.render("t"));
+    // A 0-based list index is `cycle(list, k + 1)`, also from the end.
+    let m = run_b("encoding[target]['RO'][encoding[target]['pick']]");
+    assert_has(&m, &["oligo p = cycle(encoding.RO, encoding.pick + 1)"]);
+    assert!(m.exact, "{}", m.render("t"));
+    let m = run_b("encoding[target]['RO'][encoding[target]['last']]");
+    assert_has(&m, &["oligo p = cycle(encoding.RO, encoding.last + 1)"]);
+    assert!(m.exact, "{}", m.render("t"));
+    // A row named explicitly is a constant.
+    let m = run_b("target_region[0:encoding['ACTB']['n']]");
+    assert_has(&m, &["oligo p = site[1 .. 25]"]);
+
+    // What still has no UPL form: a 0-based start, a negative end, an index outside the list,
+    // a bound beyond the window (caught by the checker).
+    let m = run_b("target_region[encoding[target]['pick']:]");
+    assert!(m.output.is_none() && has(&m, "M0024"), "{}", m.render("t"));
+    let m = run_b("target_region[0:encoding[target]['tail']]");
+    assert!(m.output.is_none() && has(&m, "M0024"), "{}", m.render("t"));
+    let m = run_b("encoding[target]['RO'][encoding[target]['n']]");
+    assert!(m.output.is_none() && has(&m, "M0012"), "{}", m.render("t"));
+    let m = run(&[
+        ("targets", "targets: [GAPDH, ACTB]"),
+        ("encoding", &ENCODING.replace("n: 25", "n: 31")),
+        ("probes", &probes("target_region[0:encoding[target]['n']]")),
+    ]);
+    assert!(m.output.is_none() && has(&m, "M0099"), "{}", m.render("t"));
+}

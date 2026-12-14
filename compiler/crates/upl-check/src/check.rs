@@ -12,6 +12,7 @@ use upl_syntax::{Diagnostic, Span};
 
 pub const KEYWORDS: &[&str] = &[
     "protocol",
+    "extern",
     "reference",
     "targets",
     "gene",
@@ -56,6 +57,18 @@ pub(crate) struct Ctx {
     pub pre_selection: bool,
 }
 
+/// Whether a number argument may be a table column (a per-target parameter).
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum Cells {
+    /// Select steps, sequence functions, the right-hand side of a comparison.
+    #[default]
+    Allowed,
+    /// `windows` and its source: not in this version.
+    Windows,
+    /// Measurements and records: the argument is one constant for the whole protocol.
+    Constant,
+}
+
 #[derive(Default)]
 pub(crate) struct Deps {
     pub reads: Vec<DeclRef>,
@@ -87,6 +100,10 @@ pub(crate) struct Checker<'a> {
     pub in_default: u32,
     pub inserts: Vec<Insert>,
     emitted: HashSet<&'a str>,
+    pub cells: Cells,
+    pub plugins: Vec<crate::externs::Plugin>,
+    pub used_plugins: HashSet<usize>,
+    pub has_reference: bool,
 }
 
 pub(crate) fn froms(from: &[ast::From]) -> Vec<String> {
@@ -314,36 +331,17 @@ impl<'a> Checker<'a> {
             let saved = std::mem::take(&mut self.ctx);
             self.deps.push(Deps::default());
             let c = &m.call;
-            let sig = match builtins::lookup(&c.name.name) {
-                Some(sig) if sig.kind == Kind::Measurement => Some(sig),
-                Some(sig) => {
-                    self.error(
-                        codes::WRONG_CALL_KIND,
-                        c.name.span,
-                        format!(
-                            "`{}` is {}; `measure` needs a measurement function",
-                            sig.name,
-                            sig.kind.describe()
-                        ),
-                    );
-                    None
-                }
-                None => {
-                    let names = builtins::names(&[Kind::Measurement]);
-                    self.unknown(
-                        codes::UNKNOWN_FUNCTION,
-                        c.name.span,
-                        "measurement function",
-                        &c.name.name,
-                        &names,
-                        false,
-                    );
-                    None
-                }
+            let external = c
+                .plugin
+                .as_ref()
+                .map(|_| self.extern_call(c, ast::SigKind::Measure));
+            let (sig, info) = match external {
+                Some(found) => found.unzip(),
+                None => (self.measurement_sig(c), None),
             };
             let (call, ty) = match sig {
                 Some(sig) => {
-                    let call = self.call(c.name.span, &c.args, c.span, sig);
+                    let mut call = self.call(c.name.span, &c.args, c.span, sig);
                     let ty = match sig.result {
                         builtins::Res::Int => Type::Int,
                         builtins::Res::Float => Type::Float,
@@ -353,7 +351,10 @@ impl<'a> Checker<'a> {
                             .arg("m")
                             .map_or(Type::Error, |a| a.value.ty.scalar().clone()),
                     };
-                    self.measure_rules(&call, c.name.span);
+                    match info {
+                        Some(info) => self.extern_rules(&mut call, info, c.name.span),
+                        None => self.measure_rules(&call, c.name.span),
+                    }
                     (call, ty)
                 }
                 None => (
@@ -362,6 +363,7 @@ impl<'a> Checker<'a> {
                         name: "",
                         kind: Kind::Measurement,
                         args: Vec::new(),
+                        external: None,
                     },
                     Type::Error,
                 ),
@@ -391,6 +393,37 @@ impl<'a> Checker<'a> {
         match &self.measures[i] {
             Slot::Done(m) => Some(m),
             _ => None,
+        }
+    }
+
+    /// The built-in measurement function that a `measure` declaration calls.
+    fn measurement_sig(&mut self, c: &ast::Call) -> Option<&'static Sig> {
+        match builtins::lookup(&c.name.name) {
+            Some(sig) if sig.kind == Kind::Measurement => Some(sig),
+            Some(sig) => {
+                self.error(
+                    codes::WRONG_CALL_KIND,
+                    c.name.span,
+                    format!(
+                        "`{}` is {}; `measure` needs a measurement function",
+                        sig.name,
+                        sig.kind.describe()
+                    ),
+                );
+                None
+            }
+            None => {
+                let names = builtins::names(&[Kind::Measurement]);
+                self.unknown(
+                    codes::UNKNOWN_FUNCTION,
+                    c.name.span,
+                    "measurement function",
+                    &c.name.name,
+                    &names,
+                    false,
+                );
+                None
+            }
         }
     }
 
@@ -921,7 +954,7 @@ impl<'a> Checker<'a> {
                 let v = self.int(number)?;
                 Some(hir::Cell::Int(if *negative { -v } else { v }))
             }
-            (CellKind::Number { negative, number }, BaseType::Float) => {
+            (CellKind::Number { negative, number }, BaseType::Float | BaseType::Quantity(_)) => {
                 let v: f64 = number.text.replace('_', "").parse().ok()?;
                 Some(hir::Cell::Float(if *negative { -v } else { v }))
             }
@@ -1042,6 +1075,10 @@ impl<'a> Checker<'a> {
 
     fn site(&mut self, decl: &'a ast::Decl, site: &'a ast::Site) {
         let c = &site.call;
+        if c.plugin.is_some() {
+            self.extern_misplaced(c);
+            return;
+        }
         let sig = match builtins::lookup(&c.name.name) {
             Some(sig) if sig.kind == Kind::Windows => sig,
             Some(sig) => {
@@ -1334,49 +1371,48 @@ impl<'a> Checker<'a> {
         at_most_one: &HashSet<usize>,
     ) -> Option<hir::Step> {
         let c = &s.call;
-        let sig = match builtins::lookup(&c.name.name) {
-            Some(sig) if sig.kind == Kind::Step => sig,
-            Some(sig) => {
-                self.error(
-                    codes::WRONG_CALL_KIND,
-                    c.name.span,
-                    format!(
-                        "`{}` is {}, not a select step",
-                        sig.name,
-                        sig.kind.describe()
-                    ),
-                );
-                return None;
-            }
-            None => {
-                let names = builtins::names(&[Kind::Step]);
-                self.unknown(
-                    codes::UNKNOWN_FUNCTION,
-                    c.name.span,
-                    "select step",
-                    &c.name.name,
-                    &names,
-                    false,
-                );
-                return None;
-            }
+        let (sig, info) = if c.plugin.is_some() {
+            let (sig, info) = self.extern_call(c, ast::SigKind::Step)?;
+            (sig, Some(info))
+        } else {
+            (self.step_sig(c)?, None)
         };
         self.ctx = Ctx {
             pre_selection: true,
             ..Ctx::default()
         };
-        let call = self.call(c.name.span, &c.args, c.span, sig);
+        let mut call = self.call(c.name.span, &c.args, c.span, sig);
+        if let Some(info) = info {
+            self.extern_rules(&mut call, info, c.name.span);
+            return Some(hir::Step {
+                call,
+                from: froms(&s.from),
+            });
+        }
         let source = self.site.as_ref().map(|s| s.source);
         let gene_source = source.is_none_or(|s| matches!(s, "mrna" | "cds" | "utr"));
         match call.name {
-            "avoid_clusters" if source.is_some_and(|s| s != "genome") => self.error(
-                codes::STEP_SOURCE,
-                c.name.span,
-                format!(
-                    "`avoid_clusters` works on genome positions and needs the `genome` source; the site uses `{}`",
-                    source.unwrap_or("")
-                ),
-            ),
+            "avoid_clusters" => {
+                if source.is_some_and(|s| s != "genome") {
+                    self.error(
+                        codes::STEP_SOURCE,
+                        c.name.span,
+                        format!(
+                            "`avoid_clusters` works on genome positions and needs the `genome` source; the site uses `{}`",
+                            source.unwrap_or("")
+                        ),
+                    );
+                }
+                if let Some(m) = call.arg("m") {
+                    if matches!(&m.value.kind, hir::ValueKind::List(items) if items.is_empty()) {
+                        self.error(
+                            codes::STEP_ARGUMENTS,
+                            m.value.span,
+                            "`avoid_clusters` needs at least one `mapped_sites` measurement",
+                        );
+                    }
+                }
+            }
             "isoform_coverage" => {
                 if !last {
                     self.error(
@@ -1406,9 +1442,11 @@ impl<'a> Checker<'a> {
                 }
                 if let Some(by) = call.arg("by") {
                     if let hir::ValueKind::Map(entries) = &by.value.kind {
-                        let positive = entries
-                            .iter()
-                            .any(|(_, v)| v.expr().and_then(hir::Expr::constant).is_none_or(|w| w > 0.0));
+                        let positive = entries.iter().any(|(_, v)| {
+                            v.expr()
+                                .and_then(hir::Expr::constant)
+                                .is_none_or(|w| w > 0.0)
+                        });
                         if !positive {
                             self.error(
                                 codes::STEP_ARGUMENTS,
@@ -1421,10 +1459,17 @@ impl<'a> Checker<'a> {
             }
             "order" => {
                 for key in call.args_named("key") {
-                    let hir::ValueKind::SortKey { measure, name, descending: true } = &key.value.kind else {
+                    let hir::ValueKind::SortKey {
+                        measure,
+                        name,
+                        descending: true,
+                    } = &key.value.kind
+                    else {
                         continue;
                     };
-                    let Slot::Done(m) = &self.measures[*measure] else { continue };
+                    let Slot::Done(m) = &self.measures[*measure] else {
+                        continue;
+                    };
                     if builtins::LOWER_IS_BETTER.contains(&m.call.name) {
                         let message = format!(
                             "`{name}` is a `{}` measurement, where lower is better; `descending` puts the worst first",
@@ -1440,7 +1485,11 @@ impl<'a> Checker<'a> {
             }
             "pool_limit" => {
                 for m in call.args_named("m") {
-                    if let Some(hir::ExprKind::Ref { decl: DeclRef::Measure(i), name }) = m.value.expr().map(|e| &e.kind) {
+                    if let Some(hir::ExprKind::Ref {
+                        decl: DeclRef::Measure(i),
+                        name,
+                    }) = m.value.expr().map(|e| &e.kind)
+                    {
                         if at_most_one.contains(i) {
                             self.diags.push(Diagnostic::warning(
                                 codes::POOL_LIMIT_NO_EFFECT,
@@ -1467,6 +1516,37 @@ impl<'a> Checker<'a> {
             call,
             from: froms(&s.from),
         })
+    }
+
+    /// The built-in step that an entry of `select` calls.
+    fn step_sig(&mut self, c: &ast::Call) -> Option<&'static Sig> {
+        match builtins::lookup(&c.name.name) {
+            Some(sig) if sig.kind == Kind::Step => Some(sig),
+            Some(sig) => {
+                self.error(
+                    codes::WRONG_CALL_KIND,
+                    c.name.span,
+                    format!(
+                        "`{}` is {}, not a select step",
+                        sig.name,
+                        sig.kind.describe()
+                    ),
+                );
+                None
+            }
+            None => {
+                let names = builtins::names(&[Kind::Step]);
+                self.unknown(
+                    codes::UNKNOWN_FUNCTION,
+                    c.name.span,
+                    "select step",
+                    &c.name.name,
+                    &names,
+                    false,
+                );
+                None
+            }
+        }
     }
 
     /// Check 17: an `allow` operand is an oligo, or a part that is a `+` operand of an emitted oligo.
@@ -1591,6 +1671,10 @@ pub fn check(file: &ast::File) -> Checked {
         in_default: 0,
         inserts: Vec::new(),
         emitted: HashSet::new(),
+        cells: Cells::default(),
+        plugins: Vec::new(),
+        used_plugins: HashSet::new(),
+        has_reference: false,
     };
     let protocol = c.run(file);
     let mut diagnostics = c.diags;
@@ -1643,6 +1727,8 @@ impl<'a> Checker<'a> {
             }
         }
         let find = |want: &str| file.decls.iter().find(|d| d.kind.keyword() == want);
+        self.has_reference = find("reference").is_some();
+        self.externs(file);
 
         // Pass 2: tables, targets, records, site.
         for (decl, t) in &a_tables {
@@ -1826,6 +1912,8 @@ impl<'a> Checker<'a> {
             self.diags.push(Diagnostic::warning(code, span, message));
         }
 
+        let plugins = self.finish_plugins();
+
         let done = |slot: Slot<hir::Sequence>| match slot {
             Slot::Done(s) => Some(s),
             _ => None,
@@ -1853,6 +1941,7 @@ impl<'a> Checker<'a> {
                 name: reference.name.text().to_string(),
                 from: froms(&reference.from),
             },
+            plugins,
             targets: std::mem::take(&mut self.targets),
             tables: std::mem::take(&mut self.tables),
             conditions: std::mem::take(&mut self.conditions),

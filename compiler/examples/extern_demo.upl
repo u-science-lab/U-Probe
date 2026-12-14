@@ -1,0 +1,51 @@
+// External measurements and a selection step from a plugin, with per-target parameters.
+// The plugin is compiler/python/examples/demo_plugin.py; its interface below is what
+// `uprobe-upl plugin describe demo` prints. `check` and `explain` need no plugin installed;
+// to run, register it once: uprobe-upl plugin add demo -- python3 python/examples/demo_plugin.py
+
+protocol extern_demo "Single oligos scored and thinned by the demo plugin"
+
+extern demo {
+  measure gc_skew(s: seq) -> float
+  measure toy_tm(s: seq, at: conditions, model: basic | salt = basic) -> C
+  measure pair_score(a: seq, b: seq, window: nt = 2 nt) -> int heavy
+  step    thin(by: measure, keep_every: int, seed: int)
+}
+
+reference hg38
+
+targets {
+  gene GAPDH with panel abundant
+  gene TFRC with panel rare
+}
+
+// Per-target parameters: the number of probes, the Tm floor and the length of the binding part.
+table panel(count: int, min_tm: C, binding: int) {
+  abundant = [24, 50, 30]
+  rare = [48, 46.5, 36]
+}
+
+conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 2.6 nM, formamide: 10 %)
+
+site = windows(mrna(transcripts: mane), length: 40 nt, parts: [left 20 nt, right 20 nt])
+
+part binding = rc(site)[1 .. panel.binding]
+
+oligo probe = binding + "TTTT"
+
+measure skew = demo.gc_skew(site)
+measure tm_est = demo.toy_tm(binding, at: hyb, model: salt)
+// A failure of the plugin on one candidate stops the run instead of dropping the candidate.
+measure hairpin = demo.pair_score(site.left, site.right, on_error: fail)
+
+require skew in -0.3 .. 0.3
+require tm_est >= panel.min_tm
+require hairpin <= 2
+
+select {
+  spacing(2 nt)
+  demo.thin(by: tm_est, keep_every: 2, seed: 7)
+  take_evenly(panel.count)
+}
+
+emit probe

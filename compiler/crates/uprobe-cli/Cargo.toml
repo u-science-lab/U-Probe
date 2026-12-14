@@ -1,6 +1,6 @@
 [package]
 name = "uprobe-cli"
-description = "Command line of the U-Probe compiler (parse, fmt, check, explain)"
+description = "Command line of the U-Probe compiler (parse, fmt, check, explain, migrate, plugin)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -13,5 +13,6 @@ path = "src/main.rs"
 upl-syntax = { path = "../upl-syntax" }
 upl-check = { path = "../upl-check" }
 upl-migrate = { path = "../upl-migrate" }
+upl-plugin = { path = "../upl-plugin" }
 clap.workspace = true
 serde_json.workspace = true

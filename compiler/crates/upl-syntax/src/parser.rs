@@ -508,6 +508,7 @@ impl Parser<'_> {
         };
         self.bump();
         let kind = match kw {
+            Kw::Extern => DeclKind::Extern(self.extern_block()?),
             Kw::Reference => {
                 let name = self.name("a reference name")?;
                 DeclKind::Reference(Reference {
@@ -751,17 +752,23 @@ impl Parser<'_> {
         self.expect(&TokenKind::Colon, "`:` and the column type")?;
         let ty_span = self.span();
         let base = match (self.kind(), self.text(ty_span)) {
-            (TokenKind::Ident, "seq") => BaseType::Seq,
-            (TokenKind::Ident, "int") => BaseType::Int,
-            (TokenKind::Ident, "float") => BaseType::Float,
-            _ => {
-                let message = format!(
-                    "expected a column type (`seq`, `int` or `float`), found {}",
-                    self.found()
-                );
-                self.error(codes::BAD_COLUMN_TYPE, ty_span, message);
-                return Err(());
-            }
+            (TokenKind::Ident, "seq") => Some(BaseType::Seq),
+            (TokenKind::Ident, "int") => Some(BaseType::Int),
+            (TokenKind::Ident, "float") => Some(BaseType::Float),
+            (TokenKind::KcalPerMol, _) => Some(BaseType::Quantity(Unit::KcalPerMol)),
+            (TokenKind::Ident, word) => Unit::ALL
+                .into_iter()
+                .find(|u| u.as_str() == word)
+                .map(BaseType::Quantity),
+            _ => None,
+        };
+        let Some(base) = base else {
+            let message = format!(
+                "expected a column type (`seq`, `int`, `float` or a unit such as `nt` or `C`), found {}",
+                self.found()
+            );
+            self.error(codes::BAD_COLUMN_TYPE, ty_span, message);
+            return Err(());
         };
         self.bump();
         let mut count = None;
@@ -856,6 +863,203 @@ impl Parser<'_> {
         })
     }
 
+    // ---- extern blocks -----------------------------------------------------------------------
+    //
+    // `step`, `heavy` and `per_target` are ordinary identifiers that have a meaning only here.
+    // `reference` is a keyword everywhere; inside an extern block it is the flag (a declaration
+    // cannot stand inside the braces), except when a name follows that cannot continue the
+    // block: then the closing brace is missing and `reference NAME` is the next declaration.
+
+    /// True at the start of a signature: `measure NAME (` or `step NAME (`.
+    fn at_sig(&self) -> bool {
+        let head = match self.kind() {
+            TokenKind::Kw(Kw::Measure) => true,
+            TokenKind::Ident => self.text(self.span()) == "step",
+            _ => false,
+        };
+        head && self.kind_at(1) == &TokenKind::Ident && self.kind_at(2) == &TokenKind::LParen
+    }
+
+    /// The flag at the current token, if it is one.
+    fn at_flag(&self) -> Option<FlagKind> {
+        match self.kind() {
+            TokenKind::Ident => {
+                FlagKind::lookup(self.text(self.span())).filter(|f| *f != FlagKind::Reference)
+            }
+            TokenKind::Kw(Kw::Reference) => {
+                let next = &self.toks[(self.pos + 1).min(self.toks.len() - 1)];
+                let declaration = match &next.kind {
+                    TokenKind::Str(_) => true,
+                    TokenKind::Ident => {
+                        let word = self.text(next.span);
+                        word != "step" && FlagKind::lookup(word).is_none()
+                    }
+                    _ => false,
+                };
+                (!declaration).then_some(FlagKind::Reference)
+            }
+            _ => None,
+        }
+    }
+
+    fn extern_block(&mut self) -> PResult<Extern> {
+        let name = self.ident("a plugin name")?;
+        let open = self.expect(&TokenKind::LBrace, "`{` after the plugin name")?;
+        let mut sigs = Vec::new();
+        let dangling = loop {
+            if self.at(&TokenKind::RBrace) {
+                let dangling = self.take_comments();
+                self.bump();
+                break dangling;
+            } else if self.at_sig() {
+                match self.extern_sig() {
+                    Ok(s) => sigs.push(s),
+                    Err(()) => self.skip_in_block(Self::at_sig),
+                }
+            } else if self.at_decl_start() && !self.at_broken_sig() {
+                self.unclosed_brace(open, "a `measure` or `step` signature");
+                return Err(());
+            } else {
+                self.expected(
+                    "a signature (`measure NAME(...) -> TYPE` or `step NAME(...)`) or `}`",
+                );
+                self.bump();
+                self.skip_in_block(Self::at_sig);
+            }
+        };
+        Ok(Extern {
+            name,
+            sigs,
+            dangling,
+        })
+    }
+
+    /// `measure` that is not followed by `NAME =`: a malformed signature rather than the next
+    /// declaration.
+    fn at_broken_sig(&self) -> bool {
+        self.at_kw(Kw::Measure)
+            && !(self.kind_at(1) == &TokenKind::Ident && self.kind_at(2) == &TokenKind::Eq)
+    }
+
+    fn extern_sig(&mut self) -> PResult<ExternSig> {
+        let item = self.begin();
+        let kind = if self.at_kw(Kw::Measure) {
+            SigKind::Measure
+        } else {
+            SigKind::Step
+        };
+        self.bump();
+        let name = self.ident("a function name")?;
+        let open = self.expect(&TokenKind::LParen, "`(` and the parameters")?;
+        let params = self.delimited(open, &TokenKind::RParen, ")", Self::param, |_, _| ())?;
+        let mut ret = None;
+        match kind {
+            SigKind::Measure => {
+                self.expect(
+                    &TokenKind::Arrow,
+                    "`->` and the result type (`int`, `float`, `bool` or a unit)",
+                )?;
+                let ty = self.ptype()?;
+                if !matches!(
+                    ty.kind,
+                    PTypeKind::Int | PTypeKind::Float | PTypeKind::Bool | PTypeKind::Unit(_)
+                ) {
+                    let message = format!(
+                        "a measurement returns `int`, `float`, `bool` or a unit, not `{}`",
+                        ty.text()
+                    );
+                    self.error(codes::BAD_EXTERN_TYPE, ty.span, message);
+                    return Err(());
+                }
+                ret = Some(ty);
+            }
+            SigKind::Step => {
+                if self.at(&TokenKind::Arrow) {
+                    self.error(
+                        codes::EXPECTED_TOKEN,
+                        self.span(),
+                        "a `step` has no result type: it returns a subset of the candidates",
+                    );
+                    return Err(());
+                }
+            }
+        }
+        let mut flags = Vec::new();
+        while let Some(flag) = self.at_flag() {
+            flags.push(Flag {
+                span: self.bump(),
+                kind: flag,
+            });
+        }
+        let (trivia, span) = self.finish(item, true);
+        Ok(ExternSig {
+            span,
+            trivia,
+            kind,
+            name,
+            params,
+            ret,
+            flags,
+        })
+    }
+
+    fn param(&mut self) -> PResult<Param> {
+        let name = self.ident("a parameter name")?;
+        self.expect(&TokenKind::Colon, "`:` and the parameter type")?;
+        let ty = self.ptype()?;
+        let mut default = None;
+        if self.eat(&TokenKind::Eq).is_some() {
+            default = Some(self.unary()?);
+        }
+        Ok(Param {
+            span: Span::new(name.span.start, self.prev_end()),
+            name,
+            ty,
+            default,
+        })
+    }
+
+    fn ptype(&mut self) -> PResult<PType> {
+        let start = self.span();
+        let word = self.text(start).to_string();
+        let kind = match self.kind() {
+            TokenKind::Kw(Kw::Conditions) => Some(PTypeKind::Conditions),
+            TokenKind::Kw(Kw::Measure) => Some(PTypeKind::Measure),
+            TokenKind::KcalPerMol => Some(PTypeKind::Unit(Unit::KcalPerMol)),
+            TokenKind::Ident if self.kind_at(1) == &TokenKind::Pipe => {
+                let mut words = vec![self.ident("a word")?];
+                while self.eat(&TokenKind::Pipe).is_some() {
+                    words.push(self.ident("a word after `|`")?);
+                }
+                return Ok(PType {
+                    span: Span::new(start.start, self.prev_end()),
+                    kind: PTypeKind::Words(words),
+                });
+            }
+            TokenKind::Ident => match word.as_str() {
+                "seq" => Some(PTypeKind::Seq),
+                "int" => Some(PTypeKind::Int),
+                "float" => Some(PTypeKind::Float),
+                "bool" => Some(PTypeKind::Bool),
+                unit => Unit::ALL
+                    .into_iter()
+                    .find(|u| u.as_str() == unit)
+                    .map(PTypeKind::Unit),
+            },
+            _ => None,
+        };
+        let Some(kind) = kind else {
+            let message = format!(
+                "expected a type (`seq`, `int`, `float`, `bool`, `conditions`, `measure`, a unit such as `nt`, or words `a | b`), found {}",
+                self.found()
+            );
+            self.error(codes::BAD_EXTERN_TYPE, start, message);
+            return Err(());
+        };
+        self.bump();
+        Ok(PType { span: start, kind })
+    }
+
     fn select(&mut self) -> PResult<Select> {
         let open = self.expect(&TokenKind::LBrace, "`{` after `select`")?;
         let mut steps = Vec::new();
@@ -892,15 +1096,30 @@ impl Parser<'_> {
 
     // ---- calls, arguments, values ------------------------------------------------------------
 
+    /// True at `IDENT "." IDENT "("`: a call in a plugin namespace.
+    fn at_plugin_call(&self) -> bool {
+        self.kind() == &TokenKind::Ident
+            && self.kind_at(1) == &TokenKind::Dot
+            && self.kind_at(2) == &TokenKind::Ident
+            && self.kind_at(3) == &TokenKind::LParen
+    }
+
     fn call(&mut self, what: &str) -> PResult<Call> {
+        let mut plugin = None;
+        if self.at_plugin_call() {
+            plugin = Some(self.ident(what)?);
+            self.bump();
+        }
         let name = self.ident(what)?;
         if !self.at(&TokenKind::LParen) {
             self.expected(&format!("`(` after `{}`", name.name));
             return Err(());
         }
         let args = self.args()?;
+        let start = plugin.as_ref().map_or(name.span, |p| p.span);
         Ok(Call {
-            span: name.span.to(args.span),
+            span: start.to(args.span),
+            plugin,
             name,
             args,
         })
@@ -1148,7 +1367,7 @@ impl Parser<'_> {
     fn primary(&mut self) -> PResult<Expr> {
         let start = self.span();
         let kind = match self.kind() {
-            TokenKind::Ident if self.kind_at(1) == &TokenKind::LParen => {
+            TokenKind::Ident if self.kind_at(1) == &TokenKind::LParen || self.at_plugin_call() => {
                 ExprKind::Call(self.call("a function name")?)
             }
             TokenKind::Ident => {
