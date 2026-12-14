@@ -1,0 +1,64 @@
+// smFISH with multiple singly labelled oligos (Stellaris-style).
+// Translation of uprobe/templates/smfish_stellaris.yaml (U-Probe 0.7.0).
+// Citations:
+//   Raj et al. 2008, Nature Methods, doi:10.1038/nmeth.1253
+//   Xiao et al. 2023, RNA, doi:10.1261/rna.079591.123
+//   LGC Biosearch Technologies, Stellaris RNA FISH protocol (adherent cells)
+//   LGC Biosearch Technologies, Stellaris probe design considerations
+// Each probe is one 20-nt oligo, the reverse complement of the RNA. The 3' fluorophore is added
+// at synthesis and is not declared in the 0.7.0 template; to declare it:
+//   modify smfish_probe(three_prime: fluorophore("<dye>"))
+
+protocol smfish_stellaris "smFISH probe set of 20-nt singly labelled oligos (Raj et al. 2008, Stellaris-style)"
+
+reference hg38
+
+targets {
+  gene GAPDH
+}
+
+// 2x SSC = 390 mM Na+; 125 nM for the 48-oligo set = 2.6 nM per oligo.
+// magnesium is the value 0.7.0 fills in when the YAML leaves mg_mM out.
+conditions hyb(temperature: 37 C, sodium: 390 mM, magnesium: 0 mM, dntp: 0 mM,
+               probe: 2.6 nM from "Stellaris protocol: 125 nM probe set",
+               formamide: 10 %)
+  from "Raj 2008, Supplementary Methods" from "Stellaris RNA FISH protocol (adherent cells)"
+
+// With the sample's expression table, genes that are not expressed are not counted as
+// off-targets. Declare the sample and add `expression: cells` to target_mapped_genes:
+//   sample cells(file: "expression.tsv", level: genes, ids: ["gene_id"], value: "TPM",
+//                min_value: 1, min_fraction_of_target: 0.05, absent: count)
+
+site = windows(mrna(transcripts: mane) from "Raj 2008, Supplement, Probe sequences used in this study",
+               length: 20 nt from "Raj 2008, Supplementary Methods (17-22 nt)",
+               step: 1 nt)
+
+part smfish_probe_binding = rc(site) from "Raj 2008, Supplementary Methods"
+
+oligo smfish_probe = smfish_probe_binding
+
+measure target_gc = gc(site)
+measure probe_tm = tm(smfish_probe_binding, at: hyb, method: primer3)
+// Every transcript site within 2 substitutions; non-coding copies of the target are listed,
+// not counted.
+measure target_mapped_genes = mapped_genes(site, method: end_to_end, mismatches: 2, strand: sense,
+                                           exempt: copies(kmer: 30 nt, shared: 0.5) from "U-Probe")
+
+// No other gene with a site within 2 substitutions (the count includes the target).
+require target_mapped_genes <= 1 from "U-Probe approximation of the Stellaris designer's masking"
+require target_gc in 0.40 .. 0.60 from "Xiao 2023, Methods: Oligo design and purchase"
+// Tm floor: the hybridization temperature.
+require probe_tm >= 37 C from "U-Probe"
+
+select {
+  spacing(3 nt) from "Raj 2008, Supplementary Methods (at least 3 nt); Stellaris designer needs 2"
+  // Option for genes with many paralogs: relax the requirement to target_mapped_genes <= 2 and
+  // insert here:  pool_limit(target_mapped_genes, max_per_gene: 2)
+  take_evenly(48) from "Raj 2008, abstract and Supp. Fig. 4"
+  order(target_mapped_genes ascending)
+}
+
+emit smfish_probe
+
+summary(columns: [target_gc, probe_tm, target_mapped_genes],
+        stats: [count, mean, std, min, max], report: rna, embed_raw: false)

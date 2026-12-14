@@ -1,0 +1,69 @@
+// Oligopaint DNA FISH library oligos with OligoMiner "Balance" homology regions.
+// Translation of uprobe/templates/oligopaint.yaml (U-Probe 0.7.0).
+// Citations:
+//   Beliveau et al. 2018, PNAS, doi:10.1073/pnas.1714530115
+//   Beliveau et al. 2012, PNAS, doi:10.1073/pnas.1213818110
+//   OligoMiner source code (blockParse.py, probeTm.py, outputClean.py, kmerFilter.py)
+//   Marcais and Kingsford 2011, Bioinformatics (Jellyfish), doi:10.1093/bioinformatics/btr011
+
+protocol oligopaint "Oligopaint DNA FISH library oligos with OligoMiner Balance homology regions (Beliveau et al. 2012, 2018)"
+
+reference hg38
+
+targets {
+  region "chr19:10000001-10050000"
+}
+
+// 2x SSCT, 50 % formamide, 42 C. magnesium and probe are the values 0.7.0 fills in when the YAML
+// leaves mg_mM and probe_nM out. No measurement of this protocol reads `hyb`.
+conditions hyb(temperature: 42 C, sodium: 390 mM, magnesium: 0 mM, dntp: 0 mM,
+               probe: 50 nM, formamide: 50 %)
+  from "Beliveau 2018, Fig. 2A Balance preset" from "OligoMiner blockParse.py defaults"
+
+// The design conditions of OligoMiner's 42-47 C window.
+conditions design(sodium: 390 mM, formamide: 50 %, probe: 25 nM)
+  from "OligoMiner blockParse.py -s, -F and -c/-C defaults"
+
+// Windows with a soft-masked or N base are skipped, as OligoMiner mines a repeat-masked FASTA.
+// With an unmasked reference, add  mask: "<RepeatMasker BED>"  to genome(...).
+site = windows(genome(masked: drop from "Beliveau 2018, Methods (Whole-Genome Probe Discovery)"),
+               length: 35 nt .. 41 nt from "OligoMiner hg38 Balance probe set",
+               step: 1 nt)
+
+part oligopaint_oligo_homology = site
+
+// PLACEHOLDERS: replace both N runs before ordering: the forward PCR primer and the reverse
+// complement of the reverse PCR primer (20-22 nt each).
+oligo oligopaint_oligo = "NNNNNNNNNNNNNNNNNNNNN" + oligopaint_oligo_homology + "NNNNNNNNNNNNNNNNNNNNN"
+  from "Beliveau 2012" from "Beliveau 2018, Table S2"
+
+measure homology_gc = gc(oligopaint_oligo_homology)
+// OligoMiner's Tm formula under its design conditions.
+measure homology_tm = tm(oligopaint_oligo_homology, at: design, method: oligominer)
+// OligoMiner's dictionary counts 18-mers on the forward strand only.
+measure homology_kmer_count = kmer_count(oligopaint_oligo_homology, k: 18 nt,
+                                         strand: sense from "Beliveau 2018, Methods")
+// Genome alignments on both strands (OligoMiner Unique Mode); the value is their number
+// (0.7.0 column homology_sites_num), the sites are in homology_sites.sites.
+measure homology_sites = mapped_sites(oligopaint_oligo_homology)
+measure homopolymers = matches(oligopaint_oligo_homology, "AAAAA|TTTTT|CCCCC|GGGGG")
+measure n_bases = matches(oligopaint_oligo_homology, "N")
+
+require homology_gc in 0.2 .. 0.8 from "OligoMiner blockParse.py -g/-G defaults"
+require homology_tm in 42 C .. 47 C from "OligoMiner blockParse.py -t/-T defaults"
+require not homopolymers from "OligoMiner blockParse.py -X default"
+require not n_bases from "OligoMiner blockParse.py (Ncheckopt)"
+// Drop a probe if any 18-mer occurs 5 times or more.
+require homology_kmer_count <= 4 from "OligoMiner kmerFilter.py (-m 18)" from "Beliveau 2018"
+// Unique Mode: the probe's own site and no other.
+require homology_sites == 1 from "Beliveau 2018, Methods (Unique Mode)"
+
+select {
+  spacing(0 nt) from "OligoMiner blockParse.py -S default"
+  order(homology_kmer_count ascending)
+}
+
+emit oligopaint_oligo
+
+summary(columns: [homology_gc, homology_tm, homology_kmer_count],
+        stats: [count, mean, std, min, max], report: dna, embed_raw: false)

@@ -1,0 +1,74 @@
+// MiP-seq: padlock probe with two 3-nt barcodes plus RCA initiator primer on a 40-nt window.
+// Translation of uprobe/templates/mipseq.yaml (U-Probe 0.7.0).
+// Citations:
+//   Wu et al. 2024, Nature Biomedical Engineering, doi:10.1038/s41551-024-01205-7
+//   Wu et al. 2023, bioRxiv (MiP-Seq preprint, Methods), doi:10.1101/2023.01.07.523058
+// The padlock's 5' phosphate is added with T4 PNK and is not declared in the 0.7.0 template.
+
+protocol mipseq "MiP-seq padlock with two 3-nt barcodes and RCA initiator primer on a 40-nt window (Wu et al. 2024)"
+
+reference mm10
+
+targets {
+  gene Th with barcode Th
+}
+
+table barcode(b1: seq, b2: seq) {
+  Th = ["GAG", "CAT"]
+}
+
+// 2x SSC = 390 mM Na+; 30 nM per probe.
+// magnesium is the value 0.7.0 fills in when the YAML leaves mg_mM out.
+conditions hyb(temperature: 37 C, sodium: 390 mM, magnesium: 0 mM, dntp: 0 mM,
+               probe: 30 nM, formamide: 10 %)
+  from "MiP-Seq preprint, Methods"
+
+// Reading the RNA 5'->3': the padlock's 5' arm site, its 3' arm site (adjacent, no ligation
+// gap), one unbound nucleotide and the primer site.
+site = windows(mrna(transcripts: mane) from "MiP-Seq preprint, Methods",
+               length: 40 nt, step: 1 nt,
+               parts: [arm5_site 13 nt, arm3_site 13 nt, gap 1 nt, primer_site 13 nt]
+                 from "MiP-Seq preprint, Methods (12-16 nt); published 217-gene set")
+
+part padlock_arm_5 = rc(site.arm5_site)
+part padlock_arm_3 = rc(site.arm3_site)
+part rca_primer_binding = rc(site.primer_site)
+
+oligo padlock = padlock_arm_5 + "CC" + barcode.b1 + "TGCGTCTATTTGT" + barcode.b2
+              + "TAGTGGAGCCT" + padlock_arm_3
+  from "Wu 2024, 217-gene probe set (e.g. Th-1-PLP-1)"
+// 13 + 1 + 11 = 25 nt: binding part, the sense gap base, and the tail that binds the padlock's
+// TAGTGGAGCCT.
+oligo rca_primer = rca_primer_binding + site.gap + "AGGCTCCACTA"
+  from "MiP-Seq preprint, Methods" from "Wu 2024, 217-gene probe set (e.g. Th-1-RCA-2)"
+
+measure target_gc = gc(site)
+measure arm_5_tm = tm(padlock_arm_5, at: hyb, method: primer3)
+measure arm_3_tm = tm(padlock_arm_3, at: hyb, method: primer3)
+measure primer_tm = tm(rca_primer_binding, at: hyb, method: primer3)
+// Phi29 amplifies only circles that sit on the RNA together with the primer: the padlock's 26-nt
+// site and the primer's 13-nt site are searched on their own.
+measure target_mapped_genes = mapped_genes(site, method: end_to_end, mismatches: 2, strand: sense,
+                                           binding: [site.arm5_site + site.arm3_site, site.primer_site]
+                                             from "Wu 2023, Methods")
+// Position of the window along the RNA (0.7.0 column target_start).
+measure target_start = start(site)
+
+require target_mapped_genes <= 1
+// "An exon close to the 5' end": windows starting in the first 1,000 nt of the RNA.
+require target_start <= 1000 nt from "MiP-Seq preprint, Methods (no distance given)"
+// Tm floor of the arms and the primer site: the low tail of the published units.
+require arm_5_tm >= 28 C from "Wu 2024, Supplementary Table, sheet Fig 3"
+require arm_3_tm >= 28 C from "Wu 2024, Supplementary Table, sheet Fig 3"
+require primer_tm >= 28 C from "Wu 2024, Supplementary Table, sheet Fig 3"
+
+select {
+  spacing(0 nt)
+  take_evenly(2) from "MiP-Seq preprint, Methods (2 sites per gene)"
+  order(target_mapped_genes ascending)
+}
+
+emit padlock, rca_primer
+
+summary(columns: [target_gc, arm_5_tm, arm_3_tm, primer_tm, target_mapped_genes],
+        stats: [count, mean, std, min, max], report: rna, embed_raw: false)

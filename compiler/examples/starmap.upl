@@ -1,0 +1,75 @@
+// STARmap SNAIL padlock and primer pairs on 40-46-nt regions.
+// Translation of uprobe/templates/starmap.yaml (U-Probe 0.7.0).
+// Citations:
+//   Wang et al. 2018, Science, doi:10.1126/science.aat5691
+//   Zeng et al. 2023, Nature Neuroscience (STARmap PLUS), doi:10.1038/s41593-022-01251-x
+//   Ren et al. 2025, Nature Protocols (STARmap PLUS, RIBOmap, TEMPOmap), doi:10.1038/s41596-025-01248-3
+// The published padlocks carry a 5' phosphate, which the 0.7.0 template does not declare; to
+// declare it:  modify padlock(five_prime: phosphate)
+
+protocol starmap "STARmap SNAIL padlock and primer pairs on 40-46-nt regions (Wang et al. 2018; Zeng et al. 2023 backbone; Ren et al. 2025 half Tm)"
+
+reference mm10
+
+targets {
+  gene Aldoc with barcode Aldoc
+}
+
+table barcode(code: seq) {
+  Aldoc = ["AAA"]
+}
+
+// 2x SSC = 390 mM Na+, 10 % formamide, 100 nM per oligo, 40 C overnight.
+// magnesium is the value 0.7.0 fills in when the YAML leaves mg_mM out.
+// No measurement of this protocol reads `hyb`.
+conditions hyb(temperature: 40 C, sodium: 390 mM, magnesium: 0 mM, dntp: 0 mM,
+               probe: 100 nM, formamide: 10 %)
+  from "Wang 2018, Supplementary Materials"
+
+// The published design conditions of the half Tm window, not the buffer.
+conditions design(sodium: 300 mM, magnesium: 0 mM, dntp: 0 mM, probe: 5 nM, formamide: 0 %)
+  from "Ren 2025, Experimental design: Padlock and primer probe design"
+
+// 40-46 nt = padlock site + gap + primer site; every split that fits is a candidate.
+// The paper allows a gap of 0; no published pair uses it.
+site = windows(cds(transcripts: mane) from "Wang 2018, Supplementary Materials",
+               length: 40 nt .. 46 nt, step: 1 nt,
+               parts: [padlock_site 19 nt .. 25 nt, gap 1 nt .. 2 nt, primer_site 19 nt .. 25 nt])
+  from "Wang 2018, Supplementary Materials and Fig. S1A legend"
+
+part padlock_binding = rc(site.padlock_site)
+part primer_binding = rc(site.primer_site)
+
+oligo padlock = "A" + barcode.code + "TA" + padlock_binding + "AATTATTAC" + barcode.code
+              + "CATACACTAAAGATA"
+  from "Zeng 2023, Supplementary Table 1"
+oligo primer = primer_binding + "TA" + rc(barcode.code) + "TTATCTT"
+  from "Zeng 2023, Supplementary Table 1"
+
+measure padlock_tm = tm(padlock_binding, at: design, method: primer3)
+measure primer_tm = tm(primer_binding, at: design, method: primer3)
+measure padlock_gc = gc(padlock_binding)
+measure primer_gc = gc(primer_binding)
+// |padlock_tm - primer_tm|
+measure tm_balance = spread(padlock_tm, primer_tm)
+// SNAIL amplifies only where padlock and primer bind the same RNA molecule: each oligo's site
+// is searched on its own within 2 substitutions.
+measure target_mapped_genes = mapped_genes(site, method: end_to_end, mismatches: 2, strand: sense,
+                                           binding: [site.padlock_site, site.primer_site]
+                                             from "Wang 2018")
+
+require target_mapped_genes <= 1 from "U-Probe approximation; Wang 2018 names Picky 2.2"
+require padlock_tm in 56 C .. 70 C from "Ren 2025, Padlock and primer probe design, steps 2-3"
+require primer_tm in 56 C .. 70 C from "Ren 2025, Padlock and primer probe design, steps 2-3"
+
+select {
+  // Of the splits of one start, keep the one whose halves' Tm match best.
+  spacing(0 nt, prefer: tm_balance from "Wang 2018, Fig. S1A")
+  take_evenly(4)
+  order(target_mapped_genes ascending)
+}
+
+emit padlock, primer
+
+summary(columns: [padlock_tm, primer_tm, padlock_gc, primer_gc, tm_balance, target_mapped_genes],
+        stats: [count, mean, std, min, max], report: rna, embed_raw: false)
