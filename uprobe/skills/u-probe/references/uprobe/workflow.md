@@ -119,7 +119,7 @@ Then decide, with the concept files:
 - target region and transcripts (`references/concepts/targets-and-isoforms.md`);
 - window length, Tm window under the real hybridization conditions (`references/concepts/hybridization-and-tm.md`);
 - off-target attribute, threshold, expression table, copies, pool rule (`references/concepts/specificity.md`);
-- probes per target (`equal_space`), spacing (`remove_overlap`).
+- probes per target (`equal_space` or, on request, `homogeneity`), spacing (`remove_overlap`).
 
 Write `attributes` and `post_process` explicitly. If either is missing or empty, U-Probe generates
 defaults (GC 0.2-0.8, Tm [T, T+40] °C on **every** probe and part, `target_mapped_genes <= 4`), which
@@ -152,14 +152,15 @@ echo $?
 
 | Exit | Meaning | `status` in `summary.json` |
 | --- | --- | --- |
-| 0 | probes designed | `ok`, or `partial` (a target has no probes or fewer than `equal_space` asked, or invalid targets were skipped with `--continue-invalid`) |
+| 0 | probes designed | `ok`, or `partial` (a target has no probes or fewer than requested by `equal_space` or `homogeneity`, or invalid targets were skipped with `--continue-invalid`) |
 | 1 | the run failed | `error` (`stopped_at`, `error` say where and why) |
 | 2 | bad command-line usage | no summary written |
 | 3 | finished without any probe | `no_probes`, `no_probes_constructed`, `no_target_sequences`, `no_valid_targets` |
 
 - Order of steps: normalize protocol -> validate targets (RNA) -> build indexes -> extract windows ->
   construct probes -> attributes -> post_process (`filters`, `avoid_otp`, `remove_overlap`,
-  `off_target_pool`, `equal_space`, `sorts`) -> report.
+  `off_target_pool`, `cross_hybridization`, either `equal_space` or `homogeneity`, `sorts`) ->
+  final numbering -> `isoform_coverage` -> report. Only configured steps run.
 - A target missing from the GTF stops the run before indexes are built (status `error`, exit 1; the
   error lists the targets). `--continue-invalid` skips them instead and lists them in `summary.json`
   (`inputs.invalid_targets`, warning `invalid_targets`; status `partial`, or `no_valid_targets` with
@@ -191,6 +192,24 @@ counts, a 100-row preview of the raw candidates and a link to the `--raw` table)
 - `off_targets.attributes.<attr>`: aligner, `max_mismatches`, `strand`, `off_target_genes`,
   `final_off_target_genes`, copies (`copies`, `final_copy_genes`), expression counts; `off_targets.pool`.
 - `inputs.hybridization_conditions`: the conditions each Tm/fold attribute was computed under.
+
+For requested steps, read `summary.json` -> `optimizer` (also shown in the compact HTML report
+when generated). Keep the protocol with the results. The TSV and `check_probes.py` cover the final
+rows. Use the backend reports for set-level checks:
+
+- `cross_hybridization`: compare `conflicts_before` and `conflicts_after` (expect zero remaining
+  detected conflicts), `allowed_interaction_count` (exempt coordinate pairs), `removed_units` and `per_target_counts`
+  (`input_units` vs `output_units`). Counts here precede the final count selection. Stage row losses
+  can also include duplicate units.
+- `homogeneity.<target>`: compare `input_units`, `requested_units`, `output_units` and `shortfall`.
+  Check `weights` (normalized), `normalization` and `loss` for the chosen objective. Compare
+  `input_attribute_statistics` with `attribute_statistics` in original units, including `std`
+  and range for each property. Check `targets` for targets eliminated before selection.
+- `isoform_coverage.<target>`: check `status` first. For `ok`, read `isoform_probe_counts` across
+  all annotated transcripts (`inputs.isoform_coverage`), including zeros. Compare `isoform_coverage`
+  (fraction with any unit) with `effective_isoform_coverage` (fraction reaching the configured count).
+  Check `covered_isoforms` against `total_isoforms`. Both `mean_probes_per_isoform` and the observed
+  minimum `min_probes_per_isoform` include zeros. Report other statuses with their `reason`.
 
 Final table columns (TSV): `probe_id`, `target`, `exon_name`, `transcript_names`, `start`/`end` (within the
 exon), `target_start`/`target_end` (along the target), `target_region` (the target RNA/DNA sense

@@ -48,6 +48,20 @@ Start every diagnosis from the exit code and `summary.json` (`status`, `message`
   quote literals inside the YAML string: `expr: "'ACGT'"`; constant parts can also be
   `{template: "ACGT", parts: {}}`.
 
+## Optional probe-set steps
+
+- **Validation fails.** Check `blastn -version` for `cross_hybridization` (NCBI BLAST+). Bowtie
+  still handles the template's specificity search. Check `oligos` and exemption paths against
+  parts actually rendered. Neither selector accepts sequences depending on `probe_index`.
+- **Homogeneity fails or changes between runs.** Remove `equal_space` only if uniformity may replace
+  even tiling. Keep `remove_overlap`. Check every property against the candidate table for numeric,
+  finite values, even at zero weight. For several positive weights, set `random_seed` and keep
+  candidate order fixed. More iterations cannot recover missing candidates.
+- **Coverage unavailable.** `not_applicable` is expected for genome intervals and direct sequences.
+  For `insufficient_data`, read `reason`. Check transcript IDs, exon annotations and matching FASTA,
+  then verify every oligo has a supported reverse-complement binding expression and unambiguous
+  layout. Neither status means zero coverage. Changing the threshold never changes the selected set.
+
 ## Genome, indexes and aligners
 
 - **Symptom:** `AssertionError: bowtie must be enabled in genome align_index` (or `bowtie2`,
@@ -125,6 +139,8 @@ report the yield of each change, and do not fill the count with a different leng
 | `Filters` (Tm/GC) | window computed under other conditions or formula, or too narrow for the region's GC | check `inputs.hybridization_conditions`; formamide entry below; reproduce the published window under its own conditions and formula (`tm_method`); do not stretch it, and do not change lengths set by the method |
 | `Remove overlap` | short target: few non-overlapping sites; repeats; first-fit packing | lower `location_interval` to the method's smallest published value (smFISH: 3 nt Raj, 2 nt Stellaris), longer region (`mRNA` not `CDS`), amplified methods for very short RNAs (`references/concepts/targets-and-isoforms.md`); the repeat and packing entries below |
 | `Off-target pool limit` | many probes share one off-target gene | expected; it trades count for cleanliness |
+| `Cross-hybridization` | unintended conflicts or intended partner binding | check per-target unit losses and named part exemptions. If the method allows it, compare `remove_by_larger_region` to protect smaller pools. Never weaken required thresholds to fill the count. |
+| `Homogeneity` | too few distinct units entering selection | check `input_units`, target count overrides and earlier stages. Changing weights cannot fix a shortfall. |
 | `Equal spacing` | never below the request | the shortfall is upstream |
 
 Count which filter fails: rerun with `--raw`, load `*_raw.xlsx` (`pandas.read_excel`) and evaluate each

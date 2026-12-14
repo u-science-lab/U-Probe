@@ -324,8 +324,7 @@ gene_expression:               # a table of genes
 
 ## post_process
 
-Steps always run in this order, whatever their order in the YAML:
-`filters` -> `avoid_otp` (DNA only) -> `remove_overlap` -> `off_target_pool` -> `equal_space` -> `sorts`.
+Execution order is fixed regardless of YAML order (see `references/uprobe/workflow.md`, section 5).
 
 ```yaml
 post_process:
@@ -372,6 +371,50 @@ post_process:
   density_thresh: 1e-4, search_range: [-1000000, 1000000], avoid_target_overlap: true}`; removes probes
   whose off-target genome hits cluster (a density of other probes' hits within `search_range`), which
   would form a false focus. Adds `on_target`, `off_target`, `target_ratio`.
+
+### Optional probe-set steps
+
+Merge only the requested steps into the existing `post_process`. Keep filters, spacing and specificity
+checks. Omitted steps and `{}` are off. A setting other than `null` or an empty string enables
+the step unless `enabled: false`. Use a mapping, never a bare boolean.
+Use `enabled: true` for defaults (homogeneity still requires `properties`). These are software defaults.
+For parameter choices see `references/concepts/probe-set-optimization.md`.
+
+| Step and field | Default | Meaning |
+| --- | --- | --- |
+| `cross_hybridization.aligner` | `blastn` | Only supported aligner. Requires `blastn` on PATH at validation and run time. |
+| `oligos` | All top-level `probes` keys | Nonempty list of physical oligos or named parts used in their templates, e.g. `[smfish_probe.binding]`. Unlike `mapped_genes.oligos`, these are rendered sequences. |
+| `perc_identity`, `coverage` | `80`, `0` | Minimum identity and larger of the two sequence span percentages (both 0–100). |
+| `min_alignment_length` | `10` | Integer >= 4, including gaps. A reverse-strand hit must meet all three minima. |
+| `strategy` | `remove_by_degree` | Remove the unit with most neighbors first. `remove_by_larger_region` prioritizes targets with more remaining units. |
+| `allowed_interactions` | `[]` | Each entry needs `parts: [probeA.part, probeB.part]` and `scope: unit` (same unit) or `pool` (also across units). Both aligned spans must lie inside the named parts. |
+| `homogeneity.properties` | Required | Map finite numeric candidate columns to finite nonnegative weights, at least one positive. |
+| `number_desired` | All distinct units per target | Positive integer. A target key inside `homogeneity`, e.g. `Toy: {number_desired: 2}`, overrides it for that target only. |
+| `normalization` | `minmax` | Per target and property. Alternatives are `zscore` and `none` (raw units). |
+| `n_iterations`, `random_seed` | `1000`, `null` | Multi-property search. Nonnegative integer swap limit and optional nonnegative integer seed. Pin the seed for repeat runs. |
+| `isoform_coverage.min_probes_per_isoform` | `1` | Positive integer threshold for effective coverage only. |
+
+Example from the checkout's synthetic `tests/examples/optimizer/protocol.yaml` (entries under
+`post_process`, test values only):
+
+```yaml
+cross_hybridization:
+  aligner: blastn
+  perc_identity: 90
+  min_alignment_length: 12
+homogeneity:
+  number_desired: 4
+  properties: {target_tm: 1.0}
+isoform_coverage:
+  min_probes_per_isoform: 2
+```
+
+For `smfish_stellaris`, the binding Tm column is `probe_tm`. When uniformity is requested in place
+of even tiling, move the requested counts from `equal_space` to `homogeneity` and remove `equal_space`.
+For several properties, justify the weights and scaling from experimental priorities or ask the user.
+In `mipseq`, the intended padlock–primer interaction uses literal sequences. To exempt it, first name
+both segments in a protocol copy without changing the rendered sequences (see the MiP-seq test in
+`tests/test_optimizer_integration.py`). Exempt across units only if that pairing is intended pool-wide.
 
 ## summary
 

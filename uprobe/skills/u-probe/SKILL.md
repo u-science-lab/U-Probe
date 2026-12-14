@@ -1,6 +1,6 @@
 ---
 name: u-probe
-description: Design and check FISH and in situ hybridization probes with the U-Probe CLI (smFISH and Stellaris, smiFISH, HCR v3, MERFISH, seqFISH+, padlock probes for in situ sequencing such as ISS and HybISS, STARmap, MiP-seq, targeted ExSeq, PRISM, RAEFISH, OpenFISH and other RCA designs, TDDN-FISH, Oligopaint and DNA FISH, oligo pools and libraries for them). Use when a user wants probes against an RNA (gene, transcript, isoform, intron) or a genomic DNA locus or chromosome, asks which binding length, Tm, GC, formamide, spacing, probe count or off-target rule to use, names a FISH or imaging-based spatial transcriptomics method, or mentions uprobe or U-Probe. Not for PCR or qPCR primers or CRISPR guides.
+description: Design and check FISH and in situ hybridization probes with the U-Probe CLI (smFISH and Stellaris, smiFISH, HCR v3, MERFISH, seqFISH+, padlock probes for in situ sequencing such as ISS and HybISS, STARmap, MiP-seq, targeted ExSeq, PRISM, RAEFISH, OpenFISH and other RCA designs, TDDN-FISH, Oligopaint and DNA FISH, oligo pools and libraries for them). Use when a user wants probes against an RNA (gene, transcript, isoform, intron) or a genomic DNA locus or chromosome, asks which binding length, Tm, GC, formamide, spacing, probe count or off-target rule to use, requests probe-set optimization (cross-hybridization, property homogeneity or isoform coverage), names a FISH or imaging-based spatial transcriptomics method, or mentions uprobe or U-Probe. Not for PCR or qPCR primers or CRISPR guides.
 ---
 
 # U-Probe: FISH and in situ probe design
@@ -10,8 +10,7 @@ each probe from parts (binding region, readouts, initiators, primers, padlock ba
 attributes (GC, Tm under the stated conditions, off-target genes with Bowtie 1 or Bowtie2, genome
 k-mer counts), then filters and tiles. Design with it instead of writing your own scripts or aligner.
 
-Paths below are relative to this skill's folder (`uprobe skill path` prints it). Read the
-references only when a step sends you there.
+Paths are relative to the folder printed by `uprobe skill path`. Read references only as directed.
 
 ## Setup
 
@@ -37,7 +36,7 @@ Copy this checklist into your notes and tick it off:
 - [ ] 4. Write the protocol (template; transcript, source, hybridization, expression, probe count)
 - [ ] 5. uprobe validate --check-targets: no errors, every warning read (after step 4 is written)
 - [ ] 6. uprobe run --json into a fresh output directory (after step 5)
-- [ ] 7. Inspect summary.json and the *_probes.tsv
+- [ ] 7. Inspect summary.json (including optimizer when requested) and the *_probes.tsv
 - [ ] 8. Verify with check_probes.py (the method's own values), then the technique checklist
 - [ ] 9. Short: report it, then only the allowed levers, one per run; never relax a rule
 - [ ] 10. Deliver in the requested format, with the run's provenance
@@ -45,7 +44,6 @@ Copy this checklist into your notes and tick it off:
 
 ### 1. Clarify the request
 
-Establish, from the request or by asking:
 - organism (and the genome assembly or annotation release, if the user has one);
 - sample and cell type, and whether expression data exist for it;
 - technology, or the experimental goal it must serve (step 2);
@@ -98,8 +96,10 @@ Read its `meta.replace` and `meta.limitations`, then set:
 - `post_process.equal_space.number_desired`: the probe count, with `remove_overlap` at the
   method's spacing (the stricter published value when sources differ, and say so).
 
-Keep `attributes` and `post_process` explicit: when they are empty U-Probe generates permissive
-defaults. Every field: `references/uprobe/yaml-reference.md`.
+Keep `attributes` and `post_process` explicit (empty sections generate permissive defaults). Only if
+the user or method calls for set optimization, read `references/concepts/probe-set-optimization.md`.
+Cross-hybridization needs `blastn`, homogeneity replaces `equal_space`, and isoform coverage only
+evaluates the final set. Keep all hard rules. See `references/uprobe/yaml-reference.md` for fields.
 
 ### 5. Validate
 
@@ -126,9 +126,8 @@ Exit 0: probes designed (`ok`, or `partial` when a target is short); 1: failed (
 
 `summary.json`: `status`, `warnings[].code`; per target `final` vs `requested_probes`,
 `top_removal_stage`, `transcripts` (`chosen_by`, `ids`); `attributes`; `off_targets`;
-`inputs.hybridization_conditions`. `<name>_<time>_probes.tsv` (`output_files.tsv`): one row per
-probe, in `sorts` order (sort by `target`, `target_start` for the tiling); columns:
-`references/uprobe/workflow.md` (section 6).
+`inputs.hybridization_conditions`. For `optimizer` and `output_files.tsv` (one row per unit in
+`sorts` order, sort by `target`, `target_start` for tiling), see `references/uprobe/workflow.md` (section 6).
 
 ### 8. Verify
 
@@ -232,6 +231,7 @@ padlocks); every non-default choice, template departure and shortfall.
 | Writing `protocol.yaml` or `genomes.yaml` | `references/uprobe/yaml-reference.md` |
 | `validate` or `run` fails, too few probes, wrong strand, odd off-target counts | `references/uprobe/troubleshooting.md` |
 | Probe parts, orientation, split pairs, padlock arms | `references/concepts/probe-architecture.md` |
+| Cross-hybridization, property homogeneity, isoform coverage | `references/concepts/probe-set-optimization.md` |
 | Tm window, salt, formamide, GC, structure, homopolymers | `references/concepts/hybridization-and-tm.md` |
 | Aligners, mismatches, expression tables, pseudogenes, paralogs, pool rule, repeats | `references/concepts/specificity.md` |
 | mRNA vs CDS vs UTR vs intron, MANE/canonical, isoforms, junctions, short targets | `references/concepts/targets-and-isoforms.md` |

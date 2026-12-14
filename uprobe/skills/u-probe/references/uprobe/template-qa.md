@@ -88,6 +88,28 @@ above).
 - Primer3 at `probe_nM: 20` (4 x 5 nM, the earlier way to match the MERFISH code) gave the same 7, 11 and 38
   probes as `merfish_design`.
 
+## Optional probe-set steps on synthetic inputs
+
+Run `python -m pytest -q tests/test_optimizer_integration.py` from the checkout with `blastn` on
+PATH (otherwise the BLASTN cases skip). These backend checks use small fixtures without production
+specificity searches. They do not test a Coding Agent or establish experimental yields.
+
+Observed with BLASTN 2.12.0+ after CLI validation and execution:
+
+- smFISH-style single oligo (`tests/examples/optimizer/protocol.yaml` with the YAML reference
+  example): Toy 4/4, no remaining conflicts, transcript counts 4 and 0. Both coverage fractions
+  were 0.5. Filtered had zero probes and zero coverage, hence run status `partial`.
+- MiP-seq (integration test copy with named partners): 5 conflicts before pruning, 0 after,
+  2/2 complete padlock–primer pairs, transcript counts 2 and 0. Equal weights on the three Tm
+  columns exercise the code only.
+- DNA-FISH interval (same single-oligo fixture, `targets: ["1:1-320"]`, replace `target_region`
+  with `{source: genome, length: 40, step: 40}`): 8 units after screening, 4/4 selected, coverage
+  `not_applicable`. With `equal_space.number_desired: 4`, omitting all three steps and disabling
+  them explicitly gave byte-identical TSVs and no `optimizer` key.
+
+`check_probes.py` reported no errors or warnings on the three final tables (without `--transcripts`).
+Check `summary.json` separately for zero-yield targets absent from the TSV.
+
 ## Expected limits of the templates
 
 - `smfish_stellaris` filters GC to the Stellaris designer's 40-60 % (Xiao 2023) and, like `hcr_v3` and
