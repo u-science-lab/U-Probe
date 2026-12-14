@@ -1,0 +1,330 @@
+# Native sequence kernels (`upl-seq`)
+
+The measurements of `upl.md` section 9 that need neither reference data nor an external program
+are pure functions of the crate `compiler/crates/upl-seq`. Each one reproduces U-Probe 0.7.0;
+where this document says "0.7.0" it means the Python code under `uprobe/core` at the given
+file and line. Where the UPL specification and 0.7.0 differ, the kernel follows the numbers of
+0.7.0 and the difference is listed in section 6.
+
+Kernels take bytes (`&[u8]`) and are defined on any text, as the Python functions are. A UPL
+sequence (`Seq`: upper-case `ACGTRYSWKMBDHVN`, possibly empty) is one such text; lower case and
+`U` occur only in the parity tests.
+
+## 1. Reference data and tolerance
+
+Golden values are written by the Python functions themselves:
+
+```sh
+# once: the reference environment (not checked in)
+uv venv compiler/.ref-venv --python 3.12
+VIRTUAL_ENV=$PWD/compiler/.ref-venv uv pip install -r requirements.txt
+VIRTUAL_ENV=$PWD/compiler/.ref-venv uv pip install --no-deps -e .
+# regenerate compiler/crates/upl-seq/tests/golden/*.tsv (about 1 s)
+compiler/.ref-venv/bin/python compiler/tools/gen_seq_golden.py
+# compare
+cd compiler && cargo test -p upl-seq -- --nocapture
+```
+
+All commands run from the repository root. The header of every golden file records the
+versions (Python 3.12.13, primer3-py 2.4.0, U-Probe 0.7.0, pandas 3.0.6) and the seed
+(20261214). The sequence set (`seqs.tsv`, 2,540 sequences) holds 2,000 random sequences of
+10-120 nt with GC drawn from 10-90 %, 144 of 55-66 nt, and edge cases: the empty sequence,
+1-9 nt, homopolymers, repeats, self-complementary sequences, sequences with `N`, lower case,
+mixed case, `U`, and ambiguity codes. Tm is computed for every sequence and method under three
+conditions drawn from the grid below and one drawn from continuous ranges, and for 20 sequences
+under the whole grid of the fields the method reads.
+
+| Field | Grid |
+|---|---|
+| temperature (read by no Tm method) | 37, 47, 60 C |
+| sodium | 50, 115, 300, 390, 1000 mM |
+| magnesium | 0, 1.5, 10 mM |
+| dNTP | 0, 0.6, 1 mM |
+| probe | 0.25, 5, 50, 500 nM |
+| formamide | 0, 10, 30, 50 % |
+
+Result of `cargo test -p upl-seq` (macOS arm64, rustc 1.94). Integers, booleans and sequences
+are compared for equality; floating-point values by absolute error. Every float kernel is
+asserted within the bound in the last column, all of them below the required 1e-6.
+
+| Kernel | Cases | Largest absolute error | Asserted |
+|---|---|---|---|
+| `rc` (0.7.0 form and UPL form), `length`, `self_match` | 2,540 each | exact | equality |
+| `reverse` / `concat` / slice | 2,441 / 2,356 / 7,320 | exact | equality |
+| `gc` | 2,539 (+ the empty sequence) | 0 | 1e-12 |
+| `base_fraction` | 4,982 | 0 | 1e-12 |
+| `max_homopolymer` / `max_window_count` | 5,161 / 5,097 | exact | equality |
+| `matches` | 99,021 (39 patterns x 2,539 sequences) | exact | equality |
+| `spread` | 1,646 | 0 | 1e-12 |
+| `rna_dna_dg37` | 7,521 | 0 | 1e-12 |
+| `tm` `primer3` | 24,112 | 1.14e-13 C | 1e-9 |
+| `tm` `multi_padlock_design` | 14,960 | 0 | 1e-9 |
+| `tm` `merfish_design` | 10,560 | 0 | 1e-9 |
+| `tm` `oligominer` | 11,760 | 0 | 1e-9 |
+
+The three formula methods and `rna_dna_dg37` repeat Python's operations in the same order and
+are bit-identical here. `primer3` is compared with compiled C (`oligotm.c`), where the compiler
+may fuse a multiplication and an addition; the difference seen is one or two units in the last
+place. The asserted 1e-9 leaves room for a platform whose `log`/`log10` differ in the last
+place from the one the golden files were made on.
+
+## 2. Sequence operations
+
+| Operation | Definition | 0.7.0 |
+|---|---|---|
+| `Seq::new` | letters `ACGTRYSWKMBDHVN` only; empty allowed | no sequence type |
+| `rc` | reversed, each letter complemented: A-T, C-G, R-Y, K-M, B-V, D-H; S, W, N unchanged | `reverse_complement`, `utils.py:41-51`, table `utils.py:25-38` |
+| `reverse` | reversed | `[::-1]` |
+| `s[a .. b]` | 1-based, both ends included; a negative position `p` is `n + p + 1`; error if a position is 0, lies outside `1 .. n`, or the start is after the end | Python slices (0-based, clipped) |
+| `a + b` | concatenation | `+` |
+
+`reverse_complement_0_7` is the 0.7.0 function, kept because `self_match` is defined on it:
+it complements `ACGTN` and `acgtn` and turns **every other character into NUL** (the table is a
+256-entry byte table filled with `\0`). The golden test checks it on all sequences and checks
+that `Seq::rc` agrees wherever 0.7.0 has an answer.
+
+## 3. Composition and comparison
+
+| Kernel | Formula | 0.7.0 |
+|---|---|---|
+| `gc(s)` | (count of `G` + count of `C`) / length | `cal_gc_content`, `_attributes.py:578-579`; unrounded (`attributes/__init__.py:261-264`) |
+| `length(s)` | number of letters | `Series.str.len()`, `attributes/__init__.py:268-269` |
+| `base_fraction(s, bases, positions)` | count of letters in `bases` / number of selected letters | `composition.py:71-78` |
+| `max_homopolymer(s, bases, positions)` | longest run of equal letters whose letter is in `bases`; 0 if none | `composition.py:81-92` |
+| `max_window_count(s, bases, window, positions)` | highest count of `bases` in `window` consecutive selected letters; if at most `window` letters are selected, their count | `composition.py:95-109` |
+| `self_match(s)` | number of pairs (i, j), 0-based, with `s[i..i+4] == rc07(s)[j..j+4]` and `i + j + 2 != length` | `self_match`, `_attributes.py:400-410` (same code at `utils.py:61-71`) |
+| `spread(m1, m2)` | `\|m1 - m2\|` | `difference`, `attributes/__init__.py:99-104` |
+| `spread(m1, ..., mk)`, k >= 3 | max - min; NaN if a value is NaN or infinite | `tm_diff`, `attributes/__init__.py:290-294` |
+
+Selection by `positions` (`composition._part`, `composition.py:61-68`): the sequence is first
+put in upper case with `U` read as `T`; a position `p <= 0` is `n + p + 1`; the selected letters
+are Python `seq[max(start, 1) - 1 : max(end, 0)]`, so positions outside the sequence are
+clipped. `bases` is read as `composition._bases` does (`composition.py:21-34`): any case, `U` as
+`T`, repeats ignored.
+
+Surprises:
+
+- `gc` counts upper-case `G` and `C` only: a lower-case (soft-masked) sequence has GC 0. An `N`
+  counts in the length. The empty sequence raises `ZeroDivisionError` in 0.7.0; the kernel gives
+  NaN.
+- `base_fraction`, unlike `gc`, is case-insensitive and reads `U` as `T`, so
+  `base_fraction(s, "GC")` and `gc(s)` differ on lower case.
+- `base_fraction` is NaN when the positions select nothing: an empty sequence, a start beyond
+  the end, or positions of different signs that cross (`[3, -4]` on 4 nt). `max_homopolymer` and
+  `max_window_count` give 0 there.
+- `positions` with one sign must be ordered; with different signs they are accepted unchecked
+  (`composition.py:45`).
+- `max_homopolymer`: a run of `N` (or any other letter) is a run, but is never counted, since
+  the letter is not in `bases`; it does break the runs around it.
+- `self_match` leaves out the pairs with `i + j + 2 == length`. The pair of a 4-mer with its own
+  site is `i + j + 4 == length`, so a self-complementary 4-mer (`ACGT`, `GATC`) **is** counted
+  against itself, and the pairs left out are those two positions further on. This looks like an
+  off-by-two in 0.7.0; it is reproduced.
+- `self_match` works on the text as given: lower case pairs only with lower case, and a 4-mer
+  with a letter other than `ACGTNacgtn` pairs with nothing (its complement is NUL). `N` pairs
+  with `N`. The value is an integer; 0.7.0 then calls `.round(2)`, which changes nothing.
+- `spread`: `difference` is plain IEEE (`inf - 1 = inf`), `tm_diff` first reads infinite values
+  as missing. The kernel follows `difference` for two values and `tm_diff` for more; they agree
+  on finite values, and no Tm method returns an infinite value for valid conditions.
+  `tm_diff` exists only when all Tm attributes share method and conditions.
+
+## 4. Base patterns (`matches`)
+
+The grammar of `upl.md` section 9. A pattern is parsed and compiled to a non-deterministic
+automaton (a repeat `{n,m}` is expanded: `n` copies, then `m - n` optional copies or a loop) and
+simulated on all states at once: time is proportional to sequence length times pattern size,
+with no backtracking. Limits: a repeat count is at most 10,000 and a compiled pattern at most
+200,000 instructions (`E`: "the pattern is too large"). Errors carry the offset in the pattern.
+
+A pattern letter matches one sequence letter that is A, C, G or T (either case) and is in the
+code's set; any other sequence letter (`N`, `R`, `U`, ...) matches nothing. `^` and `$` belong
+to one branch.
+
+0.7.0 has regular expressions (`apply_sequence_filter`, `process/sequence_filter.py:5-26`,
+`re.IGNORECASE`, `str.contains`). The golden values come from that function, given the regular
+expression a base pattern stands for (each code written as its character class).
+
+Surprises:
+
+- 0.7.0 drops a row whose sequence is empty or blank before any pattern is tried: an empty
+  sequence fails every `sequence_pattern` filter. The kernel evaluates the pattern
+  (`matches("", "^N{0,}$")` is true); empty sequences are left out of the golden comparison.
+- 0.7.0 strips white space around the sequence and ignores case; the kernel also ignores case
+  (a UPL sequence has none).
+- Python's backtracking engine takes exponential time on patterns such as `(A*)*C` (the first
+  version of the generator did not finish on a 120-nt poly-A). The kernel does not.
+
+## 5. Melting temperature and duplex energy
+
+Units of the kernels are those of 0.7.0: sodium, magnesium, dNTP in mmol/l, probe in nmol/l,
+formamide in % (v/v). `temperature` is read by no Tm method.
+
+### 5.1 `tm`, method `primer3`
+
+Mirrors `cal_temp` (`_attributes.py:412-423`): `primer3.calc_tm(seq, mv_conc, dv_conc,
+dntp_conc, dna_conc, formamide_conc, dmso_conc=0, tm_method="santalucia",
+salt_corrections_method="santalucia")`, with `formamide_conc = formamide_pct * 10 * 1.1334 /
+45.041` mol/l (`hybridization.py:51`, `tm_arguments`, `hybridization.py:93-99`). primer3-py
+calls libprimer3 `seqtm` (`oligotm.c`, primer3-py 2.4.0), with `max_nn_length = 60`.
+
+With `Na' = sodium + 120 sqrt(magnesium - dntp)` (mmol/l; see surprises), `N` the length, `GC`
+the number of G and C, `F` the formamide molarity:
+
+- `N <= 60` (`oligotm`): `dH`, `dS` are sums over the dinucleotides of the table below, plus a
+  term for each end (A or T: dH +2.3 kcal/mol, dS +4.1 cal/K/mol; G or C: dH +0.1, dS -2.8),
+  plus dS -1.4 if the oligo is self-complementary. Then `dS' = dS + 0.368 (N - 1) ln(Na' /
+  1000)` and
+
+  `Tm = dH / (dS' + 1.987 ln(probe / d)) - 273.15 + (0.453 GC / N - 2.88) F`
+
+  with `d = 4e9` (probe in nmol/l, so C/4 in mol/l), or `d = 1e9` for a self-complementary
+  oligo. The table is held as integers (dH in -100 cal/mol, dS in -0.1 cal/K/mol) and summed
+  exactly.
+- `N > 60` (`long_seq_tm`): `Tm = 81.5 + (0.453 GC / N - 2.88) F + 16.6 log10(Na' / 1000) +
+  41 GC / N - 600 / N`.
+
+SantaLucia 1998 (PNAS 95:1460), as in `oligotm.c` (`DH_x_y`, `DS_x_y`), -dH kcal/mol / -dS
+cal/K/mol, first base in the row:
+
+| | A | C | G | T |
+|---|---|---|---|---|
+| A | 7.9 / 22.2 | 8.4 / 22.4 | 7.8 / 21.0 | 7.2 / 20.4 |
+| C | 8.5 / 22.7 | 8.0 / 19.9 | 10.6 / 27.2 | 7.8 / 21.0 |
+| G | 8.2 / 22.2 | 9.8 / 24.4 | 8.0 / 19.9 | 8.4 / 22.4 |
+| T | 7.2 / 21.3 | 8.2 / 22.2 | 8.5 / 22.7 | 7.9 / 22.2 |
+
+Surprises:
+
+- **More than 60 nt is another formula.** It has no probe concentration and no nearest
+  neighbours. At the step from 60 to 61 nt the value jumps (by -2.6 to +4.7 C in six examples tried);
+  padlock arms,
+  MERFISH encoding probes with flanks and any `tm` of a whole oligo above 60 nt are on the GC%
+  formula.
+- **A letter other than A, C, G, T raises `ValueError`** in primer3-py 2.4.0 (lower case is
+  accepted and upper-cased; `U`, `N` and ambiguity codes are refused). 0.7.0 does not catch it:
+  one such sequence stops the run. The kernel returns `Err(TmError)`. (libprimer3 itself has
+  table entries for `N`; the Python binding never lets them be reached.)
+- **Fewer than 2 nt gives -999999.9999** (`OLIGOTM_ERROR`) as an ordinary number, which passes
+  any upper Tm bound. Negative magnesium or dNTP give the same. The kernel returns the same
+  number (`PRIMER3_ERROR_TM`); the executor should read it as undefined.
+- **Formamide is rounded to single precision.** primer3-py stores `formamide_conc` in a C
+  `float` (`thermoanalysis.pxd:75`), so the molarity loses digits before libprimer3 uses it. The
+  kernel does the same; without it the largest error against the golden data is 6.1e-7 C (at
+  50 %), with it 1.1e-13 C.
+- Magnesium counts only above the dNTP concentration (`divalent_to_monovalent`): with
+  `magnesium <= dntp` it adds nothing, and with `magnesium = 0` dNTP is ignored. The 0.7.0
+  default `dntp_mM: 0.6` therefore has no effect unless magnesium is declared.
+- A self-complementary oligo of even length uses `probe` instead of `probe / 4` and 1.4 cal/K/mol
+  less entropy: its Tm is not comparable with that of its neighbours.
+- GC is counted for the formamide term only; the term is linear in the molarity with slope
+  `0.453 GC/N - 2.88` C per mol/l, about 0.61-0.72 C per %.
+
+### 5.2 `tm`, method `multi_padlock_design`
+
+`cal_temp_multi_padlock_design`, `_attributes.py:436-456`. Reads sodium, magnesium, probe,
+formamide.
+
+`Tm = 1000 dH / (dS + 1.9872 ln(probe * 1e-9)) - 273.15 + 16.6 log10(Na / 1000 + 3.795
+sqrt(Mg / 1000)) - 0.72 formamide_pct`, with `dH = 0.6 + sum`, `dS = -9.0 + sum` over the
+dinucleotides of Sugimoto et al. 1996 (Nucleic Acids Res 24:4501) as tabulated in
+Moldia/multi_padlock_design `lib/screenseq.py` (`SUGIMOTO_1996_NN`, `_attributes.py:428-434`),
+dH kcal/mol / dS cal/K/mol:
+
+| | A | C | G | T |
+|---|---|---|---|---|
+| A | -8.0 / -21.9 | -9.4 / -25.5 | -6.6 / -16.4 | -5.6 / -15.2 |
+| C | -8.2 / -21.0 | -10.9 / -28.4 | -11.8 / -29.0 | -6.6 / -16.4 |
+| G | -8.8 / -23.5 | -10.5 / -26.4 | -10.9 / -28.4 | -9.4 / -25.5 |
+| T | -6.6 / -18.4 | -8.8 / -23.5 | -8.2 / -21.0 | -8.0 / -21.9 |
+
+Surprises: the sequence is upper-cased and `U` read as `T`; any other letter, or the empty
+sequence, gives NaN (not an error). One nucleotide **is** accepted and gives the initiation
+term alone (-308.9 C under the 0.7.0 default conditions). The probe concentration enters as C, not C/4. dNTP is not read. The
+terms are added in sequence order with `+=`.
+
+### 5.3 `tm`, method `oligominer`
+
+`cal_temp_oligominer`, `_attributes.py:486-510`. Reads sodium, probe, formamide.
+
+`dH`, `dS`: sums of SantaLucia 1998 (the table of 5.1 with the signs reversed,
+`SANTALUCIA_1998_NN`, `_attributes.py:462-467`, Biopython `DNA_NN3`), plus per end A/T (2.3,
+4.1) or G/C (0.1, -2.8) (`_attributes.py:468`). `dS' = dS + 0.368 (N - 1) ln(Na / 1000)`,
+`k = probe - probe / 2` nmol/l,
+
+`Tm = round(1000 dH / (dS' + 1.987 ln(k * 1e-9)) - 273.15, 2) - 0.65 formamide_pct`.
+
+Surprises: the rounding to 2 decimals happens **before** the formamide term, so the result is
+not a 2-decimal number (`55.099999999999994`). `round` is Python's: nearest 2-decimal number to
+the exact binary value, ties to even; the kernel uses Rust's `{:.2}` formatting, which rounds
+the same way. Fewer than 2 nt or a letter other than A, C, G, T/U: NaN. No symmetry term,
+unlike `primer3`. Magnesium and dNTP are not read.
+
+### 5.4 `tm`, method `merfish_design`
+
+`cal_temp_merfish_design`, `_attributes.py:513-536`. Reads sodium and probe only.
+
+`dH = sum + 0.2 + 2.2 per end A/T`, `dS = sum - 5.7 + 6.9 per end A/T + 0.368 (N - 1)
+ln(Na / 1000)` over SantaLucia & Hicks 2004 (`SANTALUCIA_2004_NN`, `_attributes.py:472`: the
+1998 table with AA and TT -7.6 / -21.3), `Tm = 1000 dH / (dS + 1.9872 ln(probe * 1e-9)) -
+273.15`.
+
+Surprises: no formamide, magnesium or dNTP term at all: a declared `formamide` changes
+nothing. C, not C/4. NaN as for `oligominer`.
+
+### 5.5 `rna_dna_dg37`
+
+`cal_rna_dna_dg37`, `_attributes.py:558-573`, with `sequence_of='probe'`: the sum over the
+dinucleotides of `s` (read as the DNA probe 5'->3') of the Oligostan table (`OLIGOSTAN_DG37`,
+`_attributes.py:543-546`; Tsanov et al. 2016, `Oligostan.r`), minus `ln(0.115) * -0.175 - 0.2`
+(a constant: the result is the sum minus 0.1785 kcal/mol). kcal/mol, first base in the row:
+
+| | A | C | G | T |
+|---|---|---|---|---|
+| A | -0.2 | -1.5 | -0.9 | -1.0 |
+| C | -1.0 | -2.2 | -1.2 | -1.4 |
+| G | -0.8 | -2.4 | -1.5 | -1.0 |
+| T | -0.3 | -1.4 | -1.0 | -0.4 |
+
+0.7.0 `sequence: target` reverse-complements first; in UPL that is `rna_dna_dg37(rc(s))`, and
+the golden test checks both forms.
+
+Surprises: a dinucleotide with a letter other than A, C, G, T/U adds **0**: a probe with `N`
+is not undefined, it looks less stable. Fewer than 2 nt: NaN. There is no initiation or
+terminal term and no dependence on any condition.
+
+### 5.6 Summation
+
+`merfish_design`, `oligominer` and `rna_dna_dg37` add their terms with Python's built-in
+`sum`, which since CPython 3.12 is compensated (Neumaier). The kernel does the same
+(`py_sum`), and is bit-identical to Python 3.12. Under Python 3.10 or 3.11, which U-Probe also
+supports, the same protocol gives values that differ by up to about 1e-12 (seen: 5.7e-13
+kcal/mol, 9.1e-13 C). `multi_padlock_design` uses `+=` and is not affected.
+
+### 5.7 Not native
+
+`fold` (0.7.0 `fold_score`, `cal_target_fold_score`, `_attributes.py:581-598`) and the legacy
+`blocks` (`cal_target_blocks`, `_attributes.py:600-604`) need ViennaRNA. The crate exposes
+`fold` and `blocks` returning `Err(NotNative { needs: ExternalTool::ViennaRna })`, and
+`kernel(name)` / `MEASUREMENTS`, which class every measurement of section 9 as `Native`,
+`External(ViennaRna)` or `Reference`. For the back end that will implement `fold`: 0.7.0 reads
+`T` as `U`, replaces every other letter by `A`, catches every exception and returns NaN, and
+rounds to 2 decimals.
+
+## 6. Differences between `upl.md` and 0.7.0
+
+| # | `upl.md` | 0.7.0 | Kernel |
+|---|---|---|---|
+| 1 | `rc` is IUPAC-aware (section 7). | Letters other than `ACGTN` become NUL. | `Seq::rc` as specified; `reverse_complement_0_7` for parity. Equal on `ACGTN`. |
+| 2 | `tm` `primer3` reads sodium, magnesium, dntp, probe, formamide (section 9). | Above 60 nt the probe concentration is not read and the formula changes. | As 0.7.0. The specification should say so, or `check` should warn when the static length exceeds 60 nt. |
+| 3 | A measurement may be undefined; nothing is said for `tm`. | `primer3` on `N`/ambiguity codes stops the run; under 2 nt it gives -999999.9999; the formula methods give NaN. | `Err`, the sentinel, NaN respectively. The executor has to map all three to "undefined". |
+| 4 | `formamide` is a `float` 0-1; concentrations are quantities (mol/l in the checker). | Percent, mmol/l, nmol/l. | 0.7.0 units. Converting `0.07 * 100` in binary gives 7.000000000000001: the executor must convert from the literal's decimal text to reproduce 0.7.0. |
+| 5 | `dntp` defaults to 0 mM (section 12). | 0.6 mM. | No default in the kernel; `Conditions::LEGACY_0_7` holds the 0.7.0 values. The two agree whenever magnesium is 0. |
+| 6 | `self_match`: `float`, "4-mer pairs between `s` and its reverse complement". | An integer count that leaves out the diagonal `i + j + 2 == length` and uses the NUL reverse complement. | As 0.7.0, returned as an integer. |
+| 7 | `gc`: `float` 0-1. | Upper case only; error on the empty sequence. | As 0.7.0; NaN for empty (a 0-nt site part can reach it). |
+| 8 | `base_fraction`: `float` 0-1; `positions` clipped. | NaN when nothing is selected. | As 0.7.0. |
+| 9 | `bases`: distinct letters from `ACGT`. | Any case, `U`, repeats. | `Bases::parse` as 0.7.0; the checker is stricter. |
+| 10 | `matches`: base patterns; ambiguous sequence bases match nothing. | Regular expressions, case-insensitive; empty sequences always fail the filter. | As specified; equal to 0.7.0 on the equivalent regular expression for non-empty sequences. |
+| 11 | `spread`: max - min; with two, `\|m1 - m2\|`. | Two code paths that differ on infinite values. | Section 3. |
+| 12 | `rna_dna_dg37`: "RNA/DNA duplex energy at 37 C". | Unknown letters add 0; under 2 nt NaN. | As 0.7.0. |
+| 13 | Slices are 1-based, inclusive, checked. | Python slices. | As specified (no 0.7.0 counterpart). |
+| 14 | `oligominer`: nothing on rounding. | Rounded to 2 decimals before the formamide term. | As 0.7.0. |
