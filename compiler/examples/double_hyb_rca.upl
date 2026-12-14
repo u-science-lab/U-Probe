@@ -81,15 +81,6 @@ select {
 emit circle_probe, amp_probe
 
 summary(
-  columns: [
-    tm1,
-    tm2,
-    tm3,
-    target_gc_content,
-    n_mapped_genes,
-    arm_mapped_genes,
-    fold_score,
-    circle_fold_score
-  ],
+  columns: [tm1, tm2, tm3, target_gc_content, n_mapped_genes, arm_mapped_genes, circle_fold_score],
   report: rna
 )

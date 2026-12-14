@@ -12,5 +12,6 @@ path = "src/main.rs"
 [dependencies]
 upl-syntax = { path = "../upl-syntax" }
 upl-check = { path = "../upl-check" }
+upl-migrate = { path = "../upl-migrate" }
 clap.workspace = true
 serde_json.workspace = true

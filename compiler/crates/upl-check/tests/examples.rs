@@ -24,10 +24,22 @@ fn examples() -> Vec<(String, String)> {
 
 fn explain(name: &str, src: &str) -> Value {
     let a = upl_check::analyze(src);
+    // The one expected diagnostic: the 0.7.0 template `double_hyb_rca` computes `fold_score`
+    // and reads it nowhere, and the example means what the template does.
+    let unexpected: Vec<_> = a
+        .diagnostics
+        .iter()
+        .filter(|d| {
+            !(name.starts_with("double_hyb_rca")
+                && d.code == "W0001"
+                && d.message.contains("`fold_score`"))
+        })
+        .cloned()
+        .collect();
     assert!(
-        a.diagnostics.is_empty(),
+        unexpected.is_empty(),
         "{name}: {}",
-        upl_syntax::diagnostic::render_text(&a.diagnostics, name, src)
+        upl_syntax::diagnostic::render_text(&unexpected, name, src)
     );
     upl_check::explain::to_json(&a.protocol.expect("a protocol without errors is resolved"))
 }

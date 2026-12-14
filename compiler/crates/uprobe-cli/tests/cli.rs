@@ -146,3 +146,56 @@ fn fmt_explicit_needs_a_valid_file_and_plain_fmt_does_not() {
     );
     assert_eq!(run(&["check", &fixed]).status.code(), Some(0));
 }
+
+const PROTOCOL: &str = "genome: hg38\ntargets: [GAPDH]\nencoding: {}\nextracts:\n  target_region: {source: mRNA, length: 30}\nprobes:\n  p:\n    template: '{b}'\n    parts:\n      b: {expr: rc(target_region)}\nattributes:\n  gc: {target: target_region, type: gc_content}\npost_process:\n  filters:\n    gc: {condition: gc >= 0.4}\nsummary: {attributes: [gc]}\n";
+
+#[test]
+fn migrate_exit_codes_json_and_output_file() {
+    let yaml = scratch("protocol.yaml", PROTOCOL);
+    let out = run(&["migrate", &yaml]);
+    assert_eq!(out.status.code(), Some(0));
+    let upl = String::from_utf8_lossy(&out.stdout).to_string();
+    assert!(upl.contains("oligo p = rc(site)") && upl.contains("require gc >= 0.4"));
+
+    // The written file passes `check`.
+    let target = scratch("protocol.upl", "");
+    let out = run(&["migrate", &yaml, "-o", &target]);
+    assert_eq!(out.status.code(), Some(0));
+    assert!(out.stdout.is_empty());
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), upl);
+    assert_eq!(run(&["check", &target]).status.code(), Some(0));
+
+    let out = run(&["migrate", &yaml, "--json"]);
+    assert_eq!(out.status.code(), Some(0));
+    let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(json["exact"], true);
+    assert_eq!(json["output"].as_str().unwrap(), upl);
+    assert!(json["diagnostics"].is_array());
+
+    // An unknown key: translated, reported, not exact.
+    let extra = scratch("extra.yaml", &format!("{PROTOCOL}mystery: 1\n"));
+    let out = run(&["migrate", &extra, "--json"]);
+    assert_eq!(out.status.code(), Some(0));
+    let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(json["exact"], false);
+    assert_eq!(json["diagnostics"][0]["code"], "M0003");
+    assert_eq!(json["diagnostics"][0]["line"], 17);
+
+    // Not translated: exit 1, a null output, the reason on stderr without --json.
+    let broken = scratch("broken.yaml", "probes: {p: {template: ACGT}}\n");
+    let out = run(&["migrate", &broken]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("error[M0002]"));
+    let out = run(&["migrate", &broken, "--json"]);
+    assert_eq!(out.status.code(), Some(1));
+    let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(json["output"].is_null() && json["exact"] == false);
+
+    assert_eq!(
+        run(&["migrate", "/nonexistent/protocol.yaml"])
+            .status
+            .code(),
+        Some(2)
+    );
+}

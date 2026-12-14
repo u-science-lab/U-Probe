@@ -1,4 +1,4 @@
-//! `uprobe-upl`: the command line of the UPL front end (parse, format, check, explain).
+//! `uprobe-upl`: the command line of the UPL front end (parse, format, check, explain, migrate).
 //!
 //! Exit codes: 0 success (warnings included); 1 the input has errors (or, with `fmt --check`,
 //! is not in canonical form); 2 usage error or unreadable file.
@@ -13,7 +13,7 @@ use upl_syntax::diagnostic::{has_errors, render_text, to_json};
 #[command(
     name = "uprobe-upl",
     version,
-    about = "UPL tools: parse, format, check and explain"
+    about = "UPL tools: parse, format, check, explain and migrate"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -57,6 +57,20 @@ enum Command {
     Explain {
         file: PathBuf,
         /// Print JSON (schema: compiler/spec/explain.md)
+        #[arg(long)]
+        json: bool,
+    },
+    /// Translate a U-Probe 0.7.0 protocol YAML into UPL; the migration report goes to standard
+    /// error (exit 0 when translated, exactly or with warnings; 1 when it could not be)
+    Migrate {
+        protocol: PathBuf,
+        /// Write the UPL to this file instead of standard output
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// The genomes.yaml of the run: resolves defaults that depend on the genome entry
+        #[arg(long)]
+        genomes: Option<PathBuf>,
+        /// Print one JSON object: {"output", "diagnostics", "exact"}
         #[arg(long)]
         json: bool,
     },
@@ -181,6 +195,48 @@ fn fmt(files: &[PathBuf], check: bool, write: bool, explicit: bool) -> Result<Ex
     Ok(ExitCode::from(u8::from(failed)))
 }
 
+fn migrate(
+    protocol: &Path,
+    output: Option<&Path>,
+    genomes: Option<&Path>,
+    json: bool,
+) -> Result<ExitCode, ExitCode> {
+    let src = read(protocol)?;
+    let options = upl_migrate::Options {
+        genomes: genomes.map(read).transpose()?,
+    };
+    let migration = upl_migrate::migrate(&src, &options);
+    let name = protocol.display().to_string();
+    if json {
+        emit(&format!("{:#}\n", migration.to_json()));
+    } else {
+        eprint!("{}", migration.render(&name));
+    }
+    let Some(upl) = &migration.output else {
+        if !json {
+            eprintln!("{name}: not translated");
+        }
+        return Ok(ExitCode::from(1));
+    };
+    match output {
+        Some(path) => std::fs::write(path, upl).map_err(|e| {
+            eprintln!("error: cannot write {}: {e}", path.display());
+            ExitCode::from(2)
+        })?,
+        None if !json => emit(upl),
+        None => {}
+    }
+    if !json {
+        let verdict = if migration.exact {
+            "exact"
+        } else {
+            "translated with warnings"
+        };
+        eprintln!("{name}: {verdict}");
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let result = match &cli.command {
@@ -193,6 +249,12 @@ fn main() -> ExitCode {
         } => fmt(files, *check, *write, *explicit),
         Command::Check { files, json } => check(files, *json),
         Command::Explain { file, json } => explain(file, *json),
+        Command::Migrate {
+            protocol,
+            output,
+            genomes,
+            json,
+        } => migrate(protocol, output.as_deref(), genomes.as_deref(), *json),
     };
     result.unwrap_or_else(|code| code)
 }

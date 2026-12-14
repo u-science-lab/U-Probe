@@ -1,7 +1,8 @@
 # U-Probe 0.7.0 protocol YAML -> UPL
 
 Every key and option the 0.7.0 protocol accepts (`uprobe/core/validate.py`), with its UPL
-construct (`upl.md`). `uprobe migrate` implements this table. "-" in the UPL column means the key
+construct (`upl.md`). `uprobe-upl migrate` (crate `upl-migrate`) implements this table; section 3
+states the choices it makes where the table leaves one. "-" in the UPL column means the key
 has no counterpart; the reason is in section 2.
 
 ## 1. Key mapping
@@ -159,7 +160,7 @@ length has no UPL form (section 2, row 23). The output column `index` is `probe_
 | `probe_nM` | `probe: N nM` |
 | `formamide_pct` | `formamide: N %` |
 | unset `mg_mM`, `formamide_pct` | omitted (same default, 0) |
-| unset `dntp_mM` | `dntp: 0.6 mM` written out (0.7.0 legacy value; the UPL default is 0 mM) |
+| unset `dntp_mM` | `dntp: 0.6 mM` written out when a `tm` with `method: primer3` reads the conditions (0.7.0 legacy value, read by Primer3 only; the UPL default is 0 mM) |
 | unset `na_mM`, `probe_nM`, `temperature_c` | written out with the 0.7.0 legacy value (50 mM, 50 nM, 37 C) when a measurement reads the field; UPL has no default |
 
 ### gene_expression
@@ -216,8 +217,8 @@ before `pool_limit`, because 0.7.0 ranks the pool by the sort keys.
 
 `exclude_patterns` are Python regular expressions; `matches` takes a base pattern (`upl.md`,
 section 9). `migrate` rewrites: a character class to its IUPAC code (`[GC]` -> `S`, `[ACGT]` and
-`.` -> `N`, `[^A]` -> `B`), `x*` -> `x{0,}`, `x+` -> `x{1,}`, `x?` -> `x{0,1}`, a run to a
-repeat (optional). Every pattern in the 0.7.0 templates, `tests/`, `examples/` and the skill
+`.` -> `N`, `[^A]` -> `B`), `x*` -> `x{0,}`, `x+` -> `x{1,}`, `x?` -> `x{0,1}`, a run of four or
+more of one base to a repeat (`AAAAA` -> `A{5}`). Every pattern in the 0.7.0 templates, `tests/`, `examples/` and the skill
 references is expressible:
 
 | 0.7.0 pattern | Base pattern | Note |
@@ -245,8 +246,9 @@ masking is handled by `genome(masked: drop)`).
 
 ## 2. 0.7.0 behaviours that UPL does not reproduce
 
-Each row is a behaviour of 0.7.0 and what the compiler does instead. Codes are placeholders
-until M1 assigns them.
+Each row is a behaviour of 0.7.0 and what the compiler does instead. The Diagnostic column is
+what `check` says about a UPL file; what `migrate` says about the YAML construct is a migration
+diagnostic (`M0001`-`M0099`, `diagnostics.md`, which lists the code of every row here).
 
 | # | 0.7.0 behaviour | UPL | Diagnostic |
 |---|---|---|---|
@@ -282,3 +284,24 @@ until M1 assigns them.
 | 28 | Per-attribute `stats`, `group_by_target`, `visualizations` in `summary`. | One `stats` list. | - (`migrate` warns when per-attribute lists differ) |
 | 29 | Column names `probe.part`, `<attr>_num`, `<attr>_off_targets`. | `probe_part`, `attr`, `attr.off_targets`. | - (`summary.json` keeps schema 1 names through a compatibility map; see open questions) |
 | 30 | `barcode_generation`, HTTP API keys (`species`, `probe_type`, ...). | Not in the language. | syntax error |
+
+## 3. What `migrate` writes
+
+Where section 1 leaves a choice, `uprobe-upl migrate` makes it as follows. The result is
+canonical UPL that passes `check`; a protocol whose translation would not check is not
+translated (`M0099`).
+
+| Subject | Rule |
+|---|---|
+| Names | 0.7.0 names are kept. A name that is not an identifier, is a keyword or `index`, or collides in the flat protocol namespace gets `_` for each foreign character, a trailing `_` or a numeric suffix (`M0033`). Oligos take their names first, then parts, conditions, the sample and the measurements. |
+| Table | One table `encoding`, one row per target named after the target, bound with `with encoding <target>`. Every key that has a sequence, a list of sequences of one length, or a number for every target is a column, read or not; other keys (labels such as `amplifier: B1`) are dropped with a note when nothing reads them (`M0013`). |
+| Parts | A part is declared (`part <probe>_<path>`) when something other than its parent's template reads it: an attribute or filter `target`, another expression, `cross_hybridization.oligos` or `allowed_interactions`, or when the parent's template leaves it out. Every other part is written inline in its oligo. A hand translation may name more parts; that changes the output columns, not the design. |
+| Conditions | The protocol block is `conditions hyb` with every field it sets, plus the legacy value of each field that a measurement reads and the block does not set. An attribute override that changes a value becomes `conditions hyb_<first attribute>` holding only the fields its measurements read (merged over the block, legacy values for the rest); overrides with equal values share one. `magnesium`, `dntp` and `formamide` are left out when zero (the UPL default). |
+| `tm_diff` | 0.7.0 adds the column when all Tm attributes share a method and effective conditions. It is declared (`measure tm_diff = spread(...)`) only when a filter, sort, optimizer option or the summary reads it (`M0018`). |
+| Built-in columns | `target_start` and `target_end` read by a filter or sort become `measure target_start = start(site)` / `end(site)`. |
+| Requirements | One `require` per comparison; a lower and an upper bound on one column in one condition become `x in a .. b`. Numbers are written as in the YAML, with the unit of the measurement. A fractional bound on a count is rounded to the equivalent whole number. |
+| Pattern filters | `measure <filter> = matches(s, "p\|q")` and `require not <filter>`; the pattern `N` becomes `measure <filter>_definite = matches(s, "^N{1,}$")` and `require <filter>_definite`. |
+| `sorts` | The keys 0.7.0 really applies: missing columns are dropped and, as in `sort_table`, the directions then go to the remaining keys in list order (`ascending[:len(valid_keys)]`). The `order` step written before `pool_limit` follows `rank_order`, which keeps each key's own direction. |
+| Sample | `sample expressed(...)`, named in `expression:` of every `mapped_genes`. |
+| Generated blocks | Missing or empty `attributes`, `post_process`, `summary` are written out as 0.7.0 generates them, including the Tm filter window (`[T, T + 40] C` at the declared temperature, else 50-90 C). The aligner of the generated `target_mapped_genes` is resolved by `--genomes` only when the genome entry has no `bowtie` in `align_index` (then Bowtie2: `method: local, strand: both`); otherwise it also depends on the installed tools and the Bowtie 1 form is written with `M0005` and a `TODO(migrate)` comment. |
+| `meta` | `description` is the protocol description when the protocol has none, else a header comment; `technology` and `citations` are header comments; a `parameter_sources` entry becomes `from "<short source>"` on the value its `parameter` path names (the path tokens before the first parenthesis; `attributes.<a>.<option>` attaches to the measurement, `post_process.<step>.<option>` to the step, `extracts.target_region.transcripts`, `masked` and `mask` to the source), else a header comment. Quotes are not copied. YAML comments are not carried. |

@@ -32,6 +32,7 @@ every span carries `start`, `end` and the line and column of both ends (`from`, 
 | `E0500`-`E0599` | consistency (checks 18-26) | `upl-check` |
 | `E0600`-`E0699` | reserved: binding to a reference | later |
 | `W0001`-`W0999` | warnings | `upl-check` |
+| `M0001`-`M0099` | migration of 0.7.0 protocol YAML | `upl-migrate` |
 
 ## Lexical
 
@@ -223,3 +224,67 @@ Warnings do not fail `check` (exit code 0) and do not prevent `explain`.
 `W0001` is not reported for a numeric measurement when `summary` or its `columns:` is left
 out: the default `columns` lists it. A `conditions` declaration that no measurement names is
 not reported: it documents the experiment and is carried into the plan.
+
+## Migration (`upl-migrate`, `uprobe-upl migrate`)
+
+`uprobe-upl migrate PROTOCOL.yaml` translates a U-Probe 0.7.0 protocol into UPL
+(`yaml-mapping.md`). Its diagnostics are not located in a UPL file: each carries the YAML path
+(`post_process.filters.tm1`) and the 1-based YAML line (0 when the construct is absent from the
+file, as for a generated block). They have three severities:
+
+- **note**: the UPL means what 0.7.0 does with the YAML; something was written out, renamed or
+  dropped without effect on the design. A migration with notes only is `exact`.
+- **warning**: the construct was not translated exactly; the UPL is valid but needs review
+  (often next to a `// TODO(migrate): ...` comment). The migration is not `exact`.
+- **error**: the protocol was not translated; no UPL is written and the exit code is 1.
+
+`--json` prints `{"output": "...", "diagnostics": [{"code", "severity", "path", "line",
+"message"}], "exact": true|false}`. "Row" is the row of `yaml-mapping.md`, section 2 ("0.7.0
+behaviours that UPL does not reproduce") that the code covers.
+
+| Code | Severity | Meaning | Row |
+|---|---|---|---|
+| `M0001` | error | the YAML cannot be read (syntax error, with its line) | |
+| `M0002` | error | the protocol is invalid in 0.7.0 as well: a required section is missing, a value has the wrong type, an expression is rejected, a name is unknown. Also a note for a duplicate target and a warning for a target entry 0.7.0 ignores | |
+| `M0003` | warning | unknown top-level key, step, attribute option, part key or summary key: 0.7.0 ignores it, the translation drops it | 2 |
+| `M0004` | note | `attributes`, `post_process` or `summary` is missing or empty: the block 0.7.0 generates from the probe structure, the source kind and the hybridization block is written out (measurements, requirements, `order`, `summary(columns:, report:)`) | 3, 32 |
+| `M0005` | warning | a 0.7.0 default depends on the environment and could not be resolved: the aligner of the generated `target_mapped_genes` (genome entry and installed tools; resolved by `--genomes` when the entry has no `bowtie` index), the id and value columns of a `gene_expression` table (read off the file). A marked choice or placeholder is written with a `TODO(migrate)` comment | 3, 20 |
+| `M0006` | note | a measurement reads a hybridization field the protocol does not set: the 0.7.0 legacy value is written into the `conditions` (`sodium: 50 mM`, `dntp: 0.6 mM`, `probe: 50 nM`, `temperature: 37 C`) | 4, 18 |
+| `M0007` | note | an attribute `hybridization:` override, merged over the protocol block, is written as a second `conditions` holding the fields its measurements read | 5 |
+| `M0008` | note | a step that 0.7.0 does not run is dropped: an empty stub, blank options, `enabled: false`, `avoid_otp` without a `mapped_sites` attribute, an entry for a name that is not a target | 6 |
+| `M0009` | note | `avoid_otp` in an RNA protocol is dropped, as 0.7.0 drops it | 7 |
+| `M0010` | note | the YAML lists the steps in another order than the fixed 0.7.0 order, or `off_target_pool` is ranked by `sorts`: `select` lists the steps in the order 0.7.0 runs them, with an `order` step before `pool_limit` | 8, 9 |
+| `M0011` | warning | a filter, sort key or summary attribute names a column that does not exist: 0.7.0 skips it silently (and shifts the directions of the remaining sort keys); it is left out | 1, 10 |
+| `M0012` | error | an expression fails at run time in 0.7.0, which then builds an empty probe: a missing `encoding` key or row, a list index out of range, a remainder by zero | 11 |
+| `M0013` | note / error | an `encoding` value that a typed table cannot hold (a label, a mapping, values of different types or list lengths, a key that some target lacks): dropped with a note when no expression reads it, an error when one does | 12 |
+| `M0014` | warning | a filter, sort key or `cross_hybridization` sequence depends on `probe_index`: 0.7.0 reads it under extraction-order numbering, UPL cannot read it before selection; it is left out | 13 |
+| `M0015` | note | `source: exon` is written `cds` (the same windows in 0.7.0) | 14 |
+| `M0016` | note | an option that 0.7.0 ignores for this source is dropped (`transcripts` with `source: genome`, `masked` with gene targets, the source of a protocol whose targets are all literal sequences) | 15 |
+| `M0017` | note | `gene_expression` applies to every `mapped_genes` implicitly; `expression: SAMPLE` is written on each | 16 |
+| `M0018` | note | the automatic `tm_diff` column: declared as `spread(...)` when the protocol reads it, otherwise not written (UPL adds no column unasked) | 17 |
+| `M0019` | note | `rna_dna_dg37` on the sense target with `sequence: probe` is kept as 0.7.0 computes it (the other strand's value) | 19 |
+| `M0020` | note | back-end and run settings are dropped: `threads`, `size`, `locus_only`; `aligner` survives only as the search method | 20 |
+| `M0021` | warning | `homogeneity` without `random_seed` (a different set on each 0.7.0 run): `seed: 0` is written with a `TODO(migrate)` comment | 21 |
+| `M0022` | note | `exclude_patterns` rewritten as a base pattern; the pattern `N` becomes `require m` on `matches(s, "^N{1,}$")`, which also rejects other ambiguity codes | 31 |
+| `M0023` | warning | a regular expression without a base pattern (back-reference, lookaround, lazy quantifier, anchor inside a group, a literal ambiguity code): left out of the requirement | 31 |
+| `M0024` | error | a Python index or slice without a UPL form: a step other than `[::-1]`, a bound that is not a constant, a slice of a list, an always-empty slice. A bound that exceeds the static length (clipped by Python) is caught as `M0099` | 22 |
+| `M0025` | error | an expression without a UPL form: `%` with a modulus other than the list length or outside a list index, a list index that grows with `probe_index`, `target` used as a string, arithmetic on table numbers | 23 |
+| `M0026` | warning / error | sequence text: lower case, `U` or surrounding spaces are converted to upper-case DNA (warning, 0.7.0 keeps them in the output); synthesis notation or other characters in a template or literal are an error | 24 |
+| `M0027` | warning | the legacy `blocks` attribute is dropped | 25 |
+| `M0028` | note | declared `parts.<p>.length` values are dropped: lengths are derived | 26 |
+| `M0029` | warning | a filter condition that 0.7.0 reads differently from how it is written (text after `column operator number` is ignored: exponents, `or`, units), or a comparison that can never hold | 27 |
+| `M0030` | note / warning | a `summary` option without a UPL form: per-attribute `stats` that differ (warning, the union is written), `group_by_target`, `visualizations`, an unknown `report_name` (warning), `post_process.summary` | 28 |
+| `M0031` | note | output columns are renamed (`probe.part` -> `probe_part`, `<attr>_num` -> `attr`, `<attr>` -> `attr.sites`) | 29 |
+| `M0032` | warning / note | `barcode_generation` is dropped (warning); the HTTP task API keys `species`, `probe_type`, `probe_name`, `probetype` are dropped (note) | 30 |
+| `M0033` | note | a name was changed to a UPL identifier (not a keyword, unique in the flat protocol namespace) | |
+| `M0034` | warning / error | **not expressible**: a 0.7.0 feature that UPL cannot state and `yaml-mapping.md` does not list (see `migrate-corpus.md`) | |
+| `M0035` | note | a `meta` entry is kept as a header comment (a parameter source that matches no single value) or not carried (free-form notes) | |
+| `M0036` | note | legacy `overlap` written as `step: (length - overlap) nt` | |
+| `M0099` | error | the generated UPL does not pass `check`; the checker's message is quoted. This is how limits that need static lengths are caught (a slice beyond the window, a modification position beyond the oligo, a target kind that does not fit the source) | 11, 22 |
+
+Rows 1-32 of `yaml-mapping.md` section 2 are all covered: 1 `M0011`; 2 `M0003`; 3 `M0004`,
+`M0005`; 4 `M0006`; 5 `M0007`; 6 `M0008`; 7 `M0009`; 8, 9 `M0010`; 10 `M0011`; 11 `M0012`,
+`M0099`; 12 `M0013`; 13 `M0014`; 14 `M0015`; 15 `M0016`; 16 `M0017`; 17 `M0018`; 18 `M0006`;
+19 `M0019`; 20 `M0020`, `M0005`; 21 `M0021`; 22 `M0024`, `M0099`; 23 `M0025`; 24 `M0026`;
+25 `M0027`; 26 `M0028`; 27 `M0029`; 28 `M0030`; 29 `M0031`; 30 `M0032`; 31 `M0022`, `M0023`;
+32 `M0004`.

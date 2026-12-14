@@ -1,0 +1,912 @@
+//! Focused migrations of small protocols: one construct of `yaml-mapping.md` per test.
+
+use upl_migrate::{migrate, Migration, Options, Severity};
+
+/// A complete small RNA protocol; `sections` replace or add top-level keys (each value is the
+/// YAML text of the whole key, or empty to leave the key out).
+fn doc(sections: &[(&str, &str)]) -> String {
+    let mut parts: Vec<(&str, String)> = vec![
+        ("genome", "genome: hg38".into()),
+        ("targets", "targets: [GAPDH]".into()),
+        (
+            "encoding",
+            "encoding:\n  GAPDH: {BC: ACGTACGTAC, RO: [AAAACCCC, CCCCGGGG, GGGGTTTT, TTTTAAAA]}"
+                .into(),
+        ),
+        (
+            "extracts",
+            "extracts:\n  target_region: {source: mRNA, length: 30}".into(),
+        ),
+        (
+            "probes",
+            "probes:\n  p:\n    template: '{b}'\n    parts:\n      b: {expr: rc(target_region)}"
+                .into(),
+        ),
+        (
+            "attributes",
+            "attributes:\n  gc: {target: target_region, type: gc_content}".into(),
+        ),
+        (
+            "post_process",
+            "post_process:\n  filters:\n    gc: {condition: gc >= 0.4 & gc <= 0.6}".into(),
+        ),
+        (
+            "summary",
+            "summary: {report_name: rna_report, attributes: [gc]}".into(),
+        ),
+    ];
+    for (key, text) in sections {
+        match parts.iter_mut().find(|(k, _)| k == key) {
+            Some(slot) => slot.1 = text.to_string(),
+            None => parts.push((key, text.to_string())),
+        }
+    }
+    parts
+        .iter()
+        .filter(|(_, t)| !t.is_empty())
+        .map(|(_, t)| format!("{t}\n"))
+        .collect()
+}
+
+fn run(sections: &[(&str, &str)]) -> Migration {
+    migrate(&doc(sections), &Options::default())
+}
+
+fn upl(m: &Migration) -> &str {
+    m.output
+        .as_deref()
+        .unwrap_or_else(|| panic!("not translated:\n{}", m.render("test")))
+}
+
+fn has(m: &Migration, code: &str) -> bool {
+    m.diagnostics.iter().any(|d| d.code == code)
+}
+
+/// The output contains each text (white space of the canonical layout aside).
+fn assert_has(m: &Migration, texts: &[&str]) {
+    let squeeze = |t: &str| -> String { t.split_whitespace().collect() };
+    let flat = squeeze(upl(m));
+    for t in texts {
+        assert!(
+            flat.contains(&squeeze(t)),
+            "missing `{t}` in:\n{}\n{}",
+            upl(m),
+            m.render("test")
+        );
+    }
+}
+
+fn dna(sections: &[(&str, &str)]) -> Migration {
+    let mut all = vec![
+        ("targets", "targets: ['chr1:1000-90000']"),
+        ("encoding", "encoding: {}"),
+        (
+            "extracts",
+            "extracts:\n  target_region: {source: genome, length: 40}",
+        ),
+        (
+            "attributes",
+            "attributes:\n  gc: {target: p.b, type: gc_content}",
+        ),
+    ];
+    all.extend_from_slice(sections);
+    run(&all)
+}
+
+#[test]
+fn base_protocol_is_exact_and_canonical() {
+    let m = run(&[]);
+    assert!(m.exact, "{}", m.render("test"));
+    assert_has(
+        &m,
+        &[
+            "reference hg38",
+            "gene GAPDH with encoding GAPDH",
+            "site = windows(mrna(), length: 30 nt)",
+            "oligo p = rc(site)",
+            "measure gc = gc(site)",
+            "require gc in 0.4 .. 0.6",
+            "emit p",
+            "summary(columns: [gc], report: rna)",
+        ],
+    );
+    assert_eq!(upl_syntax::format(upl(&m)).unwrap(), upl(&m));
+    assert!(!upl(&m).contains("select"));
+}
+
+#[test]
+fn simple_attribute_types() {
+    let m = run(&[(
+        "attributes",
+        "attributes:\n  gc: {target: target_region, type: gc_content}\n  len: {target: p, type: length}\n  sm: {target: p.b, type: self_match}",
+    )]);
+    assert_has(
+        &m,
+        &[
+            "part p_b = rc(site)",
+            "oligo p = p_b",
+            "measure len = length(p)",
+            "measure sm = self_match(p_b)",
+        ],
+    );
+    assert!(has(&m, "M0031"));
+    assert!(m.exact);
+}
+
+#[test]
+fn composition_attributes() {
+    let m = run(&[(
+        "attributes",
+        "attributes:\n  gc: {target: target_region, type: gc_content}\n  a: {target: target_region, type: base_fraction, bases: a, positions: [1, 12]}\n  run: {target: target_region, type: max_homopolymer}\n  c6: {target: target_region, type: max_window_count, bases: [C, u], window: 6, positions: [-12, -1]}",
+    )]);
+    assert_has(&m, &[
+        "measure a = base_fraction(site, bases: \"A\", positions: 1 .. 12)",
+        "measure run = max_homopolymer(site)",
+        "measure c6 = max_window_count(site, bases: \"CT\", window: 6 nt, positions: -12 .. -1)",
+    ]);
+}
+
+#[test]
+fn tm_and_fold_take_the_legacy_values_when_nothing_is_declared() {
+    let m = run(&[(
+        "attributes",
+        "attributes:\n  gc: {target: target_region, type: gc_content}\n  tm: {target: target_region, type: annealing_temperature}\n  fs: {target: target_region, type: fold_score}",
+    )]);
+    assert_has(
+        &m,
+        &[
+            "conditions hyb(temperature: 37 C, sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM)",
+            "measure tm = tm(site, at: hyb)",
+            "measure fs = fold(site, at: hyb)",
+        ],
+    );
+    assert!(has(&m, "M0006"));
+    assert!(m.exact);
+}
+
+#[test]
+fn hybridization_block_and_filter_units() {
+    let m = run(&[
+        ("hybridization", "hybridization: {temperature_c: 37, na_mM: 390, formamide_pct: 10, probe_nM: 2.6, dntp_mM: 0}"),
+        ("attributes", "attributes:\n  gc: {target: target_region, type: gc_content}\n  tm: {target: target_region, type: annealing_temperature}\n  fs: {target: p, type: fold_score}"),
+        ("post_process", "post_process:\n  filters:\n    tm: {condition: tm >= 37}\n    fs: {condition: 'fs <= 21.5'}"),
+    ]);
+    assert_has(
+        &m,
+        &[
+            "conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 2.6 nM, formamide: 10 %)",
+            "require tm >= 37 C",
+            "require fs <= 21.5 kcal/mol",
+        ],
+    );
+    assert!(!has(&m, "M0006"));
+}
+
+#[test]
+fn tm_method_and_override_become_a_second_conditions() {
+    let m = run(&[
+        ("hybridization", "hybridization: {temperature_c: 37, na_mM: 390, formamide_pct: 30, dntp_mM: 0}"),
+        ("attributes", "attributes:\n  gc: {target: target_region, type: gc_content}\n  tm: {target: target_region, type: annealing_temperature, tm_method: merfish_design, hybridization: {na_mM: 300, probe_nM: 5}}\n  tm2: {target: p, type: annealing_temperature, tm_method: oligominer}"),
+    ]);
+    assert_has(
+        &m,
+        &[
+            "conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 50 nM, formamide: 30 %)",
+            "conditions hyb_tm(sodium: 300 mM, probe: 5 nM)",
+            "measure tm = tm(site, at: hyb_tm, method: merfish_design)",
+            "measure tm2 = tm(p, at: hyb, method: oligominer)",
+        ],
+    );
+    assert!(has(&m, "M0007") && has(&m, "M0006"));
+    // Different methods: no automatic tm_diff.
+    assert!(!has(&m, "M0018"));
+}
+
+#[test]
+fn rna_dna_dg37_orientation() {
+    let m = run(&[(
+        "attributes",
+        "attributes:\n  gc: {target: target_region, type: gc_content}\n  dg: {target: target_region, type: rna_dna_dg37, sequence: target}\n  dg2: {target: target_region, type: rna_dna_dg37}\n  dg3: {target: p, type: rna_dna_dg37}",
+    )]);
+    assert_has(
+        &m,
+        &[
+            "measure dg = rna_dna_dg37(rc(site))",
+            "measure dg2 = rna_dna_dg37(site)",
+            "measure dg3 = rna_dna_dg37(p)",
+        ],
+    );
+    assert_eq!(
+        m.diagnostics.iter().filter(|d| d.code == "M0019").count(),
+        1
+    );
+}
+
+#[test]
+fn mapped_genes_defaults_are_written_out() {
+    let m = run(&[(
+        "attributes",
+        "attributes:\n  gc: {target: target_region, type: gc_content}\n  g1: {target: target_region, type: mapped_genes, aligner: bowtie, threads: 8}\n  g2: {target: target_region, type: n_mapped_genes, aligner: bowtie2, strand: sense}\n  g3: {target: target_region, type: mapped_genes, aligner: bowtie, max_mismatches: 1, strand: antisense, exempt_copies: true}\n  g4: {target: target_region, type: mapped_genes, aligner: bowtie, exempt_copies: {kmer: 25, min_shared: 0.8}}",
+    )]);
+    assert_has(&m, &[
+        "measure g1 = mapped_genes(site, method: end_to_end, mismatches: 2, strand: both)",
+        "measure g2 = mapped_genes(site, method: local, strand: sense)",
+        "measure g3 = mapped_genes(site, method: end_to_end, mismatches: 1, strand: antisense, exempt: copies())",
+        "exempt: copies(kmer: 25 nt, shared: 0.8)",
+    ]);
+    assert!(has(&m, "M0020"));
+    assert!(m.exact);
+}
+
+#[test]
+fn mapped_genes_oligos_and_layout_with_variable_lengths() {
+    let m = run(&[
+        ("extracts", "extracts:\n  target_region:\n    source: CDS\n    transcripts: mane\n    length: [40, 46]\n    layout:\n      template: '{left}{gap}{right}'\n      parts:\n        left: {length: [19, 25]}\n        gap: {length: [1, 2]}\n        right: {length: [19, 25]}"),
+        ("probes", "probes:\n  a:\n    template: '{b}'\n    parts:\n      b: {expr: \"rc(target_parts['left'])\"}\n  c:\n    template: '{b}{g}'\n    parts:\n      b: {expr: \"rc(target_parts['right'])\"}\n      g: {expr: \"target_parts['gap']\"}"),
+        ("attributes", "attributes:\n  gc: {target: target_parts.left, type: gc_content}\n  g: {target: target_region, type: mapped_genes, aligner: bowtie, strand: sense, oligos: [[left, gap], right], max_gap: 5}"),
+    ]);
+    assert_has(&m, &[
+        "site = windows( cds(transcripts: mane), length: 40 nt .. 46 nt, parts: [left 19 nt .. 25 nt, gap 1 nt .. 2 nt, right 19 nt .. 25 nt] )",
+        "oligo a = rc(site.left)",
+        "oligo c = rc(site.right) + site.gap",
+        "measure gc = gc(site.left)",
+        "binding: [site.left + site.gap, site.right], max_gap: 5 nt",
+    ]);
+    assert!(m.exact, "{}", m.render("t"));
+}
+
+#[test]
+fn mapped_sites_kmer_count_and_the_num_column() {
+    let m = dna(&[
+        ("attributes", "attributes:\n  sites: {target: p.b, type: mapped_sites, aligner: bowtie2}\n  kc: {target: p.b, type: kmer_count, aligner: jellyfish, kmer_len: 18, strand: sense, size: 1G, locus_only: true}\n  kd: {target: target_region, type: kmer_count, aligner: jellyfish}"),
+        ("post_process", "post_process:\n  filters:\n    u: {condition: sites_num == 1}\n    k: {condition: kc <= 4}\n  sorts: {is_ascending: [sites_num]}"),
+        ("summary", "summary: {report_name: dna_report, attributes: [kc]}"),
+    ]);
+    assert_has(
+        &m,
+        &[
+            "region \"chr1:1000-90000\"",
+            "site = windows(genome(), length: 40 nt)",
+            "measure sites = mapped_sites(p_b)",
+            "measure kc = kmer_count(p_b, k: 18 nt, strand: sense)",
+            "measure kd = kmer_count(site)",
+            "require sites == 1",
+            "require kc <= 4",
+            "order(sites ascending)",
+            "report: dna",
+        ],
+    );
+    assert!(m.exact, "{}", m.render("t"));
+}
+
+#[test]
+fn difference_and_automatic_tm_diff() {
+    let attrs = "attributes:\n  t1: {target: target_region, type: annealing_temperature}\n  t2: {target: p, type: annealing_temperature}\n  bal: {type: difference, of: [t1, t2]}";
+    let m = run(&[
+        ("attributes", attrs),
+        (
+            "post_process",
+            "post_process:\n  remove_overlap: {location_interval: 0, prefer: bal}",
+        ),
+        ("summary", "summary: {attributes: [t1]}"),
+    ]);
+    assert_has(
+        &m,
+        &["measure bal = spread(t1, t2)", "spacing(0 nt, prefer: bal)"],
+    );
+    assert!(has(&m, "M0018") && !upl(&m).contains("tm_diff"));
+    // Read by a filter: declared.
+    let m = run(&[
+        ("attributes", attrs),
+        (
+            "post_process",
+            "post_process:\n  filters:\n    d: {condition: tm_diff <= 5}",
+        ),
+        ("summary", "summary: {attributes: [t1]}"),
+    ]);
+    assert_has(
+        &m,
+        &["measure tm_diff = spread(t1, t2)", "require tm_diff <= 5 C"],
+    );
+    assert!(m.exact);
+}
+
+#[test]
+fn blocks_attribute_is_dropped_with_a_warning() {
+    let m = run(&[("attributes", "attributes:\n  gc: {target: target_region, type: gc_content}\n  bl: {target: target_region, type: blocks}")]);
+    assert!(has(&m, "M0027") && !m.exact);
+    assert!(!upl(&m).contains("blocks"));
+}
+
+#[test]
+fn steps_are_written_in_the_fixed_order() {
+    let m = run(&[
+        ("attributes", "attributes:\n  gc: {target: target_region, type: gc_content}\n  tm: {target: target_region, type: annealing_temperature}"),
+        ("post_process", "post_process:\n  sorts: {is_ascending: [gc], is_descending: [tm]}\n  equal_space:\n    number_desired: 30\n    GAPDH: {number_desired: 12}\n  remove_overlap: {location_interval: 3}\n  filters:\n    gc: {condition: gc >= 0.4}"),
+    ]);
+    let text = upl(&m);
+    let pos = |s: &str| text.find(s).unwrap_or_else(|| panic!("{s} in {text}"));
+    assert!(pos("spacing(3 nt)") < pos("take_evenly(30, per_target: {GAPDH: 12})"));
+    assert!(pos("take_evenly") < pos("order(gc ascending, tm descending)"));
+    assert!(has(&m, "M0010") && m.exact);
+}
+
+#[test]
+fn off_target_pool_is_ranked_by_the_sort_keys() {
+    let m = run(&[
+        ("attributes", "attributes:\n  gc: {target: target_region, type: gc_content}\n  genes: {target: target_region, type: mapped_genes, aligner: bowtie, strand: sense}"),
+        ("post_process", "post_process:\n  remove_overlap: {location_interval: 0}\n  off_target_pool: {attribute: genes, max_probes_per_gene: 3}\n  equal_space: {number_desired: 10}\n  sorts: {is_ascending: [genes, gc]}"),
+    ]);
+    let text = upl(&m);
+    let first = text
+        .find("order(genes ascending, gc ascending)")
+        .expect("order before the pool");
+    let pool = text
+        .find("pool_limit(genes, max_per_gene: 3)")
+        .expect("pool_limit");
+    let last = text.rfind("order(genes ascending, gc ascending)").unwrap();
+    assert!(first < pool && pool < text.find("take_evenly(10)").unwrap() && first != last);
+    assert!(has(&m, "M0010") && m.exact, "{}", m.render("t"));
+}
+
+#[test]
+fn cross_hybridization_options() {
+    let m = run(&[
+        ("probes", "probes:\n  a:\n    template: '{b}{t}'\n    parts:\n      b: {expr: 'rc(target_region[0:15])'}\n      t: {expr: \"encoding[target]['BC']\"}\n  c:\n    template: '{t}{b}'\n    parts:\n      t: {expr: rc(a.t)}\n      b: {expr: 'rc(target_region[15:30])'}"),
+        ("post_process", "post_process:\n  cross_hybridization:\n    aligner: blastn\n    perc_identity: 90\n    coverage: 50\n    min_alignment_length: 12\n    strategy: remove_by_larger_region\n    allowed_interactions:\n      - {parts: [a.t, c.t], scope: unit}\n      - {parts: [a, c], scope: pool}"),
+    ]);
+    assert_has(&m, &[
+        "cross_hybridization( identity: 90 %, coverage: 50 %, min_length: 12 nt, strategy: by_larger_region, oligos: [a, c], allow: [within_unit(a_t, c_t), across_pool(a, c)] )",
+        "part a_t = encoding.BC",
+        "part c_t = rc(a_t)",
+        "oligo c = c_t + rc(site[16 .. 30])",
+    ]);
+    assert!(m.exact, "{}", m.render("t"));
+}
+
+#[test]
+fn homogeneity_needs_a_seed() {
+    let pp = "post_process:\n  homogeneity:\n    number_desired: 4\n    properties: {gc: 1.0}\n    normalization: zscore\n    n_iterations: 200\n";
+    let m = run(&[("post_process", &format!("{pp}    random_seed: 7"))]);
+    assert_has(
+        &m,
+        &["take_uniform(4, by: {gc: 1.0}, normalize: zscore, iterations: 200, seed: 7)"],
+    );
+    assert!(m.exact);
+    let m = run(&[("post_process", pp)]);
+    assert_has(&m, &["// TODO(migrate): 0.7.0 ran unseeded", "seed: 0"]);
+    assert!(has(&m, "M0021") && !m.exact);
+}
+
+#[test]
+fn isoform_coverage_is_last_and_disabled_steps_are_dropped() {
+    let m = run(&[(
+        "post_process",
+        "post_process:\n  isoform_coverage: {min_probes_per_isoform: 2}\n  cross_hybridization: {enabled: false, perc_identity: 90}\n  equal_space: {}\n  remove_overlap: {location_interval: }\n  sorts: {is_ascending: [gc]}",
+    )]);
+    let text = upl(&m);
+    assert!(
+        text.find("order(gc ascending)").unwrap()
+            < text.find("isoform_coverage(min_probes: 2)").unwrap()
+    );
+    assert!(
+        !text.contains("cross_hybridization")
+            && !text.contains("take_evenly")
+            && !text.contains("spacing")
+    );
+    assert_eq!(
+        m.diagnostics.iter().filter(|d| d.code == "M0008").count(),
+        3
+    );
+    assert!(m.exact);
+}
+
+#[test]
+fn avoid_otp_groups_targets_and_is_dropped_for_rna() {
+    let m = dna(&[
+        ("targets", "targets: ['chr1:1000-90000', 'chr2:5-9000']"),
+        ("attributes", "attributes:\n  sites: {target: p.b, type: mapped_sites, aligner: bowtie2}"),
+        ("post_process", "post_process:\n  avoid_otp:\n    chr1:1000-90000: {target_regions: ['chr1:1000-90000'], density_thresh: 1e-5}\n    chr2:5-9000: {target_regions: ['chr2:5-9000'], density_thresh: 1e-5}"),
+        ("summary", "summary: {report_name: dna_report, attributes: []}"),
+    ]);
+    assert_has(&m, &["avoid_clusters( sites, on_target: {\"chr1:1000-90000\": [\"chr1:1000-90000\"], \"chr2:5-9000\": [\"chr2:5-9000\"]}, density: 0.00001 )"]);
+    assert!(m.exact, "{}", m.render("t"));
+    let m = dna(&[
+        ("attributes", "attributes:\n  sites: {target: p.b, type: mapped_sites, aligner: bowtie2}"),
+        ("post_process", "post_process:\n  avoid_otp:\n    chr1:1000-90000: {target_regions: ['chr1:1000-90000'], search_range: [-5000, 2000], avoid_target_overlap: false}"),
+        ("summary", "summary: {report_name: dna_report, attributes: []}"),
+    ]);
+    assert_has(
+        &m,
+        &["upstream: 5000 nt, downstream: 2000 nt, overlap_target: false"],
+    );
+    let m = run(&[("post_process", "post_process:\n  avoid_otp: {GAPDH: {target_regions: ['chr1:1-2']}}\n  remove_overlap: {location_interval: 1}")]);
+    assert!(has(&m, "M0009") && m.exact && !upl(&m).contains("avoid_clusters"));
+}
+
+#[test]
+fn nested_templates_and_cross_probe_reads() {
+    let m = run(&[(
+        "probes",
+        "probes:\n  circle:\n    template: '{arm}{mid}'\n    parts:\n      arm: {length: 13, expr: 'rc(target_region[0:13])'}\n      mid:\n        template: '{one}N{two}'\n        parts:\n          one: {expr: \"encoding[target]['BC']\"}\n          two: {template: 'ACGT', parts: {}}\n  amp:\n    template: '{x}'\n    parts:\n      x: {expr: rc(circle.mid.one)}",
+    )]);
+    assert_has(
+        &m,
+        &[
+            "part circle_mid_one = encoding.BC",
+            "oligo circle = rc(site[1 .. 13]) + circle_mid_one + \"N\" + \"ACGT\"",
+            "oligo amp = rc(circle_mid_one)",
+            "emit circle, amp",
+        ],
+    );
+    assert!(has(&m, "M0028") && m.exact);
+}
+
+#[test]
+fn probe_index_becomes_index_and_cycle() {
+    let m = run(&[(
+        "probes",
+        "probes:\n  p:\n    template: '{r0}{r1}{b}{c}'\n    parts:\n      r0: {expr: \"rc(encoding[target]['RO'][probe_index % 4])\"}\n      r1: {expr: \"encoding[target]['RO'][(probe_index + 3) % 4]\"}\n      b: {expr: rc(target_region)}\n      c: {expr: \"encoding[target]['RO'][2]\"}",
+    )]);
+    assert_has(&m, &[
+        "table encoding(BC: seq, RO: seq[4])",
+        "oligo p = rc(cycle(encoding.RO, index)) + cycle(encoding.RO, index + 3) + rc(site) + encoding.RO[3]",
+    ]);
+    assert!(m.exact);
+}
+
+#[test]
+fn a_modulus_other_than_the_list_length_is_not_translated() {
+    let m = run(&[(
+        "probes",
+        "probes:\n  p:\n    template: '{r}'\n    parts:\n      r: {expr: \"encoding[target]['RO'][probe_index % 2]\"}",
+    )]);
+    assert!(m.output.is_none());
+    let d = m
+        .diagnostics
+        .iter()
+        .find(|d| d.code == "M0025")
+        .expect("M0025");
+    assert_eq!(d.severity, Severity::Error);
+    assert_eq!(d.path, "probes.p.parts.r.expr");
+    assert_eq!(d.line, 11);
+    assert!(d.message.contains("probe_index % 2") && d.message.contains("4 elements"));
+}
+
+#[test]
+fn slices_become_one_based_and_inclusive() {
+    let m = run(&[(
+        "probes",
+        "probes:\n  p:\n    template: '{a}{b}{c}{d}{e}{f}{g}{h}'\n    parts:\n      a: {expr: 'target_region[0:13]'}\n      b: {expr: 'target_region[13:26]'}\n      c: {expr: 'target_region[-13:]'}\n      d: {expr: 'target_region[:5]'}\n      e: {expr: 'target_region[4:-2]'}\n      f: {expr: 'target_region[7]'}\n      g: {expr: 'target_region[-1]'}\n      h: {expr: \"(target_region + 'AC')[2:]\"}",
+    )]);
+    assert_has(&m, &[
+        "site[1 .. 13] + site[14 .. 26] + site[-13 .. -1] + site[1 .. 5] + site[5 .. -3] + site[8 .. 8] + site[-1 .. -1] + (site + \"AC\")[3 .. -1]",
+    ]);
+    assert!(m.exact);
+}
+
+#[test]
+fn reverse_full_slice_and_untranslatable_steps() {
+    let m = run(&[("probes", "probes:\n  p:\n    template: '{a}{b}'\n    parts:\n      a: {expr: 'target_region[::-1]'}\n      b: {expr: 'target_region[:]'}")]);
+    assert_has(&m, &["oligo p = reverse(site) + site"]);
+    let m = run(&[(
+        "probes",
+        "probes:\n  p:\n    template: '{a}'\n    parts:\n      a: {expr: 'target_region[::2]'}",
+    )]);
+    assert!(m.output.is_none() && has(&m, "M0024"));
+    // A slice beyond the window is clipped by Python and rejected by the checker.
+    let m = run(&[(
+        "probes",
+        "probes:\n  p:\n    template: '{a}'\n    parts:\n      a: {expr: 'target_region[0:99]'}",
+    )]);
+    assert!(m.output.is_none() && has(&m, "M0099"), "{}", m.render("t"));
+}
+
+#[test]
+fn sequence_patterns_become_base_patterns() {
+    let m = run(&[(
+        "post_process",
+        "post_process:\n  filters:\n    runs: {type: sequence_pattern, target: target_region, exclude_patterns: [AAAAA, 'GCT[ACGT]AGC', '^[GC]{2}']}\n    nb: {type: sequence_pattern, target: 'p:b', exclude_patterns: [N]}",
+    )]);
+    assert_has(
+        &m,
+        &[
+            "measure runs = matches(site, \"A{5}|GCTNAGC|^S{2}\")",
+            "require not runs",
+            "measure nb_definite = matches(p_b, \"^N{1,}$\")",
+            "require nb_definite",
+        ],
+    );
+    assert!(has(&m, "M0022") && m.exact);
+}
+
+#[test]
+fn a_pattern_without_a_base_pattern_is_reported() {
+    let m = run(&[(
+        "post_process",
+        "post_process:\n  filters:\n    f: {type: sequence_pattern, target: target_region, exclude_patterns: ['(A)\\1', 'CCCC']}",
+    )]);
+    assert_has(
+        &m,
+        &[
+            "measure f = matches(site, \"C{4}\")",
+            "// TODO(migrate): exclude_patterns without a base pattern",
+        ],
+    );
+    let d = m
+        .diagnostics
+        .iter()
+        .find(|d| d.code == "M0023")
+        .expect("M0023");
+    assert!(d.message.contains("back-references") && d.line == 16 && !m.exact);
+}
+
+#[test]
+fn legacy_overlap_becomes_step() {
+    let m = run(&[(
+        "extracts",
+        "extracts:\n  target_region: {source: UTR, length: 40, overlap: 15}",
+    )]);
+    assert_has(&m, &["site = windows(utr(), length: 40 nt, step: 25 nt)"]);
+    assert!(has(&m, "M0036") && m.exact);
+}
+
+#[test]
+fn literal_targets_use_the_literal_source() {
+    let m = run(&[
+        ("targets", "targets:\n  - reporter: ACGTACGTACGTACGTACGTACGTACGTACGTACGT\n  - other-one: TTGACGTACGTACGTACGTACGTACGTACGTACGTAA"),
+        ("encoding", "encoding: {}"),
+    ]);
+    assert_has(
+        &m,
+        &[
+            "sequence reporter = \"ACGTACGTACGTACGTACGTACGTACGTACGTACGT\"",
+            "sequence \"other-one\" = \"TTGACG",
+            "site = windows(literal(), length: 30 nt)",
+        ],
+    );
+    assert!(m.exact, "{}", m.render("t"));
+}
+
+#[test]
+fn region_targets_and_masking() {
+    let m = dna(&[("extracts", "extracts:\n  target_region: {source: genome, length: [35, 41], masked: drop, mask: repeats.bed, transcripts: mane}")]);
+    assert_has(
+        &m,
+        &["site = windows(genome(masked: drop, mask: \"repeats.bed\"), length: 35 nt .. 41 nt)"],
+    );
+    assert!(has(&m, "M0016"));
+    let m = dna(&[("targets", "targets: [GAPDH]")]);
+    assert!(m.output.is_none() && has(&m, "M0002"));
+}
+
+#[test]
+fn encoding_lists_per_target_and_dropped_labels() {
+    let m = run(&[
+        ("targets", "targets: [GAPDH, 'HLA-A']"),
+        ("encoding", "encoding:\n  GAPDH: {amp: B1, BC: ACGT, RO: [AAAA, CCCC], n: 3}\n  HLA-A: {amp: B2, BC: acgu, RO: [GGGG, TTTT], n: 4}"),
+        ("probes", "probes:\n  p:\n    template: '{a}{b}'\n    parts:\n      a: {expr: \"encoding[target]['BC']\"}\n      b: {expr: \"encoding[target]['RO'][-1]\"}"),
+    ]);
+    assert_has(
+        &m,
+        &[
+            "gene GAPDH with encoding GAPDH",
+            "gene \"HLA-A\" with encoding \"HLA-A\"",
+            "table encoding(BC: seq, RO: seq[2], n: int)",
+            "GAPDH = [\"ACGT\", [\"AAAA\", \"CCCC\"], 3]",
+            "\"HLA-A\" = [\"ACGT\", [\"GGGG\", \"TTTT\"], 4]",
+            "oligo p = encoding.BC + encoding.RO[2]",
+        ],
+    );
+    // The label is dropped with a note; the lower-case RNA sequence is a warning.
+    assert!(has(&m, "M0013") && has(&m, "M0026") && !m.exact);
+}
+
+#[test]
+fn a_missing_encoding_key_is_an_error() {
+    let m = run(&[("probes", "probes:\n  p:\n    template: '{a}'\n    parts:\n      a: {expr: \"encoding[target]['nope']\"}")]);
+    assert!(m.output.is_none());
+    assert!(m
+        .diagnostics
+        .iter()
+        .any(|d| d.code == "M0012" && d.severity == Severity::Error && d.line == 11));
+}
+
+#[test]
+fn modifications_become_modify() {
+    let m = run(&[(
+        "probes",
+        "probes:\n  p:\n    template: '{b}'\n    parts:\n      b: {expr: rc(target_region)}\n    modifications:\n      5prime: phosphate\n      3prime: {type: fluorophore, name: Quasar 670}\n      internal:\n        - {type: phosphorothioate, after_base: 3}\n        - {type: disulfide, after_base: 10}",
+    )]);
+    assert_has(&m, &["modify p( five_prime: phosphate, three_prime: fluorophore(\"Quasar 670\"), internal: [phosphorothioate(after: 3), disulfide(after: 10)] )"]);
+    assert!(m.exact, "{}", m.render("t"));
+}
+
+#[test]
+fn gene_expression_is_named_on_every_mapped_genes() {
+    let m = run(&[
+        ("gene_expression", "gene_expression: {table: quant.sf, level: transcript, transcript_column: Name, value_column: TPM, min_value: 1, min_fraction_of_target: 0.05, absent: ignore}"),
+        ("attributes", "attributes:\n  gc: {target: target_region, type: gc_content}\n  g: {target: target_region, type: mapped_genes, aligner: bowtie2, strand: sense}"),
+    ]);
+    assert_has(&m, &[
+        "sample expressed( file: \"quant.sf\", level: transcripts, ids: [\"Name\"], value: \"TPM\", min_value: 1, min_fraction_of_target: 0.05, absent: ignore )",
+        "measure g = mapped_genes(site, method: local, strand: sense, expression: expressed)",
+    ]);
+    assert!(has(&m, "M0017") && m.exact, "{}", m.render("t"));
+    // Without the column names 0.7.0 reads them off the file: a marked placeholder.
+    let m = run(&[
+        ("gene_expression", "gene_expression: {table: tpm.tsv, min_value: 1}"),
+        ("attributes", "attributes:\n  gc: {target: target_region, type: gc_content}\n  g: {target: target_region, type: mapped_genes, aligner: bowtie2}"),
+    ]);
+    assert_has(
+        &m,
+        &["// TODO(migrate): name the id column(s)", "ids: [\"TODO\"]"],
+    );
+    assert!(has(&m, "M0005") && !m.exact);
+}
+
+#[test]
+fn a_filter_on_an_undeclared_column_is_a_diagnostic() {
+    let m = run(&[("post_process", "post_process:\n  filters:\n    gc: {condition: gc >= 0.4}\n    typo: {condition: target_gcc <= 0.6}\n  sorts: {is_ascending: [nope], is_descending: [gc]}")]);
+    assert_has(&m, &["require gc >= 0.4", "order(gc ascending)"]);
+    assert!(!upl(&m).contains("target_gcc"));
+    let d = m
+        .diagnostics
+        .iter()
+        .find(|d| d.code == "M0011")
+        .expect("M0011");
+    assert_eq!(
+        (d.path.as_str(), d.line, d.severity),
+        ("post_process.filters.typo", 17, Severity::Warning)
+    );
+    assert!(d.message.contains("skips it silently"));
+    // The direction shift of the surviving key is reported too.
+    assert!(m
+        .diagnostics
+        .iter()
+        .any(|d| d.code == "M0011" && d.message.contains("directions")));
+    assert!(!m.exact);
+}
+
+#[test]
+fn an_unknown_top_level_key_is_a_diagnostic() {
+    let m = run(&[
+        ("barcodes", "barcodes: [AAA]"),
+        ("species", "species: human"),
+        ("barcode_generation", "barcode_generation: {length: 8}"),
+    ]);
+    let d = m
+        .diagnostics
+        .iter()
+        .find(|d| d.code == "M0003")
+        .expect("M0003");
+    assert_eq!((d.path.as_str(), d.line), ("barcodes", 18));
+    assert_eq!(
+        m.diagnostics.iter().filter(|d| d.code == "M0032").count(),
+        2
+    );
+    assert!(!m.exact && m.output.is_some());
+}
+
+#[test]
+fn missing_attributes_are_generated_for_rna() {
+    let sections = [
+        ("attributes", ""),
+        ("post_process", ""),
+        ("summary", ""),
+        (
+            "hybridization",
+            "hybridization: {temperature_c: 40, na_mM: 390}",
+        ),
+    ];
+    let m = run(&sections);
+    assert_has(&m, &[
+        "measure target_tm = tm(site, at: hyb)",
+        "// TODO(migrate): generated by 0.7.0 from the genome entry",
+        "measure target_mapped_genes = mapped_genes(site, method: end_to_end, mismatches: 2, strand: sense)",
+        "measure p_b_self_match = self_match(p_b)",
+        "require target_gc in 0.2 .. 0.8",
+        "require target_tm in 40 C .. 80 C",
+        "require target_mapped_genes <= 4",
+        "require p_gc in 0.2 .. 0.8",
+        "order( target_gc ascending, target_tm ascending, target_mapped_genes ascending,",
+        "summary( columns: [target_gc, target_tm, target_fold, target_self_match, target_mapped_genes, p_gc, p_tm, p_fold, p_b_gc, p_b_tm, p_b_fold], report: rna )",
+    ]);
+    assert_eq!(
+        m.diagnostics.iter().filter(|d| d.code == "M0004").count(),
+        3
+    );
+    assert!(has(&m, "M0005") && !m.exact);
+    // The genome entry settles it when it has no Bowtie 1 index.
+    let options = Options {
+        genomes: Some("hg38: {fasta: a.fa, align_index: [bowtie2]}".into()),
+    };
+    let m = migrate(&doc(&sections), &options);
+    assert_has(
+        &m,
+        &["measure target_mapped_genes = mapped_genes(site, method: local, strand: both)"],
+    );
+    assert!(!has(&m, "M0005") && m.exact, "{}", m.render("t"));
+}
+
+#[test]
+fn missing_attributes_are_generated_for_dna() {
+    let m = dna(&[
+        ("attributes", ""),
+        ("post_process", "post_process: {filters: {}}"),
+        ("summary", ""),
+    ]);
+    assert_has(
+        &m,
+        &[
+            "measure target_kmer_count = kmer_count(site, k: 35 nt)",
+            "measure p_b_mapped_sites = mapped_sites(p_b)",
+            "measure p_b_kmer_count = kmer_count(p_b, k: 35 nt)",
+            "require target_kmer_count <= 100",
+            "require p_b_tm in 50 C .. 90 C",
+            "report: dna",
+        ],
+    );
+    assert!(!upl(&m).contains("measure p_gc"));
+    assert!(has(&m, "M0008") && m.exact, "{}", m.render("t"));
+}
+
+#[test]
+fn exon_source_and_ignored_options() {
+    let m = run(&[("extracts", "extracts:\n  target_region: {source: exon, length: 30, masked: drop, transcripts: [ENST00000229239.10]}")]);
+    assert_has(
+        &m,
+        &["site = windows(cds(transcripts: [\"ENST00000229239.10\"]), length: 30 nt)"],
+    );
+    assert!(has(&m, "M0015") && has(&m, "M0016") && m.exact);
+}
+
+#[test]
+fn an_index_dependent_attribute_cannot_be_filtered() {
+    let m = run(&[
+        ("probes", "probes:\n  p:\n    template: '{r}{b}'\n    parts:\n      r: {expr: \"encoding[target]['RO'][probe_index % 4]\"}\n      b: {expr: rc(target_region)}"),
+        ("attributes", "attributes:\n  gc: {target: target_region, type: gc_content}\n  pgc: {target: p, type: gc_content}"),
+        ("post_process", "post_process:\n  filters:\n    pgc: {condition: pgc <= 0.6}\n  sorts: {is_ascending: [pgc, gc]}"),
+    ]);
+    assert_has(&m, &["measure pgc = gc(p)", "order(gc ascending)"]);
+    assert!(!upl(&m).contains("require"));
+    assert!(m.diagnostics.iter().filter(|d| d.code == "M0014").count() == 2 && !m.exact);
+}
+
+#[test]
+fn conditions_are_read_as_0_7_0_reads_them() {
+    let m = run(&[
+        ("attributes", "attributes:\n  gc: {target: target_region, type: gc_content}\n  g: {target: target_region, type: mapped_genes, aligner: bowtie2}"),
+        ("post_process", "post_process:\n  filters:\n    a: {condition: [gc >= 0.25, 'gc<0.75']}\n    b: {condition: g <= 4.5}\n    c: {condition: gc >= 1e-5}\n    d: {condition: 'gc >= 0.6 & gc <= 0.4'}"),
+    ]);
+    assert_has(
+        &m,
+        &[
+            "require gc >= 0.25",
+            "require gc < 0.75",
+            "require g <= 4",
+            "require gc >= 1",
+            "require gc >= 0.6",
+            "require gc <= 0.4",
+        ],
+    );
+    let d = m
+        .diagnostics
+        .iter()
+        .find(|d| d.code == "M0029")
+        .expect("M0029");
+    assert_eq!(d.path, "post_process.filters.c");
+    let m = run(&[(
+        "post_process",
+        "post_process:\n  filters:\n    a: {condition: gc => 0.25}",
+    )]);
+    assert!(m.output.is_none() && has(&m, "M0002"));
+}
+
+#[test]
+fn meta_is_carried_to_comments_and_provenance() {
+    let m = run(&[
+        ("description", ""),
+        ("meta", "meta:\n  technology: Test FISH\n  description: >-\n    A probe of 30 nt\n    at 37 \u{b0}C.\n  citations:\n    - {short: 'Raj et al. 2008, Nat Methods', doi: 10.1038/nmeth.1253}\n  parameter_sources:\n    - {parameter: extracts.target_region.length, source: 'Raj 2008, Fig. 1 (17-22 nt). A long explanation follows.', quote: never copied}\n    - {parameter: post_process.filters.gc, source: Xiao 2023}\n    - {parameter: attributes.gc.type, source: U-Probe}\n    - {parameter: something else, source: nowhere}\n  limitations: [none]"),
+    ]);
+    assert_has(
+        &m,
+        &[
+            "// Technology: Test FISH",
+            "// Citations:",
+            "// - Raj et al. 2008, Nat Methods, doi:10.1038/nmeth.1253",
+            "protocol protocol_1 \"A probe of 30 nt at 37 \u{b0}C.\"",
+            "length: 30 nt from \"Raj 2008, Fig. 1\"",
+            "measure gc = gc(site) from \"U-Probe\"",
+            "require gc in 0.4 .. 0.6 from \"Xiao 2023\"",
+            "// - something else: nowhere",
+        ],
+    );
+    assert!(!upl(&m).contains("never copied"));
+    assert!(has(&m, "M0035") && m.exact, "{}", m.render("t"));
+}
+
+#[test]
+fn unreadable_and_incomplete_protocols_fail_with_a_line() {
+    let m = migrate("a: [1, 2\nb: }\n", &Options::default());
+    assert!(m.output.is_none() && !m.exact);
+    assert_eq!(
+        (m.diagnostics[0].code, m.diagnostics[0].severity),
+        ("M0001", Severity::Error)
+    );
+    assert!(m.diagnostics[0].line >= 1);
+    let m = migrate("probes: {p: {template: ACGT}}\n", &Options::default());
+    assert!(m.diagnostics[0]
+        .message
+        .contains("genome, targets, extracts, encoding"));
+    let json = m.to_json();
+    assert!(json["output"].is_null() && json["exact"] == false);
+    assert_eq!(json["diagnostics"][0]["code"], "M0002");
+    assert_eq!(json["diagnostics"][0]["severity"], "error");
+}
+
+#[test]
+fn names_become_identifiers() {
+    let m = run(&[
+        ("name", "name: seqFISH+ v2"),
+        ("probes", "probes:\n  part:\n    template: '{b}'\n    parts:\n      b: {expr: rc(target_region)}"),
+        ("attributes", "attributes:\n  gc: {target: target_region, type: gc_content}\n  site: {target: part, type: gc_content}\n  part_b: {target: part.b, type: length}"),
+        ("summary", "summary: {attributes: [site, part_b]}"),
+    ]);
+    assert_has(
+        &m,
+        &[
+            "protocol seqFISH__v2",
+            "oligo part_ = part_b",
+            "measure site_ = gc(part_)",
+            "measure part_b_2 = length(part_b)",
+            "summary(columns: [site_, part_b_2])",
+        ],
+    );
+    assert!(has(&m, "M0033") && m.exact, "{}", m.render("t"));
+}
+
+#[test]
+fn summary_options() {
+    let m = run(&[
+        ("attributes", "attributes:\n  gc: {target: target_region, type: gc_content}\n  len: {target: p, type: length}"),
+        ("summary", "summary:\n  report_name: ''\n  report: {embed_raw: true}\n  attributes:\n    gc: {stats: [mean, median], group_by_target: true}\n    len: {stats: [mean, max]}\n    nope: {}"),
+    ]);
+    assert_has(
+        &m,
+        &["summary(columns: [gc, len], stats: [mean, max, median], embed_raw: true)"],
+    );
+    assert!(has(&m, "M0030") && has(&m, "M0011") && !m.exact);
+}
+
+#[test]
+fn json_report_shape() {
+    let m = run(&[("extra", "extra: 1")]);
+    let json = m.to_json();
+    assert!(json["output"]
+        .as_str()
+        .unwrap()
+        .starts_with("// Migrated from"));
+    assert_eq!(json["exact"], false);
+    let d = &json["diagnostics"][0];
+    assert_eq!(d["code"], "M0003");
+    assert_eq!(d["severity"], "warning");
+    assert_eq!(d["path"], "extra");
+    assert_eq!(d["line"], 18);
+    assert!(d["message"].as_str().unwrap().contains("ignored by 0.7.0"));
+}
+
+#[test]
+fn every_code_is_documented() {
+    let spec = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../spec/diagnostics.md"
+    ))
+    .unwrap();
+    for (code, _) in upl_migrate::CODES {
+        assert!(
+            spec.contains(&format!("| `{code}` |")),
+            "{code} is missing from spec/diagnostics.md"
+        );
+    }
+}
