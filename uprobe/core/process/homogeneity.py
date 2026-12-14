@@ -134,7 +134,7 @@ def _improve(
     return selected
 
 
-def _statistics(values: np.ndarray) -> dict:
+def _statistics(values: np.ndarray, *, input_pool=False) -> dict:
     if not len(values):
         return dict.fromkeys(("mean", "std", "variance", "min", "max"))
     scale = float(np.max(np.abs(values))) or 1.0
@@ -143,7 +143,9 @@ def _statistics(values: np.ndarray) -> dict:
     std = float(scaled.std()) * scale
     variance = std * std
     if not np.isfinite(variance):
-        raise ValueError("selected attribute variance exceeds the representable range")
+        if not input_pool:
+            raise ValueError("selected attribute variance exceeds the representable range")
+        variance = None  # An extreme input must not invalidate a valid selection.
     return dict(mean=mean, std=std, variance=variance,
                 min=float(values.min()), max=float(values.max()))
 
@@ -206,6 +208,9 @@ def homogeneity(
             "properties": names,
             "weights": dict(zip(names, map(float, weights))),
             "loss": loss,
+            "input_attribute_statistics": {
+                name: _statistics(raw[:, index], input_pool=True) for index, name in enumerate(names)
+            },
             "attribute_statistics": {
                 name: _statistics(raw[selection, index]) for index, name in enumerate(names)
             },

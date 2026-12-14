@@ -89,3 +89,65 @@ def test_safe_offline_english_report_and_exact_export_data(tmp_path):
     data = json.loads(payload)
     assert data["rows"][0]["score"] == 0
     assert data["rows"][0]["custom.part1"] == '<img src=x onerror=alert(1)>'
+
+
+def test_optimizer_section_requires_execution_and_preserves_unit_counts(tmp_path):
+    raw, protocol = fixture_data()
+    protocol["probes"] = {"primary": {}, "secondary": {}}
+    protocol["post_process"]["cross_hybridization"] = {"perc_identity": 92}
+    path = save_compact_report(raw, protocol, tmp_path / "report.html")
+    assert "optimizer" not in report_payload(path)
+    assert "Probe Set Optimization" not in path.read_text()
+
+    cross = {"conflicts_before": 3, "conflicts_after": 0, "removed_units": 1,
+             "allowed_interaction_count": 2, "per_target_counts": {"A": {"input_units": 2, "output_units": 1}}}
+    raw.attrs["optimizer"] = {"cross_hybridization": cross}
+    raw.attrs["post_process_stages"] = [{"stage": "Cross-hybridization", "before": 9, "after": 1}]
+    save_compact_report(raw, protocol, path)
+    html = path.read_text()
+    assert html.index("Selection overview") < html.index('id="optimization"') < html.index("Target summary")
+    result = report_payload(path)["optimizer"]
+    assert list(result) == ["cross_hybridization"]
+    assert result["cross_hybridization"]["rows"] == cross
+    params = result["cross_hybridization"]["parameters"]
+    assert params["perc_identity"] == 92 and params["min_alignment_length"] == 10
+    assert params["oligos"] == ["primary", "secondary"]
+
+
+def test_homogeneity_statistics_use_stage_units_not_raw_rows():
+    from uprobe.core.process.homogeneity import homogeneity
+
+    raw = pd.DataFrame({"target": ["A", "A", "A", "A", "B"], "left": ["a", "a", "a", "b", "c"],
+                        "right": ["x", "x", "y", "z", "x"], "temperature": [60, 60, 61, 68, 62],
+                        "size": [20, 20, 21, 30, 22]})
+    protocol = {"probes": {"left": {}, "right": {}}, "attributes": {
+        "temperature": {"type": "annealing_temperature"}, "size": {"type": "length"}}}
+    final, rows = homogeneity(raw, {"properties": {"temperature": 3, "size": 1},
+                                    "number_desired": 2, "random_seed": 1}, protocol=protocol)
+    final.attrs["optimizer"] = {"homogeneity": rows}
+    result = build_report_data(final, protocol, raw)["optimizer"]["homogeneity"]
+    assert (result["requested"], result["selected"], result["shortfall"]) == (4, 3, 1)
+    assert result["properties"] == [{"name": "temperature", "weight": .75, "unit": "°C"},
+                                    {"name": "size", "weight": .25, "unit": "nt"}]
+    before = rows["A"].pop("input_attribute_statistics")
+    assert round(before["temperature"]["std"], 6) == round(pd.Series([60, 61, 68]).std(ddof=0), 6)
+    assert rows["B"]["shortfall"] == 1
+    legacy = build_report_data(final, protocol, raw)["optimizer"]["homogeneity"]
+    assert "input_attribute_statistics" not in legacy["rows"]["A"]
+
+
+def test_isoform_totals_use_evaluated_transcripts_and_configured_threshold(tmp_path):
+    raw, protocol = fixture_data()
+    protocol["post_process"]["isoform_coverage"] = {"min_probes_per_isoform": 3}
+    empty = raw.iloc[:0].copy()
+    rows = {
+        "A": {"status": "ok", "total_isoforms": 3, "covered_isoforms": 2, "min_probes_per_isoform": 0,
+              "isoform_probe_counts": {"a": 0, "b": 2, "c": 4}},
+        "B": {"status": "ok", "total_isoforms": 1, "covered_isoforms": 0, "isoform_probe_counts": {"d": 0}},
+        "C": {"status": "not_applicable"}, "D": {"status": "insufficient_data"},
+    }
+    empty.attrs["optimizer"] = {"isoform_coverage": rows}
+    result = report_payload(save_compact_report(empty, protocol, tmp_path / "iso.html"))["optimizer"]["isoform_coverage"]
+    assert (result["total"], result["covered"], result["effective"]) == (4, 2, 1)
+    assert result["unevaluated"] == 2 and result["threshold"] == 3
+    assert result["rows"] == rows
