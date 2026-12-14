@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "pi_equal_space_sorted",
+  "status": "ok",
+  "message": "12 probes designed for all 2 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T15:37:59-08:00",
+  "finished_at": "2026-12-14T15:37:59-08:00",
+  "duration_seconds": 0.022,
+  "inputs": {
+    "genome": "ref",
+    "extract_source": "exon",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 3,
+    "requested_targets": [
+      "geneA",
+      "geneB"
+    ],
+    "valid_targets": [
+      "geneA",
+      "geneB"
+    ],
+    "invalid_targets": [],
+    "hybridization": null,
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 50.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.6,
+        "probe_nM": 50.0,
+        "formamide_pct": 0.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 2,
+    "valid_targets": 2,
+    "candidate_windows": 194,
+    "probes_constructed": 194,
+    "final_probes": 12,
+    "targets_with_probes": 2
+  },
+  "stages": [
+    {
+      "stage": "Remove overlap",
+      "before": 194,
+      "after": 20,
+      "removed": 174
+    },
+    {
+      "stage": "Equal spacing",
+      "before": 20,
+      "after": 12,
+      "removed": 8
+    },
+    {
+      "stage": "Sort",
+      "before": 12,
+      "after": 12,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "geneA": {
+      "candidate_windows": 97,
+      "probes_constructed": 97,
+      "after_stage": {
+        "Remove overlap": 10,
+        "Equal spacing": 6,
+        "Sort": 6
+      },
+      "final": 6,
+      "requested_probes": 6,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": null
+    },
+    "geneB": {
+      "candidate_windows": 97,
+      "probes_constructed": 97,
+      "after_stage": {
+        "Remove overlap": 10,
+        "Equal spacing": 6,
+        "Sort": 6
+      },
+      "final": 6,
+      "requested_probes": 6,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 12,
+      "min": 0.3,
+      "median": 0.45,
+      "max": 0.7333
+    },
+    "tm": {
+      "count": 12,
+      "min": 53.9526,
+      "median": 60.7721,
+      "max": 71.8464
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "pi_equal_space_sorted_20261214_153759.xlsx",
+    "raw_xlsx": null,
+    "tsv": "pi_equal_space_sorted_20261214_153759_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

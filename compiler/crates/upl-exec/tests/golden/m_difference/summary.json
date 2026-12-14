@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "m_difference",
+  "status": "ok",
+  "message": "134 probes designed for all 1 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T15:37:54-08:00",
+  "finished_at": "2026-12-14T15:37:54-08:00",
+  "duration_seconds": 0.028,
+  "inputs": {
+    "genome": "ref",
+    "extract_source": "exon",
+    "transcripts": "all",
+    "target_length": 40,
+    "step": 1,
+    "requested_targets": [
+      "seq1"
+    ],
+    "valid_targets": [
+      "seq1"
+    ],
+    "invalid_targets": [],
+    "hybridization": null,
+    "hybridization_conditions": {
+      "tm_left": {
+        "na_mM": 50.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.6,
+        "probe_nM": 50.0,
+        "formamide_pct": 0.0
+      },
+      "tm_right": {
+        "na_mM": 50.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.6,
+        "probe_nM": 50.0,
+        "formamide_pct": 0.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 1,
+    "valid_targets": 1,
+    "candidate_windows": 261,
+    "probes_constructed": 261,
+    "final_probes": 134,
+    "targets_with_probes": 1
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 261,
+      "after": 134,
+      "removed": 127
+    }
+  ],
+  "targets": {
+    "seq1": {
+      "candidate_windows": 261,
+      "probes_constructed": 261,
+      "after_stage": {
+        "Filters": 134
+      },
+      "final": 134,
+      "requested_probes": null,
+      "top_removal_stage": "Filters",
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "tm_left": {
+      "count": 134,
+      "min": 37.6547,
+      "median": 52.9195,
+      "max": 71.0782
+    },
+    "tm_right": {
+      "count": 134,
+      "min": 39.0631,
+      "median": 54.0111,
+      "max": 68.6529
+    },
+    "gc_left": {
+      "count": 134,
+      "min": 0.15,
+      "median": 0.55,
+      "max": 0.9
+    },
+    "gc_right": {
+      "count": 134,
+      "min": 0.2,
+      "median": 0.55,
+      "max": 0.85
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "m_difference_20261214_153754.xlsx",
+    "raw_xlsx": null,
+    "tsv": "m_difference_20261214_153754_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

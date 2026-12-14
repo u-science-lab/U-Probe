@@ -1,0 +1,141 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "mt_three_targets",
+  "status": "ok",
+  "message": "22 probes designed for all 3 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T15:38:08-08:00",
+  "finished_at": "2026-12-14T15:38:08-08:00",
+  "duration_seconds": 0.027,
+  "inputs": {
+    "genome": "ref",
+    "extract_source": "exon",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 2,
+    "requested_targets": [
+      "geneA",
+      "geneB",
+      "geneC"
+    ],
+    "valid_targets": [
+      "geneA",
+      "geneB",
+      "geneC"
+    ],
+    "invalid_targets": [],
+    "hybridization": null,
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 50.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.6,
+        "probe_nM": 50.0,
+        "formamide_pct": 0.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 3,
+    "valid_targets": 3,
+    "candidate_windows": 333,
+    "probes_constructed": 333,
+    "final_probes": 22,
+    "targets_with_probes": 3
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 333,
+      "after": 244,
+      "removed": 89
+    },
+    {
+      "stage": "Remove overlap",
+      "before": 244,
+      "after": 22,
+      "removed": 222
+    }
+  ],
+  "targets": {
+    "geneA": {
+      "candidate_windows": 111,
+      "probes_constructed": 111,
+      "after_stage": {
+        "Filters": 89,
+        "Remove overlap": 7
+      },
+      "final": 7,
+      "requested_probes": null,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": null
+    },
+    "geneB": {
+      "candidate_windows": 111,
+      "probes_constructed": 111,
+      "after_stage": {
+        "Filters": 82,
+        "Remove overlap": 7
+      },
+      "final": 7,
+      "requested_probes": null,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": null
+    },
+    "geneC": {
+      "candidate_windows": 111,
+      "probes_constructed": 111,
+      "after_stage": {
+        "Filters": 73,
+        "Remove overlap": 8
+      },
+      "final": 8,
+      "requested_probes": null,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 22,
+      "min": 0.3667,
+      "median": 0.55,
+      "max": 0.6333
+    },
+    "tm": {
+      "count": 22,
+      "min": 57.1838,
+      "median": 63.8244,
+      "max": 69.0442
+    },
+    "hp": {
+      "count": 22,
+      "min": 2.0,
+      "median": 3.0,
+      "max": 7.0
+    },
+    "sm": {
+      "count": 22,
+      "min": 0.0,
+      "median": 2.5,
+      "max": 15.0
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "mt_three_targets_20261214_153808.xlsx",
+    "raw_xlsx": null,
+    "tsv": "mt_three_targets_20261214_153808_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

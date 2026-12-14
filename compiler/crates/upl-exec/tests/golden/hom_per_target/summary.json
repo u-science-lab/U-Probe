@@ -1,0 +1,294 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "hom_per_target",
+  "status": "partial",
+  "message": "37 probes designed; 1 target(s) have fewer probes than requested.",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T15:38:06-08:00",
+  "finished_at": "2026-12-14T15:38:06-08:00",
+  "duration_seconds": 0.035,
+  "inputs": {
+    "genome": "ref",
+    "extract_source": "exon",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 1,
+    "requested_targets": [
+      "geneA",
+      "geneB",
+      "geneC"
+    ],
+    "valid_targets": [
+      "geneA",
+      "geneB",
+      "geneC"
+    ],
+    "invalid_targets": [],
+    "hybridization": null,
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 50.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.6,
+        "probe_nM": 50.0,
+        "formamide_pct": 0.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 3,
+    "valid_targets": 3,
+    "candidate_windows": 351,
+    "probes_constructed": 351,
+    "final_probes": 37,
+    "targets_with_probes": 3
+  },
+  "stages": [
+    {
+      "stage": "Homogeneity",
+      "before": 351,
+      "after": 37,
+      "removed": 314
+    }
+  ],
+  "targets": {
+    "geneA": {
+      "candidate_windows": 171,
+      "probes_constructed": 171,
+      "after_stage": {
+        "Homogeneity": 8
+      },
+      "final": 8,
+      "requested_probes": 8,
+      "top_removal_stage": "Homogeneity",
+      "transcripts": null
+    },
+    "geneB": {
+      "candidate_windows": 171,
+      "probes_constructed": 171,
+      "after_stage": {
+        "Homogeneity": 20
+      },
+      "final": 20,
+      "requested_probes": 20,
+      "top_removal_stage": "Homogeneity",
+      "transcripts": null
+    },
+    "geneC": {
+      "candidate_windows": 9,
+      "probes_constructed": 9,
+      "after_stage": {
+        "Homogeneity": 9
+      },
+      "final": 9,
+      "requested_probes": 30,
+      "top_removal_stage": null,
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 37,
+      "min": 0.3667,
+      "median": 0.5333,
+      "max": 0.6333
+    },
+    "tm": {
+      "count": 37,
+      "min": 55.3506,
+      "median": 65.1874,
+      "max": 67.4413
+    },
+    "dg": {
+      "count": 37,
+      "min": -39.9785,
+      "median": -34.2785,
+      "max": -27.5785
+    },
+    "sm": {
+      "count": 37,
+      "min": 1.0,
+      "median": 2.0,
+      "max": 4.0
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "hom_per_target_20261214_153806.xlsx",
+    "raw_xlsx": null,
+    "tsv": "hom_per_target_20261214_153806_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": [
+    {
+      "code": "fewer_probes_than_requested",
+      "targets": [
+        "geneC"
+      ],
+      "counts": {
+        "geneC": {
+          "requested": 30,
+          "final": 9
+        }
+      },
+      "message": "1 target(s) have fewer probes than requested (post_process.homogeneity.number_desired); all their passing probes were kept."
+    }
+  ],
+  "optimizer": {
+    "homogeneity": {
+      "geneA": {
+        "input_units": 171,
+        "requested_units": 8,
+        "output_units": 8,
+        "shortfall": 0,
+        "normalization": "minmax",
+        "properties": [
+          "tm",
+          "sm"
+        ],
+        "weights": {
+          "tm": 0.5,
+          "sm": 0.5
+        },
+        "loss": 0.00021652760102327,
+        "input_attribute_statistics": {
+          "tm": {
+            "mean": 58.64471366192339,
+            "std": 7.0663754781555905,
+            "variance": 49.93366239827865,
+            "min": 46.63864910364617,
+            "max": 73.58368027181803
+          },
+          "sm": {
+            "mean": 3.695906432748538,
+            "std": 3.3649267125331055,
+            "variance": 11.322731780718852,
+            "min": 0.0,
+            "max": 16.0
+          }
+        },
+        "attribute_statistics": {
+          "tm": {
+            "mean": 58.92270324388467,
+            "std": 0.5607255172690373,
+            "variance": 0.31441310571662945,
+            "min": 58.203953090124344,
+            "max": 59.602040716947556
+          },
+          "sm": {
+            "mean": 2.0,
+            "std": 0.0,
+            "variance": 0.0,
+            "min": 2.0,
+            "max": 2.0
+          }
+        }
+      },
+      "geneB": {
+        "input_units": 171,
+        "requested_units": 20,
+        "output_units": 20,
+        "shortfall": 0,
+        "normalization": "minmax",
+        "properties": [
+          "tm",
+          "sm"
+        ],
+        "weights": {
+          "tm": 0.5,
+          "sm": 0.5
+        },
+        "loss": 0.00022767961965348583,
+        "input_attribute_statistics": {
+          "tm": {
+            "mean": 63.830001180802235,
+            "std": 8.365927873390534,
+            "variance": 69.98874918277266,
+            "min": 51.164659708355885,
+            "max": 81.09462300642195
+          },
+          "sm": {
+            "mean": 5.3274853801169595,
+            "std": 6.093645822303836,
+            "variance": 37.132519407680995,
+            "min": 0.0,
+            "max": 28.0
+          }
+        },
+        "attribute_statistics": {
+          "tm": {
+            "mean": 66.31934846356509,
+            "std": 0.5946749336501406,
+            "variance": 0.3536382767117991,
+            "min": 65.18736822637231,
+            "max": 67.44132450101381
+          },
+          "sm": {
+            "mean": 1.95,
+            "std": 0.2179449471770337,
+            "variance": 0.04750000000000001,
+            "min": 1.0,
+            "max": 2.0
+          }
+        }
+      },
+      "geneC": {
+        "input_units": 9,
+        "requested_units": 30,
+        "output_units": 9,
+        "shortfall": 21,
+        "normalization": "minmax",
+        "properties": [
+          "tm",
+          "sm"
+        ],
+        "weights": {
+          "tm": 0.5,
+          "sm": 0.5
+        },
+        "loss": 0.09579881130021951,
+        "input_attribute_statistics": {
+          "tm": {
+            "mean": 56.402754552116534,
+            "std": 1.0320167585807416,
+            "variance": 1.0650585899915006,
+            "min": 55.35055285074469,
+            "max": 58.737726410129085
+          },
+          "sm": {
+            "mean": 3.111111111111111,
+            "std": 0.3142696805273545,
+            "variance": 0.09876543209876545,
+            "min": 3.0,
+            "max": 4.0
+          }
+        },
+        "attribute_statistics": {
+          "tm": {
+            "mean": 56.402754552116534,
+            "std": 1.0320167585807416,
+            "variance": 1.0650585899915006,
+            "min": 55.35055285074469,
+            "max": 58.737726410129085
+          },
+          "sm": {
+            "mean": 3.111111111111111,
+            "std": 0.3142696805273545,
+            "variance": 0.09876543209876545,
+            "min": 3.0,
+            "max": 4.0
+          }
+        }
+      }
+    }
+  }
+}

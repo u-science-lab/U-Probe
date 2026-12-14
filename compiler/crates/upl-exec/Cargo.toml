@@ -1,0 +1,17 @@
+[package]
+name = "upl-exec"
+description = "Executor of the U-Probe compiler: runs a design plan over a candidate table (literal targets, native kernels, plugins) and writes probes.tsv and summary.json"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+upl-syntax = { path = "../upl-syntax" }
+upl-check = { path = "../upl-check" }
+upl-plan = { path = "../upl-plan" }
+upl-seq = { path = "../upl-seq" }
+upl-plugin = { path = "../upl-plugin" }
+serde_json.workspace = true
+
+[dev-dependencies]
+upl-migrate = { path = "../upl-migrate" }

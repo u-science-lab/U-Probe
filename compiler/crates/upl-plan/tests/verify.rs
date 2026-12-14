@@ -98,6 +98,7 @@ fn hand_built() -> Plan {
             rhs: Operand::Number {
                 value: 0.6,
                 ty: Type::Float,
+                exact: None,
             },
         },
         waits_for: vec![4],
@@ -110,6 +111,7 @@ fn hand_built() -> Plan {
             Value::Quantity {
                 value: 2.0,
                 dim: Dim::Length,
+                exact: None,
             },
         )],
         scope: Scope::PerTarget,
@@ -271,6 +273,7 @@ fn types_are_checked() {
     *rhs = Operand::Number {
         value: 37.0,
         ty: Type::Quantity(Dim::Temperature),
+        exact: None,
     };
     assert_eq!(rules(&plan), ["type"]);
     // A measurement used as a sequence.

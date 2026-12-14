@@ -94,8 +94,8 @@ impl Plan {
             Value::Column(c) => self.col(*c).to_string(),
             Value::Param(p) => self.par(*p).to_string(),
             Value::Int(v) => v.to_string(),
-            Value::Float(v) => number(*v),
-            Value::Quantity { value, dim } => quantity(*value, Type::Quantity(*dim)),
+            Value::Float { value, .. } => number(*value),
+            Value::Quantity { value, dim, .. } => quantity(*value, Type::Quantity(*dim)),
             Value::Bool(b) => b.to_string(),
             Value::Word(w) => w.clone(),
             Value::Str(s) => quote(s),
@@ -158,7 +158,7 @@ impl Plan {
         match o {
             Operand::Column(c) => self.col(*c).to_string(),
             Operand::Param(p) => self.par(*p).to_string(),
-            Operand::Number { value, ty } => quantity(*value, *ty),
+            Operand::Number { value, ty, .. } => quantity(*value, *ty),
         }
     }
 
@@ -432,7 +432,7 @@ impl Plan {
         match v {
             ParamValue::Seq(s) => quote(s),
             ParamValue::Int(v) => v.to_string(),
-            ParamValue::Number(v) => quantity(*v, ty),
+            ParamValue::Number { value, .. } => quantity(*value, ty),
             ParamValue::List(items) => {
                 let items: Vec<String> = items.iter().map(|i| self.param_value(i, ty)).collect();
                 format!("[{}]", items.join(", "))

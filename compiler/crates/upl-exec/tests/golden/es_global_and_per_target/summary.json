@@ -1,0 +1,126 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "es_global_and_per_target",
+  "status": "ok",
+  "message": "19 probes designed for all 3 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T15:38:03-08:00",
+  "finished_at": "2026-12-14T15:38:03-08:00",
+  "duration_seconds": 0.028,
+  "inputs": {
+    "genome": "ref",
+    "extract_source": "exon",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 2,
+    "requested_targets": [
+      "geneA",
+      "geneB",
+      "geneC"
+    ],
+    "valid_targets": [
+      "geneA",
+      "geneB",
+      "geneC"
+    ],
+    "invalid_targets": [],
+    "hybridization": null,
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 50.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.6,
+        "probe_nM": 50.0,
+        "formamide_pct": 0.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 3,
+    "valid_targets": 3,
+    "candidate_windows": 378,
+    "probes_constructed": 378,
+    "final_probes": 19,
+    "targets_with_probes": 3
+  },
+  "stages": [
+    {
+      "stage": "Equal spacing",
+      "before": 378,
+      "after": 19,
+      "removed": 359
+    }
+  ],
+  "targets": {
+    "geneA": {
+      "candidate_windows": 126,
+      "probes_constructed": 126,
+      "after_stage": {
+        "Equal spacing": 5
+      },
+      "final": 5,
+      "requested_probes": 5,
+      "top_removal_stage": "Equal spacing",
+      "transcripts": null
+    },
+    "geneB": {
+      "candidate_windows": 126,
+      "probes_constructed": 126,
+      "after_stage": {
+        "Equal spacing": 9
+      },
+      "final": 9,
+      "requested_probes": 9,
+      "top_removal_stage": "Equal spacing",
+      "transcripts": null
+    },
+    "geneC": {
+      "candidate_windows": 126,
+      "probes_constructed": 126,
+      "after_stage": {
+        "Equal spacing": 5
+      },
+      "final": 5,
+      "requested_probes": 5,
+      "top_removal_stage": "Equal spacing",
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 19,
+      "min": 0.2333,
+      "median": 0.4667,
+      "max": 0.8333
+    },
+    "tm": {
+      "count": 19,
+      "min": 50.592,
+      "median": 61.6729,
+      "max": 77.0482
+    },
+    "sm": {
+      "count": 19,
+      "min": 0.0,
+      "median": 4.0,
+      "max": 12.0
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "es_global_and_per_target_20261214_153803.xlsx",
+    "raw_xlsx": null,
+    "tsv": "es_global_and_per_target_20261214_153803_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

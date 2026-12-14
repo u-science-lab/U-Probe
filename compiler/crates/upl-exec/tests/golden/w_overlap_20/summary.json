@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "w_overlap_20",
+  "status": "ok",
+  "message": "19 probes designed for all 1 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T15:37:57-08:00",
+  "finished_at": "2026-12-14T15:37:57-08:00",
+  "duration_seconds": 0.01,
+  "inputs": {
+    "genome": "ref",
+    "extract_source": "exon",
+    "transcripts": "all",
+    "target_length": 40,
+    "step": 20,
+    "requested_targets": [
+      "seq1"
+    ],
+    "valid_targets": [
+      "seq1"
+    ],
+    "invalid_targets": [],
+    "hybridization": null,
+    "hybridization_conditions": null,
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 1,
+    "valid_targets": 1,
+    "candidate_windows": 19,
+    "probes_constructed": 19,
+    "final_probes": 19,
+    "targets_with_probes": 1
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 19,
+      "after": 19,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "seq1": {
+      "candidate_windows": 19,
+      "probes_constructed": 19,
+      "after_stage": {
+        "Filters": 19
+      },
+      "final": 19,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 19,
+      "min": 0.3,
+      "median": 0.55,
+      "max": 0.7
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "w_overlap_20_20261214_153757.xlsx",
+    "raw_xlsx": null,
+    "tsv": "w_overlap_20_20261214_153757_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

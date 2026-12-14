@@ -109,6 +109,19 @@ pub fn static_len(plan: &Plan, e: &SeqExpr, t: usize) -> Option<Len> {
     }
 }
 
+/// The decimal of a (possibly negated) number literal as written.
+fn exact_of(e: &hir::Expr) -> Option<Exact> {
+    let clean = |t: &str| t.replace('_', "");
+    match &e.kind {
+        ExprKind::Int(_, t) | ExprKind::Float(_, t) => Some(Exact::new(clean(t), None)),
+        ExprKind::Quantity { number, unit, .. } => {
+            Some(Exact::new(clean(number), Some(unit.as_str())))
+        }
+        ExprKind::Neg(inner) => exact_of(inner).map(|x| x.negated()),
+        _ => None,
+    }
+}
+
 fn hir_len(l: hir::Len) -> Len {
     Len {
         min: l.min,
@@ -359,14 +372,26 @@ impl Lowerer<'_> {
                 builtins::unit_scale(u),
             ),
         };
-        fn cell(c: &hir::Cell, ty: Type, scale: f64) -> ParamValue {
+        let unit: Option<&'static str> = match col.base {
+            BaseType::Quantity(u) => Some(u.as_str()),
+            _ => None,
+        };
+        let _ = scale;
+        fn cell(c: &hir::Cell, ty: Type, unit: Option<&'static str>) -> ParamValue {
+            let number = |text: String, fallback: f64| {
+                let exact = Exact::new(text, unit);
+                ParamValue::Number {
+                    value: exact.in_unit(None).unwrap_or(fallback),
+                    exact: Some(exact),
+                }
+            };
             match c {
                 hir::Cell::Seq(s) => ParamValue::Seq(s.clone()),
                 hir::Cell::Int(v) if ty == Type::Int => ParamValue::Int(*v),
-                hir::Cell::Int(v) => ParamValue::Number(*v as f64 * scale),
-                hir::Cell::Float(v) => ParamValue::Number(v * scale),
+                hir::Cell::Int(v) => number(v.to_string(), *v as f64),
+                hir::Cell::Float(v, text) => number(text.clone(), *v),
                 hir::Cell::List(items) => {
-                    ParamValue::List(items.iter().map(|i| cell(i, ty, scale)).collect())
+                    ParamValue::List(items.iter().map(|i| cell(i, ty, unit)).collect())
                 }
             }
         }
@@ -378,7 +403,7 @@ impl Lowerer<'_> {
                     target.name, tb.name
                 ));
             };
-            let value = cell(&tb.rows[row].cells[column], ty, scale);
+            let value = cell(&tb.rows[row].cells[column], ty, unit);
             self.plan.targets[t].values.push(value);
         }
         self.plan.params.push(Param {
@@ -580,8 +605,15 @@ impl Lowerer<'_> {
             },
             _ => match (e.constant(), &e.ty) {
                 (Some(v), hir::Type::Int) => Value::Int(v as i64),
-                (Some(v), hir::Type::Float) => Value::Float(v),
-                (Some(v), hir::Type::Quantity(d)) => Value::Quantity { value: v, dim: *d },
+                (Some(v), hir::Type::Float) => Value::Float {
+                    value: v,
+                    exact: exact_of(e),
+                },
+                (Some(v), hir::Type::Quantity(d)) => Value::Quantity {
+                    value: v,
+                    dim: *d,
+                    exact: exact_of(e),
+                },
                 _ => return unsupported(format!("the argument `{}`", e.text())),
             },
         })
@@ -798,6 +830,7 @@ impl Lowerer<'_> {
                 Some(value) => Operand::Number {
                     value,
                     ty: scalar_type(&e.ty)?,
+                    exact: exact_of(e),
                 },
                 None => return unsupported(format!("the operand `{}`", e.text())),
             },

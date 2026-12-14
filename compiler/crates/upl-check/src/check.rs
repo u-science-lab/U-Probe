@@ -956,7 +956,11 @@ impl<'a> Checker<'a> {
             }
             (CellKind::Number { negative, number }, BaseType::Float | BaseType::Quantity(_)) => {
                 let v: f64 = number.text.replace('_', "").parse().ok()?;
-                Some(hir::Cell::Float(if *negative { -v } else { v }))
+                let sign = if *negative { "-" } else { "" };
+                Some(hir::Cell::Float(
+                    if *negative { -v } else { v },
+                    format!("{sign}{}", number.text.replace('_', "")),
+                ))
             }
             _ => None,
         };

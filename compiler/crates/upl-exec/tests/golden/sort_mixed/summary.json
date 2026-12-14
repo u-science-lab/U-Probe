@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "sort_mixed",
+  "status": "ok",
+  "message": "91 probes designed for all 1 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T15:38:07-08:00",
+  "finished_at": "2026-12-14T15:38:07-08:00",
+  "duration_seconds": 0.015,
+  "inputs": {
+    "genome": "ref",
+    "extract_source": "exon",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 1,
+    "requested_targets": [
+      "seq1"
+    ],
+    "valid_targets": [
+      "seq1"
+    ],
+    "invalid_targets": [],
+    "hybridization": null,
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 50.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.6,
+        "probe_nM": 50.0,
+        "formamide_pct": 0.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 1,
+    "valid_targets": 1,
+    "candidate_windows": 91,
+    "probes_constructed": 91,
+    "final_probes": 91,
+    "targets_with_probes": 1
+  },
+  "stages": [
+    {
+      "stage": "Sort",
+      "before": 91,
+      "after": 91,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "seq1": {
+      "candidate_windows": 91,
+      "probes_constructed": 91,
+      "after_stage": {
+        "Sort": 91
+      },
+      "final": 91,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 91,
+      "min": 0.1333,
+      "median": 0.3,
+      "max": 0.5333
+    },
+    "tm": {
+      "count": 91,
+      "min": 46.2608,
+      "median": 52.6305,
+      "max": 64.7048
+    },
+    "hp": {
+      "count": 91,
+      "min": 3.0,
+      "median": 4.0,
+      "max": 6.0
+    },
+    "sm": {
+      "count": 91,
+      "min": 0.0,
+      "median": 4.0,
+      "max": 13.0
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "sort_mixed_20261214_153807.xlsx",
+    "raw_xlsx": null,
+    "tsv": "sort_mixed_20261214_153807_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

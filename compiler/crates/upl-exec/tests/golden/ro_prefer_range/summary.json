@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "ro_prefer_range",
+  "status": "ok",
+  "message": "9 probes designed for all 1 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T15:38:02-08:00",
+  "finished_at": "2026-12-14T15:38:02-08:00",
+  "duration_seconds": 0.022,
+  "inputs": {
+    "genome": "ref",
+    "extract_source": "exon",
+    "transcripts": "all",
+    "target_length": [
+      28,
+      32
+    ],
+    "step": 3,
+    "requested_targets": [
+      "seq1"
+    ],
+    "valid_targets": [
+      "seq1"
+    ],
+    "invalid_targets": [],
+    "hybridization": null,
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 50.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.6,
+        "probe_nM": 50.0,
+        "formamide_pct": 0.0
+      },
+      "tm_goal": {
+        "na_mM": 50.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.6,
+        "probe_nM": 50.0,
+        "formamide_pct": 0.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 1,
+    "valid_targets": 1,
+    "candidate_windows": 453,
+    "probes_constructed": 453,
+    "final_probes": 9,
+    "targets_with_probes": 1
+  },
+  "stages": [
+    {
+      "stage": "Remove overlap",
+      "before": 453,
+      "after": 9,
+      "removed": 444
+    }
+  ],
+  "targets": {
+    "seq1": {
+      "candidate_windows": 453,
+      "probes_constructed": 453,
+      "after_stage": {
+        "Remove overlap": 9
+      },
+      "final": 9,
+      "requested_probes": null,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 9,
+      "min": 0.25,
+      "median": 0.4375,
+      "max": 0.871
+    },
+    "tm": {
+      "count": 9,
+      "min": 51.0453,
+      "median": 58.8672,
+      "max": 79.3898
+    },
+    "tm_off": {
+      "count": 9,
+      "min": 0.2117,
+      "median": 6.5298,
+      "max": 14.9555
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "ro_prefer_range_20261214_153802.xlsx",
+    "raw_xlsx": null,
+    "tsv": "ro_prefer_range_20261214_153802_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

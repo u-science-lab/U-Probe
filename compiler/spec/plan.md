@@ -230,6 +230,17 @@ Enumerations are lower-case words (`per_target`, `heavy-external`); tagged value
 with one key (`{"column": 5}`, `{"quantity": {"dim": "temperature", "value": 37.0}}`); argument
 lists are arrays of `[name, value]` in signature order.
 
+**Exact decimals.** Every number that comes from a literal of the source carries, next to its
+value in base units, the literal as written: `exact: {number, unit}` (`{"float": {"value":
+0.07, "exact": {"number": "7", "unit": "%"}}}`, `{"quantity": {"dim": "concentration",
+"value": 2.6e-9, "exact": {"number": "2.6", "unit": "nM"}}}`, per-target parameters
+`{"number": {"value": .., "exact": ..}}`, operands of conditions likewise). `exact` is absent
+for computed values. All units are powers of ten, so `Exact::in_unit(unit)` converts by moving
+the decimal point in the text and parsing once: `7 %` and `0.07` both reach a kernel as
+exactly `7.0` percent, `2.6 nM` as `2.6`. Base values themselves are also parsed from the
+shifted text (correctly rounded) instead of multiplied. `Value::number_in(unit)` uses `exact`
+when present and falls back to the same text conversion of the base value.
+
 ## 8. Readings of the language
 
 Where `upl.md` leaves a choice, the plan implements these readings.
@@ -250,6 +261,10 @@ Where `upl.md` leaves a choice, the plan implements these readings.
    `not t >= 60 C` holds for an undefined `t`.
 7. **`start`/`end`** exist as position columns of every row and as measurements when declared;
    the output names of the position columns are `start`, `end`, `index`.
+8. **Order of the selection steps is that of 0.7.0** (`python-behaviours.md` 7, 10, 11):
+   `spacing` leaves the targets in alphabetical order of their names; `order` on one key is
+   NumPy's unstable quicksort, on several keys stable; `index` numbers the units of a target
+   along the target (by `start`), whatever the row order is.
 
 ## 9. For the executor
 

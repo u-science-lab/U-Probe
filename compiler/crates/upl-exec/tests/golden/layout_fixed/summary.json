@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "layout_fixed",
+  "status": "ok",
+  "message": "80 probes designed for all 1 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T15:37:57-08:00",
+  "finished_at": "2026-12-14T15:37:57-08:00",
+  "duration_seconds": 0.02,
+  "inputs": {
+    "genome": "ref",
+    "extract_source": "exon",
+    "transcripts": "all",
+    "target_length": 40,
+    "step": 3,
+    "requested_targets": [
+      "seq1"
+    ],
+    "valid_targets": [
+      "seq1"
+    ],
+    "invalid_targets": [],
+    "hybridization": null,
+    "hybridization_conditions": {
+      "tm_left": {
+        "na_mM": 50.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.6,
+        "probe_nM": 50.0,
+        "formamide_pct": 0.0
+      },
+      "tm_right": {
+        "na_mM": 50.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.6,
+        "probe_nM": 50.0,
+        "formamide_pct": 0.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 1,
+    "valid_targets": 1,
+    "candidate_windows": 87,
+    "probes_constructed": 87,
+    "final_probes": 80,
+    "targets_with_probes": 1
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 87,
+      "after": 80,
+      "removed": 7
+    }
+  ],
+  "targets": {
+    "seq1": {
+      "candidate_windows": 87,
+      "probes_constructed": 87,
+      "after_stage": {
+        "Filters": 80
+      },
+      "final": 80,
+      "requested_probes": null,
+      "top_removal_stage": "Filters",
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "gc_left": {
+      "count": 80,
+      "min": 0.3,
+      "median": 0.5,
+      "max": 0.8
+    },
+    "gc_right": {
+      "count": 80,
+      "min": 0.3,
+      "median": 0.5,
+      "max": 0.75
+    },
+    "tm_left": {
+      "count": 80,
+      "min": 41.7368,
+      "median": 51.9609,
+      "max": 66.5087
+    },
+    "tm_right": {
+      "count": 80,
+      "min": 41.7368,
+      "median": 51.513,
+      "max": 64.6511
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "layout_fixed_20261214_153757.xlsx",
+    "raw_xlsx": null,
+    "tsv": "layout_fixed_20261214_153757_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

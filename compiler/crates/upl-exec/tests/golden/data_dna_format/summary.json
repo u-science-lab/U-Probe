@@ -1,0 +1,142 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "data_dna_format",
+  "status": "partial",
+  "message": "80 probes designed; 2 target(s) have fewer probes than requested.",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T15:38:13-08:00",
+  "finished_at": "2026-12-14T15:38:13-08:00",
+  "duration_seconds": 0.046,
+  "inputs": {
+    "genome": "ref",
+    "extract_source": "genome",
+    "transcripts": null,
+    "target_length": 70,
+    "step": 50,
+    "requested_targets": [
+      "NC_000017.11:40304334-40362489",
+      "NC_000003.12:197795559-198295559"
+    ],
+    "valid_targets": [
+      "NC_000017.11:40304334-40362489",
+      "NC_000003.12:197795559-198295559"
+    ],
+    "invalid_targets": [],
+    "hybridization": null,
+    "hybridization_conditions": {
+      "probe1_part2_tm": {
+        "na_mM": 50.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.6,
+        "probe_nM": 50.0,
+        "formamide_pct": 0.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 2,
+    "valid_targets": 2,
+    "candidate_windows": 158,
+    "probes_constructed": 158,
+    "final_probes": 80,
+    "targets_with_probes": 2
+  },
+  "stages": [
+    {
+      "stage": "Remove overlap",
+      "before": 158,
+      "after": 80,
+      "removed": 78
+    },
+    {
+      "stage": "Equal spacing",
+      "before": 80,
+      "after": 80,
+      "removed": 0
+    },
+    {
+      "stage": "Sort",
+      "before": 80,
+      "after": 80,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "NC_000017.11:40304334-40362489": {
+      "candidate_windows": 59,
+      "probes_constructed": 59,
+      "after_stage": {
+        "Remove overlap": 30,
+        "Equal spacing": 30,
+        "Sort": 30
+      },
+      "final": 30,
+      "requested_probes": 500,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": null
+    },
+    "NC_000003.12:197795559-198295559": {
+      "candidate_windows": 99,
+      "probes_constructed": 99,
+      "after_stage": {
+        "Remove overlap": 50,
+        "Equal spacing": 50,
+        "Sort": 50
+      },
+      "final": 50,
+      "requested_probes": 1000,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "probe1_part2_gcContent": {
+      "count": 80,
+      "min": 0.2429,
+      "median": 0.5,
+      "max": 0.8286
+    },
+    "probe1_part2_tm": {
+      "count": 80,
+      "min": 61.2886,
+      "median": 71.8315,
+      "max": 85.3029
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "data_dna_format_20261214_153813.xlsx",
+    "raw_xlsx": null,
+    "tsv": "data_dna_format_20261214_153813_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": [
+    {
+      "code": "fewer_probes_than_requested",
+      "targets": [
+        "NC_000017.11:40304334-40362489",
+        "NC_000003.12:197795559-198295559"
+      ],
+      "counts": {
+        "NC_000017.11:40304334-40362489": {
+          "requested": 500,
+          "final": 30
+        },
+        "NC_000003.12:197795559-198295559": {
+          "requested": 1000,
+          "final": 50
+        }
+      },
+      "message": "2 target(s) have fewer probes than requested (post_process.equal_space.number_desired); all their passing probes were kept."
+    }
+  ]
+}

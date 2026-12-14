@@ -2,7 +2,9 @@
 //! and of the plugin registry (`plugin add | list | remove | describe | check`).
 //!
 //! Exit codes: 0 success (warnings included); 1 the input has errors (or, with `fmt --check`,
-//! is not in canonical form); 2 usage error or unreadable file.
+//! is not in canonical form); 2 usage error or unreadable file. `run` has those of
+//! `uprobe run` 0.7.0: 0 probes designed (status `ok` or `partial`), 1 error, 2 usage,
+//! 3 no probes.
 
 mod plugin;
 
@@ -76,6 +78,20 @@ enum Command {
         /// Apply only these passes (comma-separated: fold, dead, cse, finalize, filters, batch)
         #[arg(long, value_delimiter = ',')]
         passes: Option<Vec<String>>,
+    },
+    /// Run a protocol whose targets are literal sequences: writes NAME_probes.tsv and
+    /// summary.json (exit 0 probes designed, 1 error, 2 usage, 3 no probes)
+    Run {
+        file: PathBuf,
+        /// Output directory (created if missing)
+        #[arg(short, long, default_value = ".")]
+        output: PathBuf,
+        /// Print summary.json to standard output; the log goes to standard error
+        #[arg(long)]
+        json: bool,
+        /// Run the plan as lowered, without the optimisation passes
+        #[arg(long)]
+        no_opt: bool,
     },
     /// Translate a U-Probe 0.7.0 protocol YAML into UPL; the migration report goes to standard
     /// error (exit 0 when translated, exactly or with warnings; 1 when it could not be)
@@ -216,6 +232,50 @@ fn plan(
     Ok(ExitCode::SUCCESS)
 }
 
+fn run(path: &Path, output: &Path, json: bool, no_opt: bool) -> Result<ExitCode, ExitCode> {
+    let src = read(path)?;
+    let name = path.display().to_string();
+    let analysis = upl_check::analyze(&src);
+    let Some(protocol) = &analysis.protocol else {
+        eprint!("{}", render_text(&analysis.diagnostics, &name, &src));
+        return Ok(ExitCode::from(1));
+    };
+    let passes: Option<&[&str]> = if no_opt { Some(&[]) } else { None };
+    let plan = upl_plan::compile(protocol, passes).map_err(|e| {
+        eprintln!("error: {e}");
+        ExitCode::from(1)
+    })?;
+    eprint!("{}", render_text(&plan.notes, &name, &src));
+    let log = |line: &str| eprintln!("{line}");
+    let options = upl_exec::Options {
+        registry: None,
+        batch_size: 0,
+        log: Some(&log),
+    };
+    let outcome = match upl_exec::run(&plan, &options) {
+        Ok(outcome) => outcome,
+        Err(diagnostics) => {
+            // Nothing ran: unsupported nodes or plugins that do not bind.
+            eprint!("{}", render_text(&diagnostics, &name, &src));
+            return Ok(ExitCode::from(1));
+        }
+    };
+    eprint!("{}", render_text(&outcome.notes, &name, &src));
+    let written = outcome.write(output).map_err(|e| {
+        eprintln!("{e}");
+        ExitCode::from(1)
+    })?;
+    for file in &written {
+        eprintln!("wrote {}", file.display());
+    }
+    let message = outcome.summary["message"].as_str().unwrap_or("");
+    eprintln!("{}: {message}", outcome.status.as_str());
+    if json {
+        emit(&outcome.summary_text());
+    }
+    Ok(ExitCode::from(outcome.status.exit_code()))
+}
+
 fn fmt(files: &[PathBuf], check: bool, write: bool, explicit: bool) -> Result<ExitCode, ExitCode> {
     let mut failed = false;
     for path in files {
@@ -311,6 +371,12 @@ fn main() -> ExitCode {
             no_opt,
             passes,
         } => plan(file, *json, *no_opt, passes.as_deref()),
+        Command::Run {
+            file,
+            output,
+            json,
+            no_opt,
+        } => run(file, output, *json, *no_opt),
         Command::Migrate {
             protocol,
             output,

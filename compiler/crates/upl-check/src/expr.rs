@@ -252,15 +252,19 @@ impl Checker<'_> {
     /// The values of a number column over all rows, quantities in base units.
     fn column_values(&self, table: usize, column: usize) -> Vec<(String, f64)> {
         let t = &self.tables[table];
-        let scale = match t.columns[column].base {
-            ast::BaseType::Quantity(unit) => builtins::unit_scale(unit),
-            _ => 1.0,
+        let exp = match t.columns[column].base {
+            ast::BaseType::Quantity(unit) => builtins::unit_exp10(unit),
+            _ => 0,
         };
         t.rows
             .iter()
             .filter_map(|r| match r.cells.get(column) {
-                Some(hir::Cell::Int(v)) => Some((r.name.clone(), *v as f64 * scale)),
-                Some(hir::Cell::Float(v)) => Some((r.name.clone(), *v * scale)),
+                Some(hir::Cell::Int(v)) => {
+                    Some((r.name.clone(), builtins::decimal(&v.to_string(), exp)?))
+                }
+                Some(hir::Cell::Float(_, text)) => {
+                    Some((r.name.clone(), builtins::decimal(text, exp)?))
+                }
                 _ => None,
             })
             .collect()
@@ -1015,7 +1019,7 @@ impl Checker<'_> {
                 None => Expr::error(span),
             },
             ast::ExprKind::Quantity(q) => {
-                let Ok(v) = q.number.text.replace('_', "").parse::<f64>() else {
+                let Some(v) = builtins::to_base(&q.number.text, q.unit) else {
                     return Expr::error(span);
                 };
                 let ty = Dim::of(q.unit).map_or(Type::Float, Type::Quantity);
@@ -1023,7 +1027,7 @@ impl Checker<'_> {
                     span,
                     ty,
                     ExprKind::Quantity {
-                        value: v * builtins::unit_scale(q.unit),
+                        value: v,
                         number: q.number.text.clone(),
                         unit: q.unit,
                     },

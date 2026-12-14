@@ -1,0 +1,641 @@
+//! The select steps that need neither a reference nor an external program, each one the
+//! algorithm of U-Probe 0.7.0 (`uprobe/core/process`): same visiting order, same
+//! tie-breaking, same row order of the result. A step returns the rows to keep, in the new
+//! order of the table.
+
+use crate::eval::arg;
+use crate::npy::{argsort_quick, linspace_ranks, pairwise_sum, Pcg64};
+use crate::table::{Cells, Sites, Table};
+use crate::{RunError, STEP_FAILED};
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+use upl_plan::{Extract, Key, Plan, Step, Value};
+
+/// What a step leaves: the kept rows in their new order and, for the steps that treat
+/// identical oligos of a target as one, the sites of the kept rows (aligned with `rows`).
+pub struct Kept {
+    pub rows: Vec<usize>,
+    pub sites: Option<Vec<Option<Sites>>>,
+}
+
+fn extract_of(plan: &Plan) -> &Extract {
+    match &plan.nodes[0].op {
+        upl_plan::Op::Extract(x) => x,
+        _ => unreachable!("a verified plan starts with extract"),
+    }
+}
+
+fn ints(table: &Table, col: usize) -> Vec<i64> {
+    match table.col(col) {
+        Some(Cells::Int(v)) => v.iter().map(|x| x.unwrap_or(0)).collect(),
+        _ => vec![0; table.rows()],
+    }
+}
+
+/// The number a step argument has for target `t`: a constant, or the target's table cell.
+fn number_for(plan: &Plan, v: Option<&Value>, t: usize) -> Option<f64> {
+    match v? {
+        Value::Param(p) => plan.targets[t].values[*p].number(),
+        other => other.number(),
+    }
+}
+
+/// `count` / `per_target` of `take_evenly` and `take_uniform` (0.7.0 `number_desired`).
+fn desired(plan: &Plan, step: &Step, t: usize) -> Option<i64> {
+    if let Some(Value::Map(entries)) = arg(&step.args, "per_target") {
+        let name = &plan.targets[t].name;
+        if let Some((_, v)) = entries
+            .iter()
+            .find(|(k, _)| matches!(k, Key::Target(n) if n == name))
+        {
+            return number_for(plan, Some(v), t).map(|x| x as i64);
+        }
+    }
+    number_for(plan, arg(&step.args, "count"), t).map(|x| x as i64)
+}
+
+/// Targets in the order of their first row.
+fn targets_in_order(table: &Table) -> Vec<usize> {
+    let mut seen = HashSet::new();
+    table
+        .target
+        .iter()
+        .copied()
+        .filter(|t| seen.insert(*t))
+        .collect()
+}
+
+/// One id per row: rows of a target with the same window and layout are one oligo
+/// (0.7.0 `oligo_sites.oligo_ids`). Returns the ids and whether any id repeats.
+fn oligo_ids(plan: &Plan, table: &Table) -> (Vec<usize>, bool) {
+    let x = extract_of(plan);
+    let mut ids: HashMap<(usize, &[u8], Vec<usize>), usize> = HashMap::new();
+    let mut repeated = false;
+    let site = table.col(x.site);
+    let out = (0..table.rows())
+        .map(|row| {
+            let layout: Vec<usize> = x
+                .parts
+                .iter()
+                .map(|p| table.col(p.column).map_or(0, |c| c.seq(row).len()))
+                .collect();
+            let key = (
+                table.target[row],
+                site.map_or(&[][..], |c| c.seq(row)),
+                layout,
+            );
+            let next = ids.len();
+            let id = *ids.entry(key).or_insert(next);
+            repeated |= id != next;
+            id
+        })
+        .collect();
+    (out, repeated)
+}
+
+/// The distinct sites of every oligo, sorted (`oligo_sites.sites_by_oligo`).
+fn sites_by_oligo(
+    ids: &[usize],
+    rows: &[usize],
+    start: &[i64],
+    end: &[i64],
+) -> HashMap<usize, Sites> {
+    let mut sets: HashMap<usize, Vec<(i64, i64)>> = HashMap::new();
+    for &row in rows {
+        sets.entry(ids[row])
+            .or_default()
+            .push((start[row], end[row]));
+    }
+    sets.into_iter()
+        .map(|(id, mut v)| {
+            v.sort_unstable();
+            v.dedup();
+            (id, Rc::new(v))
+        })
+        .collect()
+}
+
+/// `spacing(gap, prefer:)`, 0.7.0 `remove_overlap` for windows numbered along the target.
+///
+/// Rows are sorted (stably) by target **name**, start and `prefer`; along each target a row is
+/// kept when it starts more than `gap` after the end of the last kept row. When an oligo
+/// occurs at several sites of its target (anywhere in the table), every oligo is decided once
+/// and occupies all its sites. The result is in visiting order: targets by name.
+pub fn spacing(plan: &Plan, table: &Table, step: &Step) -> Result<Kept, RunError> {
+    let x = extract_of(plan);
+    let (start, end) = (ints(table, x.start), ints(table, x.end));
+    let prefer: Option<Vec<f64>> = match arg(&step.args, "prefer") {
+        Some(Value::Column(c)) => {
+            let cells = table.col(*c).ok_or_else(|| {
+                RunError::new(STEP_FAILED, "`prefer` of `spacing` is not measured yet")
+            })?;
+            Some((0..table.rows()).map(|r| cells.num(r)).collect())
+        }
+        _ => None,
+    };
+    let mut targets = targets_in_order(table);
+    targets.sort_by(|a, b| plan.targets[*a].name.cmp(&plan.targets[*b].name));
+    let (ids, repeated) = oligo_ids(plan, table);
+    let all: Vec<usize> = (0..table.rows()).collect();
+    let sites_of = repeated.then(|| sites_by_oligo(&ids, &all, &start, &end));
+    let mut keep = Vec::new();
+    for t in targets {
+        let gap = number_for(plan, arg(&step.args, "gap"), t).unwrap_or(0.0) as i64;
+        let mut rows: Vec<usize> = all
+            .iter()
+            .copied()
+            .filter(|r| table.target[*r] == t)
+            .collect();
+        rows.sort_by(|a, b| {
+            start[*a].cmp(&start[*b]).then_with(|| match &prefer {
+                // NaN last, as `sort_values(na_position="last")`.
+                Some(p) => match (p[*a].is_nan(), p[*b].is_nan()) {
+                    (false, false) => p[*a].partial_cmp(&p[*b]).expect("no NaN"),
+                    (a_nan, b_nan) => a_nan.cmp(&b_nan),
+                },
+                None => std::cmp::Ordering::Equal,
+            })
+        });
+        match &sites_of {
+            None => {
+                let mut current_end: Option<i64> = None;
+                for row in rows {
+                    if current_end.is_none_or(|e| start[row] > e + gap) {
+                        keep.push(row);
+                        current_end = Some(end[row]);
+                    }
+                }
+            }
+            Some(sites_of) => {
+                let (mut starts, mut ends): (Vec<i64>, Vec<i64>) = (Vec::new(), Vec::new());
+                let mut decided = HashSet::new();
+                for row in rows {
+                    if !decided.insert(ids[row]) {
+                        continue;
+                    }
+                    let mut sites: Vec<(i64, i64)> = sites_of[&ids[row]].to_vec();
+                    if sites.len() > 1 {
+                        // Overlapping sites of one oligo are one site.
+                        let mut merged: Vec<(i64, i64)> = Vec::new();
+                        for (s, e) in sites {
+                            match merged.last_mut() {
+                                Some(last) if s <= last.1 => last.1 = last.1.max(e),
+                                _ => merged.push((s, e)),
+                            }
+                        }
+                        sites = merged;
+                    }
+                    let conflict = sites.iter().any(|(s, e)| {
+                        let i = starts.partition_point(|v| *v <= e + gap);
+                        i > 0 && ends[i - 1] + gap >= *s
+                    });
+                    if !conflict {
+                        keep.push(row);
+                        for (s, e) in sites {
+                            let i = starts.partition_point(|v| *v <= s);
+                            starts.insert(i, s);
+                            ends.insert(i, e);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let sites = sites_of.and_then(|sites_of| {
+        keep.iter().any(|r| sites_of[&ids[*r]].len() > 1).then(|| {
+            keep.iter()
+                .map(|r| Some(sites_of[&ids[*r]].clone()))
+                .collect()
+        })
+    });
+    let sites = sites.or_else(|| Some(keep.iter().map(|r| table.sites[*r].clone()).collect()));
+    Ok(Kept { rows: keep, sites })
+}
+
+/// `take_evenly(count, per_target:)`, 0.7.0 `equal_space`: per target (in the order of their
+/// first rows) identical oligos are counted once (the first site along the target), then
+/// `count` rows at the ranks `linspace(0, n - 1, count)` along the target are kept; a target
+/// with at most `count` rows keeps them in table order.
+pub fn take_evenly(plan: &Plan, table: &Table, step: &Step) -> Result<Kept, RunError> {
+    let x = extract_of(plan);
+    let start = ints(table, x.start);
+    // 0.7.0 `_site_bounds`: the end is the start plus the window length.
+    let end: Vec<i64> = (0..table.rows())
+        .map(|r| start[r] + table.col(x.site).map_or(0, |c| c.seq(r).len() as i64) - 1)
+        .collect();
+    let (ids, _) = oligo_ids(plan, table);
+    let mut keep = Vec::new();
+    let mut sites: Vec<Option<Sites>> = Vec::new();
+    for t in targets_in_order(table) {
+        let rows: Vec<usize> = (0..table.rows())
+            .filter(|r| table.target[*r] == t)
+            .collect();
+        let mut own: Vec<Option<Sites>> = rows.iter().map(|r| table.sites[*r].clone()).collect();
+        let mut kept = rows.clone();
+        let distinct: HashSet<usize> = rows.iter().map(|r| ids[*r]).collect();
+        if distinct.len() < rows.len() {
+            let mut by_start = rows.clone();
+            by_start.sort_by_key(|r| start[*r]);
+            let mut seen = HashSet::new();
+            let first: HashSet<usize> = by_start
+                .into_iter()
+                .filter(|r| seen.insert(ids[*r]))
+                .collect();
+            kept.retain(|r| first.contains(r));
+            let sites_of = sites_by_oligo(&ids, &rows, &start, &end);
+            own = if kept.iter().any(|r| sites_of[&ids[*r]].len() > 1) {
+                kept.iter()
+                    .map(|r| Some(sites_of[&ids[*r]].clone()))
+                    .collect()
+            } else {
+                kept.iter().map(|r| table.sites[*r].clone()).collect()
+            };
+        }
+        match desired(plan, step, t) {
+            Some(n) if (kept.len() as i64) > n => {
+                let mut order: Vec<usize> = (0..kept.len()).collect();
+                order.sort_by_key(|i| start[kept[*i]]);
+                for rank in linspace_ranks(kept.len(), n.max(0) as usize) {
+                    keep.push(kept[order[rank]]);
+                    sites.push(own[order[rank]].clone());
+                }
+            }
+            _ => {
+                keep.extend(&kept);
+                sites.extend(own);
+            }
+        }
+    }
+    // `_fill_single_sites`: next to an oligo with several sites, every row names its site.
+    if sites.iter().any(Option::is_some) {
+        for (s, row) in sites.iter_mut().zip(&keep) {
+            if s.is_none() {
+                *s = Some(Rc::new(vec![(start[*row], end[*row])]));
+            }
+        }
+    }
+    Ok(Kept {
+        rows: keep,
+        sites: Some(sites),
+    })
+}
+
+/// 0.7.0 `homogeneity._normalize` on one column (the columns are independent; NumPy holds
+/// the matrix column-major here, so every reduction is a pairwise sum down the column).
+fn normalize(v: &[f64], method: &str) -> Vec<f64> {
+    if method == "none" {
+        return v.to_vec();
+    }
+    let bound = v.iter().fold(f64::NEG_INFINITY, |m, x| m.max(x.abs()));
+    let scaled: Vec<f64> = v
+        .iter()
+        .map(|x| if bound != 0.0 { x / bound } else { 0.0 })
+        .collect();
+    let n = v.len() as f64;
+    let (center, spread) = if method == "minmax" {
+        let lo = scaled.iter().copied().fold(f64::INFINITY, f64::min);
+        let hi = scaled.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        (lo, hi - lo)
+    } else {
+        let mean = pairwise_sum(&scaled) / n;
+        let sq: Vec<f64> = scaled.iter().map(|x| (x - mean) * (x - mean)).collect();
+        (mean, (pairwise_sum(&sq) / n).sqrt())
+    };
+    scaled
+        .iter()
+        .map(|x| {
+            if spread != 0.0 {
+                (x - center) / spread
+            } else {
+                0.0
+            }
+        })
+        .collect()
+}
+
+/// `homogeneity._prefix_moments`: per prefix, the mean relative to the first entry and the
+/// centred sum of squares.
+fn prefix_moments(block: &[f64]) -> (Vec<f64>, Vec<f64>) {
+    let mut means = Vec::with_capacity(block.len());
+    let mut m2 = Vec::with_capacity(block.len());
+    let (mut sum, mut acc) = (0.0, 0.0);
+    for (i, v) in block.iter().enumerate() {
+        let offset = v - block[0];
+        if i > 0 {
+            let d = offset - means[i - 1];
+            let update = d * d * (i as f64 / (i + 1) as f64);
+            acc = if i == 1 { update } else { acc + update };
+        }
+        sum = if i == 0 { offset } else { sum + offset };
+        means.push(sum / (i + 1) as f64);
+        m2.push(if i == 0 { 0.0 } else { acc });
+    }
+    (means, m2)
+}
+
+/// `homogeneity._best_window`: the `size` values of least variance among the windows of the
+/// sorted values; exact for one property.
+fn best_window(values: &[f64], size: usize) -> Vec<usize> {
+    if size == 1 {
+        return vec![0];
+    }
+    let mut order: Vec<usize> = (0..values.len()).collect();
+    order.sort_by(|a, b| values[*a].partial_cmp(&values[*b]).expect("finite"));
+    let sorted: Vec<f64> = order.iter().map(|i| values[*i]).collect();
+    let (mut best_index, mut best_m2) = (0usize, f64::INFINITY);
+    let mut s = 0;
+    while s + size <= sorted.len() {
+        let block = &sorted[s..s + size];
+        let right = &sorted[s + size..(s + 2 * size - 1).min(sorted.len())];
+        let reversed: Vec<f64> = block.iter().rev().copied().collect();
+        let (suffix_mean, suffix_m2) = prefix_moments(&reversed);
+        let mut scores = vec![suffix_m2[size - 1]];
+        if !right.is_empty() {
+            let (prefix_mean, prefix_m2) = prefix_moments(right);
+            for r in 1..=right.len() {
+                let left = size - r;
+                let gap = (right[0] - block[size - 1]) + prefix_mean[r - 1] - suffix_mean[left - 1];
+                scores.push(
+                    suffix_m2[left - 1]
+                        + prefix_m2[r - 1]
+                        + gap * gap * ((left * r) as f64 / size as f64),
+                );
+            }
+        }
+        let mut index = 0;
+        for (i, v) in scores.iter().enumerate() {
+            if *v < scores[index] {
+                index = i;
+            }
+        }
+        if scores[index] < best_m2 {
+            best_index = s + index;
+            best_m2 = scores[index];
+        }
+        s += size;
+    }
+    order[best_index..best_index + size].to_vec()
+}
+
+/// `homogeneity._loss` of the rows `sel` of a row-major matrix with at least two columns:
+/// `np.var(v - v[:1], axis=0).sum()`, the column sums taken row by row.
+fn loss(values: &[Vec<f64>], sel: &[usize]) -> f64 {
+    if sel.len() < 2 {
+        return 0.0;
+    }
+    let p = values[0].len();
+    let k = sel.len() as f64;
+    let first = &values[sel[0]];
+    let mut var = vec![0.0; p];
+    for (j, out) in var.iter_mut().enumerate() {
+        let d: Vec<f64> = sel.iter().map(|r| values[*r][j] - first[j]).collect();
+        let mut sum = 0.0;
+        for x in &d {
+            sum += x;
+        }
+        let mean = sum / k;
+        let mut sq = 0.0;
+        for x in &d {
+            sq += (x - mean) * (x - mean);
+        }
+        *out = sq / k;
+    }
+    pairwise_sum(&var)
+}
+
+/// `homogeneity._improve`: a random start (`rng.permutation`), then the best single exchange
+/// until none lowers the dispersion.
+fn improve(values: &[Vec<f64>], size: usize, iterations: i64, rng: &mut Pcg64) -> Vec<usize> {
+    let order = rng.permutation(values.len());
+    let mut selected = order[..size].to_vec();
+    let mut unselected = order[size..].to_vec();
+    let p = values[0].len();
+    let k = size as f64;
+    let c = 1.0 - 1.0 / k;
+    let mut current = loss(values, &selected);
+    for _ in 0..iterations {
+        if current == 0.0 {
+            break;
+        }
+        let mut mean = vec![0.0; p];
+        for (j, m) in mean.iter_mut().enumerate() {
+            let mut sum = 0.0;
+            for r in &selected {
+                sum += values[*r][j];
+            }
+            *m = sum / k;
+        }
+        let mut best_delta = 0.0;
+        let mut best_swap = None;
+        let mut terms = vec![0.0; p];
+        for (inside, r) in selected.iter().enumerate() {
+            let row = &values[*r];
+            let lead: Vec<f64> = (0..p).map(|j| 2.0 * (row[j] - mean[j])).collect();
+            let (mut arg_min, mut min) = (0usize, f64::INFINITY);
+            for (outside, u) in unselected.iter().enumerate() {
+                for j in 0..p {
+                    let change = values[*u][j] - row[j];
+                    terms[j] = change * (lead[j] + c * change);
+                }
+                let delta = pairwise_sum(&terms) / k;
+                if delta < min {
+                    min = delta;
+                    arg_min = outside;
+                }
+            }
+            if min < best_delta {
+                best_delta = min;
+                best_swap = Some((inside, arg_min));
+            }
+        }
+        let Some((inside, outside)) = best_swap else {
+            break;
+        };
+        let previous = selected[inside];
+        selected[inside] = unselected[outside];
+        let proposed = loss(values, &selected);
+        if proposed >= current {
+            selected[inside] = previous;
+            break;
+        }
+        unselected[outside] = previous;
+        current = proposed;
+    }
+    selected
+}
+
+/// `take_uniform(count, per_target:, by:, normalize:, iterations:, seed:)`, 0.7.0
+/// `homogeneity`: units with identical oligos count once; with one weighted property the best
+/// window of the sorted values (exact), with several a local search seeded with
+/// `numpy.random.default_rng(seed)`, whose stream is reproduced. Kept rows stay in place.
+pub fn take_uniform(plan: &Plan, table: &Table, step: &Step) -> Result<Kept, RunError> {
+    let fail = |m: String| RunError::new(STEP_FAILED, m);
+    let Some(Value::Map(by)) = arg(&step.args, "by") else {
+        return Err(fail("`take_uniform` has no `by`".into()));
+    };
+    let mut columns = Vec::new();
+    let mut weights = Vec::new();
+    for (k, v) in by {
+        let Key::Column(c) = k else { continue };
+        let cells = table
+            .col(*c)
+            .ok_or_else(|| fail(format!("`{}` is not measured yet", plan.columns[*c].name)))?;
+        let values: Vec<f64> = (0..table.rows()).map(|r| cells.num(r)).collect();
+        if values.iter().any(|x| !x.is_finite()) {
+            return Err(fail(format!(
+                "take_uniform: `{}` must contain only finite values (0.7.0: attribute {:?} must \
+                 contain only finite values)",
+                plan.columns[*c].name, plan.columns[*c].name
+            )));
+        }
+        columns.push(values);
+        weights.push(v.number().unwrap_or(0.0));
+    }
+    let top = weights.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let scaled: Vec<f64> = weights.iter().map(|w| w / top).collect();
+    let total = pairwise_sum(&scaled);
+    let weights: Vec<f64> = scaled.iter().map(|w| w / total).collect();
+    let active: Vec<usize> = (0..weights.len()).filter(|j| weights[*j] > 0.0).collect();
+    let method = match arg(&step.args, "normalize") {
+        Some(Value::Word(w)) => w.as_str(),
+        _ => "minmax",
+    };
+    let iterations = number_for(plan, arg(&step.args, "iterations"), 0).unwrap_or(1000.0) as i64;
+    let seed = number_for(plan, arg(&step.args, "seed"), 0).unwrap_or(0.0) as u64;
+    let mut rng = Pcg64::new(seed);
+
+    // Units: the first row of every (target, emitted oligos) tuple. An oligo that depends on
+    // `index` is not built yet; 0.7.0 compares it as built with the candidate's provisional
+    // number, which is taken as distinct for every candidate.
+    let oligos: Vec<Option<&Cells>> = plan
+        .emit()
+        .map(|e| e.oligos.iter().map(|o| table.col(o.column)).collect())
+        .unwrap_or_default();
+    let mut seen: HashSet<(usize, Vec<&[u8]>, i64)> = HashSet::new();
+    let units: Vec<usize> = (0..table.rows())
+        .filter(|row| {
+            let key: Vec<&[u8]> = oligos.iter().flatten().map(|c| c.seq(*row)).collect();
+            let provisional = if oligos.iter().any(Option::is_none) {
+                table.candidate[*row]
+            } else {
+                0
+            };
+            seen.insert((table.target[*row], key, provisional))
+        })
+        .collect();
+    let mut keep = Vec::new();
+    for t in targets_in_order(table) {
+        let pool: Vec<usize> = units
+            .iter()
+            .copied()
+            .filter(|r| table.target[*r] == t)
+            .collect();
+        let requested = desired(plan, step, t).unwrap_or(pool.len() as i64).max(0) as usize;
+        let size = requested.min(pool.len());
+        let selection: Vec<usize> = if size == pool.len() || size == 0 {
+            (0..size).collect()
+        } else {
+            let cols: Vec<Vec<f64>> = active
+                .iter()
+                .map(|j| {
+                    let raw: Vec<f64> = pool.iter().map(|r| columns[*j][*r]).collect();
+                    let root = weights[*j].sqrt();
+                    normalize(&raw, method).iter().map(|x| x * root).collect()
+                })
+                .collect();
+            if cols.len() == 1 {
+                best_window(&cols[0], size)
+            } else {
+                let rows: Vec<Vec<f64>> = (0..pool.len())
+                    .map(|i| cols.iter().map(|c| c[i]).collect())
+                    .collect();
+                improve(&rows, size, iterations, &mut rng)
+            }
+        };
+        keep.extend(selection.into_iter().map(|i| pool[i]));
+    }
+    keep.sort_unstable();
+    Ok(Kept {
+        rows: keep,
+        sites: None,
+    })
+}
+
+/// `order(key ascending | descending, ...)`, 0.7.0 `sort_table` (`DataFrame.sort_values`).
+///
+/// Several keys: a stable sort, undefined values last. **One key**: pandas sorts with
+/// NumPy's unstable quicksort (for `descending`: on the reversed column, the result reversed
+/// again), so rows with equal keys do not keep their order; reproduced exactly.
+pub fn order(table: &Table, step: &Step) -> Result<Kept, RunError> {
+    let mut keys: Vec<(Vec<f64>, bool)> = Vec::new();
+    for (_, v) in &step.args {
+        if let Value::SortKey { column, descending } = v {
+            let cells = table
+                .col(*column)
+                .ok_or_else(|| RunError::new(STEP_FAILED, "a sort key is not measured yet"))?;
+            keys.push((
+                (0..table.rows()).map(|r| cells.num(r)).collect(),
+                *descending,
+            ));
+        }
+    }
+    let n = table.rows();
+    let rows: Vec<usize> = match keys.as_slice() {
+        [] => (0..n).collect(),
+        [(values, descending)] => {
+            let mut defined: Vec<usize> = (0..n).filter(|r| !values[*r].is_nan()).collect();
+            let undefined: Vec<usize> = (0..n).filter(|r| values[*r].is_nan()).collect();
+            if *descending {
+                defined.reverse();
+            }
+            let v: Vec<f64> = defined.iter().map(|r| values[*r]).collect();
+            let mut out: Vec<usize> = argsort_quick(&v).into_iter().map(|i| defined[i]).collect();
+            if *descending {
+                out.reverse();
+            }
+            out.extend(undefined);
+            out
+        }
+        many => {
+            let mut out: Vec<usize> = (0..n).collect();
+            out.sort_by(|a, b| {
+                for (values, descending) in many {
+                    let (x, y) = (values[*a], values[*b]);
+                    let o = match (x.is_nan(), y.is_nan()) {
+                        (false, false) => {
+                            let o = x.partial_cmp(&y).expect("no NaN");
+                            if *descending {
+                                o.reverse()
+                            } else {
+                                o
+                            }
+                        }
+                        (x_nan, y_nan) => x_nan.cmp(&y_nan),
+                    };
+                    if o != std::cmp::Ordering::Equal {
+                        return o;
+                    }
+                }
+                std::cmp::Ordering::Equal
+            });
+            out
+        }
+    };
+    Ok(Kept { rows, sites: None })
+}
+
+/// Numbers the units of each target from 1 along the target (by start, ties in table order),
+/// as 0.7.0 `_number_final_probes` (`probe_index` + 1).
+pub fn assign_index(plan: &Plan, table: &Table) -> Vec<Option<i64>> {
+    let start = ints(table, extract_of(plan).start);
+    let mut rows: Vec<usize> = (0..table.rows()).collect();
+    rows.sort_by_key(|r| (table.target[*r], start[*r]));
+    let mut index = vec![None; table.rows()];
+    let mut next: HashMap<usize, i64> = HashMap::new();
+    for r in rows {
+        let n = next.entry(table.target[r]).or_insert(0);
+        *n += 1;
+        index[r] = Some(*n);
+    }
+    index
+}

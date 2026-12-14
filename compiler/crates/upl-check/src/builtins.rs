@@ -66,6 +66,40 @@ pub fn unit_scale(unit: Unit) -> f64 {
     }
 }
 
+/// The power of ten of [`unit_scale`]: every unit is a power of ten of its base unit.
+pub fn unit_exp10(unit: Unit) -> i32 {
+    match unit {
+        Unit::Millimolar => -3,
+        Unit::Micromolar => -6,
+        Unit::Nanomolar => -9,
+        Unit::Percent => -2,
+        _ => 0,
+    }
+}
+
+/// The decimal `text` (digits, `_`, one `.`, an optional sign and exponent) times
+/// `10^exp10`, correctly rounded: the decimal point is moved in the text and the result is
+/// parsed once, so `7 %` is the `f64` nearest to 0.07 and `0.07` moved by 2 is exactly 7.
+/// (`7.0 * 0.01` and `0.07 * 100.0` are both one unit in the last place off.)
+pub fn decimal(text: &str, exp10: i32) -> Option<f64> {
+    let clean: String = text.chars().filter(|c| *c != '_').collect();
+    let (mantissa, exponent) = match clean.find(['e', 'E']) {
+        Some(i) => (&clean[..i], clean[i + 1..].parse::<i32>().ok()?),
+        None => (clean.as_str(), 0),
+    };
+    if mantissa.is_empty() {
+        return None;
+    }
+    format!("{mantissa}e{}", exponent.checked_add(exp10)?)
+        .parse()
+        .ok()
+}
+
+/// A quantity written as `text` in `unit`, in the base unit of its dimension.
+pub fn to_base(text: &str, unit: Unit) -> Option<f64> {
+    decimal(text, unit_exp10(unit))
+}
+
 /// What a call is, hence where it may be written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]

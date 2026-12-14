@@ -1,0 +1,187 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "hom_one_none",
+  "status": "ok",
+  "message": "24 probes designed for all 2 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T15:38:05-08:00",
+  "finished_at": "2026-12-14T15:38:05-08:00",
+  "duration_seconds": 0.027,
+  "inputs": {
+    "genome": "ref",
+    "extract_source": "exon",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 1,
+    "requested_targets": [
+      "geneA",
+      "geneB"
+    ],
+    "valid_targets": [
+      "geneA",
+      "geneB"
+    ],
+    "invalid_targets": [],
+    "hybridization": null,
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 50.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.6,
+        "probe_nM": 50.0,
+        "formamide_pct": 0.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 2,
+    "valid_targets": 2,
+    "candidate_windows": 342,
+    "probes_constructed": 342,
+    "final_probes": 24,
+    "targets_with_probes": 2
+  },
+  "stages": [
+    {
+      "stage": "Homogeneity",
+      "before": 342,
+      "after": 24,
+      "removed": 318
+    }
+  ],
+  "targets": {
+    "geneA": {
+      "candidate_windows": 171,
+      "probes_constructed": 171,
+      "after_stage": {
+        "Homogeneity": 12
+      },
+      "final": 12,
+      "requested_probes": 12,
+      "top_removal_stage": "Homogeneity",
+      "transcripts": null
+    },
+    "geneB": {
+      "candidate_windows": 171,
+      "probes_constructed": 171,
+      "after_stage": {
+        "Homogeneity": 12
+      },
+      "final": 12,
+      "requested_probes": 12,
+      "top_removal_stage": "Homogeneity",
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 24,
+      "min": 0.3333,
+      "median": 0.4167,
+      "max": 0.5333
+    },
+    "tm": {
+      "count": 24,
+      "min": 56.3285,
+      "median": 58.8759,
+      "max": 61.5662
+    },
+    "dg": {
+      "count": 24,
+      "min": -35.9785,
+      "median": -29.8785,
+      "max": -26.7785
+    },
+    "sm": {
+      "count": 24,
+      "min": 0.0,
+      "median": 2.0,
+      "max": 9.0
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "hom_one_none_20261214_153805.xlsx",
+    "raw_xlsx": null,
+    "tsv": "hom_one_none_20261214_153805_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": [],
+  "optimizer": {
+    "homogeneity": {
+      "geneA": {
+        "input_units": 171,
+        "requested_units": 12,
+        "output_units": 12,
+        "shortfall": 0,
+        "normalization": "none",
+        "properties": [
+          "tm"
+        ],
+        "weights": {
+          "tm": 1.0
+        },
+        "loss": 0.003267911606732903,
+        "input_attribute_statistics": {
+          "tm": {
+            "mean": 58.7897787011076,
+            "std": 5.341016871363724,
+            "variance": 28.526461220191944,
+            "min": 50.01257627449445,
+            "max": 71.42953435268817
+          }
+        },
+        "attribute_statistics": {
+          "tm": {
+            "mean": 56.41419647049762,
+            "std": 0.05716565058435903,
+            "variance": 0.003267911606733028,
+            "min": 56.328497519041036,
+            "max": 56.478151251113275
+          }
+        }
+      },
+      "geneB": {
+        "input_units": 171,
+        "requested_units": 12,
+        "output_units": 12,
+        "shortfall": 0,
+        "normalization": "none",
+        "properties": [
+          "tm"
+        ],
+        "weights": {
+          "tm": 1.0
+        },
+        "loss": 0.008993204545579073,
+        "input_attribute_statistics": {
+          "tm": {
+            "mean": 61.02256566105911,
+            "std": 3.2866357742359034,
+            "variance": 10.801974712487237,
+            "min": 54.92258096422455,
+            "max": 67.95332554411578
+          }
+        },
+        "attribute_statistics": {
+          "tm": {
+            "mean": 61.390532009103325,
+            "std": 0.09483250785241985,
+            "variance": 0.008993204545579274,
+            "min": 61.27361325427677,
+            "max": 61.566249416761025
+          }
+        }
+      }
+    }
+  }
+}

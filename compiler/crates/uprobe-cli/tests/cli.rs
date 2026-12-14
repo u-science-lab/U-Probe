@@ -263,3 +263,58 @@ fn plan_text_json_and_pass_selection() {
     assert_eq!(bad.status.code(), Some(1));
     assert!(bad.stdout.is_empty());
 }
+
+#[test]
+fn run_writes_table_and_summary_with_the_exit_codes_of_0_7_0() {
+    let protocol = |floor: &str| {
+        format!(
+            "protocol cli_run reference none
+             targets {{ sequence t = \"ATGGCGTTCAGGCTAAGCTTGGACTCAGGATCCGATTACGGCTAAGCTTCGGATCCAAGG\" }}
+             site = windows(literal(), length: 25 nt)
+             oligo probe = rc(site)
+             measure g = gc(site)
+             require g >= {floor}
+             emit probe"
+        )
+    };
+    let dir = std::env::temp_dir().join(format!("upl-cli-run-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let out = dir.display().to_string();
+    // Probes: exit 0; --json prints summary.json on standard output, the log on standard error.
+    let file = scratch("run_ok.upl", &protocol("0.4"));
+    let done = run(&["run", &file, "-o", &out, "--json"]);
+    assert_eq!(done.status.code(), Some(0));
+    let printed = String::from_utf8(done.stdout).unwrap();
+    assert_eq!(
+        printed,
+        std::fs::read_to_string(dir.join("summary.json")).unwrap()
+    );
+    let summary: serde_json::Value = serde_json::from_str(&printed).unwrap();
+    assert_eq!(summary["status"], "ok");
+    let table = std::fs::read_to_string(dir.join("cli_run_probes.tsv")).unwrap();
+    assert!(table.starts_with("target\tsite\tstart\tend\tindex\tprobe\tg\n"));
+    assert!(String::from_utf8(done.stderr).unwrap().contains("wrote "));
+    // --no-opt: the same table.
+    let lowered = run(&["run", &file, "-o", &out, "--no-opt"]);
+    assert_eq!(lowered.status.code(), Some(0));
+    assert!(lowered.stdout.is_empty());
+    assert_eq!(
+        std::fs::read_to_string(dir.join("cli_run_probes.tsv")).unwrap(),
+        table
+    );
+    // No probe: exit 3, no table.
+    let file = scratch("run_none.upl", &protocol("0.99"));
+    assert_eq!(run(&["run", &file, "-o", &out]).status.code(), Some(3));
+    assert!(!dir.join("cli_run_probes.tsv").exists());
+    // Not executable (a reference-backed example) and a protocol with errors: exit 1.
+    let stellaris = run(&["run", &example("smfish_stellaris.upl"), "-o", &out]);
+    assert_eq!(stellaris.status.code(), Some(1));
+    assert!(String::from_utf8(stellaris.stderr)
+        .unwrap()
+        .contains("E0740"));
+    let file = scratch("run_bad.upl", "protocol p reference none emit nothing");
+    assert_eq!(run(&["run", &file, "-o", &out]).status.code(), Some(1));
+    // Unreadable file: exit 2.
+    assert_eq!(run(&["run", "no/such/file.upl"]).status.code(), Some(2));
+    let _ = std::fs::remove_dir_all(&dir);
+}

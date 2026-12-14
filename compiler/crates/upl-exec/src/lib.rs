@@ -1,0 +1,606 @@
+//! The first executor of the U-Probe compiler: runs a design plan (`upl-plan`) whose targets
+//! are literal sequences, end to end, and writes `<name>_probes.tsv` and `summary.json`.
+//!
+//! The interpreter walks [`upl_plan::Plan::schedule`] over one columnar candidate table
+//! ([`table::Table`]). Native measurements are the kernels of `upl-seq`, evaluated once per
+//! distinct sequence; external ones go to registered plugins (`upl-plugin`) in batches.
+//! Every selection step reproduces the algorithm of U-Probe 0.7.0, including the NumPy
+//! random stream and sort it relies on ([`npy`]); `tests/differential.rs` compares whole runs
+//! with golden outputs of the Python implementation. Formats and codes:
+//! `compiler/spec/summary.md`, `compiler/spec/diagnostics.md` (`E0740`-`E0747`).
+//!
+//! What cannot run yet (reference-backed sources, `mapped_genes`, `mapped_sites`,
+//! `kmer_count`, `fold`, `pool_limit`, `avoid_clusters`, `cross_hybridization`) is reported by
+//! [`preflight`] before any work, one diagnostic per node.
+
+pub mod eval;
+pub mod external;
+pub mod npy;
+mod output;
+pub mod select;
+pub mod table;
+
+use external::Plugins;
+use std::path::{Path, PathBuf};
+use table::Table;
+use upl_plan::{Action, Op, Plan, Rows};
+use upl_plugin::Registry;
+use upl_syntax::{Diagnostic, Span};
+
+/// A source other than `literal()`, or a target that is not a literal sequence.
+pub const UNSUPPORTED_SOURCE: &str = "E0740";
+/// A built-in measurement this executor cannot evaluate.
+pub const UNSUPPORTED_MEASURE: &str = "E0741";
+/// A built-in select step this executor cannot run.
+pub const UNSUPPORTED_STEP: &str = "E0742";
+/// An external function with the flag `reference`: there is no bound reference to send.
+pub const NEEDS_REFERENCE: &str = "E0743";
+/// A build, measurement or filter failed while running.
+pub const RUNTIME: &str = "E0744";
+/// A plugin failed, broke the wire protocol, or reported an error under `on_error: fail`.
+pub const PLUGIN_RUN: &str = "E0745";
+/// A select step could not run on the candidates it received.
+pub const STEP_FAILED: &str = "E0746";
+/// The output files could not be written.
+pub const OUTPUT: &str = "E0747";
+/// `isoform_coverage` on literal targets: nothing to evaluate.
+pub const NOTE_NO_ISOFORMS: &str = "W0740";
+/// Candidates removed by `on_error: drop`.
+pub const NOTE_DROPPED: &str = "W0741";
+
+/// Every code of this crate with its one-line title.
+pub const CODES: &[(&str, &str)] = &[
+    (
+        UNSUPPORTED_SOURCE,
+        "source or target kind not executable yet",
+    ),
+    (UNSUPPORTED_MEASURE, "measurement not executable yet"),
+    (UNSUPPORTED_STEP, "select step not executable yet"),
+    (
+        NEEDS_REFERENCE,
+        "external function needs the bound reference",
+    ),
+    (
+        RUNTIME,
+        "a build, measurement or filter failed while running",
+    ),
+    (PLUGIN_RUN, "a plugin failed while running"),
+    (STEP_FAILED, "a select step failed while running"),
+    (OUTPUT, "the output could not be written"),
+    (NOTE_NO_ISOFORMS, "isoform_coverage has nothing to evaluate"),
+    (NOTE_DROPPED, "candidates dropped by on_error: drop"),
+];
+
+/// Items per plugin request unless [`Options::batch_size`] says otherwise.
+pub const DEFAULT_BATCH: usize = 5_000;
+
+/// A failure while running: the run stops, `summary.json` has status `error`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RunError {
+    pub code: &'static str,
+    pub message: String,
+}
+
+impl RunError {
+    pub fn new(code: &'static str, message: impl Into<String>) -> RunError {
+        RunError {
+            code,
+            message: message.into(),
+        }
+    }
+}
+
+impl std::fmt::Display for RunError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "error[{}]: {}", self.code, self.message)
+    }
+}
+
+impl std::error::Error for RunError {}
+
+/// How a run ended; the exit codes are those of `uprobe run` 0.7.0.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Status {
+    Ok,
+    /// Probes were designed, but a target has none or fewer than requested.
+    Partial,
+    NoProbes,
+    /// No target gave a candidate window (0.7.0 `no_target_sequences`).
+    NoWindows,
+    Error,
+}
+
+impl Status {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Status::Ok => "ok",
+            Status::Partial => "partial",
+            Status::NoProbes => "no_probes",
+            Status::NoWindows => "no_target_sequences",
+            Status::Error => "error",
+        }
+    }
+    /// 0 `ok`/`partial`, 1 `error`, 3 no probes (2 is a usage error of the command line).
+    pub fn exit_code(self) -> u8 {
+        match self {
+            Status::Ok | Status::Partial => 0,
+            Status::Error => 1,
+            Status::NoProbes | Status::NoWindows => 3,
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct Options<'a> {
+    /// The registry external functions resolve against; needed only when the plan calls one.
+    pub registry: Option<&'a Registry>,
+    /// Items per plugin request; 0 means [`DEFAULT_BATCH`].
+    pub batch_size: usize,
+    /// Progress lines (one per schedule step).
+    pub log: Option<&'a dyn Fn(&str)>,
+}
+
+/// One row-removing or reordering step, for `summary.json`.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Stage {
+    /// `require`, `measure`, or the step's function.
+    pub step: String,
+    /// The requirement texts of a filter, or the measurement's name.
+    pub detail: Vec<String>,
+    pub select: bool,
+    pub before: usize,
+    pub after: usize,
+    pub per_target: Vec<usize>,
+}
+
+/// The result of a run.
+#[derive(Debug, Clone)]
+pub struct Outcome {
+    pub protocol: String,
+    pub status: Status,
+    /// The content of `<name>_probes.tsv`; `None` when no probe was designed.
+    pub tsv: Option<String>,
+    /// The content of `summary.json`.
+    pub summary: serde_json::Value,
+    /// Run-time notes (`W0740`, `W0741`) and, after a failure, the error.
+    pub notes: Vec<Diagnostic>,
+    /// The final table (empty after a failure).
+    pub table: Table,
+}
+
+impl Outcome {
+    /// The name of the probes table: the protocol name with anything but word characters,
+    /// dots and hyphens replaced by `_` (0.7.0 `_file_stem`), without a time stamp.
+    pub fn tsv_name(&self) -> String {
+        let stem: String = self
+            .protocol
+            .chars()
+            .map(|c| {
+                if c.is_alphanumeric() || matches!(c, '_' | '.' | '-') {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        let stem = stem.trim_start_matches('.');
+        format!(
+            "{}_probes.tsv",
+            if stem.is_empty() { "probes" } else { stem }
+        )
+    }
+
+    /// Writes `summary.json` and, when there are probes, the probes table into `dir`
+    /// (created if missing). A probes table of an earlier run is removed when this run has
+    /// none. Returns the files written.
+    pub fn write(&self, dir: &Path) -> Result<Vec<PathBuf>, RunError> {
+        let fail = |what: &Path, e: std::io::Error| {
+            RunError::new(OUTPUT, format!("cannot write {}: {e}", what.display()))
+        };
+        std::fs::create_dir_all(dir).map_err(|e| fail(dir, e))?;
+        let mut written = Vec::new();
+        let tsv = dir.join(self.tsv_name());
+        match &self.tsv {
+            Some(text) => {
+                std::fs::write(&tsv, text).map_err(|e| fail(&tsv, e))?;
+                written.push(tsv);
+            }
+            None => {
+                let _ = std::fs::remove_file(&tsv);
+            }
+        }
+        let summary = dir.join("summary.json");
+        std::fs::write(&summary, self.summary_text()).map_err(|e| fail(&summary, e))?;
+        written.push(summary);
+        Ok(written)
+    }
+
+    pub fn summary_text(&self) -> String {
+        format!("{:#}\n", self.summary)
+    }
+}
+
+const NATIVE_MEASURES: &[&str] = &[
+    "gc",
+    "length",
+    "base_fraction",
+    "max_homopolymer",
+    "max_window_count",
+    "tm",
+    "rna_dna_dg37",
+    "self_match",
+    "spread",
+    "matches",
+    "start",
+    "end",
+];
+
+const NATIVE_STEPS: &[&str] = &[
+    "spacing",
+    "take_evenly",
+    "take_uniform",
+    "order",
+    "isoform_coverage",
+];
+
+/// Everything in the plan this executor cannot run, one diagnostic per node, each naming the
+/// node and what is missing. Empty: the plan can run (plugins are bound separately).
+pub fn preflight(plan: &Plan) -> Vec<Diagnostic> {
+    let mut out = Vec::new();
+    let none = Span::default();
+    let mut reported: Vec<String> = Vec::new();
+    let mut measure = |m: &upl_plan::Measure, node: usize, out: &mut Vec<Diagnostic>| {
+        let name = plan.columns[m.out].name.clone();
+        if reported.contains(&name) {
+            return;
+        }
+        if let Some(x) = &m.external {
+            if m.needs_reference {
+                reported.push(name.clone());
+                out.push(Diagnostic::error(
+                    NEEDS_REFERENCE,
+                    none,
+                    format!(
+                        "node {node}, measurement `{name}` (`{}.{}`): the function has the flag \
+                         `reference`, and this executor binds no reference yet (missing: the \
+                         reference object of the wire protocol)",
+                        x.plugin, x.function
+                    ),
+                ));
+            }
+            return;
+        }
+        if NATIVE_MEASURES.contains(&m.function.as_str()) {
+            return;
+        }
+        let missing = match m.function.as_str() {
+            "mapped_genes" => "a transcriptome index and an alignment back end",
+            "mapped_sites" => "a genome index and an alignment back end",
+            "kmer_count" => "a k-mer count index of the genome",
+            "fold" => "an RNA folding back end (ViennaRNA)",
+            _ => "an implementation",
+        };
+        reported.push(name.clone());
+        out.push(Diagnostic::error(
+            UNSUPPORTED_MEASURE,
+            none,
+            format!(
+                "node {node}, measurement `{name}` (`{}`): not executable yet (missing: \
+                 {missing}); a registered plugin can provide it as an external measurement",
+                m.function
+            ),
+        ));
+    };
+    for n in &plan.nodes {
+        match &n.op {
+            Op::Extract(x) => {
+                let not_literal: Vec<&str> = plan
+                    .targets
+                    .iter()
+                    .filter(|t| t.sequence.is_none())
+                    .map(|t| t.name.as_str())
+                    .collect();
+                if x.source != "literal" || !not_literal.is_empty() {
+                    let targets = if not_literal.is_empty() {
+                        String::new()
+                    } else {
+                        format!(
+                            "; targets that are not literal sequences: {}",
+                            not_literal.join(", ")
+                        )
+                    };
+                    out.push(Diagnostic::error(
+                        UNSUPPORTED_SOURCE,
+                        none,
+                        format!(
+                            "node {}, `site = windows({}(...))`: not executable yet (missing: \
+                             reference-backed sources, i.e. FASTA and annotation readers and \
+                             transcript models); this executor runs `literal()` with `sequence` \
+                             targets only{targets}",
+                            n.id, x.source
+                        ),
+                    ));
+                }
+            }
+            Op::Measure(m) => measure(m, n.id, &mut out),
+            Op::Finalize(f) => f.measures.iter().for_each(|m| measure(m, n.id, &mut out)),
+            Op::Select(s) => {
+                if let Some(x) = &s.external {
+                    if s.needs_reference {
+                        out.push(Diagnostic::error(
+                            NEEDS_REFERENCE,
+                            none,
+                            format!(
+                                "node {}, step `{}.{}`: the function has the flag `reference`, \
+                                 and this executor binds no reference yet",
+                                n.id, x.plugin, x.function
+                            ),
+                        ));
+                    }
+                } else if !NATIVE_STEPS.contains(&s.function.as_str()) {
+                    let missing = match s.function.as_str() {
+                        "pool_limit" => "the off-target genes of `mapped_genes`",
+                        "avoid_clusters" => "the genome hits of `mapped_sites`",
+                        "cross_hybridization" => "an oligo-against-oligo alignment back end",
+                        _ => "an implementation",
+                    };
+                    out.push(Diagnostic::error(
+                        UNSUPPORTED_STEP,
+                        none,
+                        format!(
+                            "node {}, select step `{}`: not executable yet (missing: {missing}); \
+                             a registered plugin can provide it as an external step",
+                            n.id, s.function
+                        ),
+                    ));
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+struct Run<'a> {
+    plan: &'a Plan,
+    options: &'a Options<'a>,
+    table: Table,
+    plugins: Plugins,
+    stages: Vec<Stage>,
+    notes: Vec<Diagnostic>,
+    windows: Vec<usize>,
+    doing: String,
+}
+
+impl Run<'_> {
+    fn log(&self, line: &str) {
+        if let Some(log) = self.options.log {
+            log(line);
+        }
+    }
+
+    fn record(&mut self, step: &str, detail: Vec<String>, select: bool, before: usize) {
+        self.stages.push(Stage {
+            step: step.to_string(),
+            detail,
+            select,
+            before,
+            after: self.table.rows(),
+            per_target: self.table.per_target(self.plan.targets.len()),
+        });
+    }
+
+    fn walk(&mut self) -> Result<Option<String>, RunError> {
+        let plan = self.plan;
+        let batch = match self.options.batch_size {
+            0 => DEFAULT_BATCH,
+            n => n,
+        };
+        let protected: Vec<usize> = match &plan.nodes[0].op {
+            Op::Extract(x) => Op::Extract(x.clone()).defines(),
+            _ => Vec::new(),
+        };
+        let mut tsv = None;
+        for step in plan.schedule() {
+            let before = self.table.rows();
+            match plan.action(&step) {
+                Action::Extract(x) => {
+                    self.doing = "extract".into();
+                    self.table = eval::extract(plan, x)?;
+                    self.windows = self.table.per_target(plan.targets.len());
+                }
+                Action::Build(b) => {
+                    self.doing = format!("build `{}`", plan.columns[b.out].name);
+                    eval::build(plan, &mut self.table, b)?;
+                }
+                Action::Measure(m) => {
+                    let name = plan.columns[m.out].name.clone();
+                    self.doing = format!("measure `{name}`");
+                    if m.external.is_some() {
+                        let dropped =
+                            external::measure(plan, &mut self.table, m, &mut self.plugins, batch)?;
+                        if step.rows == Rows::Remove {
+                            self.record("measure", vec![name.clone()], false, before);
+                        }
+                        if let Some(d) = dropped {
+                            self.notes.push(Diagnostic::warning(
+                                NOTE_DROPPED,
+                                Span::default(),
+                                format!(
+                                    "`{name}` (`{}`, `on_error: drop`): {} candidate(s) dropped; \
+                                     first message of the plugin: {}",
+                                    m.function, d.count, d.message
+                                ),
+                            ));
+                        }
+                    } else {
+                        eval::measure(plan, &mut self.table, m)?;
+                    }
+                }
+                Action::Filter(f) => {
+                    self.doing = "filter".into();
+                    eval::filter(plan, &mut self.table, f);
+                    let texts = f.requires.iter().map(|r| r.text.clone()).collect();
+                    self.record("require", texts, false, before);
+                }
+                Action::Select(s) => {
+                    self.doing = format!("select step `{}`", s.function);
+                    let kept = if s.external.is_some() {
+                        Some(select::Kept {
+                            rows: external::step(plan, &self.table, s, &mut self.plugins)?,
+                            sites: None,
+                        })
+                    } else {
+                        match s.function.as_str() {
+                            "spacing" => Some(select::spacing(plan, &self.table, s)?),
+                            "take_evenly" => Some(select::take_evenly(plan, &self.table, s)?),
+                            "take_uniform" => Some(select::take_uniform(plan, &self.table, s)?),
+                            "order" => Some(select::order(&self.table, s)?),
+                            "isoform_coverage" => {
+                                self.notes.push(Diagnostic::warning(
+                                    NOTE_NO_ISOFORMS,
+                                    Span::default(),
+                                    "`isoform_coverage`: literal sequence targets have no \
+                                     transcript definition; nothing is evaluated (0.7.0 reports \
+                                     them as `not_applicable`)",
+                                ));
+                                None
+                            }
+                            other => {
+                                return Err(RunError::new(
+                                    STEP_FAILED,
+                                    format!("the select step `{other}` is not available"),
+                                ))
+                            }
+                        }
+                    };
+                    if let Some(kept) = kept {
+                        self.table.take(&kept.rows);
+                        if let Some(sites) = kept.sites {
+                            self.table.sites = sites;
+                        }
+                        // 0.7.0 `oligo_sites.settle`: the annotation exists only while a
+                        // kept oligo has several sites.
+                        if !self.table.sites.iter().flatten().any(|s| s.len() > 1) {
+                            self.table.sites.iter_mut().for_each(|s| *s = None);
+                        }
+                        self.record(&s.function, Vec::new(), true, before);
+                    }
+                }
+                Action::AssignIndex(column) => {
+                    self.doing = "number the units".into();
+                    let index = select::assign_index(plan, &self.table);
+                    self.table.cols[column] = Some(table::Cells::Int(index));
+                }
+                Action::Emit(e) => {
+                    self.doing = "emit".into();
+                    tsv = (self.table.rows() > 0).then(|| output::tsv(plan, &self.table, e));
+                }
+            }
+            self.log(&format!(
+                "{:>3} {:<12} {:<28} rows {} -> {}",
+                step.seq,
+                step.action,
+                self.doing,
+                before,
+                self.table.rows()
+            ));
+            if step.action != "emit" {
+                for c in 0..self.table.cols.len() {
+                    if !step.alive.contains(&c) && !protected.contains(&c) {
+                        self.table.cols[c] = None;
+                    }
+                }
+            }
+        }
+        Ok(tsv)
+    }
+}
+
+/// Runs a plan. `Err`: the plan cannot run here (unsupported nodes, or plugins that do not
+/// bind); nothing was computed. `Ok`: the run happened; a failure while running gives an
+/// outcome with status `error`, whose summary names the step and the error.
+pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
+    let unsupported = preflight(plan);
+    if !unsupported.is_empty() {
+        return Err(unsupported);
+    }
+    let plugins = if external::plugin_names(plan).is_empty() {
+        Plugins::default()
+    } else {
+        let empty;
+        let registry = match options.registry {
+            Some(r) => r,
+            None => {
+                empty = Registry::load().map_err(|e| {
+                    vec![Diagnostic::error(
+                        upl_check::codes::binding::PLUGIN_FAILED,
+                        Span::default(),
+                        format!("the plugin registry cannot be read: {e}"),
+                    )]
+                })?;
+                &empty
+            }
+        };
+        Plugins::bind(plan, registry)?
+    };
+    let mut run = Run {
+        plan,
+        options,
+        table: Table::new(plan.columns.len()),
+        plugins,
+        stages: Vec::new(),
+        notes: Vec::new(),
+        windows: Vec::new(),
+        doing: String::new(),
+    };
+    let result = run.walk();
+    let Run {
+        table,
+        plugins,
+        stages,
+        mut notes,
+        windows,
+        doing,
+        ..
+    } = run;
+    plugins.shutdown();
+    let (tsv, error) = match result {
+        Ok(tsv) => (tsv, None),
+        Err(e) => (None, Some((doing, e))),
+    };
+    let table = if error.is_some() {
+        Table::new(plan.columns.len())
+    } else {
+        table
+    };
+    let mut outcome = Outcome {
+        protocol: plan.protocol.clone(),
+        status: Status::Error,
+        tsv,
+        summary: serde_json::Value::Null,
+        notes: Vec::new(),
+        table,
+    };
+    let file = outcome.tsv_name();
+    let (status, summary) = output::summary(
+        plan,
+        &outcome.table,
+        &stages,
+        &windows,
+        &notes,
+        error.as_ref(),
+        outcome.tsv.as_ref().map(|_| file.as_str()),
+    );
+    if let Some((doing, e)) = error {
+        notes.push(Diagnostic::error(
+            e.code,
+            Span::default(),
+            format!("{} (while running: {doing})", e.message),
+        ));
+    }
+    outcome.status = status;
+    outcome.summary = summary;
+    outcome.notes = notes;
+    Ok(outcome)
+}

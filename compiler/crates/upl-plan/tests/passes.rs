@@ -375,7 +375,9 @@ fn per_target_table_parameters_give_exact_lengths_per_target() {
         sodium.1,
         Value::Quantity {
             value: 0.39,
-            dim: Dim::Concentration
+            dim: Dim::Concentration,
+            // The decimal as written travels with the value (`spec/plan.md`, section 1).
+            exact: Some(upl_plan::Exact::new("390", Some("mM"))),
         }
     );
 }

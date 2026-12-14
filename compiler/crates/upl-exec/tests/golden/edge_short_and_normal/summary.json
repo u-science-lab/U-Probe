@@ -1,0 +1,139 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "edge_short_and_normal",
+  "status": "partial",
+  "message": "3 probes designed; 1 of 2 requested target(s) have no probes.",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T15:38:11-08:00",
+  "finished_at": "2026-12-14T15:38:11-08:00",
+  "duration_seconds": 0.014,
+  "inputs": {
+    "genome": "ref",
+    "extract_source": "exon",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 1,
+    "requested_targets": [
+      "short",
+      "normal"
+    ],
+    "valid_targets": [
+      "short",
+      "normal"
+    ],
+    "invalid_targets": [],
+    "hybridization": null,
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 50.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.6,
+        "probe_nM": 50.0,
+        "formamide_pct": 0.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 2,
+    "valid_targets": 2,
+    "candidate_windows": 121,
+    "probes_constructed": 121,
+    "final_probes": 3,
+    "targets_with_probes": 1
+  },
+  "stages": [
+    {
+      "stage": "Remove overlap",
+      "before": 121,
+      "after": 5,
+      "removed": 116
+    },
+    {
+      "stage": "Equal spacing",
+      "before": 5,
+      "after": 3,
+      "removed": 2
+    }
+  ],
+  "targets": {
+    "short": {
+      "candidate_windows": 0,
+      "probes_constructed": 0,
+      "after_stage": {
+        "Remove overlap": 0,
+        "Equal spacing": 0
+      },
+      "final": 0,
+      "requested_probes": 3,
+      "top_removal_stage": null,
+      "transcripts": null
+    },
+    "normal": {
+      "candidate_windows": 121,
+      "probes_constructed": 121,
+      "after_stage": {
+        "Remove overlap": 5,
+        "Equal spacing": 3
+      },
+      "final": 3,
+      "requested_probes": 3,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 3,
+      "min": 0.2,
+      "median": 0.2667,
+      "max": 0.3333
+    },
+    "tm": {
+      "count": 3,
+      "min": 50.1037,
+      "median": 52.5745,
+      "max": 55.3835
+    },
+    "hp": {
+      "count": 3,
+      "min": 3.0,
+      "median": 5.0,
+      "max": 8.0
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "edge_short_and_normal_20261214_153811.xlsx",
+    "raw_xlsx": null,
+    "tsv": "edge_short_and_normal_20261214_153811_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": [
+    {
+      "code": "no_candidate_windows",
+      "targets": [
+        "short"
+      ],
+      "message": "1 target(s) yielded no candidate windows (sequence missing or shorter than extracts.target_region.length)."
+    },
+    {
+      "code": "targets_without_probes",
+      "targets": [
+        "short"
+      ],
+      "eliminated_by": {
+        "short": null
+      },
+      "message": "1 target(s) have no final probes."
+    }
+  ]
+}

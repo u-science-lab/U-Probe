@@ -1,0 +1,139 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "tm_all_methods",
+  "status": "ok",
+  "message": "122 probes designed for all 1 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T15:37:56-08:00",
+  "finished_at": "2026-12-14T15:37:56-08:00",
+  "duration_seconds": 0.02,
+  "inputs": {
+    "genome": "ref",
+    "extract_source": "exon",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 2,
+    "requested_targets": [
+      "seq1"
+    ],
+    "valid_targets": [
+      "seq1"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "na_mM": 390,
+      "probe_nM": 25,
+      "formamide_pct": 50,
+      "temperature_c": 42
+    },
+    "hybridization_conditions": {
+      "tm_primer3": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.6,
+        "probe_nM": 25.0,
+        "formamide_pct": 50.0
+      },
+      "tm_multi_padlock_design": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.6,
+        "probe_nM": 25.0,
+        "formamide_pct": 50.0
+      },
+      "tm_merfish_design": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.6,
+        "probe_nM": 25.0,
+        "formamide_pct": 50.0
+      },
+      "tm_oligominer": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.6,
+        "probe_nM": 25.0,
+        "formamide_pct": 50.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 1,
+    "valid_targets": 1,
+    "candidate_windows": 136,
+    "probes_constructed": 136,
+    "final_probes": 122,
+    "targets_with_probes": 1
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 136,
+      "after": 122,
+      "removed": 14
+    },
+    {
+      "stage": "Sort",
+      "before": 122,
+      "after": 122,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "seq1": {
+      "candidate_windows": 136,
+      "probes_constructed": 136,
+      "after_stage": {
+        "Filters": 122,
+        "Sort": 122
+      },
+      "final": 122,
+      "requested_probes": null,
+      "top_removal_stage": "Filters",
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "tm_primer3": {
+      "count": 122,
+      "min": 30.0528,
+      "median": 41.3618,
+      "max": 52.7391
+    },
+    "tm_multi_padlock_design": {
+      "count": 122,
+      "min": 34.2399,
+      "median": 42.6946,
+      "max": 48.5476
+    },
+    "tm_merfish_design": {
+      "count": 122,
+      "min": 65.7633,
+      "median": 75.8571,
+      "max": 86.114
+    },
+    "tm_oligominer": {
+      "count": 122,
+      "min": 32.57,
+      "median": 42.66,
+      "max": 52.85
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "tm_all_methods_20261214_153756.xlsx",
+    "raw_xlsx": null,
+    "tsv": "tm_all_methods_20261214_153756_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

@@ -1,0 +1,136 @@
+# Output of `uprobe-upl run`: `probes.tsv`, `summary.json`, exit codes
+
+`uprobe-upl run FILE [-o DIR] [--json] [--no-opt]` executes the plan of a protocol
+(`plan.md`) with the crate `upl-exec` and writes two files into `DIR` (default: the current
+directory; created if missing):
+
+- `<protocol>_probes.tsv`: the emitted units (characters of the protocol name other than
+  letters, digits, `_`, `-` and `.` become `_`). Not written when there is no probe; a table
+  left by an earlier run in the same directory is then removed.
+- `summary.json`: always written once the run has started.
+
+File names carry no time stamp and the files no clock time, host name or path: the same
+protocol gives the same bytes. With `--json` the text of `summary.json` is also printed to
+standard output; the log (one line per schedule step, diagnostics, the files written) goes to
+standard error in every mode. `--no-opt` runs the plan as lowered (no passes).
+
+Only protocols whose targets are literal sequences run in this version (section 5).
+
+## 1. Exit codes
+
+| Code | Meaning | `status` in `summary.json` |
+|---|---|---|
+| 0 | probes were designed | `ok`, `partial` |
+| 1 | error: the protocol does not check, a node cannot be executed (`E0740`-`E0743`), a plugin does not bind (`E0720`-`E0723`), or the run failed (`E0744`-`E0747`) | `error` when the run had started; otherwise no file is written |
+| 2 | usage error or unreadable file | - |
+| 3 | the run finished without any probe | `no_probes`, `no_target_sequences` |
+
+These are the codes of `uprobe run` 0.7.0. `partial`: at least one target has no probe, or
+fewer than the count its `take_evenly` / `take_uniform` asked for.
+
+## 2. `<protocol>_probes.tsv`
+
+Tab-separated, one header line, `\n` line ends, one row per emitted unit in the order the
+`select` block leaves them. Columns, in this order (the order of `emit` in the plan, after
+the three the executor adds):
+
+| Column | Content |
+|---|---|
+| `target` | target name |
+| `site` | the window, 5'->3' on the target |
+| `site.<part>` | one per part of the window layout, in layout order (an empty part is an empty cell) |
+| `start`, `end` | 1-based inclusive position of the window on the target |
+| `index` | number of the unit within its target, from 1, along the target |
+| one per `oligo` | in `emit` order |
+| one per `part` | in declaration order |
+| one per measurement that is read or reported | in declaration order; a measurement nothing reads has no column in an optimised plan (`plan.md` 8.1) |
+| `<measure>.<key>` | detail columns returned by an external measurement, after their measurement, in order of first appearance |
+
+Number format, chosen so that reading a cell back gives the same value:
+
+- integers: decimal digits, `-` when negative;
+- floats: the shortest decimal text that parses back to the same IEEE-754 double, always with
+  `.` or an exponent (`63.0`, `0.4666666666666667`, `1e-7`). Quantities are written in the
+  unit the measurement declares (`C`, `kcal/mol`, `nt`), without the unit;
+- an undefined value (`upl.md` 9: no Tm for a window with `N`, ...): the empty cell;
+- booleans: `true` / `false`;
+- text of detail columns: tabs and line breaks replaced by a space.
+
+0.7.0 writes the same decimal text for floats (Python `repr`), which is why the differential
+test can also compare text; it compares numerically with a bound of 1e-6.
+
+Columns of the 0.7.0 table that UPL does not write: `probe_id`, `sub_region`,
+`transcript_names`, `n_trans`, `exon_name` (extraction bookkeeping), `layout_id`,
+`target_parts.<p>.length/.start/.end`, `n_sites`, `oligo_sites`, and the automatic `tm_diff`
+(declare `spread`). Renamed: `target_region` -> `site`, `target_parts.<p>` -> `site.<p>`,
+`probe_index` (from 0) -> `index` (from 1), `<probe>.<part>` -> the part's UPL name (`M0031`).
+
+## 3. `summary.json`
+
+One object, keys sorted, two-space indent. `schema_version` is `1`: every field of the 0.7.0
+run summary that applies has its 0.7.0 name and meaning. `upl_summary_version` (`1`) counts
+changes to the fields UPL adds.
+
+| Key | Content |
+|---|---|
+| `schema_version`, `upl_summary_version` | `1`, `1` |
+| `generator` | `uprobe-upl VERSION` |
+| `protocol_name` | the protocol name |
+| `status` | `ok`, `partial`, `no_probes`, `no_target_sequences`, `error` |
+| `message` | one sentence for people |
+| `stopped_at`, `error` | on `error`: the step that failed and `CODE: message`; else `null` |
+| `inputs` | `genome` (the `reference` name), `extract_source`, `target_length`, `step`, `requested_targets`, `valid_targets`, `invalid_targets` |
+| `counts` | `requested_targets`, `valid_targets`, `candidate_windows`, `probes_constructed`, `final_probes`, `targets_with_probes` |
+| `stages` | array of `{stage, step, before, after, removed}`: all requirements as one stage `Filters`, then one stage per `select` step |
+| `targets` | per target: `candidate_windows`, `after_stage` (rows after each stage), `final`, `requested_probes`, `top_removal_stage` |
+| `attributes` | per measurement of `summary(columns:)`, over the emitted units: `count`, `min`, `median`, `max`, `mean`, `std`, rounded to 4 decimals |
+| `output_files` | `tsv` (file name or `null`), `summary` |
+| `flags` | `no_filtered_probes` |
+| `warnings` | array of `{code, message, ...}` with the 0.7.0 codes `no_candidate_windows`, `stage_removed_all`, `targets_without_probes`, `fewer_probes_than_requested`, `multi_site_oligos` |
+| `notes` | run-time diagnostics (`W0740`, `W0741`): `{code, message}` |
+| `execution` | `passes` (the plan passes applied) and `steps`: one `{step, detail, before, after, removed}` per schedule step that can remove rows |
+
+Stage names are those of 0.7.0: `Filters`, `Remove overlap` (`spacing`), `Equal spacing`
+(`take_evenly`), `Homogeneity` (`take_uniform`), `Sort` (`order`); an external step is named
+`plugin.function`. `execution` is the only part that depends on whether the plan was
+optimised; everything else, and the table, is the same for both.
+
+0.7.0 fields that are left out: `started_at`, `finished_at`, `duration_seconds` (clock),
+`uprobe_version` (see `generator`), `off_targets`, `inputs.genome_source`,
+`inputs.hybridization*`, `inputs.transcripts`, `flags.raw_file`, and the `html`, `xlsx` and
+raw entries of `output_files` (those files are not written).
+
+## 4. What is checked against 0.7.0
+
+`crates/upl-exec/tests/differential.rs` migrates each of the 145 protocols of
+`crates/upl-exec/tests/corpus/` with `upl-migrate`, runs it with and without the passes, and
+compares with what `uprobe run` 0.7.0 wrote (`tests/golden/NAME/`, made by
+`tools/gen_run_golden.py`; versions in `tests/golden/VERSIONS.json`): rows and their order,
+sequences, integers, floats within 1e-6, exit code, `status`, `counts`, `stages`, the warning
+codes and the per-target counts. It prints one line per protocol: exact, documented
+difference (with its code) or excluded (with the reason), and fails on anything else. The
+documented cases are the entries of `python-behaviours.md` that UPL does not reproduce.
+
+The golden data was made on macOS arm64 with the versions in `VERSIONS.json`. One 0.7.0
+behaviour depends on the platform (`python-behaviours.md` 7): regenerate on the same kind of
+machine.
+
+Minimum genome entry for running 0.7.0 on literal targets: the protocol needs
+`genome: NAME`, and `genomes.yaml` an entry `NAME: {fasta: PATH, gtf: PATH, align_index: []}`.
+Both paths must exist but are never opened (empty files do); without the key `align_index`
+0.7.0 stops with `KeyError`.
+
+## 5. Not executable yet
+
+Checked before any work; one diagnostic per plan node, naming the node and what is missing.
+
+| Code | Node |
+|---|---|
+| `E0740` | a source other than `literal()`, or a target that is not a literal sequence: needs the reference readers |
+| `E0741` | `mapped_genes`, `mapped_sites` (aligner and index), `kmer_count` (k-mer index), `fold` (ViennaRNA) |
+| `E0742` | `pool_limit`, `avoid_clusters`, `cross_hybridization` |
+| `E0743` | an external function that asks for the reference |
+
+A function of a registered plugin is executed whatever its name. `isoform_coverage` runs as a
+no-op on literal targets (`W0740`). Not implemented in this version: the lock file and the
+cache of external results (`extern.md`).

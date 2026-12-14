@@ -165,13 +165,91 @@ pub struct Param {
     pub count: Option<usize>,
 }
 
+/// A number exactly as written in the source: its decimal text (sign included, no `_`) and
+/// the unit it was written in (`None` for a bare number). Binary floats cannot carry `7 %`
+/// (0.07) back to exactly 7; every constant of the plan therefore keeps its decimal, and
+/// conversions to another unit move the decimal point in the text ([`Exact::in_unit`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Exact {
+    pub number: String,
+    pub unit: Option<&'static str>,
+}
+
+/// The power of ten of a unit relative to the base unit of its dimension; `%` relative to a
+/// fraction. `None` for an unknown unit.
+pub fn unit_exp10(unit: Option<&str>) -> Option<i32> {
+    Some(match unit {
+        None | Some("nt" | "C" | "M" | "kcal/mol") => 0,
+        Some("%") => -2,
+        Some("mM") => -3,
+        Some("uM") => -6,
+        Some("nM") => -9,
+        Some(_) => return None,
+    })
+}
+
+impl Exact {
+    pub fn new(number: impl Into<String>, unit: Option<&'static str>) -> Exact {
+        Exact {
+            number: number.into(),
+            unit,
+        }
+    }
+    /// The number in `unit` (`None`: the base unit, or a fraction), correctly rounded from the
+    /// decimal text: `7 %` in `%` is exactly 7.0, `0.07` in `%` is exactly 7.0, `2.6 nM` in
+    /// `nM` is the `f64` nearest to 2.6.
+    pub fn in_unit(&self, unit: Option<&str>) -> Option<f64> {
+        let shift = unit_exp10(self.unit)? - unit_exp10(unit)?;
+        upl_check::builtins::decimal(&self.number, shift)
+    }
+    /// The same number with the opposite sign.
+    pub fn negated(&self) -> Exact {
+        let number = match self.number.strip_prefix('-') {
+            Some(rest) => rest.to_string(),
+            None => format!("-{}", self.number),
+        };
+        Exact {
+            number,
+            unit: self.unit,
+        }
+    }
+}
+
+/// A number in base units given in `unit`: `value` printed with its shortest round-trip
+/// decimal and the decimal point moved (`2.6` in `nM` is the `f64` nearest to 2.6e-9).
+pub fn from_unit(value: f64, unit: Option<&str>) -> f64 {
+    match unit_exp10(unit) {
+        Some(0) | None => value,
+        Some(exp) if value.is_finite() => {
+            upl_check::builtins::decimal(&format!("{value:e}"), exp).unwrap_or(value)
+        }
+        Some(_) => value,
+    }
+}
+
+/// A number in `unit` given in base units, by the same decimal route as [`from_unit`].
+pub fn to_unit(value: f64, unit: Option<&str>) -> f64 {
+    match unit_exp10(unit) {
+        Some(0) | None => value,
+        Some(exp) if value.is_finite() => {
+            upl_check::builtins::decimal(&format!("{value:e}"), -exp).unwrap_or(value)
+        }
+        Some(_) => value,
+    }
+}
+
 /// The value of a per-target parameter; numbers of quantity columns in base units.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ParamValue {
     Seq(String),
     Int(i64),
-    Number(f64),
+    /// `value` in base units; `exact` is the cell as written, in the column's unit.
+    Number {
+        value: f64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        exact: Option<Exact>,
+    },
     List(Vec<ParamValue>),
 }
 
@@ -179,7 +257,7 @@ impl ParamValue {
     pub fn number(&self) -> Option<f64> {
         match self {
             ParamValue::Int(v) => Some(*v as f64),
-            ParamValue::Number(v) => Some(*v),
+            ParamValue::Number { value, .. } => Some(*value),
             _ => None,
         }
     }
@@ -362,11 +440,18 @@ pub enum Value {
     /// The value of the candidate's target in the per-target parameter table.
     Param(ParamId),
     Int(i64),
-    Float(f64),
-    /// In the base unit of the dimension.
+    /// `exact`: the literal as written (`7 %`, `0.07`), absent for a computed value.
+    Float {
+        value: f64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        exact: Option<Exact>,
+    },
+    /// `value` in the base unit of the dimension; `exact`: the literal as written (`2.6 nM`).
     Quantity {
         value: f64,
         dim: Dim,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        exact: Option<Exact>,
     },
     Bool(bool),
     /// An enumeration word.
@@ -389,6 +474,26 @@ pub enum Value {
 }
 
 impl Value {
+    /// The number of a numeric constant, in base units.
+    pub fn number(&self) -> Option<f64> {
+        match self {
+            Value::Int(v) => Some(*v as f64),
+            Value::Float { value, .. } | Value::Quantity { value, .. } => Some(*value),
+            _ => None,
+        }
+    }
+    /// The number of a numeric constant in `unit` (`None`: base unit or fraction), taken from
+    /// the decimal as written when the plan has it, else converted from the base value.
+    pub fn number_in(&self, unit: Option<&str>) -> Option<f64> {
+        match self {
+            Value::Int(v) => Some(to_unit(*v as f64, unit)),
+            Value::Float { value, exact } | Value::Quantity { value, exact, .. } => exact
+                .as_ref()
+                .and_then(|e| e.in_unit(unit))
+                .or(Some(to_unit(*value, unit))),
+            _ => None,
+        }
+    }
     pub fn columns(&self, out: &mut Vec<ColumnId>) {
         match self {
             Value::Column(c) | Value::SortKey { column: c, .. } => out.push(*c),
@@ -626,11 +731,13 @@ pub enum Operand {
     Column(ColumnId),
     /// A per-target parameter.
     Param(ParamId),
-    /// A constant; quantities in base units.
+    /// A constant; quantities in base units. `exact`: the literal as written.
     Number {
         value: f64,
         #[serde(rename = "type")]
         ty: Type,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        exact: Option<Exact>,
     },
 }
 

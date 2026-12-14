@@ -487,6 +487,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "upl-exec"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "upl-check",
+ "upl-migrate",
+ "upl-plan",
+ "upl-plugin",
+ "upl-seq",
+ "upl-syntax",
+]
+
+[[package]]
 name = "upl-migrate"
 version = "0.1.0"
 dependencies = [
@@ -537,6 +550,7 @@ dependencies = [
  "clap",
  "serde_json",
  "upl-check",
+ "upl-exec",
  "upl-migrate",
  "upl-plan",
  "upl-plugin",

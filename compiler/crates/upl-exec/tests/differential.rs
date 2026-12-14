@@ -1,0 +1,529 @@
+//! Differential test against U-Probe 0.7.0 (Python).
+//!
+//! `tests/corpus/*.yaml` are 0.7.0 protocols with literal targets; `tests/golden/NAME/` holds
+//! what the real `uprobe run` wrote for each (`compiler/tools/gen_run_golden.py`). Every
+//! protocol is migrated with `upl-migrate`, run by this crate with and without the
+//! optimisation passes, and compared with the golden table: the same rows in the same order,
+//! equal sequences and integers, floats within [`TOLERANCE`]. Nothing is skipped silently:
+//! the test prints one line per protocol (exact / documented difference / excluded) and fails
+//! on any mismatch that [`EXPECTED`] does not explain, and on any entry of [`EXPECTED`] that
+//! no longer applies.
+
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+
+/// Largest absolute difference allowed between a float of 0.7.0 and ours.
+const TOLERANCE: f64 = 1e-6;
+
+/// Columns of the 0.7.0 table that UPL deliberately does not produce (bookkeeping of the
+/// extraction and of the multi-site report).
+const NOT_PRODUCED: &[&str] = &[
+    "probe_id",
+    "sub_region",
+    "transcript_names",
+    "n_trans",
+    "exon_name",
+    "layout_id",
+    "n_sites",
+    "oligo_sites",
+];
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Class {
+    /// The protocol cannot be written in UPL: `migrate` or `check` refuses it.
+    Excluded,
+    /// UPL deliberately differs from 0.7.0 here; the difference named is asserted.
+    Documented,
+}
+
+/// Every protocol that is not reproduced exactly: (name, class, code, what differs).
+/// `code` is a migration or checker code, or `PB-n`, the entry of
+/// `compiler/spec/python-behaviours.md`.
+const EXPECTED: &[(&str, Class, &str, &str)] = &[
+    // `positions: [5, -5]` (a start from the 5' end, an end from the 3' end) is accepted
+    // unchecked by 0.7.0; a UPL range needs both ends on one side (PB-12).
+    (
+        "m_base_fraction_mixed_positions",
+        Class::Excluded,
+        "M0099/E0208",
+        "E0208",
+    ),
+    // `difference` of a Tm and a GC fraction: `spread` takes measurements of one type (PB-13).
+    (
+        "m_difference_mixed_types",
+        Class::Excluded,
+        "M0099/E0514",
+        "E0514",
+    ),
+    // Lower-case targets: 0.7.0 keeps the case and its `gc_content` counts upper-case letters
+    // only (GC 0 for a lower-case window); UPL sequences are upper-case (M0026, PB-6).
+    (
+        "edge_lowercase",
+        Class::Documented,
+        "M0026",
+        "column `target_region`, row 1: 0.7.0 `ctgcgaatgtttgagacttcagtcaggaac`, UPL `CTGCGAATGTTTGAGACTTCAGTCAGGAAC`",
+    ),
+    (
+        "edge_mixed_case",
+        Class::Documented,
+        "M0026",
+        "summary counts.final_probes: 0.7.0 4, UPL 6",
+    ),
+    (
+        "sp_case_insensitive",
+        Class::Documented,
+        "M0026",
+        "column `target_region`, row 1: 0.7.0 `aggtccagcagggactacgccaaatgcctt`, UPL `AGGTCCAGCAGGGACTACGCCAAATGCCTT`",
+    ),
+    // A `primer3` Tm of a window with `N` stops the whole 0.7.0 run (ValueError of
+    // primer3-py); in UPL the value is undefined and the candidate fails its requirement
+    // (kernels.md 6 #3, PB-8).
+    (
+        "edge_n_tm_primer3",
+        Class::Documented,
+        "PB-8",
+        "exit code: 0.7.0 1, UPL 0",
+    ),
+    // A filter and a sort key on an attribute of a part that reads `probe_index`: 0.7.0
+    // evaluates them under extraction-order numbering; UPL cannot read an index-dependent
+    // measurement before selection, and `migrate` leaves both out (M0014, PB-5).
+    (
+        "pi_attribute_on_indexed_part",
+        Class::Documented,
+        "M0014",
+        "column `target`, row 2: 0.7.0 `geneA`, UPL `geneB`",
+    ),
+];
+
+fn expected(name: &str) -> Option<(Class, &'static str, &'static str)> {
+    EXPECTED
+        .iter()
+        .find(|e| e.0 == name)
+        .map(|e| (e.1, e.2, e.3))
+}
+
+fn root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests")
+}
+
+struct Tsv {
+    header: Vec<String>,
+    rows: Vec<Vec<String>>,
+}
+
+fn parse_tsv(text: &str) -> Tsv {
+    let mut lines = text.lines();
+    let header = lines
+        .next()
+        .unwrap_or("")
+        .split('\t')
+        .map(String::from)
+        .collect();
+    let rows = lines
+        .map(|l| l.split('\t').map(String::from).collect())
+        .collect();
+    Tsv { header, rows }
+}
+
+impl Tsv {
+    fn column(&self, name: &str) -> Option<Vec<&str>> {
+        let i = self.header.iter().position(|h| h == name)?;
+        Some(
+            self.rows
+                .iter()
+                .map(|r| r.get(i).map_or("", String::as_str))
+                .collect(),
+        )
+    }
+}
+
+/// The renames `migrate` reports (`M0031`, `M0033`): "`old` -> `new`".
+fn renames(diagnostics: &[upl_migrate::MDiag]) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    for d in diagnostics {
+        let parts: Vec<&str> = d.message.split('`').collect();
+        let mut i = 1;
+        while i + 2 < parts.len() {
+            if parts[i + 1].trim() == "->" {
+                out.insert(parts[i].to_string(), parts[i + 2].to_string());
+                i += 4;
+            } else {
+                i += 2;
+            }
+        }
+    }
+    out
+}
+
+struct Run {
+    tsv: Option<String>,
+    summary: serde_json::Value,
+    exit: u8,
+}
+
+fn run_upl(src: &str, optimise: bool) -> Result<Run, String> {
+    let analysis = upl_check::analyze(src);
+    let Some(protocol) = &analysis.protocol else {
+        let first = analysis
+            .diagnostics
+            .iter()
+            .find(|d| d.is_error())
+            .map_or(String::new(), |d| format!("{}: {}", d.code, d.message));
+        return Err(format!("check: {first}"));
+    };
+    let passes: Option<&[&str]> = if optimise { None } else { Some(&[]) };
+    let plan = upl_plan::compile(protocol, passes).map_err(|e| format!("plan: {e}"))?;
+    let outcome = upl_exec::run(&plan, &upl_exec::Options::default()).map_err(|d| {
+        d.iter()
+            .map(|d| format!("{}: {}", d.code, d.message))
+            .collect::<Vec<_>>()
+            .join("; ")
+    })?;
+    Ok(Run {
+        exit: outcome.status.exit_code(),
+        tsv: outcome.tsv,
+        summary: outcome.summary,
+    })
+}
+
+/// The optimised plan must give the table of the plan as lowered, without the columns of
+/// measurements nothing reads (pass `dead`): same rows, same text in every shared column.
+fn plans_differ(optimised: &Run, literal: &Run) -> Option<String> {
+    let (o, l) = match (&optimised.tsv, &literal.tsv) {
+        (None, None) => return None,
+        (Some(o), Some(l)) => (parse_tsv(o), parse_tsv(l)),
+        _ => return Some("only one of the optimised and unoptimised plans wrote a table".into()),
+    };
+    if optimised.exit != literal.exit {
+        return Some("optimised and unoptimised plans exit differently".into());
+    }
+    for name in &o.header {
+        if o.column(name) != l.column(name) {
+            return Some(format!(
+                "optimised and unoptimised plans differ in column `{name}`"
+            ));
+        }
+    }
+    None
+}
+
+/// What the comparison of one protocol found.
+#[derive(Default)]
+struct Report {
+    /// Differences from 0.7.0; empty: exact.
+    differences: Vec<String>,
+    max_error: f64,
+    rows: usize,
+    compared: usize,
+    /// Columns of 0.7.0 with no counterpart, with the reason each is legitimate.
+    not_compared: Vec<String>,
+}
+
+fn compare_cells(name: &str, golden: &[&str], ours: &[&str], shift: i64, r: &mut Report) {
+    for (row, (g, o)) in golden.iter().zip(ours).enumerate() {
+        let same = if let (Ok(a), Ok(b)) = (g.parse::<i64>(), o.parse::<i64>()) {
+            a + shift == b
+        } else if g.is_empty() || o.is_empty() {
+            g.is_empty() && o.is_empty()
+        } else if let (Ok(a), Ok(b)) = (g.parse::<f64>(), o.parse::<f64>()) {
+            let e = (a + shift as f64 - b).abs();
+            if e <= TOLERANCE {
+                r.max_error = r.max_error.max(e);
+            }
+            e <= TOLERANCE
+        } else {
+            g == o
+        };
+        if !same {
+            r.differences.push(format!(
+                "column `{name}`, row {}: 0.7.0 `{g}`, UPL `{o}`",
+                row + 1
+            ));
+            return;
+        }
+    }
+}
+
+fn compare(golden_dir: &Path, upl: &str, renamed: &BTreeMap<String, String>, run: &Run) -> Report {
+    let mut r = Report::default();
+    let meta: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(golden_dir.join("meta.json")).unwrap())
+            .unwrap();
+    let golden_exit = meta["exit_code"].as_u64().unwrap() as u8;
+    if golden_exit != run.exit {
+        r.differences
+            .push(format!("exit code: 0.7.0 {golden_exit}, UPL {}", run.exit));
+    }
+    let golden_summary: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(golden_dir.join("summary.json")).unwrap())
+            .unwrap();
+    for key in ["candidate_windows", "final_probes", "targets_with_probes"] {
+        let (g, o) = (&golden_summary["counts"][key], &run.summary["counts"][key]);
+        if g != o && !(g.is_null() && o.as_u64() == Some(0)) {
+            r.differences
+                .push(format!("summary counts.{key}: 0.7.0 {g}, UPL {o}"));
+        }
+    }
+    let codes = |s: &serde_json::Value| -> Vec<String> {
+        let mut out: Vec<String> = s["warnings"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|w| w["code"].as_str().map(String::from))
+                    .collect()
+            })
+            .unwrap_or_default();
+        out.sort();
+        out
+    };
+    if codes(&golden_summary) != codes(&run.summary) {
+        r.differences.push(format!(
+            "summary warnings: 0.7.0 {:?}, UPL {:?}",
+            codes(&golden_summary),
+            codes(&run.summary)
+        ));
+    }
+    if let Some(targets) = golden_summary["targets"].as_object() {
+        for (target, entry) in targets {
+            let ours = &run.summary["targets"][target];
+            for key in ["candidate_windows", "final", "requested_probes"] {
+                if entry[key] != ours[key] {
+                    r.differences.push(format!(
+                        "summary targets.{target}.{key}: 0.7.0 {}, UPL {}",
+                        entry[key], ours[key]
+                    ));
+                }
+            }
+        }
+    }
+    if golden_summary["status"] != run.summary["status"] {
+        r.differences.push(format!(
+            "summary status: 0.7.0 {}, UPL {}",
+            golden_summary["status"], run.summary["status"]
+        ));
+    }
+    let golden_tsv = std::fs::read_to_string(golden_dir.join("probes.tsv")).ok();
+    let (golden, ours) = match (&golden_tsv, &run.tsv) {
+        (None, None) => return r,
+        (Some(g), Some(o)) => (parse_tsv(g), parse_tsv(o)),
+        (g, o) => {
+            r.differences.push(format!(
+                "probes table: 0.7.0 {}, UPL {}",
+                if g.is_some() { "written" } else { "none" },
+                if o.is_some() { "written" } else { "none" }
+            ));
+            return r;
+        }
+    };
+    r.rows = golden.rows.len();
+    if golden.rows.len() != ours.rows.len() {
+        r.differences.push(format!(
+            "rows: 0.7.0 {}, UPL {}",
+            golden.rows.len(),
+            ours.rows.len()
+        ));
+        return r;
+    }
+    // The stages of the summary: same names, same counts.
+    let stages = |s: &serde_json::Value| -> Vec<String> {
+        s["stages"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .map(|x| {
+                        format!(
+                            "{} {}->{}",
+                            x["stage"].as_str().unwrap_or("?"),
+                            x["before"],
+                            x["after"]
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let (gs, os) = (stages(&golden_summary), stages(&run.summary));
+    if gs != os {
+        r.differences
+            .push(format!("summary stages: 0.7.0 {gs:?}, UPL {os:?}"));
+    }
+    for name in &golden.header {
+        let g = golden.column(name).unwrap();
+        let (target, shift): (String, i64) = match name.as_str() {
+            "target_region" => ("site".into(), 0),
+            "probe_index" => ("index".into(), 1),
+            n if NOT_PRODUCED.contains(&n) => {
+                r.not_compared.push(format!("{name} (bookkeeping)"));
+                continue;
+            }
+            n if n.starts_with("target_parts.") => {
+                let rest = &n["target_parts.".len()..];
+                if rest.contains('.') {
+                    r.not_compared.push(format!("{name} (bookkeeping)"));
+                    continue;
+                }
+                (format!("site.{rest}"), 0)
+            }
+            n => (
+                renamed
+                    .get(n)
+                    .cloned()
+                    .unwrap_or_else(|| n.replace(['.', ':'], "_")),
+                0,
+            ),
+        };
+        match ours.column(&target) {
+            Some(o) => {
+                r.compared += 1;
+                compare_cells(name, &g, &o, shift, &mut r);
+            }
+            None => {
+                let is_sequence = g
+                    .iter()
+                    .all(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_alphabetic()));
+                if name == "tm_diff" {
+                    r.not_compared
+                        .push("tm_diff (automatic column; UPL: declare `spread`)".into());
+                } else if upl.contains(&format!("measure {target} =")) {
+                    r.not_compared.push(format!(
+                        "{name} (measurement nothing reads: not computed, plan.md 8.1)"
+                    ));
+                } else if is_sequence {
+                    r.not_compared
+                        .push(format!("{name} (part written inline, not named in UPL)"));
+                } else {
+                    r.differences
+                        .push(format!("column `{name}` has no counterpart `{target}`"));
+                }
+            }
+        }
+    }
+    r
+}
+
+#[test]
+fn every_protocol_matches_0_7_0_or_is_explained() {
+    let dir = root();
+    let mut names: Vec<String> = std::fs::read_dir(dir.join("corpus"))
+        .unwrap()
+        .filter_map(|e| {
+            let p = e.unwrap().path();
+            (p.extension()? == "yaml")
+                .then(|| p.file_stem().unwrap().to_string_lossy().into_owned())
+        })
+        .collect();
+    names.sort();
+    assert!(
+        names.len() >= 40,
+        "the corpus has {} protocols",
+        names.len()
+    );
+    let only = std::env::var("UPL_DIFF_ONLY").ok();
+    let mut table = String::new();
+    let mut failures: Vec<String> = Vec::new();
+    let (mut exact, mut documented, mut excluded) = (0, 0, 0);
+    let mut worst = 0f64;
+    let mut cells = 0usize;
+    for name in &names {
+        if only.as_ref().is_some_and(|o| !name.contains(o.as_str())) {
+            continue;
+        }
+        let yaml =
+            std::fs::read_to_string(dir.join("corpus").join(format!("{name}.yaml"))).unwrap();
+        let golden = dir.join("golden").join(name);
+        let migration = upl_migrate::migrate(&yaml, &upl_migrate::Options::default());
+        let want = expected(name);
+        let outcome: Result<Report, String> = match &migration.output {
+            None => Err(migration
+                .diagnostics
+                .iter()
+                .find(|d| d.severity == upl_migrate::Severity::Error)
+                .map_or("migrate failed".into(), |d| {
+                    format!("{}: {}", d.code, d.message)
+                })),
+            Some(upl) => run_upl(upl, true).and_then(|optimised| {
+                let literal = run_upl(upl, false)?;
+                let renamed = renames(&migration.diagnostics);
+                // Both plans against 0.7.0: the plan as lowered also computes the
+                // measurements nothing reads, which the optimised plan leaves out.
+                let mut report = compare(&golden, upl, &renamed, &literal);
+                let optimised_report = compare(&golden, upl, &renamed, &optimised);
+                report.differences.extend(
+                    optimised_report
+                        .differences
+                        .into_iter()
+                        .map(|d| format!("optimised plan: {d}")),
+                );
+                report.max_error = report.max_error.max(optimised_report.max_error);
+                if let Some(d) = plans_differ(&optimised, &literal) {
+                    report.differences.push(d);
+                }
+                Ok(report)
+            }),
+        };
+        let line = match (&outcome, want) {
+            (Ok(r), None) if r.differences.is_empty() => {
+                exact += 1;
+                worst = worst.max(r.max_error);
+                cells += r.rows * r.compared;
+                format!("exact ({} rows, {} columns)", r.rows, r.compared)
+            }
+            (Ok(r), Some((Class::Documented, code, what))) if !r.differences.is_empty() => {
+                if r.differences.iter().any(|d| d.contains(what)) {
+                    documented += 1;
+                    format!("documented difference ({code}): {}", r.differences[0])
+                } else {
+                    failures.push(format!(
+                        "{name}: expected `{what}`, found {:?}",
+                        r.differences
+                    ));
+                    "MISMATCH".into()
+                }
+            }
+            (Err(e), Some((Class::Excluded, code, what))) => {
+                if e.contains(what) {
+                    excluded += 1;
+                    format!("excluded ({code}): {e}")
+                } else {
+                    failures.push(format!("{name}: expected exclusion `{what}`, found `{e}`"));
+                    "MISMATCH".into()
+                }
+            }
+            (Ok(r), None) => {
+                failures.push(format!("{name}: {:?}", r.differences));
+                format!("MISMATCH: {}", r.differences[0])
+            }
+            (Ok(_), Some(_)) => {
+                failures.push(format!("{name}: listed in EXPECTED but reproduced exactly"));
+                "MISMATCH: listed as different, but exact".into()
+            }
+            (Err(e), _) => {
+                failures.push(format!("{name}: {e}"));
+                format!("MISMATCH: {e}")
+            }
+        };
+        let extra = match &outcome {
+            Ok(r) if !r.not_compared.is_empty() => {
+                format!(
+                    " | 0.7.0 columns without counterpart: {}",
+                    r.not_compared.join("; ")
+                )
+            }
+            _ => String::new(),
+        };
+        writeln!(table, "{name:<36} {line}{extra}").unwrap();
+    }
+    println!("{table}");
+    println!(
+        "{} protocols: {exact} exact, {documented} documented difference, {excluded} excluded; \
+         {cells} cells compared; largest float difference {worst:e} (bound {TOLERANCE:e})",
+        exact + documented + excluded + failures.len()
+    );
+    assert!(
+        failures.is_empty(),
+        "{} unexplained mismatch(es):\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+}

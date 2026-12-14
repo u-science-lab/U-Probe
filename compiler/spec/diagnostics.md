@@ -33,7 +33,8 @@ every span carries `start`, `end` and the line and column of both ends (`from`, 
 | `E0600`-`E0699` | reserved: binding to a reference | later |
 | `E0700`-`E0719` | plugins: `extern` blocks and external calls (`upl.md` 15, checks 27-29) | `upl-check` |
 | `E0720`-`E0739` | binding of plugins to the registry | `uprobe-upl plugin check` |
-| `E0740`-`E0799` | reserved: execution of plugins | later |
+| `E0740`-`E0799` | execution (`summary.md`) | `upl-exec`, `uprobe-upl run` |
+| `W0740`-`W0799` | run-time notes | `upl-exec` |
 | `W0001`-`W0099` | warnings | `upl-check` |
 | `W0100`-`W0199` | notes of the plan passes (`plan.md`) | `upl-plan` |
 | `M0001`-`M0099` | migration of 0.7.0 protocol YAML | `upl-migrate` |
@@ -279,6 +280,28 @@ the per-target static lengths that only the plan has. They are warnings: the pla
 `W0101` and `W0102` are decided per target from the exact static length of the measured
 sequence (pass `fold`): a requirement is reported only when the verdict is the same for every
 target. `W0103` has no span (it concerns the plan as a whole).
+
+### Execution (`upl-exec`, `uprobe-upl run`, `E0740`-`E0799`, `W0740`-`W0799`)
+
+`E0740`-`E0743` are reported before any work, one per plan node that cannot be executed; the
+message starts with the node (`node 6, measurement ...`) and says what is missing. Plugin
+binding errors (`E0720`-`E0723`) are reported at the same point. `E0744`-`E0747` stop a run
+that has started: `summary.json` is written with status `error` and the exit code is 1. The
+`W` codes are notes in `summary.json` (`notes`) and on standard error. None points at a
+place in the source.
+
+| Code | Meaning | Example message | Fix |
+|---|---|---|---|
+| `E0740` | source or target kind not executable yet | node 0, `site = windows(mrna(...))`: not executable yet (missing: reference-backed sources, i.e. FASTA and annotation readers and transcript models); this executor runs `literal()` with `sequence` targets only; targets that are not literal sequences: GAPDH | use literal sequence targets |
+| `E0741` | measurement not executable yet | node 6, measurement `target_mapped_genes` (`mapped_genes`): not executable yet (missing: a transcriptome index and an alignment back end); a registered plugin can provide it as an external measurement | declare it in a registered plugin |
+| `E0742` | select step not executable yet | | |
+| `E0743` | external function needs the bound reference | | |
+| `E0744` | a build, measurement or filter failed while running | | |
+| `E0745` | a plugin failed while running (transport, a wrong result, or an item error under `on_error: fail`) | measure `skew`: no G or C in sequence | |
+| `E0746` | a select step failed while running (also: an external step returned unknown or repeated ids) | | |
+| `E0747` | the output could not be written | | |
+| `W0740` | `isoform_coverage` has nothing to evaluate on literal targets; every candidate passes | | |
+| `W0741` | candidates dropped by `on_error: drop`, with the count and the first error | | |
 
 ## Migration (`upl-migrate`, `uprobe-upl migrate`)
 

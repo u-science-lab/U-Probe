@@ -579,7 +579,8 @@ pub struct Column {
 pub enum Cell {
     Seq(String),
     Int(i64),
-    Float(f64),
+    /// Value and text as written (sign included): the exact decimal of the cell.
+    Float(f64, String),
     List(Vec<Cell>),
 }
 

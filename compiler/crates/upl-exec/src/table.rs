@@ -1,0 +1,166 @@
+//! The candidate table: one row per candidate, typed columns addressed by the plan's column
+//! ids. Rows are removed and reordered only through [`Table::take`].
+
+use std::rc::Rc;
+use upl_plan::ColumnId;
+
+/// A sequence cell: shared, so that `site` and a column that copies it cost one allocation.
+pub type Seq = Rc<[u8]>;
+
+/// The sites of an oligo that occurs more than once in its target: sorted distinct
+/// `(start, end)` (0.7.0 `n_sites` / `oligo_sites`).
+pub type Sites = Rc<Vec<(i64, i64)>>;
+
+/// One column. Undefined values are `None` (`Int`, `Bool`) or NaN (`Num`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Cells {
+    Seq(Vec<Seq>),
+    Int(Vec<Option<i64>>),
+    Num(Vec<f64>),
+    Bool(Vec<Option<bool>>),
+    Text(Vec<String>),
+}
+
+fn pick<T: Clone>(v: &[T], order: &[usize]) -> Vec<T> {
+    order.iter().map(|&i| v[i].clone()).collect()
+}
+
+/// A float as written to `probes.tsv`: the shortest decimal that parses back to the same
+/// `f64` (`63.0`, `0.4666666666666667`, `1e-7`); an undefined value is the empty string.
+pub fn float_text(v: f64) -> String {
+    if v.is_finite() {
+        format!("{v:?}")
+    } else {
+        String::new()
+    }
+}
+
+impl Cells {
+    pub fn len(&self) -> usize {
+        match self {
+            Cells::Seq(v) => v.len(),
+            Cells::Int(v) => v.len(),
+            Cells::Num(v) => v.len(),
+            Cells::Bool(v) => v.len(),
+            Cells::Text(v) => v.len(),
+        }
+    }
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+    pub fn take(&self, order: &[usize]) -> Cells {
+        match self {
+            Cells::Seq(v) => Cells::Seq(pick(v, order)),
+            Cells::Int(v) => Cells::Int(pick(v, order)),
+            Cells::Num(v) => Cells::Num(pick(v, order)),
+            Cells::Bool(v) => Cells::Bool(pick(v, order)),
+            Cells::Text(v) => Cells::Text(pick(v, order)),
+        }
+    }
+    /// The value as a number; NaN when undefined or not numeric.
+    pub fn num(&self, row: usize) -> f64 {
+        match self {
+            Cells::Int(v) => v[row].map_or(f64::NAN, |x| x as f64),
+            Cells::Num(v) => v[row],
+            Cells::Bool(v) => v[row].map_or(f64::NAN, |b| f64::from(u8::from(b))),
+            _ => f64::NAN,
+        }
+    }
+    pub fn seq(&self, row: usize) -> &[u8] {
+        match self {
+            Cells::Seq(v) => &v[row],
+            _ => &[],
+        }
+    }
+    /// The cell as written to `probes.tsv`.
+    pub fn text(&self, row: usize) -> String {
+        match self {
+            Cells::Seq(v) => String::from_utf8_lossy(&v[row]).into_owned(),
+            Cells::Int(v) => v[row].map_or(String::new(), |x| x.to_string()),
+            Cells::Num(v) => float_text(v[row]),
+            Cells::Bool(v) => v[row].map_or(String::new(), |b| b.to_string()),
+            Cells::Text(v) => v[row].replace(['\t', '\r', '\n'], " "),
+        }
+    }
+    pub fn json(&self, row: usize) -> serde_json::Value {
+        match self {
+            Cells::Seq(_) | Cells::Text(_) => self.text(row).into(),
+            Cells::Int(v) => v[row].into(),
+            Cells::Num(v) => serde_json::Number::from_f64(v[row])
+                .map_or(serde_json::Value::Null, serde_json::Value::Number),
+            Cells::Bool(v) => v[row].into(),
+        }
+    }
+}
+
+/// A detail column a plugin named at run time: written after its measurement.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Detail {
+    pub of: ColumnId,
+    pub name: String,
+    pub cells: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Table {
+    /// Index into `Plan::targets` of each row.
+    pub target: Vec<usize>,
+    /// 1-based number of the candidate within its target, in extraction order (0.7.0's
+    /// provisional `probe_index` + 1).
+    pub candidate: Vec<i64>,
+    /// Columns by plan column id; `None` when not computed or already freed.
+    pub cols: Vec<Option<Cells>>,
+    /// 1-based start of each site part along the target, by the part's column id
+    /// (an empty part ends at `start - 1`).
+    pub part_start: Vec<(ColumnId, Vec<i64>)>,
+    /// Set by `spacing` / `take_evenly` on kept oligos when one of them has several sites.
+    pub sites: Vec<Option<Sites>>,
+    pub details: Vec<Detail>,
+}
+
+impl Table {
+    pub fn new(columns: usize) -> Table {
+        Table {
+            cols: vec![None; columns],
+            ..Table::default()
+        }
+    }
+    pub fn rows(&self) -> usize {
+        self.target.len()
+    }
+    pub fn col(&self, id: ColumnId) -> Option<&Cells> {
+        self.cols.get(id).and_then(Option::as_ref)
+    }
+    /// Keeps the rows `order`, in that order.
+    pub fn take(&mut self, order: &[usize]) {
+        self.target = pick(&self.target, order);
+        self.candidate = pick(&self.candidate, order);
+        self.sites = pick(&self.sites, order);
+        for c in self.cols.iter_mut().flatten() {
+            *c = c.take(order);
+        }
+        for (_, v) in &mut self.part_start {
+            *v = pick(v, order);
+        }
+        for d in &mut self.details {
+            d.cells = pick(&d.cells, order);
+        }
+    }
+    /// Keeps the rows where `keep` holds; returns whether a row was removed.
+    pub fn retain(&mut self, keep: &[bool]) -> bool {
+        if keep.iter().all(|k| *k) {
+            return false;
+        }
+        let order: Vec<usize> = (0..keep.len()).filter(|i| keep[*i]).collect();
+        self.take(&order);
+        true
+    }
+    /// Rows per target, for `targets` targets.
+    pub fn per_target(&self, targets: usize) -> Vec<usize> {
+        let mut out = vec![0; targets];
+        for t in &self.target {
+            out[*t] += 1;
+        }
+        out
+    }
+}
