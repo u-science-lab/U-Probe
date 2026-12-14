@@ -14,10 +14,9 @@ targets {
   region "chr19:10000001-10050000"
 }
 
-// 2x SSCT, 50 % formamide, 42 C. magnesium and probe are the values 0.7.0 fills in when the YAML
-// leaves mg_mM and probe_nM out. No measurement of this protocol reads `hyb`.
-conditions hyb(temperature: 42 C, sodium: 390 mM, magnesium: 0 mM, dntp: 0 mM,
-               probe: 50 nM, formamide: 50 %)
+// 2x SSCT, 50 % formamide, 42 C. The template states no probe concentration here, and no
+// measurement of this protocol reads `hyb`.
+conditions hyb(temperature: 42 C, sodium: 390 mM, formamide: 50 %)
   from "Beliveau 2018, Fig. 2A Balance preset" from "OligoMiner blockParse.py defaults"
 
 // The design conditions of OligoMiner's 42-47 C window.
@@ -27,8 +26,7 @@ conditions design(sodium: 390 mM, formamide: 50 %, probe: 25 nM)
 // Windows with a soft-masked or N base are skipped, as OligoMiner mines a repeat-masked FASTA.
 // With an unmasked reference, add  mask: "<RepeatMasker BED>"  to genome(...).
 site = windows(genome(masked: drop from "Beliveau 2018, Methods (Whole-Genome Probe Discovery)"),
-               length: 35 nt .. 41 nt from "OligoMiner hg38 Balance probe set",
-               step: 1 nt)
+               length: 35 nt .. 41 nt from "OligoMiner hg38 Balance probe set")
 
 part oligopaint_oligo_homology = site
 
@@ -46,13 +44,15 @@ measure homology_kmer_count = kmer_count(oligopaint_oligo_homology, k: 18 nt,
 // Genome alignments on both strands (OligoMiner Unique Mode); the value is their number
 // (0.7.0 column homology_sites_num), the sites are in homology_sites.sites.
 measure homology_sites = mapped_sites(oligopaint_oligo_homology)
-measure homopolymers = matches(oligopaint_oligo_homology, "AAAAA|TTTTT|CCCCC|GGGGG")
-measure n_bases = matches(oligopaint_oligo_homology, "N")
+measure homopolymers = matches(oligopaint_oligo_homology, "A{5}|T{5}|C{5}|G{5}")
+// True when every base is A, C, G or T (0.7.0 excludes the pattern N; this also rejects other
+// ambiguity codes).
+measure definite_bases = matches(oligopaint_oligo_homology, "^N{1,}$")
 
 require homology_gc in 0.2 .. 0.8 from "OligoMiner blockParse.py -g/-G defaults"
 require homology_tm in 42 C .. 47 C from "OligoMiner blockParse.py -t/-T defaults"
 require not homopolymers from "OligoMiner blockParse.py -X default"
-require not n_bases from "OligoMiner blockParse.py (Ncheckopt)"
+require definite_bases from "OligoMiner blockParse.py (Ncheckopt)"
 // Drop a probe if any 18-mer occurs 5 times or more.
 require homology_kmer_count <= 4 from "OligoMiner kmerFilter.py (-m 18)" from "Beliveau 2018"
 // Unique Mode: the probe's own site and no other.
@@ -66,4 +66,4 @@ select {
 emit oligopaint_oligo
 
 summary(columns: [homology_gc, homology_tm, homology_kmer_count],
-        stats: [count, mean, std, min, max], report: dna, embed_raw: false)
+        report: dna)

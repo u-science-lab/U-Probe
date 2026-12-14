@@ -22,13 +22,11 @@ table barcode(barcode1: seq, barcode2: seq) {
 }
 
 // Not stated for this design; taken from MiP-seq (2x SSC, 10 % formamide, 30 nM per probe).
-// magnesium is the value 0.7.0 fills in when the YAML leaves mg_mM out.
-conditions hyb(temperature: 37 C, sodium: 390 mM, magnesium: 0 mM, dntp: 0 mM,
-               probe: 30 nM, formamide: 10 %)
+conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 30 nM, formamide: 10 %)
   from "MiP-Seq preprint, Methods (closest published protocol; to verify)"
 
 // The conditions under which the 35-45 C requirements were set.
-conditions legacy(sodium: 50 mM, magnesium: 0 mM, dntp: 0 mM, probe: 50 nM, formamide: 0 %)
+conditions legacy(sodium: 50 mM, probe: 50 nM)
   from "U-Probe example protocol tests/data/double_hyb_rca.yaml"
 
 // The parts serve only the off-target search: the 26 nt both circle arms bind.
@@ -55,9 +53,9 @@ measure n_mapped_genes = mapped_genes(site, method: local, strand: sense)
 measure arm_mapped_genes = mapped_genes(site.arm_site, method: end_to_end, mismatches: 2,
                                         strand: sense)
 measure target_gc_content = gc(site)
-measure tm1 = tm(circle_probe_part1, at: legacy, method: primer3)
-measure tm2 = tm(circle_probe_part3, at: legacy, method: primer3)
-measure tm3 = tm(amp_probe_part2, at: legacy, method: primer3)
+measure tm1 = tm(circle_probe_part1, at: legacy)
+measure tm2 = tm(circle_probe_part3, at: legacy)
+measure tm3 = tm(amp_probe_part2, at: legacy)
 measure circle_fold_score = fold(circle_probe, at: hyb)
 measure amp_fold_score = fold(amp_probe, at: hyb)
 
@@ -77,4 +75,4 @@ select {
 emit circle_probe, amp_probe
 
 summary(columns: [tm1, tm2, tm3, target_gc_content, n_mapped_genes, arm_mapped_genes, circle_fold_score],
-        stats: [count, mean, std, min, max], report: rna, embed_raw: false)
+        report: rna)

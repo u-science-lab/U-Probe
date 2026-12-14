@@ -21,27 +21,25 @@ table code(readouts: seq[4]) {
 } from "Moffitt 2016, Table S1"
 
 // Encoding-probe hybridization: 2x SSC (390 mM Na+), 30 % formamide, 37 C.
-// magnesium and probe are the values 0.7.0 fills in when the YAML leaves mg_mM and probe_nM out.
 // No measurement of this protocol reads `hyb`; it documents the experiment.
-conditions hyb(temperature: 37 C, sodium: 390 mM, magnesium: 0 mM, dntp: 0 mM,
-               probe: 50 nM, formamide: 30 %)
+conditions hyb(temperature: 37 C, sodium: 390 mM, formamide: 30 %)
   from "Chen 2015 and Moffitt 2016, encoding-probe hybridization"
 
 // The design conditions of the published 66-76 C window, not the buffer.
 conditions window(sodium: 300 mM, probe: 5 nM) from "Moffitt 2016, SI Methods"
 
 site = windows(mrna(transcripts: mane) from "Chen 2015, Methods; Moffitt and Zhuang 2016",
-               length: 30 nt from "Moffitt 2016, Fig. S1 legend",
-               step: 1 nt)
+               length: 30 nt from "Moffitt 2016, Fig. S1 legend")
 
 part encoding_probe_binding = rc(site)
 
-// Probe k (index, numbered along the RNA) leaves out readout k mod 4, so the 4 combinations of
-// 3 readouts rotate. The two N runs are PLACEHOLDERS: the 20-nt forward PCR primer and the
+// The probe with index k (1, 2, ... along the RNA) carries readouts k+1, k+2 and k+3, counted
+// cyclically over the gene's 4, so the 4 combinations of 3 readouts rotate (0.7.0: probe_index
+// = k - 1 and readouts[(probe_index + c) % 4], the same elements). The two N runs are PLACEHOLDERS: the 20-nt forward PCR primer and the
 // reverse complement of the 20-nt reverse PCR primer.
-oligo encoding_probe = "NNNNNNNNNNNNNNNNNNNN" + "A" + rc(code.readouts[(index + 1) mod 4])
+oligo encoding_probe = "NNNNNNNNNNNNNNNNNNNN" + "A" + rc(cycle(code.readouts, index + 1))
                      + encoding_probe_binding
-                     + "A" + rc(code.readouts[(index + 2) mod 4]) + rc(code.readouts[(index + 3) mod 4])
+                     + "A" + rc(cycle(code.readouts, index + 2)) + rc(cycle(code.readouts, index + 3))
                      + "NNNNNNNNNNNNNNNNNNNN"
   from "ZhuangLab library_design_example.m" from "Moffitt 2016, SI Methods"
 
@@ -64,4 +62,4 @@ select {
 emit encoding_probe
 
 summary(columns: [target_gc, binding_tm, target_mapped_genes],
-        stats: [count, mean, std, min, max], report: rna, embed_raw: false)
+        report: rna)

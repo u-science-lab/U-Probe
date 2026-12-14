@@ -20,20 +20,18 @@ table barcode(code: seq) {
 }
 
 // 2x SSC = 390 mM Na+, 10 % formamide, 100 nM per oligo, 40 C overnight.
-// magnesium is the value 0.7.0 fills in when the YAML leaves mg_mM out.
 // No measurement of this protocol reads `hyb`.
-conditions hyb(temperature: 40 C, sodium: 390 mM, magnesium: 0 mM, dntp: 0 mM,
-               probe: 100 nM, formamide: 10 %)
+conditions hyb(temperature: 40 C, sodium: 390 mM, probe: 100 nM, formamide: 10 %)
   from "Wang 2018, Supplementary Materials"
 
 // The published design conditions of the half Tm window, not the buffer.
-conditions design(sodium: 300 mM, magnesium: 0 mM, dntp: 0 mM, probe: 5 nM, formamide: 0 %)
+conditions design(sodium: 300 mM, probe: 5 nM)
   from "Ren 2025, Experimental design: Padlock and primer probe design"
 
 // 40-46 nt = padlock site + gap + primer site; every split that fits is a candidate.
 // The paper allows a gap of 0; no published pair uses it.
 site = windows(cds(transcripts: mane) from "Wang 2018, Supplementary Materials",
-               length: 40 nt .. 46 nt, step: 1 nt,
+               length: 40 nt .. 46 nt,
                parts: [padlock_site 19 nt .. 25 nt, gap 1 nt .. 2 nt, primer_site 19 nt .. 25 nt])
   from "Wang 2018, Supplementary Materials and Fig. S1A legend"
 
@@ -46,8 +44,8 @@ oligo padlock = "A" + barcode.code + "TA" + padlock_binding + "AATTATTAC" + barc
 oligo primer = primer_binding + "TA" + rc(barcode.code) + "TTATCTT"
   from "Zeng 2023, Supplementary Table 1"
 
-measure padlock_tm = tm(padlock_binding, at: design, method: primer3)
-measure primer_tm = tm(primer_binding, at: design, method: primer3)
+measure padlock_tm = tm(padlock_binding, at: design)
+measure primer_tm = tm(primer_binding, at: design)
 measure padlock_gc = gc(padlock_binding)
 measure primer_gc = gc(primer_binding)
 // |padlock_tm - primer_tm|
@@ -72,4 +70,4 @@ select {
 emit padlock, primer
 
 summary(columns: [padlock_tm, primer_tm, padlock_gc, primer_gc, tm_balance, target_mapped_genes],
-        stats: [count, mean, std, min, max], report: rna, embed_raw: false)
+        report: rna)

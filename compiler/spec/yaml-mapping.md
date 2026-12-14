@@ -43,11 +43,11 @@ has no counterpart; the reason is in section 2.
 | `source: mRNA` / `CDS` / `UTR` | `mrna(transcripts: ...)` / `cds(...)` / `utr(...)` |
 | `source: exon` | `cds(...)` (same windows in 0.7.0) |
 | only literal targets, any source | `literal()` |
-| `transcripts: all \| canonical \| mane \| [ids]` | `transcripts: all \| canonical \| mane \| ["id", ...]`; the default `all` is written out |
+| `transcripts: all \| canonical \| mane \| [ids]` | `transcripts: all \| canonical \| mane \| ["id", ...]`; same default `all` |
 | `length: N` / `[min, max]` | `length: N nt` / `length: MIN nt .. MAX nt` |
-| `step` | `step: N nt`; the default 1 is written out |
+| `step` | `step: N nt`; same default 1 |
 | `overlap` (legacy) | `step: (length - overlap) nt` |
-| `masked: keep \| drop` | `genome(masked: keep \| drop)`; the default `keep` is written out |
+| `masked: keep \| drop` | `genome(masked: keep \| drop)`; same default `keep` |
 | `mask: file` | `genome(masked: drop, mask: "file")` |
 | `layout.template` + `layout.parts.<p>.length` | `parts: [p LENGTH, q MIN .. MAX, ...]` in template order |
 
@@ -60,7 +60,8 @@ has no counterpart; the reason is in section 2.
 | integer or float values | column `key: int` / `float` |
 | `encoding: {}` or `<target>: {}` | no table |
 | `encoding[target]['k']` in an expression | `TABLE.k` |
-| `encoding[target]['k'][i]` | `TABLE.k[i]` (0-based, as in YAML) |
+| `encoding[target]['k'][i]`, `i` a constant | `TABLE.k[i+1]` (UPL list elements are 1-based) |
+| `encoding[target]['k'][(probe_index + c) % n]`, `n` the list length | `cycle(TABLE.k, index + c)` |
 
 `migrate` writes one table named `encoding` with one row per target; hand-written files may
 share rows between targets (`hcr_v3.upl`).
@@ -81,7 +82,7 @@ share rows between targets (`hcr_v3.upl`).
 | `target_region` | `site` |
 | `target_parts['p']` | `site.p` |
 | `probe.part`, `probe:part`, `probe.part.sub` | the part's name, `probe_part`, `probe_part_sub` |
-| `probe_index` | `index` |
+| `probe_index` | `index - 1`: `index` starts at 1 (see "Index correspondence" below) |
 | `target` (the target's name) | - (used only as the `encoding` key) |
 | `rc(x)` | `rc(x)` |
 | `x[a:b]` | `x[a+1 .. b]` |
@@ -90,9 +91,26 @@ share rows between targets (`hcr_v3.upl`).
 | `x[i]` on a sequence | `x[i+1 .. i+1]` |
 | `x[::-1]` | `reverse(x)` |
 | `a + b` | `a + b` |
-| `a % n` | `a mod n` |
+| `a % n` | only inside a list index, as `cycle` (above); otherwise - |
 | `-a` | `-a` |
 | `'ACGT'` | `"ACGT"` |
+
+### Index correspondence
+
+0.7.0 numbers the probes of a target `probe_index` = 0, 1, 2, ... and indexes lists from 0. UPL
+numbers them `index` = 1, 2, 3, ... and indexes lists from 1, so `index = probe_index + 1` and
+UPL element `j` is YAML element `j - 1`. `cycle(list, k)` returns UPL element
+`((k - 1) mod n) + 1`, i.e. YAML element `(k - 1) mod n`. Therefore
+
+| YAML | selects YAML element | UPL | selects UPL element |
+|---|---|---|---|
+| `l[(probe_index + c) % n]` | `(probe_index + c) mod n` | `cycle(l, index + c)` | `((index + c - 1) mod n) + 1` = `((probe_index + c) mod n) + 1` |
+| `l[probe_index % n]` | `probe_index mod n` | `cycle(l, index)` | `(probe_index mod n) + 1` |
+| `l[2]` | 2 | `l[3]` | 3 |
+
+The same physical element in every row: the constant `c` is unchanged by the translation. This
+holds when `n` is the length of the list. `l[probe_index % m]` with `m` different from the list
+length has no UPL form (section 2, row 23). The output column `index` is `probe_index + 1`.
 
 ### attributes
 
@@ -104,25 +122,25 @@ share rows between targets (`hcr_v3.upl`).
 | `gc_content` | `gc(s)` |
 | `length` | `length(s)` |
 | `base_fraction`, `bases`, `positions: [a, b]` | `base_fraction(s, bases: "A", positions: a .. b)` |
-| `max_homopolymer`, `bases`, `positions` | `max_homopolymer(s, bases: "ACGT", positions: a .. b)`; the default `bases` is written out |
+| `max_homopolymer`, `bases`, `positions` | `max_homopolymer(s, bases: "A", positions: a .. b)`; same default `"ACGT"` |
 | `max_window_count`, `bases`, `window`, `positions` | `max_window_count(s, bases: "C", window: 6 nt, positions: 1 .. 12)` |
-| `annealing_temperature` | `tm(s, at: COND, method: primer3)` |
+| `annealing_temperature` | `tm(s, at: COND)` |
 | `tm_method` | `method: primer3 \| multi_padlock_design \| merfish_design \| oligominer` |
 | `hybridization:` override on an attribute | a second `conditions` holding the merged fields, named in `at:` |
 | `fold_score` | `fold(s, at: COND)` |
 | `rna_dna_dg37`, `sequence: probe` | `rna_dna_dg37(s)` |
 | `rna_dna_dg37`, `sequence: target` | `rna_dna_dg37(rc(s))` |
 | `self_match` | `self_match(s)` |
-| `mapped_genes`, `aligner: bowtie`, `max_mismatches: N` | `mapped_genes(s, method: end_to_end, mismatches: N, ...)`; the default 2 is written out |
+| `mapped_genes`, `aligner: bowtie`, `max_mismatches: N` | `mapped_genes(s, method: end_to_end, mismatches: N, ...)`; the 0.7.0 default 2 is written out |
 | `mapped_genes`, `aligner: bowtie2` | `mapped_genes(s, method: local, ...)` |
 | `n_mapped_genes` (alias) | `mapped_genes` |
-| `strand` | `strand: sense \| antisense \| both`; the default `both` is written out |
-| `exempt_copies: {kmer, min_shared}` / `true` | `exempt: copies(kmer: 30 nt, shared: 0.5)` |
+| `strand` | `strand: sense \| antisense \| both`; the 0.7.0 default `both` is written out (UPL has none) |
+| `exempt_copies: {kmer, min_shared}` / `true` | `exempt: copies(kmer: 30 nt, shared: 0.5)` / `exempt: copies()` |
 | `oligos: [left, [a, b]]` | `binding: [site.left, site.a + site.b]` |
 | `max_gap: N` | `max_gap: N nt` |
 | (protocol has `gene_expression`) | `expression: SAMPLE` on every `mapped_genes` |
 | `mapped_sites`, `aligner: bowtie2` | `mapped_sites(s)`; value = `<attr>_num`, detail `.sites` = `<attr>` |
-| `kmer_count`, `aligner: jellyfish`, `kmer_len`, `strand` | `kmer_count(s, k: 35 nt, strand: both)`; defaults written out |
+| `kmer_count`, `aligner: jellyfish`, `kmer_len`, `strand` | `kmer_count(s, k: N nt, strand: ...)`; same defaults (35 nt, `both`) |
 | `difference`, `of: [a, b]` | `spread(a, b)` |
 | `aligner` (program name), `threads`, `size`, `locus_only` | - (back-end and run settings) |
 | `blocks` | - |
@@ -140,19 +158,21 @@ share rows between targets (`hcr_v3.upl`).
 | `dntp_mM` | `dntp: N mM` |
 | `probe_nM` | `probe: N nM` |
 | `formamide_pct` | `formamide: N %` |
-| unset field | written out with the 0.7.0 legacy value (50 mM, 0 mM, 0.6 mM, 50 nM, 0 %, 37 C) when a measurement reads it |
+| unset `mg_mM`, `formamide_pct` | omitted (same default, 0) |
+| unset `dntp_mM` | `dntp: 0.6 mM` written out (0.7.0 legacy value; the UPL default is 0 mM) |
+| unset `na_mM`, `probe_nM`, `temperature_c` | written out with the 0.7.0 legacy value (50 mM, 50 nM, 37 C) when a measurement reads the field; UPL has no default |
 
 ### gene_expression
 
 | YAML | UPL (`sample`) |
 |---|---|
 | `table` | `file: "path"` |
-| `level: gene \| transcript` | `level: genes \| transcripts` |
+| `level: gene \| transcript` | `level: genes \| transcripts`; same default `genes` |
 | `gene_column` (name or list), `transcript_column` | `ids: ["col", ...]` |
 | `value_column` | `value: "col"` |
 | `min_value` | `min_value: N` |
 | `min_fraction_of_target` | `min_fraction_of_target: N` |
-| `absent: count \| ignore` | `absent: count \| ignore`; the default `count` is written out |
+| `absent: count \| ignore` | `absent: count \| ignore`; same default `count` |
 
 ### post_process
 
@@ -165,11 +185,11 @@ before `pool_limit`, because 0.7.0 ranks the pool by the sort keys.
 |---|---|
 | `filters.<f>.condition: "a >= 1 & a <= 2"` | `require a in 1 .. 2` (or `require a >= 1 and a <= 2`), with units |
 | `condition: [c1, c2]` | one `require` per condition |
-| `filters.<f>` with `type: sequence_pattern`, `target`, `exclude_patterns: [p, q]` | `measure f = matches(s, "p\|q")` and `require not f` |
+| `filters.<f>` with `type: sequence_pattern`, `target`, `exclude_patterns: [p, q]` | `measure f = matches(s, "p\|q")` and `require not f`, each regex rewritten as a base pattern (below) |
 | `<attr>_num == 1` (mapped_sites) | `require attr == 1` |
 | `avoid_otp.<target>.target_regions` | `avoid_clusters(m, on_target: {"target": ["chr:s-e"]}, ...)` |
-| `avoid_otp.<target>.density_thresh` | `density: 0.0001` |
-| `avoid_otp.<target>.search_range: [-a, b]` | `upstream: a nt, downstream: b nt` |
+| `avoid_otp.<target>.density_thresh` | `density: N`; same default 0.0001 |
+| `avoid_otp.<target>.search_range: [-a, b]` | `upstream: a nt, downstream: b nt`; same default 1,000,000 nt each |
 | `avoid_otp.<target>.avoid_target_overlap` | `overlap_target: true \| false` |
 | `avoid_otp` with settings that differ between targets | one `avoid_clusters` step per group of targets |
 | `remove_overlap.location_interval` | `spacing(N nt)` |
@@ -178,27 +198,48 @@ before `pool_limit`, because 0.7.0 ranks the pool by the sort keys.
 | `cross_hybridization.perc_identity`, `coverage` | `identity: 80 %`, `coverage: 0 %` |
 | `cross_hybridization.min_alignment_length` | `min_length: 10 nt` |
 | `cross_hybridization.strategy: remove_by_degree \| remove_by_larger_region` | `strategy: by_degree \| by_larger_region` |
-| `cross_hybridization.oligos` | `oligos: [oligo, part, ...]`; the default (all probes) is written out |
-| `cross_hybridization.allowed_interactions: [{parts: [a, b], scope: unit \| pool}]` | `allow: [within_unit(a, b), across_pool(a, b)]`; `[]` written out |
+| `cross_hybridization.oligos` | `oligos: [oligo, part, ...]`; the 0.7.0 default (all probes) is written out |
+| `cross_hybridization.allowed_interactions: [{parts: [a, b], scope: unit \| pool}]` | `allow: [within_unit(a, b), across_pool(a, b)]`; same default `[]` |
 | `cross_hybridization.aligner: blastn` | - (back end) |
 | `equal_space.number_desired` | `take_evenly(N)` |
 | `equal_space.<target>.number_desired` | `take_evenly(N, per_target: {GAPDH: 30})` |
 | `homogeneity.number_desired`, `<target>.number_desired` | `take_uniform(N, per_target: {...}, ...)` |
 | `homogeneity.properties: {attr: w}` | `by: {attr: w}` |
 | `homogeneity.normalization` | `normalize: minmax \| zscore \| none` |
-| `homogeneity.n_iterations`, `random_seed` | `iterations: 1000, seed: N` |
+| `homogeneity.n_iterations`, `random_seed` | `iterations: N` (same default 1000), `seed: N` (required) |
 | `sorts.is_ascending`, `is_descending` | `order(a ascending, b descending)` (ascending keys first, as 0.7.0) |
 | `isoform_coverage.min_probes_per_isoform` | `isoform_coverage(min_probes: N)` |
 | `<step>.enabled: true \| false` | the step is written or not |
 | `post_process.summary` | - (ignored by 0.7.0) |
 
+### Sequence patterns
+
+`exclude_patterns` are Python regular expressions; `matches` takes a base pattern (`upl.md`,
+section 9). `migrate` rewrites: a character class to its IUPAC code (`[GC]` -> `S`, `[ACGT]` and
+`.` -> `N`, `[^A]` -> `B`), `x*` -> `x{0,}`, `x+` -> `x{1,}`, `x?` -> `x{0,1}`, a run to a
+repeat (optional). Every pattern in the 0.7.0 templates, `tests/`, `examples/` and the skill
+references is expressible:
+
+| 0.7.0 pattern | Base pattern | Note |
+|---|---|---|
+| `AAAAA`, `GGGGGGGGGG`, `CTCGAG`, ... | unchanged, or `A{5}` | |
+| `^[GC]{2}`, `[GC]{2}$` | `^S{2}`, `S{2}$` | |
+| `GCT[ACGT]AGC`, `CCA[ACGT]{6}TGG` | `GCTNAGC`, `CCAN{6}TGG` | |
+| `^[^A]*$` (no A at all) | `^B{0,}$` | |
+| `^(?!G)` (excluded unless it starts with G) | `^H` | the only lookahead in use |
+| `N` (an unknown base) | `require m` with `m = matches(s, "^N{1,}$")` | pattern `N` means "A, C, G or T"; the rewrite also rejects other ambiguity codes (`R`, `Y`, ...), which 0.7.0 lets pass |
+
+Not expressible, reported by `migrate`: back-references, lookaround other than a leading
+single-base `(?!x)`, lazy quantifiers, anchors inside a group, and matching of lower case (soft
+masking is handled by `genome(masked: drop)`).
+
 ### summary
 
 | YAML | UPL |
 |---|---|
-| `report_name: rna_report \| dna_report \| ""` | `report: rna \| dna \| none` |
+| `report_name: rna_report \| dna_report \| ""` | `report: rna \| dna \| none`; `rna`/`dna` always written out (UPL default `none`) |
 | `attributes: [a, b]` | `columns: [a, b]` |
-| `attributes.<a>.stats` | `stats: [...]` (one list for all columns; default `count mean std min max` written out) |
+| `attributes.<a>.stats` | `stats: [...]` (one list for all columns; same default `count mean std min max`) |
 | `report.embed_raw` | `embed_raw: true \| false` |
 | `attributes.<a>.group_by_target`, `visualizations` | - |
 
@@ -211,8 +252,8 @@ until M1 assigns them.
 |---|---|---|---|
 | 1 | A filter on a column that does not exist is skipped silently. | Names are resolved. | error: unknown measurement `x`; did you mean `y`? |
 | 2 | An unknown top-level key or step is ignored (warning). | Not in the grammar. | syntax error with the list of declarations |
-| 3 | `attributes`, `post_process`, `summary` missing or empty: generated from the probe structure, the genome entry and the tools on `PATH`. | Nothing is generated. `migrate` writes the generated blocks out. | none at check; warning: protocol has no `require` |
-| 4 | Unset `hybridization` fields take legacy PCR values (50 mM Na+, 0.6 mM dNTP, 50 nM). | Conditions have no defaults. | error: `tm(method: primer3)` reads `dntp`, which conditions `hyb` does not declare |
+| 3 | `attributes`, `post_process`, `summary` missing or empty: generated from the probe structure, the genome entry and the tools on `PATH`. | No measurement, requirement or step is generated (`migrate` writes the generated blocks out); `summary` has constant defaults. | none at check; warning: protocol has no `require` |
+| 4 | Unset `hybridization` fields take legacy PCR values (50 mM Na+, 0.6 mM dNTP, 50 nM, fold at 37 C). | `sodium`, `probe`, `temperature` have no default; `dntp` defaults to 0 mM. | error: `tm` reads `sodium`, which conditions `hyb` does not declare |
 | 5 | An attribute `hybridization:` override is merged over the protocol block. | A second, complete `conditions`. | - (`migrate` writes the merged block) |
 | 6 | Empty step stubs (`equal_space: {}`), `enabled:` flags and blank options switch steps off. | A step is present or absent. | syntax error on an empty argument where one is required |
 | 7 | `avoid_otp` in an RNA protocol is dropped silently. | | error: `avoid_clusters` needs a `genome` source |
@@ -230,8 +271,10 @@ until M1 assigns them.
 | 19 | `rna_dna_dg37` on `target_region` with `sequence: probe` gives the other strand's value (warning). | One orientation; `rc(site)` is explicit. | warning: `rna_dna_dg37(site)` reads a sense sequence as the probe |
 | 20 | `aligner`, `threads`, `size`, `locus_only` chosen in the protocol; generated defaults depend on `align_index` and `PATH`. | Back end chosen at binding, recorded in the lock file; threads on the command line. | binding error with the install hint when no back end can run the plan |
 | 21 | `homogeneity.random_seed: null` gives a different set on each run. | `seed` is required. | error: missing argument `seed` |
-| 22 | Python slice semantics: 0-based, end-exclusive, out-of-range bounds clipped, steps. | 1-based inclusive, bounds checked; only `reverse` for `[::-1]`. | error: slice `1 .. 30` exceeds the minimum length 28 nt of `site` |
-| 23 | `%` and `+` on arbitrary YAML values; `target` usable as a string. | `int` arithmetic only; no target-name string. | type error |
+| 31 | `exclude_patterns` are Python regular expressions, case-insensitive. | Base patterns ("Sequence patterns" above). | error: `[` is not allowed in a base pattern; write `S` for `[GC]` |
+| 32 | The report kind follows the source (`rna_report`/`dna_report`) when `summary` is generated. | `report` defaults to `none`. | - |
+| 22 | Python index semantics: 0-based, end-exclusive slices, out-of-range bounds clipped, steps, negative list indexes; `probe_index` from 0. | Everything 1-based, slices inclusive, bounds checked; only `reverse` for `[::-1]`; `index` from 1. | error: slice `1 .. 30` exceeds the minimum length 28 nt of `site` |
+| 23 | `%` and `+` on arbitrary YAML values; `%` with a modulus other than the list length; `target` usable as a string. | `int` `+` only; `cycle` for cyclic choice; no target-name string. | `migrate`: cannot translate `l[probe_index % 2]` on a list of 4; shorten the list or repeat its elements |
 | 24 | Sequences may contain `U` or lower case; chemistry notation in templates is detected by a heuristic. | Upper-case IUPAC DNA only; chemistry in `modify`. | error: `U` in a sequence literal; write `T` |
 | 25 | `blocks` attribute (legacy). | Removed. | error: unknown function `blocks` |
 | 26 | Declared `parts.<p>.length` is checked by `validate` only. | Lengths are derived. | - (`uprobe explain` prints every static length) |

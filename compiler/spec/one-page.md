@@ -21,7 +21,7 @@ Type   = ("seq" | "int" | "float") [ "[" INT "]" ] .      Name = IDENT | STRING 
 Call   = IDENT Args .   Args = "(" [ Arg { "," Arg } ] ")" .   Arg = [ IDENT ":" ] Value .
 Value  = Expr [ ".." Expr ] | IDENT QUANTITY [ ".." QUANTITY ] | IDENT ("ascending"|"descending")
        | "[" Value { "," Value } "]" | "{" Name ":" Value { "," Name ":" Value } "}" .
-Expr   = Term { "+" Term } .   Term = Unary { "mod" Unary } .   Unary = ["-"] Postfix .
+Expr   = Unary { "+" Unary } .   Unary = ["-"] Postfix .
 Postfix= Primary { "." IDENT | "[" Expr [ ".." Expr ] "]" } .
 Primary= IDENT | "site" | Call | STRING | INT | FLOAT | QUANTITY | "(" Expr ")" .
 Cond   = And { "or" And } .  And = Not { "and" Not } .  Not = ["not"] Atom .
@@ -35,58 +35,67 @@ Rules that are easy to get wrong:
 
 - Quantities carry units: `20 nt`, `37 C`, `390 mM`, `2.6 nM`, `-33 kcal/mol`; `10 %` = `0.10`.
   Every length in nucleotides needs `nt`; counts are plain integers. `tm >= 37` is an error.
-- Nothing has a default: give every argument listed below unless marked `?`.
+- Arguments shown as `name = value` below have that default and may be omitted; `name?` may be
+  omitted (feature off); all others are required. Defaults are constants, never guessed.
 - `site` is the window on the target, sense strand; its parts are `site.NAME`. A probe that
   binds RNA is `rc(site)`.
-- Slices are 1-based and inclusive: `site[1 .. 13]`, last 13 nt `site[-13 .. -1]`.
-  List elements of a table column are 0-based: `code.readouts[(index + 1) mod 4]`.
+- Everything is 1-based. Slices are inclusive: `site[1 .. 13]`, last 13 nt `site[-13 .. -1]`.
+  List elements: `code.readouts[1]` is the first. `cycle(list, k)` counts round the list:
+  `cycle(code.readouts, index + 1)`. There is no remainder operator.
 - `TABLE.column` reads the row the target binds with `with TABLE ROW`.
-- `index` (0, 1, 2, ... along each target after selection) may be used in `part`/`oligo` only;
+- `index` (1, 2, 3, ... along each target after selection) may be used in `part`/`oligo` only;
   nothing that depends on it can be measured for `require` or `select`.
 - Measurement functions are called only in `measure`; `require` and `select` use the names.
 - All `require`s apply first; `select` steps then run top to bottom.
 - Every `oligo` must be listed in `emit`. Use `part` for named pieces.
 - Keywords cannot be names: `protocol reference targets gene region sequence with table
   conditions sample site part oligo modify measure require select emit summary from and or not
-  in mod ascending descending`.
+  in ascending descending`.
 
-Functions (`s` = a sequence expression; `?` = optional):
+Functions (`s` = a sequence expression; `L` = a length such as `20 nt`):
 
 ```
-windows(SOURCE, length: L | L .. L, step: L, parts?: [name L, name L .. L, ...])
-  SOURCE: mrna(transcripts: T) | cds(transcripts: T) | utr(transcripts: T)      T: all | canonical | mane | ["ENST..."]
-          genome(masked: keep | drop, mask?: "file.bed") | literal()
-conditions N(temperature?: C, sodium?: mM, magnesium?: mM, dntp?: mM, probe?: nM, formamide?: %)
-sample N(file: "path", level: genes | transcripts, ids: ["col"], value: "col", min_value: x,
-         min_fraction_of_target?: x, absent: count | ignore)
+windows(SOURCE, length: L | L .. L, step = 1 nt, parts?: [name L, name L .. L, ...])
+  SOURCE: mrna(transcripts = all) | cds(transcripts = all) | utr(transcripts = all)
+          genome(masked = keep, mask?: "file.bed") | literal()
+  transcripts: all | canonical | mane | ["ENST..."]        masked: keep | drop
+conditions N(temperature: C, sodium: mM, probe: nM, magnesium = 0 mM, dntp = 0 mM, formamide = 0 %)
+  temperature, sodium, probe: needed only by the measurements that read them
+sample N(file: "path", ids: ["col"], value: "col", min_value: x, level = genes, absent = count,
+         min_fraction_of_target?: x)                         level: genes | transcripts; absent: count | ignore
 modify OLIGO(five_prime?: M, three_prime?: M, internal?: [disulfide(after: n), phosphorothioate(after: n)])
   M: phosphate | hydroxyl | fluorophore("dye")
-rc(s)  reverse(s)                                                      -> seq
-gc(s)  base_fraction(s, bases: "A", positions?: a .. b)                -> float 0-1
-length(s)  start(site)  end(site)                                      -> nt
-max_homopolymer(s, bases: "ACGT", positions?:)  max_window_count(s, bases:, window: L, positions?:)  -> int
-tm(s, at: CONDITIONS, method: primer3 | multi_padlock_design | merfish_design | oligominer)         -> C
-  primer3 reads sodium, magnesium, dntp, probe, formamide
-fold(s, at: CONDITIONS)  rna_dna_dg37(s)                               -> kcal/mol   (fold reads temperature)
-self_match(s)                                                          -> float
+rc(s)  reverse(s)                                            -> seq
+list[i]  cycle(list, k)                                      -> element (1-based; cycle wraps round)
+gc(s)  base_fraction(s, bases: "A", positions?: a .. b)      -> float 0-1
+length(s)  start(site)  end(site)                            -> nt
+max_homopolymer(s, bases = "ACGT", positions?:)  max_window_count(s, bases:, window: L, positions?:)  -> int
+tm(s, at: CONDITIONS, method = primer3)                      -> C
+  method: primer3 | multi_padlock_design | merfish_design | oligominer; all read sodium and probe
+fold(s, at: CONDITIONS)  rna_dna_dg37(s)                     -> kcal/mol   (fold reads temperature)
+self_match(s)                                                -> float
 mapped_genes(s, method: end_to_end | local, mismatches: 0-3 (end_to_end only), strand: sense | antisense | both,
-             exempt?: copies(kmer: L, shared: x), binding?: [site.a, site.b + site.c], max_gap?: L,
-             expression?: SAMPLE)                                      -> int (genes with a site, target included)
-mapped_sites(s)  kmer_count(s, k: L, strand: both | sense | antisense) -> int
-spread(m1, m2, ...)                                                    -> max - min, type of m1
-matches(s, "regex")                                                    -> bool
+             exempt?: copies(kmer = 30 nt, shared = 0.5), binding?: [site.a, site.b + site.c], max_gap?: L,
+             expression?: SAMPLE)                            -> int (genes with a site, target included)
+mapped_sites(s)  kmer_count(s, k = 35 nt, strand = both)     -> int        strand: both | sense | antisense
+spread(m1, m2, ...)                                          -> max - min, type of m1
+matches(s, "PATTERN")                                        -> bool
+  PATTERN: bases and IUPAC codes (S = G/C, N = any of ACGT), x{n} x{n,} x{n,m}, ( ), |, ^ and $ at the
+  ends; not a regex: "A{5}|T{5}|C{5}|G{5}", "^S{2}", "^N{1,}$" (no ambiguous base)
 select steps:
   spacing(L, prefer?: m)                       min gap between kept sites, first fit from the 5' end
   pool_limit(m, max_per_gene: n)               m: mapped_genes measurements
-  cross_hybridization(identity: x, coverage: x, min_length: L, strategy: by_degree | by_larger_region,
-                      oligos: [...], allow: [within_unit(a, b), across_pool(a, b)])
-  take_evenly(n?, per_target?: {GENE: n})      take_uniform(n?, per_target?:, by: {m: weight},
-                                                 normalize: minmax | zscore | none, iterations: n, seed: n)
-  avoid_clusters(m, on_target: {"chr:s-e": ["chr:s-e"]}, density: x, upstream: L, downstream: L,
-                 overlap_target: true | false)   m: a mapped_sites measurement; genome source only
-  order(m ascending, n descending)             isoform_coverage(min_probes: n)   (last; evaluation only)
-summary(columns: [m, ...], stats: [count, mean, std, min, max, median, q25, q75, range],
-        report: rna | dna | none, embed_raw: true | false)
+  cross_hybridization(oligos: [...], identity = 80 %, coverage = 0 %, min_length = 10 nt,
+                      strategy = by_degree, allow = [])      strategy: by_degree | by_larger_region
+                                                             allow: [within_unit(a, b), across_pool(a, b)]
+  take_evenly(n?, per_target?: {GENE: n})
+  take_uniform(n?, per_target?:, by: {m: weight}, seed: n, normalize = minmax, iterations = 1000)
+                                                             normalize: minmax | zscore | none
+  avoid_clusters(m, on_target: {"chr:s-e": ["chr:s-e"]}, density = 0.0001, upstream = 1_000_000 nt,
+                 downstream = 1_000_000 nt, overlap_target = true)   m: mapped_sites; genome source only
+  order(m ascending, n descending)             isoform_coverage(min_probes = 1)   (last; evaluation only)
+summary(columns = every numeric measurement, stats = [count, mean, std, min, max], report = none,
+        embed_raw = false)                     report: rna | dna | none; stats also: median q25 q75 range
 ```
 
 Complete example (HCR v3 split-initiator pairs):
@@ -102,16 +111,16 @@ table amplifier(init_odd: seq, spacer_odd: seq, spacer_even: seq, init_even: seq
   B1 = ["GAGGAGGGCAGCAAACGG", "AA", "TA", "GAAGAGTCTTCCTTTACG"]
   B2 = ["CCTCGTAAATCCTCATCA", "AA", "AA", "ATCATCCAGTAAACCGCC"]
 } from "insitu_probe_generator v0.3.2"
-conditions hyb(temperature: 37 C, sodium: 975 mM, magnesium: 0 mM, dntp: 0 mM,
-               probe: 4 nM, formamide: 30 %) from "Choi 2018, SI S2.1"
-site = windows(mrna(transcripts: mane), length: 52 nt, step: 1 nt,
+conditions hyb(temperature: 37 C, sodium: 975 mM, probe: 4 nM, formamide: 30 %)
+  from "Choi 2018, SI S2.1"
+site = windows(mrna(transcripts: mane), length: 52 nt,
                parts: [left 25 nt, gap 2 nt, right 25 nt])
 part odd_binding = rc(site.left)
 part even_binding = rc(site.right)
 oligo probe_odd = amplifier.init_odd + amplifier.spacer_odd + odd_binding
 oligo probe_even = even_binding + amplifier.spacer_even + amplifier.init_even
-measure odd_tm = tm(odd_binding, at: hyb, method: primer3)
-measure even_tm = tm(even_binding, at: hyb, method: primer3)
+measure odd_tm = tm(odd_binding, at: hyb)
+measure even_tm = tm(even_binding, at: hyb)
 measure genes = mapped_genes(site, method: end_to_end, mismatches: 2, strand: sense,
                              binding: [site.left, site.right])
 require genes <= 1
@@ -122,6 +131,5 @@ select {
   order(genes ascending)
 }
 emit probe_odd, probe_even
-summary(columns: [odd_tm, even_tm, genes], stats: [count, mean, std, min, max],
-        report: rna, embed_raw: false)
+summary(columns: [odd_tm, even_tm, genes], report: rna)
 ```
