@@ -458,7 +458,11 @@ The Python API adds `<probe>.modifications` only for probes with annotations, as
 - **`summary`**: Define the `report_name` (e.g., `rna_report` or `dna_report`) and the specific `attributes` you want to visualize and output in the final report. The HTML report embeds the final table, a 100-row preview of the raw candidates and a link to the raw table that `--raw` writes; `summary: {report: {embed_raw: true}}` also embeds the whole raw table (63 MB for the 581,793 candidates of a 200-kb Oligopaint design).
 - **`meta`** (optional): Free-form documentation that the workflow ignores; the built-in templates use it for citations and parameter sources.
 
-The `post_process` steps always run in this order, whatever their order in the protocol: `filters`, `avoid_otp` (DNA mode), `remove_overlap`, `off_target_pool`, `equal_space`, `sorts`.
+The `post_process` order is fixed: `filters`, `avoid_otp` (DNA mode), `remove_overlap`, `off_target_pool`, `cross_hybridization`, either `equal_space` or `homogeneity`, then `sorts`. After final numbering, `isoform_coverage` evaluates the selected set without changing it.
+
+#### Optional probe-set optimization (v0.7.0)
+
+`cross_hybridization` removes conflicting probe units and requires BLAST+ (`blastn` on `PATH`). `homogeneity` selects units per target by minimizing weighted property variance. All three new steps are optional. Existing protocols retain their default behavior. See the [example protocol and settings](tests/examples/optimizer/usage.md) and inspect `summary.json` and the HTML report for results.
 
 #### Windows across exon junctions
 
