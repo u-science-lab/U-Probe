@@ -34,7 +34,8 @@ every span carries `start`, `end` and the line and column of both ends (`from`, 
 | `E0700`-`E0719` | plugins: `extern` blocks and external calls (`upl.md` 15, checks 27-29) | `upl-check` |
 | `E0720`-`E0739` | binding of plugins to the registry | `uprobe-upl plugin check` |
 | `E0740`-`E0799` | reserved: execution of plugins | later |
-| `W0001`-`W0999` | warnings | `upl-check` |
+| `W0001`-`W0099` | warnings | `upl-check` |
+| `W0100`-`W0199` | notes of the plan passes (`plan.md`) | `upl-plan` |
 | `M0001`-`M0099` | migration of 0.7.0 protocol YAML | `upl-migrate` |
 
 ## Lexical
@@ -242,7 +243,7 @@ on the plugins registered on this machine. They are not in the checker's code ta
 | `E0722` | declared and installed signatures differ; both are quoted | signature mismatch for `demo.thin`: declared: `step thin(by: measure, keep_every: float, seed: int)`; installed: `step thin(by: measure, keep_every: int, seed: int)` | the installed signature |
 | `E0723` | the plugin could not be started or did not complete the handshake (changed since registration, exited, timed out, wrong plugin name) | plugin `demo`: `plugin.py` changed since it was registered; run `uprobe-upl plugin add` again |  |
 
-### Warnings (`W0001`-`W0999`)
+### Warnings (`W0001`-`W0099`)
 
 Warnings do not fail `check` (exit code 0) and do not prevent `explain`.
 
@@ -262,6 +263,22 @@ Warnings do not fail `check` (exit code 0) and do not prevent `explain`.
 `W0001` is not reported for a numeric measurement when `summary` or its `columns:` is left
 out: the default `columns` lists it. A `conditions` declaration that no measurement names is
 not reported: it documents the experiment and is carried into the plan.
+
+### Plan (`upl-plan`, `uprobe-upl plan`, `W0100`-`W0199`)
+
+Reported by the optimisation passes of the design plan (`plan.md`), not by `check`: they need
+the per-target static lengths that only the plan has. They are warnings: the plan is valid and
+`uprobe-upl plan` exits with 0. In `plan --json` they are the array `diagnostics`.
+
+| Code | Meaning | Example message | Fix |
+|---|---|---|---|
+| `W0101` | requirement that always holds | `n <= 30 nt` holds for every candidate (static lengths); the requirement is not evaluated |  |
+| `W0102` | requirement that no candidate can pass | no candidate can pass `n >= 30 nt` (static lengths); the design will be empty |  |
+| `W0103` | `on_error: drop` on an index-dependent measurement | `dimer` is measured after numbering with `on_error: drop`: a dropped unit leaves a gap in `index` |  |
+
+`W0101` and `W0102` are decided per target from the exact static length of the measured
+sequence (pass `fold`): a requirement is reported only when the verdict is the same for every
+target. `W0103` has no span (it concerns the plan as a whole).
 
 ## Migration (`upl-migrate`, `uprobe-upl migrate`)
 

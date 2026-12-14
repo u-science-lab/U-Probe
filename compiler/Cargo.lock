@@ -498,6 +498,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "upl-plan"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "upl-check",
+ "upl-syntax",
+]
+
+[[package]]
 name = "upl-plugin"
 version = "0.1.0"
 dependencies = [
@@ -507,6 +517,10 @@ dependencies = [
  "sha2",
  "toml",
 ]
+
+[[package]]
+name = "upl-seq"
+version = "0.1.0"
 
 [[package]]
 name = "upl-syntax"
@@ -524,6 +538,7 @@ dependencies = [
  "serde_json",
  "upl-check",
  "upl-migrate",
+ "upl-plan",
  "upl-plugin",
  "upl-syntax",
 ]

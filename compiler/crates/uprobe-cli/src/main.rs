@@ -1,4 +1,4 @@
-//! `uprobe-upl`: the command line of the UPL front end (parse, format, check, explain, migrate)
+//! `uprobe-upl`: the command line of the UPL front end (parse, format, check, explain, plan, migrate)
 //! and of the plugin registry (`plugin add | list | remove | describe | check`).
 //!
 //! Exit codes: 0 success (warnings included); 1 the input has errors (or, with `fmt --check`,
@@ -62,6 +62,20 @@ enum Command {
         /// Print JSON (schema: compiler/spec/explain.md)
         #[arg(long)]
         json: bool,
+    },
+    /// Print the design plan: the dataflow over the candidate table after optimisation, one
+    /// node per line (text) or as JSON with the execution schedule
+    Plan {
+        file: PathBuf,
+        /// Print JSON (schema: compiler/spec/plan.md)
+        #[arg(long)]
+        json: bool,
+        /// Print the unoptimised plan, which follows the source literally
+        #[arg(long, conflicts_with = "passes")]
+        no_opt: bool,
+        /// Apply only these passes (comma-separated: fold, dead, cse, finalize, filters, batch)
+        #[arg(long, value_delimiter = ',')]
+        passes: Option<Vec<String>>,
     },
     /// Translate a U-Probe 0.7.0 protocol YAML into UPL; the migration report goes to standard
     /// error (exit 0 when translated, exactly or with warnings; 1 when it could not be)
@@ -168,6 +182,40 @@ fn explain(path: &Path, json: bool) -> Result<ExitCode, ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
+fn plan(
+    path: &Path,
+    json: bool,
+    no_opt: bool,
+    passes: Option<&[String]>,
+) -> Result<ExitCode, ExitCode> {
+    let src = read(path)?;
+    let name = path.display().to_string();
+    let analysis = upl_check::analyze(&src);
+    let Some(protocol) = &analysis.protocol else {
+        eprint!("{}", render_text(&analysis.diagnostics, &name, &src));
+        return Ok(ExitCode::from(1));
+    };
+    let names: Option<Vec<&str>> = match (no_opt, passes) {
+        (true, _) => Some(Vec::new()),
+        (false, Some(list)) => Some(list.iter().map(String::as_str).collect()),
+        (false, None) => None,
+    };
+    let plan = upl_plan::compile(protocol, names.as_deref()).map_err(|e| {
+        eprintln!("error: {e}");
+        ExitCode::from(2)
+    })?;
+    if json {
+        let mut out = plan.to_json();
+        out["file"] = serde_json::json!(name);
+        out["diagnostics"] = to_json(&plan.notes, &name, &src);
+        emit(&format!("{out:#}\n"));
+    } else {
+        eprint!("{}", render_text(&plan.notes, &name, &src));
+        emit(&plan.to_text());
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
 fn fmt(files: &[PathBuf], check: bool, write: bool, explicit: bool) -> Result<ExitCode, ExitCode> {
     let mut failed = false;
     for path in files {
@@ -257,6 +305,12 @@ fn main() -> ExitCode {
         } => fmt(files, *check, *write, *explicit),
         Command::Check { files, json } => check(files, *json),
         Command::Explain { file, json } => explain(file, *json),
+        Command::Plan {
+            file,
+            json,
+            no_opt,
+            passes,
+        } => plan(file, *json, *no_opt, passes.as_deref()),
         Command::Migrate {
             protocol,
             output,

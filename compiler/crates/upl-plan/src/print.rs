@@ -1,0 +1,451 @@
+//! The plan as text (one node per line, indented by stage) and as JSON (`spec/plan.md`).
+
+use crate::ir::*;
+use crate::schedule::ScheduleStep;
+use std::fmt::Write;
+use upl_check::builtins;
+
+/// A number without trailing zeros (at most six decimals).
+pub fn number(v: f64) -> String {
+    let s = format!("{v:.6}");
+    let s = s.trim_end_matches('0').trim_end_matches('.');
+    if s == "-0" || s.is_empty() {
+        "0".into()
+    } else {
+        s.into()
+    }
+}
+
+/// A value of type `ty` held in base units, with its unit.
+pub fn quantity(v: f64, ty: Type) -> String {
+    match ty {
+        Type::Quantity(Dim::Concentration) => {
+            let (scale, unit) = match v.abs() {
+                a if a >= 1.0 || a == 0.0 => (1.0, "M"),
+                a if a >= 1e-3 => (1e3, "mM"),
+                a if a >= 1e-6 => (1e6, "uM"),
+                _ => (1e9, "nM"),
+            };
+            format!("{} {unit}", number(v * scale))
+        }
+        _ => match ty.unit() {
+            Some(unit) => format!("{} {unit}", number(v)),
+            None => number(v),
+        },
+    }
+}
+
+fn quote(s: &str) -> String {
+    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+impl Plan {
+    fn col(&self, c: ColumnId) -> &str {
+        self.columns.get(c).map_or("?", |c| c.name.as_str())
+    }
+    fn par(&self, p: ParamId) -> &str {
+        self.params.get(p).map_or("?", |p| p.name.as_str())
+    }
+
+    pub fn int_text(&self, e: &IntExpr) -> String {
+        match e {
+            IntExpr::Const(v) => v.to_string(),
+            IntExpr::Param(p) => self.par(*p).to_string(),
+            IntExpr::Index => "index".into(),
+            IntExpr::Add(a, b) => format!("{} + {}", self.int_text(a), self.int_text(b)),
+            IntExpr::Neg(a) => match **a {
+                IntExpr::Add(..) => format!("-({})", self.int_text(a)),
+                _ => format!("-{}", self.int_text(a)),
+            },
+            IntExpr::Element { list, index } => format!("{}[{index}]", self.par(*list)),
+            IntExpr::Cycle { list, k } => {
+                format!("cycle({}, {})", self.par(*list), self.int_text(k))
+            }
+        }
+    }
+
+    pub fn seq_text(&self, e: &SeqExpr) -> String {
+        match e {
+            SeqExpr::Lit(s) => quote(s),
+            SeqExpr::Column(c) => self.col(*c).to_string(),
+            SeqExpr::Param(p) => self.par(*p).to_string(),
+            SeqExpr::Element { list, index } => format!("{}[{index}]", self.par(*list)),
+            SeqExpr::Cycle { list, k } => {
+                format!("cycle({}, {})", self.par(*list), self.int_text(k))
+            }
+            SeqExpr::Concat(items) => {
+                let items: Vec<String> = items.iter().map(|i| self.seq_text(i)).collect();
+                items.join(" + ")
+            }
+            SeqExpr::Rc(a) => format!("rc({})", self.seq_text(a)),
+            SeqExpr::Reverse(a) => format!("reverse({})", self.seq_text(a)),
+            SeqExpr::Slice { base, from, to } => {
+                let b = match **base {
+                    SeqExpr::Concat(_) => format!("({})", self.seq_text(base)),
+                    _ => self.seq_text(base),
+                };
+                format!("{b}[{} .. {}]", self.int_text(from), self.int_text(to))
+            }
+        }
+    }
+
+    pub fn value_text(&self, v: &Value) -> String {
+        match v {
+            Value::Column(c) => self.col(*c).to_string(),
+            Value::Param(p) => self.par(*p).to_string(),
+            Value::Int(v) => v.to_string(),
+            Value::Float(v) => number(*v),
+            Value::Quantity { value, dim } => quantity(*value, Type::Quantity(*dim)),
+            Value::Bool(b) => b.to_string(),
+            Value::Word(w) => w.clone(),
+            Value::Str(s) => quote(s),
+            Value::Range(a, b) => format!("{} .. {}", self.value_text(a), self.value_text(b)),
+            Value::List(items) => {
+                let items: Vec<String> = items.iter().map(|i| self.value_text(i)).collect();
+                format!("[{}]", items.join(", "))
+            }
+            Value::Map(entries) => {
+                let entries: Vec<String> = entries
+                    .iter()
+                    .map(|(k, v)| {
+                        let k = match k {
+                            Key::Target(t) => t.clone(),
+                            Key::Column(c) => self.col(*c).to_string(),
+                        };
+                        format!("{k}: {}", self.value_text(v))
+                    })
+                    .collect();
+                format!("{{{}}}", entries.join(", "))
+            }
+            Value::Record {
+                name: Some(name), ..
+            } => name.clone(),
+            Value::Record {
+                function, fields, ..
+            } => format!("{function}({})", self.args_text(function, fields, false)),
+            Value::SortKey { column, descending } => format!(
+                "{} {}",
+                self.col(*column),
+                if *descending {
+                    "descending"
+                } else {
+                    "ascending"
+                }
+            ),
+        }
+    }
+
+    fn args_text(&self, function: &str, args: &[(String, Value)], external: bool) -> String {
+        let sig = builtins::lookup(function);
+        let items: Vec<String> = args
+            .iter()
+            .map(|(name, v)| {
+                let positional = match sig {
+                    Some(s) if !external => s.param(name).is_some_and(|p| p.positional),
+                    _ => matches!(v, Value::Column(c) if self.columns.get(*c).is_some_and(|c| c.ty == Type::Seq)),
+                };
+                if positional {
+                    self.value_text(v)
+                } else {
+                    format!("{name}: {}", self.value_text(v))
+                }
+            })
+            .collect();
+        items.join(", ")
+    }
+
+    pub fn operand_text(&self, o: &Operand) -> String {
+        match o {
+            Operand::Column(c) => self.col(*c).to_string(),
+            Operand::Param(p) => self.par(*p).to_string(),
+            Operand::Number { value, ty } => quantity(*value, *ty),
+        }
+    }
+
+    pub fn cond_text(&self, c: &Cond) -> String {
+        let group = |c: &Cond| match c {
+            Cond::And(_) | Cond::Or(_) => format!("({})", self.cond_text(c)),
+            _ => self.cond_text(c),
+        };
+        match c {
+            Cond::Const(b) => b.to_string(),
+            Cond::And(items) => items.iter().map(group).collect::<Vec<_>>().join(" and "),
+            Cond::Or(items) => items.iter().map(group).collect::<Vec<_>>().join(" or "),
+            Cond::Not(c) => format!("not {}", group(c)),
+            Cond::Compare { lhs, op, rhs } => format!(
+                "{} {} {}",
+                self.operand_text(lhs),
+                op.as_str(),
+                self.operand_text(rhs)
+            ),
+            Cond::In { value, low, high } => format!(
+                "{} in {} .. {}",
+                self.operand_text(value),
+                self.operand_text(low),
+                self.operand_text(high)
+            ),
+            Cond::Test(c) => self.col(*c).to_string(),
+        }
+    }
+
+    /// `name[len]`, with the length per target where the targets differ.
+    fn seq_label(&self, c: ColumnId) -> String {
+        let col = &self.columns[c];
+        let uniform = col.len_by_target.windows(2).all(|w| w[0] == w[1]);
+        match (col.len, uniform) {
+            (Some(l), true) => format!("{}[{}]", col.name, l.text()),
+            (Some(_), false) => {
+                let per: Vec<String> = self
+                    .targets
+                    .iter()
+                    .zip(&col.len_by_target)
+                    .map(|(t, l)| format!("{}: {}", t.name, l.text()))
+                    .collect();
+                format!("{}[{}]", col.name, per.join(", "))
+            }
+            (None, _) => col.name.clone(),
+        }
+    }
+
+    fn aliases(&self, c: ColumnId) -> String {
+        match self.columns[c].aliases.as_slice() {
+            [] => String::new(),
+            a => format!("  (merged: {})", a.join(", ")),
+        }
+    }
+
+    fn build_text(&self, b: &Build) -> String {
+        format!(
+            "{} = {}{}",
+            self.seq_label(b.out),
+            self.seq_text(&b.expr),
+            self.aliases(b.out)
+        )
+    }
+
+    fn measure_text(&self, m: &Measure) -> String {
+        let col = &self.columns[m.out];
+        let mut notes = vec![m.cost.as_str().to_string(), m.backend.clone()];
+        if m.needs_reference {
+            notes.push("reference".into());
+        }
+        if !m.dedup_key.is_empty() {
+            let key: Vec<&str> = m.dedup_key.iter().map(|c| self.col(*c)).collect();
+            notes.push(format!("once per distinct ({})", key.join(", ")));
+        }
+        if let Some(b) = m.batch {
+            let n = self.batches.get(b).map_or(1, |b| b.measures.len());
+            notes.push(format!("batch b{b} of {n}"));
+        }
+        match m.on_error {
+            Some(OnError::Drop) => notes.push("on_error: drop, removes rows".into()),
+            Some(OnError::Fail) => notes.push("on_error: fail".into()),
+            None => {}
+        }
+        if !m.details.is_empty() {
+            let d: Vec<&str> = m.details.iter().map(|c| self.col(*c)).collect();
+            notes.push(format!("details {}", d.join(", ")));
+        }
+        format!(
+            "{}: {} = {}({})  [{}]{}",
+            col.name,
+            col.ty.name(),
+            m.function,
+            self.args_text(&m.function, &m.args, m.external.is_some()),
+            notes.join("; "),
+            self.aliases(m.out)
+        )
+    }
+
+    /// The plan as text: one node per line, indented by stage.
+    pub fn to_text(&self) -> String {
+        let mut out = String::new();
+        let passes = if self.passes.is_empty() {
+            "unoptimised".to_string()
+        } else {
+            format!("passes {}", self.passes.join(", "))
+        };
+        let _ = writeln!(
+            out,
+            "plan {}: reference {}, {} target(s), {passes}",
+            self.protocol,
+            self.reference,
+            self.targets.len()
+        );
+        if !self.params.is_empty() {
+            let _ = writeln!(out, "parameters (one value per target)");
+            for p in &self.params {
+                let ty = match p.count {
+                    Some(n) => format!("{}[{n}]", p.ty.name()),
+                    None => p.ty.name().to_string(),
+                };
+                let values: Vec<String> = self
+                    .targets
+                    .iter()
+                    .map(|t| format!("{} = {}", t.name, self.param_value(&t.values[p.id], p.ty)))
+                    .collect();
+                let _ = writeln!(out, "  {}: {ty}  {}", p.name, values.join("; "));
+            }
+        }
+        let mut stage = None;
+        let mut where_defined = vec![0; self.columns.len()];
+        for n in &self.nodes {
+            if stage != Some(n.stage) {
+                stage = Some(n.stage);
+                let _ = writeln!(out, "{}", n.stage.as_str());
+            }
+            for c in n.op.defines() {
+                if !matches!(n.op, Op::Finalize(_)) {
+                    where_defined[c] = n.id;
+                }
+            }
+            let line = match &n.op {
+                Op::Extract(x) => {
+                    let parts: Vec<String> =
+                        x.parts.iter().map(|p| self.seq_label(p.column)).collect();
+                    let parts = if parts.is_empty() {
+                        String::new()
+                    } else {
+                        format!("; parts {}", parts.join(", "))
+                    };
+                    format!(
+                        "{} = windows({}({}), length: {} nt, step: {} nt){parts}",
+                        self.seq_label(x.site),
+                        x.source,
+                        self.args_text(&x.source, &x.source_args, false),
+                        x.length.text(),
+                        x.step
+                    )
+                }
+                Op::Build(b) => self.build_text(b),
+                Op::Measure(m) => self.measure_text(m),
+                Op::Filter(f) => {
+                    let waits: Vec<String> = f
+                        .waits_for
+                        .iter()
+                        .map(|c| format!("{} (n{})", self.col(*c), where_defined[*c]))
+                        .collect();
+                    let waits = if waits.is_empty() {
+                        "waits for nothing".to_string()
+                    } else {
+                        format!("waits for {}", waits.join(", "))
+                    };
+                    format!("{}  [{waits}]", self.cond_text(&f.cond))
+                }
+                Op::Select(s) => {
+                    let mut notes = vec![match s.scope {
+                        Scope::PerTarget => "per target".to_string(),
+                        Scope::Pool => "pool".to_string(),
+                    }];
+                    notes.push(s.cost.as_str().into());
+                    if s.needs_reference {
+                        notes.push("reference".into());
+                    }
+                    match s.effect {
+                        Effect::Remove => {}
+                        Effect::Reorder => notes.push("reorders".into()),
+                        Effect::Report => notes.push("report only".into()),
+                    }
+                    if !s.adds.is_empty() {
+                        let a: Vec<&str> = s.adds.iter().map(|c| self.col(*c)).collect();
+                        notes.push(format!("adds {}", a.join(", ")));
+                    }
+                    format!(
+                        "{}({})  [{}]",
+                        s.function,
+                        self.args_text(&s.function, &s.args, s.external.is_some()),
+                        notes.join("; ")
+                    )
+                }
+                Op::Finalize(f) => {
+                    let mut text = format!(
+                        "index = 1.. per target in the current order; {} build(s), {} measurement(s)",
+                        f.builds.len(),
+                        f.measures.len()
+                    );
+                    for b in &f.builds {
+                        let again = if self.columns[b.out].index_dependent {
+                            ""
+                        } else {
+                            "  (again)"
+                        };
+                        let _ = write!(text, "\n         build    {}{again}", self.build_text(b));
+                    }
+                    for m in &f.measures {
+                        let again = if self.columns[m.out].index_dependent {
+                            ""
+                        } else {
+                            "  (again)"
+                        };
+                        let _ = write!(text, "\n         measure  {}{again}", self.measure_text(m));
+                    }
+                    text
+                }
+                Op::Emit(e) => {
+                    let oligos: Vec<String> =
+                        e.oligos.iter().map(|o| self.seq_label(o.column)).collect();
+                    let columns: Vec<&str> = e.columns.iter().map(|c| c.name.as_str()).collect();
+                    let summary: Vec<&str> =
+                        e.summary.columns.iter().map(|c| c.name.as_str()).collect();
+                    format!(
+                        "oligos {}\n         columns  {}\n         summary  [{}] stats [{}] report {}{}",
+                        oligos.join(", "),
+                        columns.join(", "),
+                        summary.join(", "),
+                        e.summary.stats.join(", "),
+                        e.summary.report,
+                        if e.summary.embed_raw { " embed_raw" } else { "" }
+                    )
+                }
+            };
+            let _ = writeln!(
+                out,
+                "  {:<4} {:<8} {line}",
+                format!("n{}", n.id),
+                n.op.name()
+            );
+        }
+        if !self.batches.is_empty() {
+            let _ = writeln!(out, "batches (one call per batch)");
+            for b in &self.batches {
+                let m: Vec<&str> = b.measures.iter().map(|c| self.col(*c)).collect();
+                let s: Vec<&str> = b.sequences.iter().map(|c| self.col(*c)).collect();
+                let over = if s.is_empty() {
+                    String::new()
+                } else {
+                    format!(" over {}", s.join(", "))
+                };
+                let _ = writeln!(
+                    out,
+                    "  b{} {} ({}): {}{over}",
+                    b.id,
+                    b.backend,
+                    b.stage.as_str(),
+                    m.join(", ")
+                );
+            }
+        }
+        out
+    }
+
+    fn param_value(&self, v: &ParamValue, ty: Type) -> String {
+        match v {
+            ParamValue::Seq(s) => quote(s),
+            ParamValue::Int(v) => v.to_string(),
+            ParamValue::Number(v) => quantity(*v, ty),
+            ParamValue::List(items) => {
+                let items: Vec<String> = items.iter().map(|i| self.param_value(i, ty)).collect();
+                format!("[{}]", items.join(", "))
+            }
+        }
+    }
+
+    /// The plan as JSON (`compiler/spec/plan.md`): the plan itself plus its `schedule`.
+    pub fn to_json(&self) -> serde_json::Value {
+        let mut json = serde_json::to_value(self).expect("a plan serialises");
+        let schedule: Vec<ScheduleStep> = self.schedule();
+        json["schedule"] = serde_json::to_value(schedule).expect("a schedule serialises");
+        json["plan_version"] = serde_json::json!(1);
+        json
+    }
+}

@@ -1,0 +1,35 @@
+plan hcr_v3: reference hg38, 2 target(s), passes fold, dead, cse, finalize, filters, batch
+parameters (one value per target)
+  amplifier.init_odd: seq  GAPDH = "GAGGAGGGCAGCAAACGG"; ACTB = "CCTCGTAAATCCTCATCA"
+  amplifier.spacer_odd: seq  GAPDH = "AA"; ACTB = "AA"
+  amplifier.spacer_even: seq  GAPDH = "TA"; ACTB = "AA"
+  amplifier.init_even: seq  GAPDH = "GAAGAGTCTTCCTTTACG"; ACTB = "ATCATCCAGTAAACCGCC"
+candidates
+  n0   extract  site[52] = windows(mrna(transcripts: mane), length: 52 nt, step: 1 nt); parts site.left[25], site.gap[2], site.right[25]
+  n1   build    probe_odd_binding[25] = rc(site.left)
+  n2   measure  odd_tm: temperature = tm(probe_odd_binding, at: hyb, method: primer3)  [cheap; thermo; once per distinct (probe_odd_binding); batch b0 of 1]
+  n3   filter   odd_tm >= 37 C  [waits for odd_tm (n2)]
+  n4   build    probe_even_binding[25] = rc(site.right)
+  n5   measure  even_tm: temperature = tm(probe_even_binding, at: hyb, method: primer3)  [cheap; thermo; once per distinct (probe_even_binding); batch b1 of 1]
+  n6   filter   even_tm >= 37 C  [waits for even_tm (n5)]
+  n7   measure  target_mapped_genes: int = mapped_genes(site, method: end_to_end, mismatches: 2, strand: sense, binding: [site.left, site.right])  [align; transcriptome/end_to_end; reference; once per distinct (site, site.left, site.right); batch b2 of 1; details target_mapped_genes.off_targets]
+  n8   filter   target_mapped_genes <= 1  [waits for target_mapped_genes (n7)]
+  n9   measure  odd_gc: float = gc(probe_odd_binding)  [cheap; native; once per distinct (probe_odd_binding); batch b3 of 2]
+  n10  measure  even_gc: float = gc(probe_even_binding)  [cheap; native; once per distinct (probe_even_binding); batch b3 of 2]
+  n11  build    probe_odd[45] = amplifier.init_odd + amplifier.spacer_odd + probe_odd_binding
+  n12  build    probe_even[45] = probe_even_binding + amplifier.spacer_even + amplifier.init_even
+select
+  n13  select   spacing(2 nt)  [per target; cheap]
+  n14  select   take_evenly(20)  [per target; cheap]
+  n15  select   order(target_mapped_genes ascending)  [pool; cheap; reorders]
+finalize
+  n16  finalize index = 1.. per target in the current order; 0 build(s), 0 measurement(s)
+emit
+  n17  emit     oligos probe_odd[45], probe_even[45]
+         columns  start, end, index, probe_odd, probe_even, probe_odd_binding, probe_even_binding, odd_gc, even_gc, odd_tm, even_tm, target_mapped_genes, target_mapped_genes.off_targets
+         summary  [odd_gc, even_gc, odd_tm, even_tm, target_mapped_genes] stats [count, mean, std, min, max] report rna
+batches (one call per batch)
+  b0 thermo (candidates): odd_tm over probe_odd_binding
+  b1 thermo (candidates): even_tm over probe_even_binding
+  b2 transcriptome/end_to_end (candidates): target_mapped_genes over site, site.left, site.right
+  b3 native (candidates): odd_gc, even_gc over probe_odd_binding, probe_even_binding

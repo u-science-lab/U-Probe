@@ -1,0 +1,1113 @@
+//! The plan IR: a typed dataflow plan over a table of candidates.
+//!
+//! One row of the table is one candidate (a window on a target with one layout of its parts).
+//! A [`Column`] is a value per row; a [`Node`] adds columns ([`Extract`], [`Build`],
+//! [`Measure`], [`Finalize`]), removes or reorders rows ([`Filter`], [`Step`], a `Measure`
+//! with `on_error: drop`), or writes the result ([`Emit`]). `Plan::nodes` is the execution
+//! order. Everything is resolved: no name has to be looked up in the checked protocol.
+
+use serde::{Serialize, Serializer};
+pub use upl_check::builtins::Dim;
+use upl_syntax::{Diagnostic, Span};
+
+pub type ColumnId = usize;
+pub type ParamId = usize;
+pub type NodeId = usize;
+pub type BatchId = usize;
+
+/// A static length interval in nt, both ends included.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Len {
+    pub min: u64,
+    pub max: u64,
+}
+
+impl Len {
+    pub fn exact(n: u64) -> Len {
+        Len { min: n, max: n }
+    }
+    pub fn is_exact(self) -> bool {
+        self.min == self.max
+    }
+    pub fn plus(self, o: Len) -> Len {
+        Len {
+            min: self.min + o.min,
+            max: self.max + o.max,
+        }
+    }
+    pub fn union(self, o: Len) -> Len {
+        Len {
+            min: self.min.min(o.min),
+            max: self.max.max(o.max),
+        }
+    }
+    pub fn text(self) -> String {
+        if self.is_exact() {
+            self.min.to_string()
+        } else {
+            format!("{}..{}", self.min, self.max)
+        }
+    }
+}
+
+/// The type of a column, a parameter or a constant. Quantities are held in the base unit of
+/// their dimension: nt, C, M, kcal/mol.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Type {
+    Seq,
+    Int,
+    Float,
+    Bool,
+    Quantity(Dim),
+    /// Detail columns: output only.
+    Text,
+}
+
+impl Type {
+    pub fn name(self) -> &'static str {
+        match self {
+            Type::Seq => "seq",
+            Type::Int => "int",
+            Type::Float => "float",
+            Type::Bool => "bool",
+            Type::Quantity(d) => d.name(),
+            Type::Text => "text",
+        }
+    }
+    /// The base unit of a quantity.
+    pub fn unit(self) -> Option<&'static str> {
+        match self {
+            Type::Quantity(Dim::Length) => Some("nt"),
+            Type::Quantity(Dim::Temperature) => Some("C"),
+            Type::Quantity(Dim::Concentration) => Some("M"),
+            Type::Quantity(Dim::Energy) => Some("kcal/mol"),
+            _ => None,
+        }
+    }
+    pub fn is_numeric(self) -> bool {
+        matches!(self, Type::Int | Type::Float | Type::Quantity(_))
+    }
+    /// Whether values of the two types may be compared (`int` converts to `float`).
+    pub fn comparable(self, other: Type) -> bool {
+        self == other
+            || (matches!(self, Type::Int | Type::Float) && matches!(other, Type::Int | Type::Float))
+    }
+}
+
+impl Serialize for Type {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.name())
+    }
+}
+
+/// Where a column comes from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Origin {
+    /// The window, in the target's sense orientation.
+    Site,
+    /// A named part of the window.
+    SitePart {
+        part: String,
+    },
+    /// `start` or `end` of the window along the target, 1-based.
+    Position {
+        end: bool,
+    },
+    Part,
+    Oligo,
+    /// An unnamed sequence argument of a measurement or step (`gc(rc(site))`).
+    Temp,
+    Measure,
+    /// A detail column of the measurement with this column (output only).
+    Detail {
+        of: ColumnId,
+    },
+    /// A column added by a select step.
+    Step {
+        step: String,
+    },
+    /// The unit number within the target, assigned by `Finalize`.
+    Index,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Column {
+    pub id: ColumnId,
+    pub name: String,
+    #[serde(rename = "type")]
+    pub ty: Type,
+    /// Base unit of a quantity column.
+    pub unit: Option<&'static str>,
+    pub origin: Origin,
+    /// Defined only after `Finalize` assigned `index`.
+    pub index_dependent: bool,
+    /// Static length of a `seq` column over all targets.
+    pub len: Option<Len>,
+    /// Static length per target (same order as `Plan::targets`); empty for other types.
+    pub len_by_target: Vec<Len>,
+    /// Names of declarations merged into this column by common-subexpression merging.
+    pub aliases: Vec<String>,
+}
+
+/// A per-target parameter: one table column read by the protocol. The value of target `t` is
+/// `Plan::targets[t].values[id]`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Param {
+    pub id: ParamId,
+    /// `table.column`.
+    pub name: String,
+    pub table: String,
+    pub column: String,
+    #[serde(rename = "type")]
+    pub ty: Type,
+    /// Element count of a list column.
+    pub count: Option<usize>,
+}
+
+/// The value of a per-target parameter; numbers of quantity columns in base units.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ParamValue {
+    Seq(String),
+    Int(i64),
+    Number(f64),
+    List(Vec<ParamValue>),
+}
+
+impl ParamValue {
+    pub fn number(&self) -> Option<f64> {
+        match self {
+            ParamValue::Int(v) => Some(*v as f64),
+            ParamValue::Number(v) => Some(*v),
+            _ => None,
+        }
+    }
+    pub fn int(&self) -> Option<i64> {
+        match self {
+            ParamValue::Int(v) => Some(*v),
+            _ => None,
+        }
+    }
+    pub fn seq(&self) -> Option<&str> {
+        match self {
+            ParamValue::Seq(s) => Some(s),
+            _ => None,
+        }
+    }
+    pub fn list(&self) -> &[ParamValue] {
+        match self {
+            ParamValue::List(items) => items,
+            _ => &[],
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Target {
+    pub name: String,
+    /// `gene`, `region` or `sequence`.
+    pub kind: &'static str,
+    /// The literal of a `sequence` target.
+    pub sequence: Option<String>,
+    /// `(table, row)` names of the `with` bindings.
+    pub rows: Vec<(String, String)>,
+    /// One value per `Plan::params` entry.
+    pub values: Vec<ParamValue>,
+}
+
+/// An integer expression of a sequence expression: slice positions and `cycle` counters.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IntExpr {
+    Const(i64),
+    /// An `int` per-target parameter.
+    Param(ParamId),
+    /// The unit number; only inside `Finalize`.
+    Index,
+    Add(Box<IntExpr>, Box<IntExpr>),
+    Neg(Box<IntExpr>),
+    /// Element `index` (1-based) of an `int` list parameter.
+    Element {
+        list: ParamId,
+        index: usize,
+    },
+    /// Element `((k - 1) mod n) + 1` of an `int` list parameter.
+    Cycle {
+        list: ParamId,
+        k: Box<IntExpr>,
+    },
+}
+
+/// A sequence expression over columns, per-target parameters and literals.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SeqExpr {
+    Lit(String),
+    Column(ColumnId),
+    /// A `seq` per-target parameter (a table cell of the target's row).
+    Param(ParamId),
+    /// Element `index` (1-based) of a `seq` list parameter.
+    Element {
+        list: ParamId,
+        index: usize,
+    },
+    /// Element `((k - 1) mod n) + 1` of a `seq` list parameter.
+    Cycle {
+        list: ParamId,
+        k: IntExpr,
+    },
+    Concat(Vec<SeqExpr>),
+    /// Reverse complement (IUPAC-aware).
+    Rc(Box<SeqExpr>),
+    Reverse(Box<SeqExpr>),
+    /// Bases `from ..= to`, 1-based, negative from the 3' end.
+    Slice {
+        base: Box<SeqExpr>,
+        from: IntExpr,
+        to: IntExpr,
+    },
+}
+
+impl IntExpr {
+    pub fn reads_index(&self) -> bool {
+        match self {
+            IntExpr::Index => true,
+            IntExpr::Add(a, b) => a.reads_index() || b.reads_index(),
+            IntExpr::Neg(a) => a.reads_index(),
+            IntExpr::Cycle { k, .. } => k.reads_index(),
+            _ => false,
+        }
+    }
+    pub fn params(&self, out: &mut Vec<ParamId>) {
+        match self {
+            IntExpr::Param(p) | IntExpr::Element { list: p, .. } => out.push(*p),
+            IntExpr::Add(a, b) => {
+                a.params(out);
+                b.params(out);
+            }
+            IntExpr::Neg(a) => a.params(out),
+            IntExpr::Cycle { list, k } => {
+                out.push(*list);
+                k.params(out);
+            }
+            IntExpr::Const(_) | IntExpr::Index => {}
+        }
+    }
+}
+
+impl SeqExpr {
+    pub fn reads_index(&self) -> bool {
+        match self {
+            SeqExpr::Cycle { k, .. } => k.reads_index(),
+            SeqExpr::Concat(items) => items.iter().any(SeqExpr::reads_index),
+            SeqExpr::Rc(a) | SeqExpr::Reverse(a) => a.reads_index(),
+            SeqExpr::Slice { base, from, to } => {
+                base.reads_index() || from.reads_index() || to.reads_index()
+            }
+            _ => false,
+        }
+    }
+    pub fn columns(&self, out: &mut Vec<ColumnId>) {
+        match self {
+            SeqExpr::Column(c) => out.push(*c),
+            SeqExpr::Concat(items) => items.iter().for_each(|i| i.columns(out)),
+            SeqExpr::Rc(a) | SeqExpr::Reverse(a) => a.columns(out),
+            SeqExpr::Slice { base, .. } => base.columns(out),
+            _ => {}
+        }
+    }
+    pub fn map_columns(&mut self, f: &dyn Fn(ColumnId) -> ColumnId) {
+        match self {
+            SeqExpr::Column(c) => *c = f(*c),
+            SeqExpr::Concat(items) => items.iter_mut().for_each(|i| i.map_columns(f)),
+            SeqExpr::Rc(a) | SeqExpr::Reverse(a) => a.map_columns(f),
+            SeqExpr::Slice { base, .. } => base.map_columns(f),
+            _ => {}
+        }
+    }
+    pub fn params(&self, out: &mut Vec<ParamId>) {
+        match self {
+            SeqExpr::Param(p) | SeqExpr::Element { list: p, .. } => out.push(*p),
+            SeqExpr::Cycle { list, k } => {
+                out.push(*list);
+                k.params(out);
+            }
+            SeqExpr::Concat(items) => items.iter().for_each(|i| i.params(out)),
+            SeqExpr::Rc(a) | SeqExpr::Reverse(a) => a.params(out),
+            SeqExpr::Slice { base, from, to } => {
+                base.params(out);
+                from.params(out);
+                to.params(out);
+            }
+            SeqExpr::Lit(_) | SeqExpr::Column(_) => {}
+        }
+    }
+}
+
+/// A key of a map argument.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Key {
+    Target(String),
+    Column(ColumnId),
+}
+
+/// A resolved argument of a measurement, a select step, a source or a record.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Value {
+    /// The value of this column for each candidate.
+    Column(ColumnId),
+    /// The value of the candidate's target in the per-target parameter table.
+    Param(ParamId),
+    Int(i64),
+    Float(f64),
+    /// In the base unit of the dimension.
+    Quantity {
+        value: f64,
+        dim: Dim,
+    },
+    Bool(bool),
+    /// An enumeration word.
+    Word(String),
+    Str(String),
+    Range(Box<Value>, Box<Value>),
+    List(Vec<Value>),
+    Map(Vec<(Key, Value)>),
+    /// `conditions`, `sample`, `modify`, or a helper call such as `copies(...)`: the function,
+    /// the declared name of a record, and every field (defaults included).
+    Record {
+        function: String,
+        name: Option<String>,
+        fields: Vec<(String, Value)>,
+    },
+    SortKey {
+        column: ColumnId,
+        descending: bool,
+    },
+}
+
+impl Value {
+    pub fn columns(&self, out: &mut Vec<ColumnId>) {
+        match self {
+            Value::Column(c) | Value::SortKey { column: c, .. } => out.push(*c),
+            Value::Range(a, b) => {
+                a.columns(out);
+                b.columns(out);
+            }
+            Value::List(items) => items.iter().for_each(|i| i.columns(out)),
+            Value::Map(entries) => {
+                for (k, v) in entries {
+                    if let Key::Column(c) = k {
+                        out.push(*c);
+                    }
+                    v.columns(out);
+                }
+            }
+            Value::Record { fields, .. } => fields.iter().for_each(|(_, v)| v.columns(out)),
+            _ => {}
+        }
+    }
+    pub fn map_columns(&mut self, f: &dyn Fn(ColumnId) -> ColumnId) {
+        match self {
+            Value::Column(c) | Value::SortKey { column: c, .. } => *c = f(*c),
+            Value::Range(a, b) => {
+                a.map_columns(f);
+                b.map_columns(f);
+            }
+            Value::List(items) => items.iter_mut().for_each(|i| i.map_columns(f)),
+            Value::Map(entries) => {
+                for (k, v) in entries {
+                    if let Key::Column(c) = k {
+                        *c = f(*c);
+                    }
+                    v.map_columns(f);
+                }
+            }
+            Value::Record { fields, .. } => fields.iter_mut().for_each(|(_, v)| v.map_columns(f)),
+            _ => {}
+        }
+    }
+    pub fn params(&self, out: &mut Vec<ParamId>) {
+        match self {
+            Value::Param(p) => out.push(*p),
+            Value::Range(a, b) => {
+                a.params(out);
+                b.params(out);
+            }
+            Value::List(items) => items.iter().for_each(|i| i.params(out)),
+            Value::Map(entries) => entries.iter().for_each(|(_, v)| v.params(out)),
+            Value::Record { fields, .. } => fields.iter().for_each(|(_, v)| v.params(out)),
+            _ => {}
+        }
+    }
+}
+
+/// How expensive one evaluation is; filter ordering sorts measurements by it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CostClass {
+    /// Arithmetic on the sequence or on other columns.
+    Cheap,
+    /// A folding call; also an external measurement without the flag `heavy`.
+    Fold,
+    /// A search in a reference index.
+    Align,
+    /// An external measurement with the flag `heavy`.
+    HeavyExternal,
+}
+
+impl CostClass {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            CostClass::Cheap => "cheap",
+            CostClass::Fold => "fold",
+            CostClass::Align => "align",
+            CostClass::HeavyExternal => "heavy-external",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OnError {
+    /// The candidate is removed: the measurement is also a filter.
+    Drop,
+    /// The run stops.
+    Fail,
+}
+
+/// A parameter of an external signature, with what the wire protocol needs.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ExternParam {
+    pub name: String,
+    /// `seq`, `int`, `float`, `bool`, `conditions`, `measure`, `unit` or `words`.
+    #[serde(rename = "type")]
+    pub ty: &'static str,
+    /// The declared unit of a `unit` parameter: the number on the wire is in this unit.
+    pub unit: Option<&'static str>,
+    /// Factor from the base unit (as held in the plan) to the declared unit.
+    pub from_base: f64,
+}
+
+/// The plugin side of an external measurement or step.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct External {
+    pub plugin: String,
+    /// The function name on the wire.
+    pub function: String,
+    /// The declared signature in canonical form; compared with the plugin's at binding.
+    pub signature: String,
+    pub params: Vec<ExternParam>,
+    /// Declared unit of the result and the factor from that unit to the base unit.
+    pub result_unit: Option<&'static str>,
+    pub result_to_base: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PartLayout {
+    pub name: String,
+    pub column: ColumnId,
+    /// As declared.
+    pub declared: Len,
+    /// Narrowed by the window length and the other parts.
+    pub len: Len,
+}
+
+/// Produces the candidates: every window of every target, every layout of the parts.
+/// Rows come out by target (declaration order), then start, then window length, then layout.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Extract {
+    /// `genome`, `mrna`, `cds`, `utr` or `literal`.
+    pub source: String,
+    pub source_args: Vec<(String, Value)>,
+    /// Window length in nt.
+    pub length: Len,
+    /// Distance between window starts in nt.
+    pub step: u64,
+    pub parts: Vec<PartLayout>,
+    pub site: ColumnId,
+    pub start: ColumnId,
+    pub end: ColumnId,
+    pub from: Vec<String>,
+}
+
+/// Builds one sequence column. Pure.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Build {
+    pub out: ColumnId,
+    pub expr: SeqExpr,
+    pub from: Vec<String>,
+}
+
+/// Computes one measurement column (and its detail columns). Pure: the value of a row depends
+/// only on the arguments, so one evaluation per distinct `dedup_key` tuple suffices.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Measure {
+    pub out: ColumnId,
+    /// Built-in function, or `plugin.function`.
+    pub function: String,
+    /// Arguments in signature order, defaults included; a `conditions` or `sample` argument is
+    /// a `Value::Record` with every field in base units.
+    pub args: Vec<(String, Value)>,
+    pub cost: CostClass,
+    pub needs_reference: bool,
+    pub external: Option<External>,
+    /// External measurements only. `drop` makes the node an implicit filter.
+    pub on_error: Option<OnError>,
+    /// Detail columns known statically.
+    pub details: Vec<ColumnId>,
+    /// External measurements may return further detail values, named only at run time.
+    pub dynamic_details: bool,
+    /// The sequence arguments: rows with equal values in these columns have equal results.
+    /// Empty for a measurement derived from other measurements (`spread`).
+    pub dedup_key: Vec<ColumnId>,
+    /// The back end (and index) that evaluates it; measurements of one back end can share a call.
+    pub backend: String,
+    /// Set by the batching pass.
+    pub batch: Option<BatchId>,
+    pub from: Vec<String>,
+}
+
+impl Measure {
+    /// The `conditions` record the measurement is evaluated at.
+    pub fn conditions(&self) -> Option<&Value> {
+        self.args
+            .iter()
+            .map(|(_, v)| v)
+            .find(|v| matches!(v, Value::Record { function, .. } if function == "conditions"))
+    }
+    pub fn drops(&self) -> bool {
+        self.on_error == Some(OnError::Drop)
+    }
+    pub fn reads(&self) -> Vec<ColumnId> {
+        let mut out = Vec::new();
+        self.args.iter().for_each(|(_, v)| v.columns(&mut out));
+        out
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Cmp {
+    Lt,
+    Le,
+    Gt,
+    Ge,
+    Eq,
+}
+
+impl Cmp {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Cmp::Lt => "<",
+            Cmp::Le => "<=",
+            Cmp::Gt => ">",
+            Cmp::Ge => ">=",
+            Cmp::Eq => "==",
+        }
+    }
+    pub fn holds(self, a: f64, b: f64) -> bool {
+        match self {
+            Cmp::Lt => a < b,
+            Cmp::Le => a <= b,
+            Cmp::Gt => a > b,
+            Cmp::Ge => a >= b,
+            Cmp::Eq => a == b,
+        }
+    }
+}
+
+/// One side of a comparison.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Operand {
+    Column(ColumnId),
+    /// A per-target parameter.
+    Param(ParamId),
+    /// A constant; quantities in base units.
+    Number {
+        value: f64,
+        #[serde(rename = "type")]
+        ty: Type,
+    },
+}
+
+/// A boolean expression over columns. A comparison on an undefined value is false.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Cond {
+    Const(bool),
+    And(Vec<Cond>),
+    Or(Vec<Cond>),
+    Not(Box<Cond>),
+    Compare {
+        lhs: Operand,
+        op: Cmp,
+        rhs: Operand,
+    },
+    /// `low <= value and value <= high`.
+    In {
+        value: Operand,
+        low: Operand,
+        high: Operand,
+    },
+    /// A `bool` column.
+    Test(ColumnId),
+}
+
+impl Cond {
+    pub fn operands(&self) -> Vec<&Operand> {
+        let mut out = Vec::new();
+        self.walk(&mut |c| match c {
+            Cond::Compare { lhs, rhs, .. } => out.extend([lhs, rhs]),
+            Cond::In { value, low, high } => out.extend([value, low, high]),
+            _ => {}
+        });
+        out
+    }
+    fn walk<'a>(&'a self, f: &mut dyn FnMut(&'a Cond)) {
+        f(self);
+        match self {
+            Cond::And(items) | Cond::Or(items) => items.iter().for_each(|c| c.walk(f)),
+            Cond::Not(c) => c.walk(f),
+            _ => {}
+        }
+    }
+    pub fn columns(&self) -> Vec<ColumnId> {
+        let mut out: Vec<ColumnId> = Vec::new();
+        self.walk(&mut |c| {
+            if let Cond::Test(col) = c {
+                out.push(*col);
+            }
+        });
+        for o in self.operands() {
+            if let Operand::Column(c) = o {
+                out.push(*c);
+            }
+        }
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+    pub fn map_columns(&mut self, f: &dyn Fn(ColumnId) -> ColumnId) {
+        let op = |o: &mut Operand| {
+            if let Operand::Column(c) = o {
+                *c = f(*c);
+            }
+        };
+        match self {
+            Cond::And(items) | Cond::Or(items) => items.iter_mut().for_each(|c| c.map_columns(f)),
+            Cond::Not(c) => c.map_columns(f),
+            Cond::Compare { lhs, rhs, .. } => {
+                op(lhs);
+                op(rhs);
+            }
+            Cond::In { value, low, high } => {
+                op(value);
+                op(low);
+                op(high);
+            }
+            Cond::Test(c) => *c = f(*c),
+            Cond::Const(_) => {}
+        }
+    }
+}
+
+/// A `require` declaration a filter comes from.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Require {
+    /// The condition as written, in canonical form.
+    pub text: String,
+    #[serde(skip)]
+    pub span: Span,
+    pub from: Vec<String>,
+}
+
+/// Keeps the rows for which `cond` holds; the order of the kept rows is unchanged.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Filter {
+    pub cond: Cond,
+    /// The columns it reads: the filter can run as soon as these are computed.
+    pub waits_for: Vec<ColumnId>,
+    /// The `require` declarations it comes from. In an unoptimised plan `cond` is the
+    /// conjunction of all of them, one item each.
+    pub requires: Vec<Require>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Scope {
+    /// Called once per target, with that target's rows.
+    PerTarget,
+    /// Called once with all rows.
+    Pool,
+}
+
+/// What a select step does to the rows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Effect {
+    /// Returns a subset of the rows it receives.
+    Remove,
+    /// Reorders the rows (`order`).
+    Reorder,
+    /// Evaluation only (`isoform_coverage`).
+    Report,
+}
+
+/// One step of `select`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Step {
+    /// Built-in step, or `plugin.function`.
+    pub function: String,
+    pub args: Vec<(String, Value)>,
+    pub scope: Scope,
+    pub effect: Effect,
+    pub cost: CostClass,
+    pub needs_reference: bool,
+    pub external: Option<External>,
+    /// Columns the step adds (`avoid_clusters`).
+    pub adds: Vec<ColumnId>,
+    pub from: Vec<String>,
+}
+
+impl Step {
+    pub fn reads(&self) -> Vec<ColumnId> {
+        let mut out = Vec::new();
+        self.args.iter().for_each(|(_, v)| v.columns(&mut out));
+        out
+    }
+}
+
+/// Numbers the surviving rows of each target from 1 in their current order (`index`), then
+/// evaluates `builds` and `measures` in that order. In an unoptimised plan these lists hold
+/// every build and measurement (a full second build); finalize minimisation leaves only the
+/// index-dependent ones.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Finalize {
+    pub index: ColumnId,
+    pub builds: Vec<Build>,
+    pub measures: Vec<Measure>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct EmitOligo {
+    pub name: String,
+    pub column: ColumnId,
+    /// The `modify` record of the oligo.
+    pub modification: Option<Value>,
+}
+
+/// A column of `probes.tsv`. Two names may share one column after merging.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct OutColumn {
+    pub name: String,
+    pub column: ColumnId,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Summary {
+    pub columns: Vec<OutColumn>,
+    pub stats: Vec<String>,
+    /// `rna`, `dna` or `none`.
+    pub report: String,
+    pub embed_raw: bool,
+}
+
+/// Writes the surviving rows in their current order.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Emit {
+    /// The synthesised oligos: together one unit.
+    pub oligos: Vec<EmitOligo>,
+    /// Every column of the output table, in order.
+    pub columns: Vec<OutColumn>,
+    pub summary: Summary,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Stage {
+    Candidates,
+    Select,
+    Finalize,
+    Emit,
+}
+
+impl Stage {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Stage::Candidates => "candidates",
+            Stage::Select => "select",
+            Stage::Finalize => "finalize",
+            Stage::Emit => "emit",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum Op {
+    Extract(Extract),
+    Build(Build),
+    Measure(Measure),
+    Filter(Filter),
+    Select(Step),
+    Finalize(Finalize),
+    Emit(Emit),
+}
+
+impl Op {
+    pub fn name(&self) -> &'static str {
+        match self {
+            Op::Extract(_) => "extract",
+            Op::Build(_) => "build",
+            Op::Measure(_) => "measure",
+            Op::Filter(_) => "filter",
+            Op::Select(_) => "select",
+            Op::Finalize(_) => "finalize",
+            Op::Emit(_) => "emit",
+        }
+    }
+    pub fn stage(&self) -> Stage {
+        match self {
+            Op::Select(_) => Stage::Select,
+            Op::Finalize(_) => Stage::Finalize,
+            Op::Emit(_) => Stage::Emit,
+            _ => Stage::Candidates,
+        }
+    }
+    /// The columns the node reads (for `Finalize`: those not defined inside it).
+    pub fn reads(&self) -> Vec<ColumnId> {
+        let mut out = Vec::new();
+        match self {
+            Op::Extract(x) => x.source_args.iter().for_each(|(_, v)| v.columns(&mut out)),
+            Op::Build(b) => b.expr.columns(&mut out),
+            Op::Measure(m) => out = m.reads(),
+            Op::Filter(f) => out = f.cond.columns(),
+            Op::Select(s) => out = s.reads(),
+            Op::Finalize(f) => {
+                f.builds.iter().for_each(|b| b.expr.columns(&mut out));
+                f.measures.iter().for_each(|m| out.extend(m.reads()));
+                let defs = self.defines();
+                out.retain(|c| !defs.contains(c));
+            }
+            Op::Emit(e) => {
+                out.extend(e.oligos.iter().map(|o| o.column));
+                out.extend(e.columns.iter().map(|c| c.column));
+                out.extend(e.summary.columns.iter().map(|c| c.column));
+            }
+        }
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+    /// The columns the node defines.
+    pub fn defines(&self) -> Vec<ColumnId> {
+        match self {
+            Op::Extract(x) => {
+                let mut out = vec![x.site, x.start, x.end];
+                out.extend(x.parts.iter().map(|p| p.column));
+                out
+            }
+            Op::Build(b) => vec![b.out],
+            Op::Measure(m) => std::iter::once(m.out)
+                .chain(m.details.iter().copied())
+                .collect(),
+            Op::Select(s) => s.adds.clone(),
+            Op::Finalize(f) => {
+                let mut out = vec![f.index];
+                out.extend(f.builds.iter().map(|b| b.out));
+                for m in &f.measures {
+                    out.push(m.out);
+                    out.extend(m.details.iter().copied());
+                }
+                out
+            }
+            Op::Filter(_) | Op::Emit(_) => Vec::new(),
+        }
+    }
+    /// Whether the node can remove rows.
+    pub fn removes_rows(&self) -> bool {
+        match self {
+            Op::Filter(_) => true,
+            Op::Measure(m) => m.drops(),
+            Op::Select(s) => s.effect == Effect::Remove,
+            Op::Finalize(f) => f.measures.iter().any(Measure::drops),
+            _ => false,
+        }
+    }
+    pub fn map_columns(&mut self, f: &dyn Fn(ColumnId) -> ColumnId) {
+        let measure = |m: &mut Measure| {
+            m.out = f(m.out);
+            m.args.iter_mut().for_each(|(_, v)| v.map_columns(f));
+            m.details.iter_mut().for_each(|c| *c = f(*c));
+            m.dedup_key.iter_mut().for_each(|c| *c = f(*c));
+        };
+        let build = |b: &mut Build| {
+            b.out = f(b.out);
+            b.expr.map_columns(f);
+        };
+        match self {
+            Op::Extract(x) => {
+                x.site = f(x.site);
+                x.start = f(x.start);
+                x.end = f(x.end);
+                x.parts.iter_mut().for_each(|p| p.column = f(p.column));
+                x.source_args.iter_mut().for_each(|(_, v)| v.map_columns(f));
+            }
+            Op::Build(b) => build(b),
+            Op::Measure(m) => measure(m),
+            Op::Filter(x) => {
+                x.cond.map_columns(f);
+                x.waits_for.iter_mut().for_each(|c| *c = f(*c));
+                x.waits_for.sort_unstable();
+                x.waits_for.dedup();
+            }
+            Op::Select(s) => {
+                s.args.iter_mut().for_each(|(_, v)| v.map_columns(f));
+                s.adds.iter_mut().for_each(|c| *c = f(*c));
+            }
+            Op::Finalize(x) => {
+                x.index = f(x.index);
+                x.builds.iter_mut().for_each(build);
+                x.measures.iter_mut().for_each(measure);
+            }
+            Op::Emit(e) => {
+                e.oligos.iter_mut().for_each(|o| o.column = f(o.column));
+                e.columns.iter_mut().for_each(|c| c.column = f(c.column));
+                e.summary
+                    .columns
+                    .iter_mut()
+                    .for_each(|c| c.column = f(c.column));
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Node {
+    /// Position in `Plan::nodes`.
+    pub id: NodeId,
+    pub stage: Stage,
+    #[serde(flatten)]
+    pub op: Op,
+}
+
+/// Measurements of one back end with no row-removing node between them: the executor may
+/// evaluate them with one call, issued where the first member stands.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Batch {
+    pub id: BatchId,
+    pub backend: String,
+    pub stage: Stage,
+    /// Output columns of the member measurements, in plan order.
+    pub measures: Vec<ColumnId>,
+    /// The distinct sequence columns the call needs.
+    pub sequences: Vec<ColumnId>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Plan {
+    pub protocol: String,
+    pub description: Option<String>,
+    pub reference: String,
+    /// The names of the passes applied, in the order they ran; empty for an unoptimised plan.
+    pub passes: Vec<String>,
+    /// The per-target parameter table: one column per entry of `params`, one row per target.
+    pub params: Vec<Param>,
+    pub targets: Vec<Target>,
+    pub columns: Vec<Column>,
+    /// Execution order.
+    pub nodes: Vec<Node>,
+    pub batches: Vec<Batch>,
+    /// What the passes found (`W01xx`); rendered by the command line like other diagnostics.
+    #[serde(skip)]
+    pub notes: Vec<Diagnostic>,
+}
+
+impl Plan {
+    pub fn column(&self, id: ColumnId) -> &Column {
+        &self.columns[id]
+    }
+    pub fn column_named(&self, name: &str) -> Option<&Column> {
+        self.columns
+            .iter()
+            .find(|c| c.name == name || c.aliases.iter().any(|a| a == name))
+    }
+    /// Sets `id` and `stage` of every node from its position and operation.
+    pub fn renumber(&mut self) {
+        for (i, n) in self.nodes.iter_mut().enumerate() {
+            n.id = i;
+            n.stage = n.op.stage();
+        }
+    }
+    pub fn push(&mut self, op: Op) {
+        let id = self.nodes.len();
+        self.nodes.push(Node {
+            id,
+            stage: op.stage(),
+            op,
+        });
+    }
+    /// Every measurement of the plan in execution order, those inside `Finalize` included.
+    pub fn measures(&self) -> Vec<&Measure> {
+        let mut out = Vec::new();
+        for n in &self.nodes {
+            match &n.op {
+                Op::Measure(m) => out.push(m),
+                Op::Finalize(f) => out.extend(f.measures.iter()),
+                _ => {}
+            }
+        }
+        out
+    }
+    pub fn finalize(&self) -> Option<&Finalize> {
+        self.nodes.iter().find_map(|n| match &n.op {
+            Op::Finalize(f) => Some(f),
+            _ => None,
+        })
+    }
+    pub fn emit(&self) -> Option<&Emit> {
+        self.nodes.iter().find_map(|n| match &n.op {
+            Op::Emit(e) => Some(e),
+            _ => None,
+        })
+    }
+    /// Removes the columns no node defines and renumbers the rest.
+    pub fn compact(&mut self) {
+        let mut defined = vec![false; self.columns.len()];
+        for n in &self.nodes {
+            for c in n.op.defines() {
+                defined[c] = true;
+            }
+        }
+        let mut map = vec![usize::MAX; self.columns.len()];
+        let mut next = 0;
+        for (i, d) in defined.iter().enumerate() {
+            if *d {
+                map[i] = next;
+                next += 1;
+            }
+        }
+        let f = |c: ColumnId| map[c];
+        for n in &mut self.nodes {
+            n.op.map_columns(&f);
+        }
+        for b in &mut self.batches {
+            b.measures.iter_mut().for_each(|c| *c = f(*c));
+            b.sequences.iter_mut().for_each(|c| *c = f(*c));
+        }
+        let old = std::mem::take(&mut self.columns);
+        for (i, mut c) in old.into_iter().enumerate() {
+            if defined[i] {
+                c.id = map[i];
+                if let Origin::Detail { of } = &mut c.origin {
+                    *of = map[*of];
+                }
+                self.columns.push(c);
+            }
+        }
+    }
+}

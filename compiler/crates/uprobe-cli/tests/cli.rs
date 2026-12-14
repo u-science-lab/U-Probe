@@ -199,3 +199,67 @@ fn migrate_exit_codes_json_and_output_file() {
         Some(2)
     );
 }
+
+#[test]
+fn plan_text_json_and_pass_selection() {
+    let file = example("hcr_v3.upl");
+    let text = run(&["plan", &file]);
+    assert_eq!(text.status.code(), Some(0));
+    let text = String::from_utf8_lossy(&text.stdout).into_owned();
+    assert!(text.starts_with(
+        "plan hcr_v3: reference hg38, 2 target(s), passes fold, dead, cse, finalize, filters, batch"
+    ));
+    assert!(text.contains("filter   odd_tm >= 37 C  [waits for odd_tm (n2)]"));
+    assert!(text.contains("[align; transcriptome/end_to_end; reference;"));
+
+    // The literal plan: one conjunction after every measurement, and a full second build.
+    let literal = run(&["plan", &file, "--no-opt"]);
+    let literal = String::from_utf8_lossy(&literal.stdout).into_owned();
+    assert!(literal.contains("unoptimised"));
+    assert!(literal.contains("target_mapped_genes <= 1 and odd_tm >= 37 C and even_tm >= 37 C"));
+    assert!(literal.contains("(again)"));
+
+    let out = run(&["plan", &file, "--json", "--passes", "filters,fold"]);
+    assert_eq!(out.status.code(), Some(0));
+    let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(json["plan_version"], 1);
+    assert_eq!(json["passes"], serde_json::json!(["fold", "filters"]));
+    assert_eq!(json["targets"][1]["name"], "ACTB");
+    assert_eq!(json["nodes"][0]["op"], "extract");
+    let nodes = json["nodes"].as_array().unwrap();
+    assert_eq!(nodes.last().unwrap()["op"], "emit");
+    assert!(nodes.iter().filter(|n| n["op"] == "filter").count() == 3);
+    let schedule = json["schedule"].as_array().unwrap();
+    assert_eq!(schedule[0]["action"], "extract");
+    assert!(schedule.iter().all(|s| s["alive"].is_array()));
+    assert_eq!(json["diagnostics"], serde_json::json!([]));
+
+    // Notes of the passes are diagnostics: on standard error as text, in the object as JSON.
+    let noted = scratch(
+        "noted.upl",
+        &BROKEN.replace("length: 20", "length: 20 nt").replace(
+            "emit probe",
+            "measure n = length(probe)\nrequire n <= 25 nt\nemit probe",
+        ),
+    );
+    let out = run(&["plan", &noted]);
+    assert_eq!(out.status.code(), Some(0));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("warning[W0101]"));
+    let out = run(&["plan", &noted, "--json"]);
+    let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(json["diagnostics"][0]["code"], "W0101");
+
+    assert_eq!(
+        run(&["plan", &file, "--passes", "nope"]).status.code(),
+        Some(2)
+    );
+    assert_eq!(
+        run(&["plan", &file, "--no-opt", "--passes", "fold"])
+            .status
+            .code(),
+        Some(2)
+    );
+    let bad = run(&["plan", &scratch("broken3.upl", BROKEN), "--json"]);
+    assert_eq!(bad.status.code(), Some(1));
+    assert!(bad.stdout.is_empty());
+}
