@@ -8,7 +8,7 @@ templates. Section 12 lists every default, section 14 records where this documen
 
 ## 1. Lexical structure
 
-Source is UTF-8. Outside string literals only ASCII is allowed. White space (space, tab, CR, LF)
+Source is UTF-8. Outside string literals only ASCII is allowed (comments included). White space (space, tab, CR, LF)
 separates tokens and is otherwise insignificant: **the grammar is not line-sensitive**, so text may
 be re-wrapped freely.
 
@@ -112,7 +112,8 @@ Parsing notes (the grammar is LL(2) with these rules):
 
 Canonical form (`uprobe fmt`): declarations in the order of the `Decl` production, two-space
 indentation inside braces, one space around binary operators and after `,` and `:`, quantities
-with one space, numbers as written.
+with one space, numbers as written. The layout rules (line breaking, comments, `from`) are in
+`format.md`.
 
 ## 3. Types
 
@@ -427,7 +428,7 @@ which depends on `emit`); `take_uniform` `seed` (0.7.0: unseeded); `spacing` gap
 ## 13. Static checks
 
 All of these are reported by `uprobe check` with no reference data. Each has a stable code
-(assigned in M1).
+(`diagnostics.md`; the syntax codes are assigned, the ranges of the others reserved).
 
 Syntax and names
 1. The file parses; required declarations are present, single ones are not repeated.

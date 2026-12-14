@@ -18,8 +18,7 @@ table barcode(id: seq) {
 }
 
 // Hybridization and ligation mix: 10 nM per padlock, 50 mM KCl, 20 % formamide; 45 C.
-conditions hyb(temperature: 45 C, sodium: 75 mM, magnesium: 10 mM,
-               probe: 10 nM, formamide: 20 %)
+conditions hyb(temperature: 45 C, sodium: 75 mM, magnesium: 10 mM, probe: 10 nM, formamide: 20 %)
   from "Gyllborg 2020, Methods" from "HybISS protocols.io mix"
 
 // The design conditions of the published 65-75 C window.
@@ -28,9 +27,11 @@ conditions design(sodium: 75 mM, magnesium: 10 mM, probe: 100 nM, formamide: 20 
 
 // The parts serve only the junction search: nt 6-25 of the window, around the ligation junction
 // between nt 15 (end of arm_3) and nt 16 (start of arm_5).
-site = windows(mrna(transcripts: mane) from "multi_padlock_design (designs on RefSeq mRNAs)",
-               length: 30 nt from "Gyllborg 2020, Methods (2 x 15-nt arms)",
-               parts: [arm_3_end 5 nt, junction 20 nt, arm_5_end 5 nt])
+site = windows(
+  mrna(transcripts: mane) from "multi_padlock_design (designs on RefSeq mRNAs)",
+  length: 30 nt from "Gyllborg 2020, Methods (2 x 15-nt arms)",
+  parts: [arm_3_end 5 nt, junction 20 nt, arm_5_end 5 nt]
+)
 
 // The padlock binds cDNA, so its arms are the mRNA sequence itself.
 part padlock_arm_5 = site[16 .. 30]
@@ -47,8 +48,12 @@ measure arm_3_tm = tm(padlock_arm_3, at: hyb)
 // The 30-nt site of both arms, which ligation needs.
 measure target_mapped_genes = mapped_genes(site, method: end_to_end, mismatches: 2, strand: sense)
 // Ligation needs base-paired ends: the 20 nt around the junction, within 1 substitution.
-measure junction_mapped_genes = mapped_genes(site.junction, method: end_to_end, mismatches: 1,
-                                             strand: sense)
+measure junction_mapped_genes = mapped_genes(
+  site.junction,
+  method: end_to_end,
+  mismatches: 1,
+  strand: sense
+)
 
 require target_tm in 65 C .. 75 C from "Gyllborg 2020, Methods"
 require target_mapped_genes <= 1 from "U-Probe approximation of multi_padlock_design"
@@ -62,5 +67,7 @@ select {
 
 emit padlock
 
-summary(columns: [target_gc, target_tm, arm_5_tm, arm_3_tm, target_mapped_genes, junction_mapped_genes],
-        report: rna)
+summary(
+  columns: [target_gc, target_tm, arm_5_tm, arm_3_tm, target_mapped_genes, junction_mapped_genes],
+  report: rna
+)

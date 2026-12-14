@@ -18,12 +18,17 @@ table code(readouts: seq[4]) {
 }
 
 // 2x SSC = 390 mM Na+; about 1 nM per probe.
-conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 1 nM from "Cai lab seqFISH+ protocol",
-               formamide: 40 %)
-  from "Eng 2019, Methods"
+conditions hyb(
+  temperature: 37 C,
+  sodium: 390 mM,
+  probe: 1 nM from "Cai lab seqFISH+ protocol",
+  formamide: 40 %
+) from "Eng 2019, Methods"
 
-site = windows(cds(transcripts: mane) from "Eng 2019, Methods; Eng 2017 (RNA SPOTs), Methods",
-               length: 28 nt from "Eng 2019, Methods")
+site = windows(
+  cds(transcripts: mane) from "Eng 2019, Methods; Eng 2017 (RNA SPOTs), Methods",
+  length: 28 nt from "Eng 2019, Methods"
+)
 
 part primary_probe_binding = rc(site)
 
@@ -32,16 +37,27 @@ part primary_probe_binding = rc(site)
 // the RNA): 12|34, 23|41, 34|12, 41|23. index starts at 1, so the first probe has round I in
 // slot 1 (0.7.0: readouts[(probe_index + c) % 4] with probe_index = index - 1).
 oligo primary_probe = "GTCTTATCATGTGCCTTTCCT"
-                    + rc(cycle(code.readouts, index)) + "T" + rc(cycle(code.readouts, index + 1))
-                    + "T" + primary_probe_binding + "T"
-                    + rc(cycle(code.readouts, index + 2)) + "T" + rc(cycle(code.readouts, index + 3))
-                    + "CCCTATAGTGAGTCGTATTA"
+  + rc(cycle(code.readouts, index))
+  + "T"
+  + rc(cycle(code.readouts, index + 1))
+  + "T"
+  + primary_probe_binding
+  + "T"
+  + rc(cycle(code.readouts, index + 2))
+  + "T"
+  + rc(cycle(code.readouts, index + 3))
+  + "CCCTATAGTGAGTCGTATTA"
   from "Lohoff 2022, Supplementary Table 1A" from "Eng 2019, Methods and Fig. 1a"
 
 measure target_gc = gc(site)
 measure binding_tm = tm(primary_probe_binding, at: hyb)
-measure target_mapped_genes = mapped_genes(site, method: end_to_end, mismatches: 2, strand: sense,
-                                           exempt: copies(kmer: 30 nt, shared: 0.5) from "U-Probe")
+measure target_mapped_genes = mapped_genes(
+  site,
+  method: end_to_end,
+  mismatches: 2,
+  strand: sense,
+  exempt: copies(kmer: 30 nt, shared: 0.5) from "U-Probe"
+)
 // Runs of 5 or more identical bases.
 measure homopolymers = matches(site, "A{5}|T{5}|C{5}|G{5}")
 
@@ -57,5 +73,4 @@ select {
 
 emit primary_probe
 
-summary(columns: [target_gc, binding_tm, target_mapped_genes],
-        report: rna)
+summary(columns: [target_gc, binding_tm, target_mapped_genes], report: rna)

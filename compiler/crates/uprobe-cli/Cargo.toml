@@ -1,0 +1,15 @@
+[package]
+name = "uprobe-cli"
+description = "Command line of the U-Probe compiler (syntax layer: parse, fmt)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "uprobe-upl"
+path = "src/main.rs"
+
+[dependencies]
+upl-syntax = { path = "../upl-syntax" }
+clap.workspace = true
+serde_json.workspace = true

@@ -18,17 +18,22 @@ targets {
 }
 
 // 2x SSC = 390 mM Na+; 125 nM for the 48-oligo set = 2.6 nM per oligo.
-conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 2.6 nM from "Stellaris protocol: 125 nM probe set",
-               formamide: 10 %)
-  from "Raj 2008, Supplementary Methods" from "Stellaris RNA FISH protocol (adherent cells)"
+conditions hyb(
+  temperature: 37 C,
+  sodium: 390 mM,
+  probe: 2.6 nM from "Stellaris protocol: 125 nM probe set",
+  formamide: 10 %
+) from "Raj 2008, Supplementary Methods" from "Stellaris RNA FISH protocol (adherent cells)"
 
 // With the sample's expression table, genes that are not expressed are not counted as
 // off-targets. Declare the sample and add `expression: cells` to target_mapped_genes:
 //   sample cells(file: "expression.tsv", level: genes, ids: ["gene_id"], value: "TPM",
 //                min_value: 1, min_fraction_of_target: 0.05, absent: count)
 
-site = windows(mrna(transcripts: mane) from "Raj 2008, Supplement, Probe sequences used in this study",
-               length: 20 nt from "Raj 2008, Supplementary Methods (17-22 nt)")
+site = windows(
+  mrna(transcripts: mane) from "Raj 2008, Supplement, Probe sequences used in this study",
+  length: 20 nt from "Raj 2008, Supplementary Methods (17-22 nt)"
+)
 
 part smfish_probe_binding = rc(site) from "Raj 2008, Supplementary Methods"
 
@@ -38,8 +43,13 @@ measure target_gc = gc(site)
 measure probe_tm = tm(smfish_probe_binding, at: hyb)
 // Every transcript site within 2 substitutions; non-coding copies of the target are listed,
 // not counted.
-measure target_mapped_genes = mapped_genes(site, method: end_to_end, mismatches: 2, strand: sense,
-                                           exempt: copies(kmer: 30 nt, shared: 0.5) from "U-Probe")
+measure target_mapped_genes = mapped_genes(
+  site,
+  method: end_to_end,
+  mismatches: 2,
+  strand: sense,
+  exempt: copies(kmer: 30 nt, shared: 0.5) from "U-Probe"
+)
 
 // No other gene with a site within 2 substitutions (the count includes the target).
 require target_mapped_genes <= 1 from "U-Probe approximation of the Stellaris designer's masking"
@@ -57,5 +67,4 @@ select {
 
 emit smfish_probe
 
-summary(columns: [target_gc, probe_tm, target_mapped_genes],
-        report: rna)
+summary(columns: [target_gc, probe_tm, target_mapped_genes], report: rna)

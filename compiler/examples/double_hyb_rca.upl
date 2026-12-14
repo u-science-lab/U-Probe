@@ -30,10 +30,12 @@ conditions legacy(sodium: 50 mM, probe: 50 nM)
   from "U-Probe example protocol tests/data/double_hyb_rca.yaml"
 
 // The parts serve only the off-target search: the 26 nt both circle arms bind.
-site = windows(cds(transcripts: mane) from "U-Probe choice; no published source",
-               length: 40 nt, step: 20 nt,
-               parts: [arm_site 26 nt, gap 1 nt, primer_site 13 nt])
-  from "U-Probe example protocol tests/data/double_hyb_rca.yaml"
+site = windows(
+  cds(transcripts: mane) from "U-Probe choice; no published source",
+  length: 40 nt,
+  step: 20 nt,
+  parts: [arm_site 26 nt, gap 1 nt, primer_site 13 nt]
+) from "U-Probe example protocol tests/data/double_hyb_rca.yaml"
 
 part circle_probe_part1 = rc(site[1 .. 13])
 // PLACEHOLDER N: a 1-nt spacer, replace with a defined base.
@@ -50,8 +52,12 @@ measure fold_score = fold(circle_probe_part1, at: hyb)
 // The 40-nt window that both oligos bind, by local alignment (a heuristic, at most 100 hits).
 measure n_mapped_genes = mapped_genes(site, method: local, strand: sense)
 // The 26 nt the circle's two arms bind and ligate on: every site within 2 substitutions.
-measure arm_mapped_genes = mapped_genes(site.arm_site, method: end_to_end, mismatches: 2,
-                                        strand: sense)
+measure arm_mapped_genes = mapped_genes(
+  site.arm_site,
+  method: end_to_end,
+  mismatches: 2,
+  strand: sense
+)
 measure target_gc_content = gc(site)
 measure tm1 = tm(circle_probe_part1, at: legacy)
 measure tm2 = tm(circle_probe_part3, at: legacy)
@@ -74,5 +80,7 @@ select {
 
 emit circle_probe, amp_probe
 
-summary(columns: [tm1, tm2, tm3, target_gc_content, n_mapped_genes, arm_mapped_genes, circle_fold_score],
-        report: rna)
+summary(
+  columns: [tm1, tm2, tm3, target_gc_content, n_mapped_genes, arm_mapped_genes, circle_fold_score],
+  report: rna
+)

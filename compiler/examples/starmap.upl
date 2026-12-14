@@ -30,16 +30,22 @@ conditions design(sodium: 300 mM, probe: 5 nM)
 
 // 40-46 nt = padlock site + gap + primer site; every split that fits is a candidate.
 // The paper allows a gap of 0; no published pair uses it.
-site = windows(cds(transcripts: mane) from "Wang 2018, Supplementary Materials",
-               length: 40 nt .. 46 nt,
-               parts: [padlock_site 19 nt .. 25 nt, gap 1 nt .. 2 nt, primer_site 19 nt .. 25 nt])
-  from "Wang 2018, Supplementary Materials and Fig. S1A legend"
+site = windows(
+  cds(transcripts: mane) from "Wang 2018, Supplementary Materials",
+  length: 40 nt .. 46 nt,
+  parts: [padlock_site 19 nt .. 25 nt, gap 1 nt .. 2 nt, primer_site 19 nt .. 25 nt]
+) from "Wang 2018, Supplementary Materials and Fig. S1A legend"
 
 part padlock_binding = rc(site.padlock_site)
 part primer_binding = rc(site.primer_site)
 
-oligo padlock = "A" + barcode.code + "TA" + padlock_binding + "AATTATTAC" + barcode.code
-              + "CATACACTAAAGATA"
+oligo padlock = "A"
+  + barcode.code
+  + "TA"
+  + padlock_binding
+  + "AATTATTAC"
+  + barcode.code
+  + "CATACACTAAAGATA"
   from "Zeng 2023, Supplementary Table 1"
 oligo primer = primer_binding + "TA" + rc(barcode.code) + "TTATCTT"
   from "Zeng 2023, Supplementary Table 1"
@@ -52,9 +58,13 @@ measure primer_gc = gc(primer_binding)
 measure tm_balance = spread(padlock_tm, primer_tm)
 // SNAIL amplifies only where padlock and primer bind the same RNA molecule: each oligo's site
 // is searched on its own within 2 substitutions.
-measure target_mapped_genes = mapped_genes(site, method: end_to_end, mismatches: 2, strand: sense,
-                                           binding: [site.padlock_site, site.primer_site]
-                                             from "Wang 2018")
+measure target_mapped_genes = mapped_genes(
+  site,
+  method: end_to_end,
+  mismatches: 2,
+  strand: sense,
+  binding: [site.padlock_site, site.primer_site] from "Wang 2018"
+)
 
 require target_mapped_genes <= 1 from "U-Probe approximation; Wang 2018 names Picky 2.2"
 require padlock_tm in 56 C .. 70 C from "Ren 2025, Padlock and primer probe design, steps 2-3"
@@ -69,5 +79,7 @@ select {
 
 emit padlock, primer
 
-summary(columns: [padlock_tm, primer_tm, padlock_gc, primer_gc, tm_balance, target_mapped_genes],
-        report: rna)
+summary(
+  columns: [padlock_tm, primer_tm, padlock_gc, primer_gc, tm_balance, target_mapped_genes],
+  report: rna
+)

@@ -20,7 +20,7 @@ Decl   = "reference" Name
 Type   = ("seq" | "int" | "float") [ "[" INT "]" ] .      Name = IDENT | STRING .
 Call   = IDENT Args .   Args = "(" [ Arg { "," Arg } ] ")" .   Arg = [ IDENT ":" ] Value .
 Value  = Expr [ ".." Expr ] | IDENT QUANTITY [ ".." QUANTITY ] | IDENT ("ascending"|"descending")
-       | "[" Value { "," Value } "]" | "{" Name ":" Value { "," Name ":" Value } "}" .
+       | "[" [ Value { "," Value } ] "]" | "{" [ Name ":" Value { "," Name ":" Value } ] "}" .
 Expr   = Unary { "+" Unary } .   Unary = ["-"] Postfix .
 Postfix= Primary { "." IDENT | "[" Expr [ ".." Expr ] "]" } .
 Primary= IDENT | "site" | Call | STRING | INT | FLOAT | QUANTITY | "(" Expr ")" .
@@ -28,8 +28,10 @@ Cond   = And { "or" And } .  And = Not { "and" Not } .  Not = ["not"] Atom .
 Atom   = "(" Cond ")" | Expr [ ("<"|"<="|">"|">="|"==") Expr | "in" Expr ".." Expr ] .
 ```
 
-`from "source"` may follow any declaration, target, table row, argument or select step; it
-records where a value comes from and changes nothing.
+`Cells` are strings, numbers (optionally `-`) and `[...]` lists of cells, separated by commas.
+`targets` needs at least one target, a table at least one column and one row. `from "source"`
+may follow a declaration (not `targets`, `select`, `emit`, `summary`), a target, a table row, an
+argument or a select step; it records where a value comes from and changes nothing.
 
 Rules that are easy to get wrong:
 

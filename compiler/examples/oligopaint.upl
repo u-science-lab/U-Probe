@@ -25,22 +25,29 @@ conditions design(sodium: 390 mM, formamide: 50 %, probe: 25 nM)
 
 // Windows with a soft-masked or N base are skipped, as OligoMiner mines a repeat-masked FASTA.
 // With an unmasked reference, add  mask: "<RepeatMasker BED>"  to genome(...).
-site = windows(genome(masked: drop from "Beliveau 2018, Methods (Whole-Genome Probe Discovery)"),
-               length: 35 nt .. 41 nt from "OligoMiner hg38 Balance probe set")
+site = windows(
+  genome(masked: drop from "Beliveau 2018, Methods (Whole-Genome Probe Discovery)"),
+  length: 35 nt .. 41 nt from "OligoMiner hg38 Balance probe set"
+)
 
 part oligopaint_oligo_homology = site
 
 // PLACEHOLDERS: replace both N runs before ordering: the forward PCR primer and the reverse
 // complement of the reverse PCR primer (20-22 nt each).
-oligo oligopaint_oligo = "NNNNNNNNNNNNNNNNNNNNN" + oligopaint_oligo_homology + "NNNNNNNNNNNNNNNNNNNNN"
+oligo oligopaint_oligo = "NNNNNNNNNNNNNNNNNNNNN"
+  + oligopaint_oligo_homology
+  + "NNNNNNNNNNNNNNNNNNNNN"
   from "Beliveau 2012" from "Beliveau 2018, Table S2"
 
 measure homology_gc = gc(oligopaint_oligo_homology)
 // OligoMiner's Tm formula under its design conditions.
 measure homology_tm = tm(oligopaint_oligo_homology, at: design, method: oligominer)
 // OligoMiner's dictionary counts 18-mers on the forward strand only.
-measure homology_kmer_count = kmer_count(oligopaint_oligo_homology, k: 18 nt,
-                                         strand: sense from "Beliveau 2018, Methods")
+measure homology_kmer_count = kmer_count(
+  oligopaint_oligo_homology,
+  k: 18 nt,
+  strand: sense from "Beliveau 2018, Methods"
+)
 // Genome alignments on both strands (OligoMiner Unique Mode); the value is their number
 // (0.7.0 column homology_sites_num), the sites are in homology_sites.sites.
 measure homology_sites = mapped_sites(oligopaint_oligo_homology)
@@ -65,5 +72,4 @@ select {
 
 emit oligopaint_oligo
 
-summary(columns: [homology_gc, homology_tm, homology_kmer_count],
-        report: dna)
+summary(columns: [homology_gc, homology_tm, homology_kmer_count], report: dna)

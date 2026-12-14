@@ -23,17 +23,24 @@ conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 30 nM, formamide: 10 %)
 
 // Reading the RNA 5'->3': the padlock's 5' arm site, its 3' arm site (adjacent, no ligation
 // gap), one unbound nucleotide and the primer site.
-site = windows(mrna(transcripts: mane) from "MiP-Seq preprint, Methods",
-               length: 40 nt,
-               parts: [arm5_site 13 nt, arm3_site 13 nt, gap 1 nt, primer_site 13 nt]
-                 from "MiP-Seq preprint, Methods (12-16 nt); published 217-gene set")
+site = windows(
+  mrna(transcripts: mane) from "MiP-Seq preprint, Methods",
+  length: 40 nt,
+  parts: [arm5_site 13 nt, arm3_site 13 nt, gap 1 nt, primer_site 13 nt]
+    from "MiP-Seq preprint, Methods (12-16 nt); published 217-gene set"
+)
 
 part padlock_arm_5 = rc(site.arm5_site)
 part padlock_arm_3 = rc(site.arm3_site)
 part rca_primer_binding = rc(site.primer_site)
 
-oligo padlock = padlock_arm_5 + "CC" + barcode.b1 + "TGCGTCTATTTGT" + barcode.b2
-              + "TAGTGGAGCCT" + padlock_arm_3
+oligo padlock = padlock_arm_5
+  + "CC"
+  + barcode.b1
+  + "TGCGTCTATTTGT"
+  + barcode.b2
+  + "TAGTGGAGCCT"
+  + padlock_arm_3
   from "Wu 2024, 217-gene probe set (e.g. Th-1-PLP-1)"
 // 13 + 1 + 11 = 25 nt: binding part, the sense gap base, and the tail that binds the padlock's
 // TAGTGGAGCCT.
@@ -46,9 +53,13 @@ measure arm_3_tm = tm(padlock_arm_3, at: hyb)
 measure primer_tm = tm(rca_primer_binding, at: hyb)
 // Phi29 amplifies only circles that sit on the RNA together with the primer: the padlock's 26-nt
 // site and the primer's 13-nt site are searched on their own.
-measure target_mapped_genes = mapped_genes(site, method: end_to_end, mismatches: 2, strand: sense,
-                                           binding: [site.arm5_site + site.arm3_site, site.primer_site]
-                                             from "Wu 2023, Methods")
+measure target_mapped_genes = mapped_genes(
+  site,
+  method: end_to_end,
+  mismatches: 2,
+  strand: sense,
+  binding: [site.arm5_site + site.arm3_site, site.primer_site] from "Wu 2023, Methods"
+)
 // Position of the window along the RNA (0.7.0 column target_start).
 measure target_start = start(site)
 
@@ -68,5 +79,4 @@ select {
 
 emit padlock, rca_primer
 
-summary(columns: [target_gc, arm_5_tm, arm_3_tm, primer_tm, target_mapped_genes],
-        report: rna)
+summary(columns: [target_gc, arm_5_tm, arm_3_tm, primer_tm, target_mapped_genes], report: rna)

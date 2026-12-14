@@ -25,9 +25,11 @@ conditions hyb(temperature: 37 C, sodium: 975 mM, probe: 4 nM, formamide: 30 %)
   from "Choi 2018, SI S2.1.3-S2.1.4"
 
 // A 52-nt window made of the odd probe's site, a 2-nt gap and the even probe's site.
-site = windows(mrna(transcripts: mane) from "Choi 2018, SI section S4",
-               length: 52 nt,
-               parts: [left 25 nt, gap 2 nt, right 25 nt] from "Choi 2018, SI section S3.2")
+site = windows(
+  mrna(transcripts: mane) from "Choi 2018, SI section S4",
+  length: 52 nt,
+  parts: [left 25 nt, gap 2 nt, right 25 nt] from "Choi 2018, SI section S3.2"
+)
 
 part probe_odd_binding = rc(site.left)
 part probe_even_binding = rc(site.right)
@@ -43,8 +45,13 @@ measure odd_tm = tm(probe_odd_binding, at: hyb)
 measure even_tm = tm(probe_even_binding, at: hyb)
 // A pair gives signal only where both halves bind: each 25-nt half is searched on its own
 // within 2 substitutions, and a gene counts when both have a site on one of its transcripts.
-measure target_mapped_genes = mapped_genes(site, method: end_to_end, mismatches: 2, strand: sense,
-                                           binding: [site.left, site.right] from "Choi 2018")
+measure target_mapped_genes = mapped_genes(
+  site,
+  method: end_to_end,
+  mismatches: 2,
+  strand: sense,
+  binding: [site.left, site.right] from "Choi 2018"
+)
 
 require target_mapped_genes <= 1 from "U-Probe approximation; not specified by Choi 2018"
 // Tm floor for each half: the hybridization temperature.
@@ -59,5 +66,4 @@ select {
 
 emit probe_odd, probe_even
 
-summary(columns: [odd_gc, even_gc, odd_tm, even_tm, target_mapped_genes],
-        report: rna)
+summary(columns: [odd_gc, even_gc, odd_tm, even_tm, target_mapped_genes], report: rna)
