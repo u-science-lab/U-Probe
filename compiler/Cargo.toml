@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/upl-syntax", "crates/uprobe-cli"]
+members = ["crates/upl-syntax", "crates/upl-check", "crates/uprobe-cli"]
 
 [workspace.package]
 version = "0.1.0"

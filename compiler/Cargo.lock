@@ -213,6 +213,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
+name = "upl-check"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "upl-syntax",
+]
+
+[[package]]
 name = "upl-syntax"
 version = "0.1.0"
 dependencies = [
@@ -226,6 +235,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "serde_json",
+ "upl-check",
  "upl-syntax",
 ]
 

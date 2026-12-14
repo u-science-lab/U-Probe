@@ -1,0 +1,107 @@
+//! Stable diagnostic codes of the checker (`compiler/spec/diagnostics.md`).
+
+macro_rules! codes {
+    ($($name:ident = $code:literal, $title:literal;)*) => {
+        $(pub const $name: &str = $code;)*
+        /// Every code of this crate with its one-line title.
+        pub const ALL: &[(&str, &str)] = &[$(($code, $title)),*];
+    };
+}
+
+codes! {
+    // E0100-E0199: duplicates, cycles, emit and modify rules.
+    DUPLICATE_NAME = "E0100", "name declared twice";
+    RESERVED_NAME = "E0101", "`index` declared as a name";
+    DUPLICATE_ARGUMENT = "E0102", "argument given twice";
+    CYCLE = "E0103", "dependency cycle";
+    OLIGO_NOT_EMITTED = "E0104", "oligo not named by `emit`";
+    EMIT_NOT_OLIGO = "E0105", "emitted name is not an oligo";
+    MODIFY_NOT_OLIGO = "E0106", "`modify` does not name an oligo";
+    DUPLICATE_TARGET = "E0107", "target listed twice";
+    DUPLICATE_ROW = "E0108", "table row declared twice";
+    DUPLICATE_COLUMN = "E0109", "table column declared twice";
+    DUPLICATE_KEY = "E0110", "map key given twice";
+    DUPLICATE_BINDING = "E0111", "target binds two rows of one table";
+    DUPLICATE_MODIFY = "E0112", "second `modify` of one oligo";
+    DUPLICATE_EMIT = "E0113", "oligo emitted twice";
+    DUPLICATE_SITE_PART = "E0114", "site part declared twice";
+
+    // E0200-E0299: types and units.
+    TYPE_MISMATCH = "E0200", "value of the wrong type or form";
+    MISSING_ARGUMENT = "E0201", "required argument missing";
+    TOO_MANY_POSITIONAL = "E0202", "too many positional arguments";
+    MISSING_UNIT = "E0203", "bare number where a quantity is expected";
+    WRONG_DIMENSION = "E0204", "quantity of the wrong dimension";
+    UNEXPECTED_UNIT = "E0205", "quantity where a bare number is expected";
+    COMPARISON_TYPES = "E0206", "comparison of two different types";
+    OUT_OF_BOUNDS = "E0207", "literal outside the stated bounds";
+    REVERSED_RANGE = "E0208", "range with start above end";
+    ROW_CELL_COUNT = "E0209", "table row with the wrong number of cells";
+    CELL_TYPE = "E0210", "table cell of the wrong type";
+    CELL_LIST_LENGTH = "E0211", "list cell with the wrong number of elements";
+    SEQUENCE_ALPHABET = "E0212", "letter outside the sequence alphabet";
+    NOT_A_SEQUENCE = "E0213", "`part` or `oligo` is not a sequence";
+    NOT_BOOL = "E0214", "condition that is not a bool";
+    OPERAND_TYPE = "E0215", "operand of the wrong type for `+` or `-`";
+    BAD_NUMBER = "E0216", "number that cannot be used";
+    BAD_BASES = "E0217", "invalid `bases` string";
+    BAD_REGION = "E0218", "malformed region";
+
+    // E0300-E0399: name resolution.
+    UNKNOWN_NAME = "E0300", "unknown name";
+    UNKNOWN_FUNCTION = "E0301", "unknown function";
+    UNKNOWN_ARGUMENT = "E0302", "unknown argument name";
+    UNKNOWN_WORD = "E0303", "unknown enumeration word";
+    UNKNOWN_TARGET = "E0304", "unknown target";
+    UNKNOWN_TABLE = "E0305", "unknown table";
+    UNKNOWN_ROW = "E0306", "unknown table row";
+    UNKNOWN_COLUMN = "E0307", "unknown table column";
+    UNKNOWN_SITE_PART = "E0308", "unknown site part";
+    MEASUREMENT_OUTSIDE_MEASURE = "E0309", "measurement function called outside `measure`";
+    WRONG_CALL_KIND = "E0310", "function not allowed in this position";
+    WRONG_NAME_KIND = "E0311", "name of the wrong kind";
+    NO_SUCH_FIELD = "E0312", "`.name` on a value without fields";
+
+    // E0400-E0499: sequences and lengths.
+    PART_LENGTHS = "E0400", "part lengths cannot sum to the window length";
+    MISSING_LENGTH = "E0401", "window length neither given nor fixed by the parts";
+    SLICE_BOUNDS = "E0402", "slice outside the sequence";
+    BAD_SLICE = "E0403", "invalid slice positions";
+    LIST_INDEX = "E0404", "list index outside the list or not constant";
+    INDEX_NEEDS_CYCLE = "E0405", "list element chosen by `index` without `cycle`";
+    BAD_BINDING = "E0406", "invalid `binding` entries";
+    TABLE_NOT_BOUND = "E0407", "table read but not bound by every target";
+    MODIFICATION_SITE = "E0408", "two modifications at one site";
+    MODIFICATION_POSITION = "E0409", "modification position outside the oligo";
+    BAD_ALLOW_PAIR = "E0410", "`allow` pair names a sequence without a known span";
+
+    // E0500-E0599: consistency.
+    TARGET_SOURCE = "E0500", "target kind does not fit the source";
+    CONDITIONS_FIELD = "E0501", "conditions lack a field the method reads";
+    MISMATCHES_METHOD = "E0502", "`mismatches` without `end_to_end` or the reverse";
+    BINDING_NEEDS = "E0503", "`binding` without `end_to_end` or `site`";
+    MAX_GAP_NEEDS_BINDING = "E0504", "`max_gap` without `binding`";
+    MASK_NEEDS_DROP = "E0505", "`mask` without `masked: drop`";
+    INDEX_DEPENDENT = "E0506", "index-dependent name read before selection";
+    STEP_MEASUREMENT = "E0507", "measurement of the wrong kind for this parameter";
+    STEP_SOURCE = "E0508", "select step needs another source";
+    ISOFORM_NOT_LAST = "E0509", "`isoform_coverage` is not the last step";
+    BAD_PATTERN = "E0510", "invalid base pattern";
+    PATTERN_REPEAT = "E0511", "pattern repeat bounds reversed";
+    STEP_ARGUMENTS = "E0512", "select step without the arguments it needs";
+    SAMPLE_IDS = "E0513", "sample ids do not fit the level";
+    BAD_SPREAD = "E0514", "`spread` of fewer than two measurements or of different types";
+    POSITION_OF = "E0515", "`start`/`end` of something that is not the site or a site part";
+    INDEX_MISUSE = "E0516", "`index` used outside `part` and `oligo`";
+
+    // W0001-W0999: warnings.
+    UNUSED_MEASURE = "W0001", "measurement that nothing reads";
+    UNUSED_PART = "W0002", "part that nothing reads";
+    UNUSED_TABLE = "W0003", "table that nothing reads";
+    UNUSED_SAMPLE = "W0004", "sample that no measurement names";
+    DESCENDING_LOWER_BETTER = "W0005", "lower-is-better measurement sorted descending";
+    POOL_LIMIT_NO_EFFECT = "W0006", "`pool_limit` on a measurement already required to be at most 1";
+    LOCAL_TOO_SHORT = "W0007", "`method: local` on a sequence shorter than 22 nt";
+    STRAND_ON_SENSE = "W0008", "`strand: both` or `antisense` on a sense sequence";
+    IMPLAUSIBLE_UNIT = "W0009", "concentration with an implausible unit";
+}

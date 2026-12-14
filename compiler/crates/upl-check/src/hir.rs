@@ -1,0 +1,610 @@
+//! The checked protocol (HIR): every name resolved, every value typed, every default filled in.
+//!
+//! A [`Protocol`] exists only for a file without errors. Declarations refer to each other by
+//! index ([`DeclRef`]) and by name; `order` lists the dependency order. Values print back as
+//! canonical UPL text with defaults written out ([`Value::text`], [`Expr::text`]).
+
+use crate::builtins::{Dim, Kind};
+use std::fmt;
+use upl_syntax::ast::{BaseType, CmpOp, Unit};
+use upl_syntax::Span;
+
+/// A static length interval in nt, both ends included.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Len {
+    pub min: u64,
+    pub max: u64,
+}
+
+impl Len {
+    pub fn exact(n: u64) -> Len {
+        Len { min: n, max: n }
+    }
+    pub fn plus(self, other: Len) -> Len {
+        Len {
+            min: self.min.saturating_add(other.min),
+            max: self.max.saturating_add(other.max),
+        }
+    }
+    pub fn union(self, other: Len) -> Len {
+        Len {
+            min: self.min.min(other.min),
+            max: self.max.max(other.max),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Type {
+    Seq,
+    Int,
+    Float,
+    Quantity(Dim),
+    Bool,
+    Str,
+    /// Element type and, for table columns, the element count.
+    List(Box<Type>, Option<usize>),
+    Range(Box<Type>),
+    Map(Box<Type>),
+    /// A table name (only the base of `table.column`).
+    Table,
+    Conditions,
+    Sample,
+    /// The name of a measurement with this scalar type.
+    Measurement(Box<Type>),
+    /// A bare word of a fixed list.
+    Enum,
+    /// The name of an oligo or part where a name, not its sequence, is meant.
+    SeqName,
+    PartSpec,
+    SortKey,
+    /// A helper or source call, e.g. `copies(...)`.
+    Call(&'static str),
+    /// Already reported; compatible with everything.
+    Error,
+}
+
+impl Type {
+    pub fn is_numeric(&self) -> bool {
+        matches!(self, Type::Int | Type::Float | Type::Quantity(_))
+    }
+    /// The scalar type read from a measurement name.
+    pub fn scalar(&self) -> &Type {
+        match self {
+            Type::Measurement(t) => t,
+            t => t,
+        }
+    }
+}
+
+impl fmt::Display for Type {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Type::Seq => f.write_str("seq"),
+            Type::Int => f.write_str("int"),
+            Type::Float => f.write_str("float"),
+            Type::Quantity(d) => f.write_str(d.name()),
+            Type::Bool => f.write_str("bool"),
+            Type::Str => f.write_str("string"),
+            Type::List(t, Some(n)) => write!(f, "list of {t}[{n}]"),
+            Type::List(t, None) => write!(f, "list of {t}"),
+            Type::Range(t) => write!(f, "range of {t}"),
+            Type::Map(t) => write!(f, "map of {t}"),
+            Type::Table => f.write_str("table"),
+            Type::Conditions => f.write_str("conditions"),
+            Type::Sample => f.write_str("sample"),
+            Type::Measurement(t) => write!(f, "measurement of {t}"),
+            Type::Enum => f.write_str("enumeration"),
+            Type::SeqName => f.write_str("sequence name"),
+            Type::PartSpec => f.write_str("part specification"),
+            Type::SortKey => f.write_str("sort key"),
+            Type::Call(name) => write!(f, "{name}(...)"),
+            Type::Error => f.write_str("error"),
+        }
+    }
+}
+
+/// A declaration in the protocol namespace, by index into the list of its kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DeclRef {
+    Table(usize),
+    Conditions(usize),
+    Sample(usize),
+    /// A `part` or an `oligo` (`Protocol::sequences`).
+    Sequence(usize),
+    Measure(usize),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Expr {
+    pub span: Span,
+    pub ty: Type,
+    /// Static length when the type is `seq`.
+    pub len: Option<Len>,
+    /// Depends on `index`, directly or through a name.
+    pub index_dependent: bool,
+    /// A piece of `site` in sense orientation.
+    pub sense: bool,
+    pub kind: ExprKind,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ExprKind {
+    /// A sequence literal.
+    Seq(String),
+    Str(String),
+    /// Value and text as written.
+    Int(i64, String),
+    Float(f64, String),
+    /// `value` in the base unit of the dimension (nt, C, M, kcal/mol; a fraction for `%`).
+    Quantity {
+        value: f64,
+        number: String,
+        unit: Unit,
+    },
+    /// An enumeration word.
+    Word(String),
+    Ref {
+        decl: DeclRef,
+        name: String,
+    },
+    Index,
+    Site,
+    /// `site.<part>`: index into `Site::parts`.
+    SitePart(usize, String),
+    /// `table.column` of the row bound by the current target.
+    Cell {
+        table: usize,
+        column: usize,
+        text: String,
+    },
+    Call(Box<Call>),
+    Neg(Box<Expr>),
+    /// Concatenation (`seq`) or addition (`int`).
+    Add(Box<Expr>, Box<Expr>),
+    /// `list[i]`, 1-based.
+    Element(Box<Expr>, i64),
+    /// `s[a .. b]` as written (1-based, negative from the 3' end).
+    Slice(Box<Expr>, i64, i64),
+    Error,
+}
+
+impl Expr {
+    pub fn error(span: Span) -> Expr {
+        Expr {
+            span,
+            ty: Type::Error,
+            len: None,
+            index_dependent: false,
+            sense: false,
+            kind: ExprKind::Error,
+        }
+    }
+
+    /// The value of a constant numeric expression, quantities in base units.
+    pub fn constant(&self) -> Option<f64> {
+        match &self.kind {
+            ExprKind::Int(v, _) => Some(*v as f64),
+            ExprKind::Float(v, _) => Some(*v),
+            ExprKind::Quantity { value, .. } => Some(*value),
+            ExprKind::Neg(e) => e.constant().map(|v| -v),
+            ExprKind::Add(a, b) if self.ty == Type::Int => Some(a.constant()? + b.constant()?),
+            _ => None,
+        }
+    }
+
+    /// The number literal at the core of a (possibly negated) literal.
+    pub fn literal(&self) -> Option<&Expr> {
+        match &self.kind {
+            ExprKind::Int(..) | ExprKind::Float(..) | ExprKind::Quantity { .. } => Some(self),
+            ExprKind::Neg(e) => e.literal(),
+            _ => None,
+        }
+    }
+
+    pub fn text(&self) -> String {
+        match &self.kind {
+            ExprKind::Seq(s) | ExprKind::Str(s) => quote(s),
+            ExprKind::Int(_, t) | ExprKind::Float(_, t) => t.clone(),
+            ExprKind::Quantity { number, unit, .. } => format!("{number} {}", unit.as_str()),
+            ExprKind::Word(w) => w.clone(),
+            ExprKind::Ref { name, .. } => name.clone(),
+            ExprKind::Index => "index".into(),
+            ExprKind::Site => "site".into(),
+            ExprKind::SitePart(_, name) => format!("site.{name}"),
+            ExprKind::Cell { text, .. } => text.clone(),
+            ExprKind::Call(c) => c.text(),
+            ExprKind::Neg(e) if matches!(e.kind, ExprKind::Add(..)) => format!("-({})", e.text()),
+            ExprKind::Neg(e) => format!("-{}", e.text()),
+            ExprKind::Add(a, b) => format!("{} + {}", a.text(), b.text()),
+            ExprKind::Element(base, i) => format!("{}[{i}]", postfix_base(base)),
+            ExprKind::Slice(base, a, b) => format!("{}[{a} .. {b}]", postfix_base(base)),
+            ExprKind::Error => "?".into(),
+        }
+    }
+}
+
+fn postfix_base(e: &Expr) -> String {
+    match e.kind {
+        ExprKind::Add(..) | ExprKind::Neg(_) => format!("({})", e.text()),
+        _ => e.text(),
+    }
+}
+
+pub fn quote(s: &str) -> String {
+    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+/// A name printed bare when it is an identifier, quoted otherwise.
+pub fn name_text(s: &str) -> String {
+    let ident = s
+        .chars()
+        .enumerate()
+        .all(|(i, c)| c == '_' || c.is_ascii_alphabetic() || (i > 0 && c.is_ascii_digit()));
+    if ident && !s.is_empty() && !crate::check::KEYWORDS.contains(&s) {
+        s.to_string()
+    } else {
+        quote(s)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Value {
+    pub span: Span,
+    pub ty: Type,
+    pub kind: ValueKind,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ValueKind {
+    Expr(Expr),
+    Range(Expr, Expr),
+    /// A site part with its declared length interval.
+    PartSpec {
+        name: String,
+        len: Len,
+    },
+    SortKey {
+        measure: usize,
+        name: String,
+        descending: bool,
+    },
+    List(Vec<Value>),
+    /// Keys are target or measurement names.
+    Map(Vec<(String, Value)>),
+}
+
+impl Value {
+    pub fn expr(&self) -> Option<&Expr> {
+        match &self.kind {
+            ValueKind::Expr(e) => Some(e),
+            _ => None,
+        }
+    }
+    /// The word of an enumeration value.
+    pub fn word(&self) -> Option<&str> {
+        match &self.expr()?.kind {
+            ExprKind::Word(w) => Some(w),
+            _ => None,
+        }
+    }
+    pub fn call(&self) -> Option<&Call> {
+        match &self.expr()?.kind {
+            ExprKind::Call(c) => Some(c),
+            _ => None,
+        }
+    }
+    pub fn list(&self) -> &[Value] {
+        match &self.kind {
+            ValueKind::List(items) => items,
+            _ => &[],
+        }
+    }
+
+    pub fn text(&self) -> String {
+        match &self.kind {
+            ValueKind::Expr(e) => e.text(),
+            ValueKind::Range(a, b) => format!("{} .. {}", a.text(), b.text()),
+            ValueKind::PartSpec { name, len } if len.min == len.max => {
+                format!("{name} {} nt", len.min)
+            }
+            ValueKind::PartSpec { name, len } => format!("{name} {} nt .. {} nt", len.min, len.max),
+            ValueKind::SortKey {
+                name, descending, ..
+            } => format!(
+                "{name} {}",
+                if *descending {
+                    "descending"
+                } else {
+                    "ascending"
+                }
+            ),
+            ValueKind::List(items) => {
+                let items: Vec<String> = items.iter().map(Value::text).collect();
+                format!("[{}]", items.join(", "))
+            }
+            ValueKind::Map(entries) => {
+                let entries: Vec<String> = entries
+                    .iter()
+                    .map(|(k, v)| format!("{}: {}", name_text(k), v.text()))
+                    .collect();
+                format!("{{{}}}", entries.join(", "))
+            }
+        }
+    }
+}
+
+/// One argument of a call, written or defaulted.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Arg {
+    /// The parameter of the signature table.
+    pub name: &'static str,
+    /// Printed without its name (a positional parameter).
+    pub positional: bool,
+    pub value: Value,
+    /// Filled in from `upl.md` section 12, not written in the source.
+    pub defaulted: bool,
+    pub from: Vec<String>,
+}
+
+/// A call matched against its signature; arguments in the order of the signature table.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Call {
+    pub span: Span,
+    pub name: &'static str,
+    pub kind: Kind,
+    pub args: Vec<Arg>,
+}
+
+impl Call {
+    pub fn arg(&self, name: &str) -> Option<&Arg> {
+        self.args.iter().find(|a| a.name == name)
+    }
+    pub fn args_named<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a Arg> {
+        self.args.iter().filter(move |a| a.name == name)
+    }
+    pub fn word(&self, name: &str) -> Option<&str> {
+        self.arg(name)?.value.word()
+    }
+    pub fn text(&self) -> String {
+        let args: Vec<String> = self
+            .args
+            .iter()
+            .map(|a| {
+                if a.positional {
+                    a.value.text()
+                } else {
+                    format!("{}: {}", a.name, a.value.text())
+                }
+            })
+            .collect();
+        format!("{}({})", self.name, args.join(", "))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Cond {
+    Or(Box<Cond>, Box<Cond>),
+    And(Box<Cond>, Box<Cond>),
+    Not(Box<Cond>),
+    Compare(Expr, CmpOp, Expr),
+    /// `value in low .. high`.
+    In(Expr, Expr, Expr),
+    /// A bool measurement.
+    Test(Expr),
+}
+
+impl Cond {
+    pub fn text(&self) -> String {
+        match self {
+            Cond::Or(a, b) => format!("{} or {}", a.text(), b.text()),
+            Cond::And(a, b) => format!("{} and {}", a.operand(), b.operand()),
+            Cond::Not(c) => match **c {
+                Cond::Or(..) | Cond::And(..) => format!("not ({})", c.text()),
+                _ => format!("not {}", c.text()),
+            },
+            Cond::Compare(a, op, b) => format!("{} {} {}", a.text(), op.as_str(), b.text()),
+            Cond::In(v, lo, hi) => format!("{} in {} .. {}", v.text(), lo.text(), hi.text()),
+            Cond::Test(e) => e.text(),
+        }
+    }
+    fn operand(&self) -> String {
+        match self {
+            Cond::Or(..) => format!("({})", self.text()),
+            _ => self.text(),
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Declarations
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Reference {
+    pub name: String,
+    pub from: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TargetKind {
+    Gene,
+    Region,
+    Sequence,
+}
+
+impl TargetKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            TargetKind::Gene => "gene",
+            TargetKind::Region => "region",
+            TargetKind::Sequence => "sequence",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Target {
+    pub span: Span,
+    pub kind: TargetKind,
+    /// Gene name, region text or sequence name.
+    pub name: String,
+    /// The literal of a `sequence` target.
+    pub sequence: Option<String>,
+    /// `(table, row)` indexes of the `with` bindings.
+    pub bindings: Vec<(usize, usize)>,
+    pub from: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Column {
+    pub name: String,
+    pub base: BaseType,
+    /// Element count of a list column.
+    pub count: Option<usize>,
+    /// Static length over all rows, for `seq` columns.
+    pub len: Option<Len>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Cell {
+    Seq(String),
+    Int(i64),
+    Float(f64),
+    List(Vec<Cell>),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Row {
+    pub name: String,
+    pub cells: Vec<Cell>,
+    pub from: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Table {
+    pub span: Span,
+    pub name: String,
+    pub columns: Vec<Column>,
+    pub rows: Vec<Row>,
+    pub from: Vec<String>,
+}
+
+/// `conditions NAME(...)`, `sample NAME(...)` or `modify OLIGO(...)`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Record {
+    pub span: Span,
+    pub name: String,
+    pub call: Call,
+    pub from: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SitePart {
+    pub name: String,
+    /// As declared.
+    pub declared: Len,
+    /// Narrowed by the window length and the other parts.
+    pub len: Len,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Site {
+    pub span: Span,
+    pub call: Call,
+    /// `genome`, `mrna`, `cds`, `utr` or `literal`.
+    pub source: &'static str,
+    pub len: Len,
+    pub parts: Vec<SitePart>,
+    pub from: Vec<String>,
+}
+
+/// A `part` or an `oligo`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Sequence {
+    pub span: Span,
+    pub name: String,
+    pub oligo: bool,
+    pub expr: Expr,
+    pub len: Option<Len>,
+    pub index_dependent: bool,
+    pub reads: Vec<DeclRef>,
+    pub from: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Measure {
+    pub span: Span,
+    pub name: String,
+    pub call: Call,
+    /// The scalar type of the column.
+    pub ty: Type,
+    pub index_dependent: bool,
+    pub reads: Vec<DeclRef>,
+    pub from: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Require {
+    pub span: Span,
+    pub cond: Cond,
+    pub reads: Vec<DeclRef>,
+    pub from: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Step {
+    pub call: Call,
+    pub from: Vec<String>,
+}
+
+/// The entries of `Protocol::order`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Item {
+    Decl(DeclRef),
+    Site,
+    Modify(usize),
+    Require(usize),
+    Select,
+    Emit,
+    Summary,
+}
+
+/// The checked protocol.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Protocol {
+    pub name: String,
+    pub description: Option<String>,
+    pub reference: Reference,
+    pub targets: Vec<Target>,
+    pub tables: Vec<Table>,
+    pub conditions: Vec<Record>,
+    pub samples: Vec<Record>,
+    pub site: Site,
+    /// Parts and oligos, in source order.
+    pub sequences: Vec<Sequence>,
+    pub modifications: Vec<Record>,
+    pub measures: Vec<Measure>,
+    pub requires: Vec<Require>,
+    /// `None` without a `select` block.
+    pub select: Option<Vec<Step>>,
+    /// Indexes into `sequences` of the emitted oligos, in `emit` order.
+    pub emit: Vec<usize>,
+    /// Always present; all arguments defaulted when the source has no `summary`.
+    pub summary: Call,
+    /// False when the source has no `summary` declaration.
+    pub summary_written: bool,
+    /// Every declaration, each after everything it reads.
+    pub order: Vec<Item>,
+}
+
+impl Protocol {
+    pub fn decl_name(&self, decl: DeclRef) -> &str {
+        match decl {
+            DeclRef::Table(i) => &self.tables[i].name,
+            DeclRef::Conditions(i) => &self.conditions[i].name,
+            DeclRef::Sample(i) => &self.samples[i].name,
+            DeclRef::Sequence(i) => &self.sequences[i].name,
+            DeclRef::Measure(i) => &self.measures[i].name,
+        }
+    }
+}

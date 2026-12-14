@@ -50,6 +50,9 @@ Rules that are easy to get wrong:
 - Measurement functions are called only in `measure`; `require` and `select` use the names.
 - All `require`s apply first; `select` steps then run top to bottom.
 - Every `oligo` must be listed in `emit`. Use `part` for named pieces.
+- `uprobe-upl check FILE` reports every static error with a code, a span and often a fix;
+  `uprobe-upl explain FILE --json` shows every resolved default and static length.
+  Unused `measure` (not in `summary` columns), `part`, `table` and `sample` are warnings.
 - Keywords cannot be names: `protocol reference targets gene region sequence with table
   conditions sample site part oligo modify measure require select emit summary from and or not
   in ascending descending`.

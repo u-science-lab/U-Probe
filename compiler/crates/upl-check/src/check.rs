@@ -1,0 +1,1872 @@
+//! The checker: declaration passes and the rules of `upl.md` section 13 that span declarations.
+//! Calls, values, expressions and conditions are in `expr.rs`.
+
+use crate::builtins::{self, Dim, Kind, Sig};
+use crate::codes;
+use crate::explicit::Insert;
+use crate::hir::{self, DeclRef, Item, Len, Type};
+use crate::util::suggest;
+use std::collections::{HashMap, HashSet};
+use upl_syntax::ast::{self, BaseType, CellKind, DeclKind, Unit};
+use upl_syntax::{Diagnostic, Span};
+
+pub const KEYWORDS: &[&str] = &[
+    "protocol",
+    "reference",
+    "targets",
+    "gene",
+    "region",
+    "sequence",
+    "with",
+    "table",
+    "conditions",
+    "sample",
+    "site",
+    "part",
+    "oligo",
+    "modify",
+    "measure",
+    "require",
+    "select",
+    "emit",
+    "summary",
+    "from",
+    "and",
+    "or",
+    "not",
+    "in",
+    "ascending",
+    "descending",
+];
+
+pub(crate) enum Slot<T> {
+    Todo,
+    Busy,
+    Done(T),
+}
+
+/// Where an expression is being checked.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Ctx {
+    /// Inside a `part` or `oligo`: `index` is allowed.
+    pub allow_index: bool,
+    /// Inside a `require`: names are measurements.
+    pub cond: bool,
+    /// `require` or a select step: nothing index-dependent may be read.
+    pub pre_selection: bool,
+}
+
+#[derive(Default)]
+pub(crate) struct Deps {
+    pub reads: Vec<DeclRef>,
+    pub index: bool,
+}
+
+pub(crate) struct Checker<'a> {
+    pub diags: Vec<Diagnostic>,
+    pub names: HashMap<&'a str, (DeclRef, Span)>,
+    a_seqs: Vec<(&'a ast::Decl, &'a ast::SeqDef, bool)>,
+    a_measures: Vec<(&'a ast::Decl, &'a ast::Measure)>,
+    pub targets: Vec<hir::Target>,
+    pub tables: Vec<hir::Table>,
+    /// Per table: the first target that binds no row of it.
+    pub unbound: Vec<Option<usize>>,
+    reported_unbound: HashSet<usize>,
+    pub conditions: Vec<hir::Record>,
+    pub samples: Vec<hir::Record>,
+    pub site: Option<hir::Site>,
+    pub seqs: Vec<Slot<hir::Sequence>>,
+    pub measures: Vec<Slot<hir::Measure>>,
+    order: Vec<Item>,
+    pub used: HashSet<DeclRef>,
+    /// Names of the declarations being checked, innermost last (cycle detection).
+    stack: Vec<DeclRef>,
+    pub deps: Vec<Deps>,
+    pub ctx: Ctx,
+    /// Above zero while a default value is being checked.
+    pub in_default: u32,
+    pub inserts: Vec<Insert>,
+    emitted: HashSet<&'a str>,
+}
+
+pub(crate) fn froms(from: &[ast::From]) -> Vec<String> {
+    from.iter().map(|f| f.source.value.clone()).collect()
+}
+
+fn decl_word(decl: DeclRef, oligo: bool) -> &'static str {
+    match decl {
+        DeclRef::Table(_) => "a table",
+        DeclRef::Conditions(_) => "a `conditions` declaration",
+        DeclRef::Sample(_) => "a sample",
+        DeclRef::Sequence(_) if oligo => "an oligo",
+        DeclRef::Sequence(_) => "a part",
+        DeclRef::Measure(_) => "a measurement",
+    }
+}
+
+impl<'a> Checker<'a> {
+    pub fn error(&mut self, code: &'static str, span: Span, message: impl Into<String>) {
+        self.diags.push(Diagnostic::error(code, span, message));
+    }
+
+    pub fn label(&mut self, span: Span, message: impl Into<String>) {
+        if let Some(d) = self.diags.last_mut() {
+            d.labels.push(upl_syntax::Label {
+                span,
+                message: message.into(),
+            });
+        }
+    }
+
+    /// Reports an unknown name with the nearest candidate, as a fix when there is exactly one.
+    pub fn unknown(
+        &mut self,
+        code: &'static str,
+        span: Span,
+        what: &str,
+        name: &str,
+        candidates: &[&str],
+        quoted: bool,
+    ) {
+        let message = match what.split_once(" of ") {
+            Some((kind, owner)) => format!("unknown {kind} `{name}` of {owner}"),
+            None => format!("unknown {what} `{name}`"),
+        };
+        let mut d = Diagnostic::error(code, span, message);
+        if let Some(s) = suggest(name, candidates) {
+            d.message.push_str(&format!("; did you mean `{s}`?"));
+            let text = if quoted {
+                hir::quote(s)
+            } else {
+                hir::name_text(s)
+            };
+            d = d.with_fix(span, text);
+        } else if !candidates.is_empty() && candidates.len() <= 10 {
+            d.message
+                .push_str(&format!("; expected one of `{}`", candidates.join("`, `")));
+        }
+        self.diags.push(d);
+    }
+
+    pub fn describe(&self, decl: DeclRef) -> &'static str {
+        let oligo = matches!(decl, DeclRef::Sequence(i) if self.a_seqs[i].2);
+        decl_word(decl, oligo)
+    }
+
+    pub fn is_oligo(&self, i: usize) -> bool {
+        self.a_seqs[i].2
+    }
+
+    pub fn decl_names(&self, keep: impl Fn(DeclRef) -> bool) -> Vec<&'a str> {
+        let mut names: Vec<&str> = self
+            .names
+            .iter()
+            .filter(|(_, (d, _))| keep(*d))
+            .map(|(n, _)| *n)
+            .collect();
+        names.sort_unstable();
+        names
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Sequence literals and numbers
+
+    /// Checks the alphabet of a sequence literal; `span` is the string token.
+    pub fn seq_literal(&mut self, s: &str, span: Span) -> Option<Len> {
+        const ALPHABET: &str = "ACGTRYSWKMBDHVN";
+        let Some((at, bad)) = s.char_indices().find(|(_, c)| !ALPHABET.contains(*c)) else {
+            return Some(Len::exact(s.len() as u64));
+        };
+        let repaired: String = s
+            .chars()
+            .map(|c| match c.to_ascii_uppercase() {
+                'U' => 'T',
+                c => c,
+            })
+            .collect();
+        let why = if bad == 'U' || bad == 'u' {
+            "sequences are written as DNA: use `T`".to_string()
+        } else if bad.is_ascii_lowercase() {
+            "sequences are upper case".to_string()
+        } else if s.is_empty() {
+            String::new()
+        } else {
+            format!("the letters are `{ALPHABET}`")
+        };
+        // The token is the text in quotes; escapes cannot occur before a valid letter.
+        let pos = (span.start + 1 + at).min(span.end);
+        let mut d = Diagnostic::error(
+            codes::SEQUENCE_ALPHABET,
+            Span::new(pos, (pos + bad.len_utf8()).min(span.end)),
+            format!("`{bad}` is not allowed in a sequence; {why}"),
+        );
+        if repaired.chars().all(|c| ALPHABET.contains(c)) {
+            d = d.with_fix(span, hir::quote(&repaired));
+        }
+        self.diags.push(d);
+        None
+    }
+
+    pub fn int(&mut self, n: &ast::Number) -> Option<i64> {
+        let parsed = if n.float {
+            None
+        } else {
+            n.text.replace('_', "").parse::<i64>().ok()
+        };
+        if parsed.is_none() {
+            let why = if n.float {
+                "a whole number is expected"
+            } else {
+                "the number is too large"
+            };
+            self.error(codes::BAD_NUMBER, n.span, format!("`{}`: {why}", n.text));
+        }
+        parsed
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Lazy checking of parts, oligos and measurements
+
+    fn cycle(&mut self, decl: DeclRef, name: &str, at: Span) {
+        let start = self.stack.iter().position(|d| *d == decl).unwrap_or(0);
+        let mut path: Vec<String> = self.stack[start..]
+            .iter()
+            .map(|d| self.name_of(*d).to_string())
+            .collect();
+        path.push(name.to_string());
+        self.error(
+            codes::CYCLE,
+            at,
+            format!("`{name}` depends on itself: {}", path.join(" -> ")),
+        );
+        let span = self.names[name].1;
+        self.label(span, format!("`{name}` is declared here"));
+    }
+
+    fn name_of(&self, decl: DeclRef) -> &'a str {
+        match decl {
+            DeclRef::Sequence(i) => &self.a_seqs[i].1.name.name,
+            DeclRef::Measure(i) => &self.a_measures[i].1.name.name,
+            _ => "",
+        }
+    }
+
+    /// Checks sequence `i` on first use; `at` is the reference that asks for it.
+    pub fn ensure_seq(&mut self, i: usize, at: Span) -> Option<&hir::Sequence> {
+        if let Slot::Todo = self.seqs[i] {
+            let (decl, def, oligo) = self.a_seqs[i];
+            self.seqs[i] = Slot::Busy;
+            self.stack.push(DeclRef::Sequence(i));
+            let saved = std::mem::replace(
+                &mut self.ctx,
+                Ctx {
+                    allow_index: true,
+                    ..Ctx::default()
+                },
+            );
+            self.deps.push(Deps::default());
+            let expr = self.expr(&def.expr, true);
+            let deps = self.deps.pop().unwrap_or_default();
+            self.ctx = saved;
+            self.stack.pop();
+            if !matches!(expr.ty, Type::Seq | Type::Error) {
+                self.error(
+                    codes::NOT_A_SEQUENCE,
+                    def.expr.span,
+                    format!(
+                        "`{}` must be a sequence, but this expression is {}",
+                        def.name.name,
+                        article(&expr.ty)
+                    ),
+                );
+            }
+            self.seqs[i] = Slot::Done(hir::Sequence {
+                span: decl.span,
+                name: def.name.name.clone(),
+                oligo,
+                len: expr.len.filter(|_| expr.ty == Type::Seq),
+                index_dependent: deps.index,
+                reads: deps.reads,
+                from: froms(&def.from),
+                expr,
+            });
+            self.order.push(Item::Decl(DeclRef::Sequence(i)));
+        }
+        match &self.seqs[i] {
+            Slot::Done(_) => {}
+            _ => {
+                let name = self.a_seqs[i].1.name.name.as_str();
+                self.cycle(DeclRef::Sequence(i), name, at);
+                return None;
+            }
+        }
+        match &self.seqs[i] {
+            Slot::Done(s) => Some(s),
+            _ => None,
+        }
+    }
+
+    pub fn ensure_measure(&mut self, i: usize, at: Span) -> Option<&hir::Measure> {
+        if let Slot::Todo = self.measures[i] {
+            let (decl, m) = self.a_measures[i];
+            self.measures[i] = Slot::Busy;
+            self.stack.push(DeclRef::Measure(i));
+            let saved = std::mem::take(&mut self.ctx);
+            self.deps.push(Deps::default());
+            let c = &m.call;
+            let sig = match builtins::lookup(&c.name.name) {
+                Some(sig) if sig.kind == Kind::Measurement => Some(sig),
+                Some(sig) => {
+                    self.error(
+                        codes::WRONG_CALL_KIND,
+                        c.name.span,
+                        format!(
+                            "`{}` is {}; `measure` needs a measurement function",
+                            sig.name,
+                            sig.kind.describe()
+                        ),
+                    );
+                    None
+                }
+                None => {
+                    let names = builtins::names(&[Kind::Measurement]);
+                    self.unknown(
+                        codes::UNKNOWN_FUNCTION,
+                        c.name.span,
+                        "measurement function",
+                        &c.name.name,
+                        &names,
+                        false,
+                    );
+                    None
+                }
+            };
+            let (call, ty) = match sig {
+                Some(sig) => {
+                    let call = self.call(c.name.span, &c.args, c.span, sig);
+                    let ty = match sig.result {
+                        builtins::Res::Int => Type::Int,
+                        builtins::Res::Float => Type::Float,
+                        builtins::Res::Bool => Type::Bool,
+                        builtins::Res::Qty(d) => Type::Quantity(d),
+                        _ => call
+                            .arg("m")
+                            .map_or(Type::Error, |a| a.value.ty.scalar().clone()),
+                    };
+                    self.measure_rules(&call, c.name.span);
+                    (call, ty)
+                }
+                None => (
+                    hir::Call {
+                        span: c.span,
+                        name: "",
+                        kind: Kind::Measurement,
+                        args: Vec::new(),
+                    },
+                    Type::Error,
+                ),
+            };
+            let deps = self.deps.pop().unwrap_or_default();
+            self.ctx = saved;
+            self.stack.pop();
+            self.measures[i] = Slot::Done(hir::Measure {
+                span: decl.span,
+                name: m.name.name.clone(),
+                call,
+                ty,
+                index_dependent: deps.index,
+                reads: deps.reads,
+                from: froms(&m.from),
+            });
+            self.order.push(Item::Decl(DeclRef::Measure(i)));
+        }
+        match &self.measures[i] {
+            Slot::Done(_) => {}
+            _ => {
+                let name = self.a_measures[i].1.name.name.as_str();
+                self.cycle(DeclRef::Measure(i), name, at);
+                return None;
+            }
+        }
+        match &self.measures[i] {
+            Slot::Done(m) => Some(m),
+            _ => None,
+        }
+    }
+
+    /// Rules of one measurement call beyond its signature (checks 14, 19, 20 and warnings).
+    fn measure_rules(&mut self, call: &hir::Call, name_span: Span) {
+        let s = call.arg("s").and_then(|a| a.value.expr());
+        match call.name {
+            "tm" | "fold" => {
+                let Some(at) = call.arg("at") else { return };
+                let Some(hir::ExprKind::Ref {
+                    decl: DeclRef::Conditions(ci),
+                    name,
+                }) = at.value.expr().map(|e| &e.kind)
+                else {
+                    return;
+                };
+                let method = call.word("method").unwrap_or("");
+                let reads: &[&str] = if call.name == "fold" {
+                    &["temperature"]
+                } else {
+                    builtins::TM_READS
+                        .iter()
+                        .find(|(m, _)| *m == method)
+                        .map_or(&[], |(_, r)| r)
+                };
+                let how = if call.name == "tm" {
+                    format!("`tm` with method `{method}`")
+                } else {
+                    "`fold`".to_string()
+                };
+                for field in reads {
+                    let declared = self.conditions[*ci].call.arg(field).is_some();
+                    if builtins::NO_DEFAULT_FIELDS.contains(field) && !declared {
+                        self.error(
+                            codes::CONDITIONS_FIELD,
+                            at.value.span,
+                            format!(
+                                "{how} reads `{field}`, which conditions `{name}` do not declare"
+                            ),
+                        );
+                        let span = self.conditions[*ci].span;
+                        self.label(
+                            span,
+                            format!("`{name}` has no `{field}` and it has no default"),
+                        );
+                    }
+                }
+            }
+            "mapped_genes" => {
+                let method = call.word("method");
+                let mismatches = call.arg("mismatches");
+                match (method, mismatches) {
+                    (Some("end_to_end"), None) => self.error(
+                        codes::MISMATCHES_METHOD,
+                        call.arg("method").map_or(name_span, |a| a.value.span),
+                        "`method: end_to_end` needs `mismatches` (0 to 3)",
+                    ),
+                    (Some("local"), Some(m)) => self.error(
+                        codes::MISMATCHES_METHOD,
+                        m.value.span,
+                        "`mismatches` applies to `method: end_to_end` only; remove it or change the method",
+                    ),
+                    _ => {}
+                }
+                let binding = call.arg("binding");
+                if let Some(b) = binding {
+                    if method == Some("local") {
+                        self.error(
+                            codes::BINDING_NEEDS,
+                            b.value.span,
+                            "`binding` needs `method: end_to_end`",
+                        );
+                    }
+                    if let Some(s) =
+                        s.filter(|s| !matches!(s.kind, hir::ExprKind::Site | hir::ExprKind::Error))
+                    {
+                        self.error(
+                            codes::BINDING_NEEDS,
+                            s.span,
+                            "with `binding` the measured sequence must be `site`",
+                        );
+                    }
+                    self.binding_entries(&b.value);
+                } else if let Some(g) = call.arg("max_gap") {
+                    self.error(
+                        codes::MAX_GAP_NEEDS_BINDING,
+                        g.value.span,
+                        "`max_gap` limits the distance between `binding` entries; there is no `binding`",
+                    );
+                }
+                if let (Some("local"), Some(s)) = (method, s) {
+                    if let Some(len) = s.len.filter(|l| l.max < 22) {
+                        self.diags.push(Diagnostic::warning(
+                            codes::LOCAL_TOO_SHORT,
+                            s.span,
+                            format!(
+                                "`method: local` never aligns a sequence of at most {} nt (below 22 nt); use `end_to_end`",
+                                len.max
+                            ),
+                        ));
+                    }
+                }
+                let strand = call.arg("strand");
+                if let (Some(a), Some(s)) = (strand, s) {
+                    let word = a.value.word().unwrap_or("");
+                    if s.sense && (word == "both" || word == "antisense") {
+                        self.diags.push(
+                            Diagnostic::warning(
+                                codes::STRAND_ON_SENSE,
+                                a.value.span,
+                                format!(
+                                    "`strand: {word}` on a sense sequence counts sites that a probe for it cannot bind"
+                                ),
+                            )
+                            .with_fix(a.value.span, "sense"),
+                        );
+                    }
+                }
+            }
+            "spread" => {
+                let args: Vec<&hir::Arg> = call.args_named("m").collect();
+                if args.len() == 1 {
+                    self.error(
+                        codes::BAD_SPREAD,
+                        name_span,
+                        "`spread` needs two or more measurements",
+                    );
+                }
+                if let Some(first) = args.first() {
+                    let ty = first.value.ty.clone();
+                    for a in &args[1..] {
+                        if a.value.ty != ty && a.value.ty != Type::Error && ty != Type::Error {
+                            self.error(
+                                codes::BAD_SPREAD,
+                                a.value.span,
+                                format!(
+                                    "`spread` needs measurements of one type: `{}` is a {}, `{}` a {}",
+                                    first.value.text(),
+                                    ty.scalar(),
+                                    a.value.text(),
+                                    a.value.ty.scalar()
+                                ),
+                            );
+                        }
+                    }
+                }
+            }
+            "start" | "end" => {
+                if let Some(s) = s {
+                    if !matches!(
+                        s.kind,
+                        hir::ExprKind::Site | hir::ExprKind::SitePart(..) | hir::ExprKind::Error
+                    ) {
+                        self.error(
+                            codes::POSITION_OF,
+                            s.span,
+                            format!(
+                                "`{}` gives a position on the target: its argument must be `site` or a site part",
+                                call.name
+                            ),
+                        );
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Check 14: entries are adjacent site parts in order, each part at most once, two or more.
+    fn binding_entries(&mut self, value: &hir::Value) {
+        fn parts(e: &hir::Expr, out: &mut Vec<usize>) -> bool {
+            match &e.kind {
+                hir::ExprKind::SitePart(i, _) => {
+                    out.push(*i);
+                    true
+                }
+                hir::ExprKind::Add(a, b) => parts(a, out) && parts(b, out),
+                _ => false,
+            }
+        }
+        let entries = value.list();
+        if entries.len() < 2 && matches!(value.kind, hir::ValueKind::List(_)) {
+            self.error(
+                codes::BAD_BINDING,
+                value.span,
+                "`binding` needs two or more entries",
+            );
+        }
+        let mut seen = HashSet::new();
+        for entry in entries {
+            let Some(e) = entry.expr() else { continue };
+            if e.ty == Type::Error {
+                continue;
+            }
+            let mut found = Vec::new();
+            if !parts(e, &mut found) {
+                self.error(
+                    codes::BAD_BINDING,
+                    entry.span,
+                    "a `binding` entry is a site part or a `+` of adjacent site parts",
+                );
+            } else if found.windows(2).any(|w| w[1] != w[0] + 1) {
+                self.error(
+                    codes::BAD_BINDING,
+                    entry.span,
+                    "the parts of a `binding` entry must be adjacent and in site order",
+                );
+            } else if found.iter().any(|p| !seen.insert(*p)) {
+                self.error(
+                    codes::BAD_BINDING,
+                    entry.span,
+                    "a site part may appear in `binding` only once",
+                );
+            }
+        }
+    }
+
+    /// Reports a table read whose table some target does not bind (check 15).
+    pub fn table_read(&mut self, table: usize, span: Span) {
+        if let Some(target) = self.unbound[table] {
+            if self.reported_unbound.insert(table) {
+                let name = self.tables[table].name.clone();
+                let t = &self.targets[target];
+                let (t_span, t_name) = (t.span, t.name.clone());
+                self.error(
+                    codes::TABLE_NOT_BOUND,
+                    span,
+                    format!(
+                        "table `{name}` is read here, but target `{t_name}` binds no row of it"
+                    ),
+                );
+                self.label(t_span, format!("add `with {name} ROW` to this target"));
+            }
+        }
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Declaration passes
+
+    fn register(&mut self, name: &'a ast::Ident, decl: DeclRef) {
+        if name.name == "index" {
+            self.error(
+                codes::RESERVED_NAME,
+                name.span,
+                "`index` is predefined (the number of the unit within its target) and cannot be declared",
+            );
+        } else if let Some((_, first)) = self.names.get(name.name.as_str()).copied() {
+            self.error(
+                codes::DUPLICATE_NAME,
+                name.span,
+                format!("`{}` is declared twice", name.name),
+            );
+            self.label(first, "first declared here");
+        } else {
+            self.names.insert(&name.name, (decl, name.span));
+        }
+    }
+
+    fn targets(&mut self, targets: &'a ast::Targets) {
+        let mut seen: HashMap<&str, Span> = HashMap::new();
+        for t in &targets.targets {
+            let (kind, name, span, sequence) = match &t.kind {
+                ast::TargetKind::Gene(n) => (hir::TargetKind::Gene, n.text(), n.span(), None),
+                ast::TargetKind::Region(s) => {
+                    self.region(s);
+                    (hir::TargetKind::Region, s.value.as_str(), s.span, None)
+                }
+                ast::TargetKind::Sequence { name, value } => {
+                    self.seq_literal(&value.value, value.span);
+                    if value.value.is_empty() {
+                        self.error(
+                            codes::SEQUENCE_ALPHABET,
+                            value.span,
+                            "a target sequence cannot be empty",
+                        );
+                    }
+                    (
+                        hir::TargetKind::Sequence,
+                        name.text(),
+                        name.span(),
+                        Some(value.value.clone()),
+                    )
+                }
+            };
+            if let Some(first) = seen.get(name).copied() {
+                self.error(
+                    codes::DUPLICATE_TARGET,
+                    span,
+                    format!("target `{name}` is listed twice"),
+                );
+                self.label(first, "first listed here");
+            } else {
+                seen.insert(name, span);
+            }
+            let mut bindings = Vec::new();
+            let mut bound: HashMap<usize, Span> = HashMap::new();
+            for b in &t.bindings {
+                let ti = match self.names.get(b.table.name.as_str()) {
+                    Some((DeclRef::Table(ti), _)) => *ti,
+                    Some((decl, span)) => {
+                        let (what, span) = (self.describe(*decl), *span);
+                        self.error(
+                            codes::WRONG_NAME_KIND,
+                            b.table.span,
+                            format!("`{}` is {what}, not a table", b.table.name),
+                        );
+                        self.label(span, "declared here");
+                        continue;
+                    }
+                    None => {
+                        let names = self.decl_names(|d| matches!(d, DeclRef::Table(_)));
+                        self.unknown(
+                            codes::UNKNOWN_TABLE,
+                            b.table.span,
+                            "table",
+                            &b.table.name,
+                            &names,
+                            false,
+                        );
+                        continue;
+                    }
+                };
+                if let Some(first) = bound.get(&ti).copied() {
+                    self.error(
+                        codes::DUPLICATE_BINDING,
+                        b.span,
+                        format!(
+                            "target `{name}` already binds a row of `{}`; one row per table",
+                            b.table.name
+                        ),
+                    );
+                    self.label(first, "first binding");
+                    continue;
+                }
+                bound.insert(ti, b.span);
+                let row = b.row.text();
+                match self.tables[ti].rows.iter().position(|r| r.name == row) {
+                    Some(ri) => bindings.push((ti, ri)),
+                    None => {
+                        let rows: Vec<String> = self.tables[ti]
+                            .rows
+                            .iter()
+                            .map(|r| r.name.clone())
+                            .collect();
+                        let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
+                        let what = format!("row of table `{}`", b.table.name);
+                        let quoted = matches!(b.row, ast::Name::Str(_));
+                        self.unknown(codes::UNKNOWN_ROW, b.row.span(), &what, row, &rows, quoted);
+                        let span = self.tables[ti].span;
+                        self.label(span, "the table is declared here");
+                    }
+                }
+            }
+            for (ti, slot) in self.unbound.iter_mut().enumerate() {
+                if slot.is_none() && !bound.contains_key(&ti) {
+                    *slot = Some(self.targets.len());
+                }
+            }
+            self.targets.push(hir::Target {
+                span: t.span,
+                kind,
+                name: name.to_string(),
+                sequence,
+                bindings,
+                from: froms(&t.from),
+            });
+        }
+    }
+
+    /// `"chrom:start-end"`, 1-based, start <= end.
+    fn region(&mut self, s: &ast::StrLit) {
+        let parsed = s.value.rsplit_once(':').and_then(|(chrom, range)| {
+            let (a, b) = range.split_once('-')?;
+            let digits = |t: &str| !t.is_empty() && t.bytes().all(|c| c.is_ascii_digit());
+            if chrom.is_empty() || !digits(a) || !digits(b) {
+                return None;
+            }
+            Some((a.parse::<u64>().ok()?, b.parse::<u64>().ok()?))
+        });
+        match parsed {
+            Some((a, b)) if a >= 1 && a <= b => {}
+            Some((a, b)) => self.error(
+                codes::BAD_REGION,
+                s.span,
+                format!(
+                    "region `{}`: start {a} and end {b} must satisfy 1 <= start <= end",
+                    s.value
+                ),
+            ),
+            None => self.error(
+                codes::BAD_REGION,
+                s.span,
+                format!(
+                    "`{}` is not a region; write \"chrom:start-end\" (1-based, both ends included)",
+                    s.value
+                ),
+            ),
+        }
+    }
+
+    fn table(&mut self, decl: &'a ast::Decl, t: &'a ast::Table) {
+        let mut columns: Vec<hir::Column> = Vec::new();
+        let mut seen: HashMap<&str, Span> = HashMap::new();
+        for c in &t.columns {
+            if let Some(first) = seen.insert(&c.name.name, c.name.span) {
+                self.error(
+                    codes::DUPLICATE_COLUMN,
+                    c.name.span,
+                    format!("column `{}` is declared twice", c.name.name),
+                );
+                self.label(first, "first declared here");
+            }
+            let count = c.ty.count.as_ref().and_then(|n| {
+                let v = self.int(n)?;
+                if v < 1 {
+                    self.error(
+                        codes::BAD_NUMBER,
+                        n.span,
+                        "a list column holds at least one element",
+                    );
+                }
+                usize::try_from(v).ok().filter(|v| *v >= 1)
+            });
+            columns.push(hir::Column {
+                name: c.name.name.clone(),
+                base: c.ty.base,
+                count,
+                len: None,
+            });
+        }
+        let mut rows: Vec<hir::Row> = Vec::new();
+        let mut seen: HashMap<&str, Span> = HashMap::new();
+        for r in &t.rows {
+            let name = r.name.text();
+            if let Some(first) = seen.insert(name, r.name.span()) {
+                self.error(
+                    codes::DUPLICATE_ROW,
+                    r.name.span(),
+                    format!("row `{name}` of table `{}` is declared twice", t.name.name),
+                );
+                self.label(first, "first declared here");
+            }
+            if r.cells.len() != columns.len() {
+                self.error(
+                    codes::ROW_CELL_COUNT,
+                    r.span,
+                    format!(
+                        "row `{name}` has {} cells, but table `{}` has {} columns",
+                        r.cells.len(),
+                        t.name.name,
+                        columns.len()
+                    ),
+                );
+                self.label(decl.span, "the columns are declared here");
+                continue;
+            }
+            let mut cells = Vec::new();
+            for (cell, (column, a_column)) in r.cells.iter().zip(columns.iter_mut().zip(&t.columns))
+            {
+                let value = match (&cell.kind, column.count, a_column.ty.count.is_some()) {
+                    (CellKind::List(items), Some(n), _) => {
+                        if items.len() != n {
+                            self.error(
+                                codes::CELL_LIST_LENGTH,
+                                cell.span,
+                                format!(
+                                    "column `{}` holds lists of {n} elements, this list has {}",
+                                    column.name,
+                                    items.len()
+                                ),
+                            );
+                            self.label(a_column.span, "declared here");
+                        }
+                        let items: Vec<hir::Cell> = items
+                            .iter()
+                            .filter_map(|c| self.cell(c, column, a_column))
+                            .collect();
+                        Some(hir::Cell::List(items))
+                    }
+                    (CellKind::List(_), None, true) => None,
+                    (_, _, true) | (CellKind::List(_), None, false) => {
+                        let expected = if a_column.ty.count.is_some() {
+                            format!("a list `[...]` of {}", column.base.as_str())
+                        } else {
+                            format!("one {}", column.base.as_str())
+                        };
+                        self.error(
+                            codes::CELL_TYPE,
+                            cell.span,
+                            format!("column `{}` holds {expected}", column.name),
+                        );
+                        self.label(a_column.span, "declared here");
+                        None
+                    }
+                    _ => self.cell(cell, column, a_column),
+                };
+                cells.extend(value);
+            }
+            rows.push(hir::Row {
+                name: name.to_string(),
+                cells,
+                from: froms(&r.from),
+            });
+        }
+        self.tables.push(hir::Table {
+            span: decl.span,
+            name: t.name.name.clone(),
+            columns,
+            rows,
+            from: froms(&t.from),
+        });
+        self.unbound.push(None);
+    }
+
+    fn cell(
+        &mut self,
+        cell: &ast::Cell,
+        column: &mut hir::Column,
+        a_column: &ast::Column,
+    ) -> Option<hir::Cell> {
+        let value = match (&cell.kind, column.base) {
+            (CellKind::Str(s), BaseType::Seq) => {
+                let len = self.seq_literal(s, cell.span)?;
+                column.len = Some(column.len.map_or(len, |l| l.union(len)));
+                Some(hir::Cell::Seq(s.clone()))
+            }
+            (CellKind::Number { negative, number }, BaseType::Int) if !number.float => {
+                let v = self.int(number)?;
+                Some(hir::Cell::Int(if *negative { -v } else { v }))
+            }
+            (CellKind::Number { negative, number }, BaseType::Float) => {
+                let v: f64 = number.text.replace('_', "").parse().ok()?;
+                Some(hir::Cell::Float(if *negative { -v } else { v }))
+            }
+            _ => None,
+        };
+        if value.is_none()
+            && !matches!((&cell.kind, column.base), (CellKind::Str(_), BaseType::Seq))
+        {
+            let found = match &cell.kind {
+                CellKind::Str(_) => "a string",
+                CellKind::Number { number, .. } if number.float => "a float",
+                CellKind::Number { .. } => "an int",
+                CellKind::List(_) => "a list",
+            };
+            if !matches!(&cell.kind, CellKind::Number { number, .. } if !number.float && column.base == BaseType::Int)
+            {
+                self.error(
+                    codes::CELL_TYPE,
+                    cell.span,
+                    format!(
+                        "column `{}` holds {} values, found {found}",
+                        column.name,
+                        column.base.as_str()
+                    ),
+                );
+                self.label(a_column.span, "declared here");
+            }
+        }
+        value
+    }
+
+    fn record(
+        &mut self,
+        decl: &'a ast::Decl,
+        r: &'a ast::Record,
+        sig: &'static Sig,
+    ) -> hir::Record {
+        self.ctx = Ctx::default();
+        let call = self.call(
+            r.name.span,
+            &r.args,
+            Span::new(r.name.span.start, r.args.span.end),
+            sig,
+        );
+        hir::Record {
+            span: decl.span,
+            name: r.name.name.clone(),
+            call,
+            from: froms(&r.from),
+        }
+    }
+
+    fn conditions_rules(&mut self, call: &hir::Call) {
+        for (field, lo, hi) in builtins::PLAUSIBLE {
+            let Some(e) = call.arg(field).and_then(|a| a.value.expr()) else {
+                continue;
+            };
+            let hir::ExprKind::Quantity {
+                value,
+                number,
+                unit,
+            } = &e.kind
+            else {
+                continue;
+            };
+            if *value <= 0.0 || (*value >= *lo && *value <= *hi) {
+                continue;
+            }
+            let written = value / builtins::unit_scale(*unit);
+            let fits: Vec<Unit> = Dim::Concentration
+                .units()
+                .iter()
+                .copied()
+                .filter(|u| {
+                    let v = written * builtins::unit_scale(*u);
+                    v >= *lo && v <= *hi
+                })
+                .collect();
+            let mut d = Diagnostic::warning(
+                codes::IMPLAUSIBLE_UNIT,
+                e.span,
+                format!(
+                    "`{field}: {number} {}` is outside the plausible range ({} to {})",
+                    unit.as_str(),
+                    molar(*lo),
+                    molar(*hi)
+                ),
+            );
+            if let [unit] = fits[..] {
+                let fixed = format!("{number} {}", unit.as_str());
+                d.message.push_str(&format!("; did you mean `{fixed}`?"));
+                d = d.with_fix(e.span, fixed);
+            }
+            self.diags.push(d);
+        }
+    }
+
+    fn sample_rules(&mut self, call: &hir::Call) {
+        let Some(ids) = call.arg("ids") else { return };
+        let n = ids.value.list().len();
+        if !matches!(ids.value.kind, hir::ValueKind::List(_)) {
+            return;
+        }
+        if n == 0 {
+            self.error(
+                codes::SAMPLE_IDS,
+                ids.value.span,
+                "`ids` needs at least one id column",
+            );
+        } else if n != 1 && call.word("level") == Some("transcripts") {
+            self.error(
+                codes::SAMPLE_IDS,
+                ids.value.span,
+                format!("`level: transcripts` needs exactly one id column, found {n}"),
+            );
+        }
+    }
+
+    fn site(&mut self, decl: &'a ast::Decl, site: &'a ast::Site) {
+        let c = &site.call;
+        let sig = match builtins::lookup(&c.name.name) {
+            Some(sig) if sig.kind == Kind::Windows => sig,
+            Some(sig) => {
+                self.error(
+                    codes::WRONG_CALL_KIND,
+                    c.name.span,
+                    format!(
+                        "`{}` is {}; write `site = windows(...)`",
+                        sig.name,
+                        sig.kind.describe()
+                    ),
+                );
+                return;
+            }
+            None => {
+                self.unknown(
+                    codes::UNKNOWN_FUNCTION,
+                    c.name.span,
+                    "function",
+                    &c.name.name,
+                    &["windows"],
+                    false,
+                );
+                return;
+            }
+        };
+        self.ctx = Ctx::default();
+        let call = self.call(c.name.span, &c.args, c.span, sig);
+        let Some(source) = call.arg("source").and_then(|a| a.value.call()) else {
+            return;
+        };
+        if let Some(mask) = source.arg("mask") {
+            if source.word("masked") != Some("drop") {
+                self.error(
+                    codes::MASK_NEEDS_DROP,
+                    mask.value.span,
+                    "`mask` names bases to skip and needs `masked: drop`",
+                );
+            }
+        }
+        let whole = |e: &hir::Expr| {
+            e.constant()
+                .filter(|v| *v >= 0.0 && v.fract() == 0.0)
+                .map(|v| v as u64)
+        };
+        let mut ok = true;
+        let length = call.arg("length").and_then(|a| {
+            let len = match &a.value.kind {
+                hir::ValueKind::Expr(e) => whole(e).map(Len::exact),
+                hir::ValueKind::Range(lo, hi) => Some(Len {
+                    min: whole(lo)?,
+                    max: whole(hi)?,
+                }),
+                _ => None,
+            };
+            ok &= len.is_some();
+            Some((len?, a.value.span))
+        });
+        let mut parts: Vec<hir::SitePart> = Vec::new();
+        let parts_arg = call.arg("parts");
+        if let Some(a) = parts_arg {
+            let mut seen: HashMap<&str, Span> = HashMap::new();
+            for v in a.value.list() {
+                let hir::ValueKind::PartSpec { name, len } = &v.kind else {
+                    ok = false;
+                    continue;
+                };
+                if let Some(first) = seen.insert(name, v.span) {
+                    self.error(
+                        codes::DUPLICATE_SITE_PART,
+                        v.span,
+                        format!("site part `{name}` is declared twice"),
+                    );
+                    self.label(first, "first declared here");
+                    ok = false;
+                }
+                parts.push(hir::SitePart {
+                    name: name.clone(),
+                    declared: *len,
+                    len: *len,
+                });
+            }
+            ok &= matches!(a.value.kind, hir::ValueKind::List(_));
+        }
+        if !ok {
+            return;
+        }
+        let sum = parts.iter().fold(Len::exact(0), |s, p| s.plus(p.declared));
+        let show = |l: Len| {
+            if l.min == l.max {
+                format!("{} nt", l.min)
+            } else {
+                format!("{} nt .. {} nt", l.min, l.max)
+            }
+        };
+        let len = match (length, parts_arg) {
+            (Some((len, _)), None) => len,
+            (None, Some(a)) => {
+                if let Some(p) = parts.iter().find(|p| p.declared.min != p.declared.max) {
+                    let message = format!(
+                        "`windows` needs `length`: part `{}` has a variable length",
+                        p.name
+                    );
+                    self.error(codes::MISSING_LENGTH, c.name.span, message);
+                    self.label(a.value.span, "the parts do not fix the window length");
+                    return;
+                }
+                sum
+            }
+            (None, None) => {
+                self.error(
+                    codes::MISSING_LENGTH,
+                    c.name.span,
+                    "`windows` needs `length` (or `parts` of fixed lengths)",
+                );
+                return;
+            }
+            (Some((len, span)), Some(a)) => {
+                if sum.max < len.min || sum.min > len.max {
+                    self.error(
+                        codes::PART_LENGTHS,
+                        span,
+                        format!(
+                            "the parts sum to {}, which cannot equal the window length {}",
+                            show(sum),
+                            show(len)
+                        ),
+                    );
+                    self.label(a.value.span, format!("these parts sum to {}", show(sum)));
+                    return;
+                }
+                for part in &mut parts {
+                    let d = part.declared;
+                    let (others_min, others_max) = (sum.min - d.min, sum.max - d.max);
+                    part.len = Len {
+                        min: d.min.max(len.min.saturating_sub(others_max)),
+                        max: d.max.min(len.max.saturating_sub(others_min)),
+                    };
+                }
+                Len {
+                    min: len.min.max(sum.min),
+                    max: len.max.min(sum.max),
+                }
+            }
+        };
+        let source_name = source.name;
+        let source_span = source.span;
+        self.site = Some(hir::Site {
+            span: decl.span,
+            call,
+            source: source_name,
+            len,
+            parts,
+            from: froms(&site.from),
+        });
+        // Check 18: the target kind fits the source.
+        for i in 0..self.targets.len() {
+            let t = &self.targets[i];
+            let gene_source = matches!(source_name, "mrna" | "cds" | "utr");
+            let needs = match t.kind {
+                hir::TargetKind::Gene if !gene_source => "`mrna`, `cds` or `utr`",
+                hir::TargetKind::Region if source_name != "genome" => "`genome`",
+                _ => continue,
+            };
+            let (span, message) = (
+                t.span,
+                format!(
+                    "a `{}` target needs the source {needs}, but the site uses `{source_name}`",
+                    t.kind.as_str()
+                ),
+            );
+            self.error(codes::TARGET_SOURCE, span, message);
+            self.label(source_span, "the source");
+        }
+    }
+
+    fn modify(
+        &mut self,
+        decl: &'a ast::Decl,
+        r: &'a ast::Record,
+        seen: &mut HashMap<usize, Span>,
+    ) -> Option<hir::Record> {
+        let record = self.record(decl, r, builtins::lookup("modify")?);
+        let oligo = match self.names.get(r.name.name.as_str()).copied() {
+            Some((DeclRef::Sequence(i), _)) if self.is_oligo(i) => i,
+            Some((d, span)) => {
+                let what = self.describe(d);
+                self.error(
+                    codes::MODIFY_NOT_OLIGO,
+                    r.name.span,
+                    format!("`modify` needs an oligo, but `{}` is {what}", r.name.name),
+                );
+                self.label(span, "declared here");
+                return None;
+            }
+            None => {
+                let names = self.decl_names(|d| matches!(d, DeclRef::Sequence(_)));
+                self.unknown(
+                    codes::UNKNOWN_NAME,
+                    r.name.span,
+                    "oligo",
+                    &r.name.name,
+                    &names,
+                    false,
+                );
+                return None;
+            }
+        };
+        if let Some(first) = seen.insert(oligo, r.name.span) {
+            self.error(
+                codes::DUPLICATE_MODIFY,
+                r.name.span,
+                format!(
+                    "`{}` already has a `modify`; write one per oligo",
+                    r.name.name
+                ),
+            );
+            self.label(first, "first `modify`");
+        }
+        let min_len = self
+            .ensure_seq(oligo, r.name.span)
+            .and_then(|s| s.len)
+            .map(|l| l.min);
+        let mut sites: HashMap<i64, Span> = HashMap::new();
+        if let Some(internal) = record.call.arg("internal") {
+            for m in internal.value.list() {
+                let Some(after) = m.call().and_then(|c| c.arg("after")) else {
+                    continue;
+                };
+                let Some(n) = after.value.expr().and_then(hir::Expr::constant) else {
+                    continue;
+                };
+                if let Some(first) = sites.insert(n as i64, m.span) {
+                    self.error(
+                        codes::MODIFICATION_SITE,
+                        m.span,
+                        format!("there is already a modification after base {n}; one per site"),
+                    );
+                    self.label(first, "the first one");
+                }
+                if let Some(min) = min_len.filter(|min| n >= *min as f64) {
+                    self.error(
+                        codes::MODIFICATION_POSITION,
+                        after.value.span,
+                        format!(
+                            "`after: {n}` must be below the minimum length of `{}`, {min} nt",
+                            r.name.name
+                        ),
+                    );
+                }
+            }
+        }
+        Some(record)
+    }
+
+    /// Measurements that a top-level `require` holds at 1 or below (for the `pool_limit` warning).
+    fn at_most_one(cond: &hir::Cond, out: &mut HashSet<usize>) {
+        match cond {
+            hir::Cond::And(a, b) => {
+                Self::at_most_one(a, out);
+                Self::at_most_one(b, out);
+            }
+            hir::Cond::Compare(l, op, r) => {
+                if let (
+                    hir::ExprKind::Ref {
+                        decl: DeclRef::Measure(m),
+                        ..
+                    },
+                    Some(v),
+                ) = (&l.kind, r.constant())
+                {
+                    let limit = match op {
+                        ast::CmpOp::Le | ast::CmpOp::Eq => v <= 1.0,
+                        ast::CmpOp::Lt => v <= 2.0,
+                        _ => false,
+                    };
+                    if limit {
+                        out.insert(*m);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn step(
+        &mut self,
+        s: &'a ast::Step,
+        last: bool,
+        at_most_one: &HashSet<usize>,
+    ) -> Option<hir::Step> {
+        let c = &s.call;
+        let sig = match builtins::lookup(&c.name.name) {
+            Some(sig) if sig.kind == Kind::Step => sig,
+            Some(sig) => {
+                self.error(
+                    codes::WRONG_CALL_KIND,
+                    c.name.span,
+                    format!(
+                        "`{}` is {}, not a select step",
+                        sig.name,
+                        sig.kind.describe()
+                    ),
+                );
+                return None;
+            }
+            None => {
+                let names = builtins::names(&[Kind::Step]);
+                self.unknown(
+                    codes::UNKNOWN_FUNCTION,
+                    c.name.span,
+                    "select step",
+                    &c.name.name,
+                    &names,
+                    false,
+                );
+                return None;
+            }
+        };
+        self.ctx = Ctx {
+            pre_selection: true,
+            ..Ctx::default()
+        };
+        let call = self.call(c.name.span, &c.args, c.span, sig);
+        let source = self.site.as_ref().map(|s| s.source);
+        let gene_source = source.is_none_or(|s| matches!(s, "mrna" | "cds" | "utr"));
+        match call.name {
+            "avoid_clusters" if source.is_some_and(|s| s != "genome") => self.error(
+                codes::STEP_SOURCE,
+                c.name.span,
+                format!(
+                    "`avoid_clusters` works on genome positions and needs the `genome` source; the site uses `{}`",
+                    source.unwrap_or("")
+                ),
+            ),
+            "isoform_coverage" => {
+                if !last {
+                    self.error(
+                        codes::ISOFORM_NOT_LAST,
+                        c.name.span,
+                        "`isoform_coverage` evaluates the final selection and must be the last step",
+                    );
+                }
+                if !gene_source {
+                    self.error(
+                        codes::STEP_SOURCE,
+                        c.name.span,
+                        format!(
+                            "`isoform_coverage` needs a gene source (`mrna`, `cds` or `utr`); the site uses `{}`",
+                            source.unwrap_or("")
+                        ),
+                    );
+                }
+            }
+            "take_evenly" | "take_uniform" => {
+                if call.arg("count").is_none() && call.arg("per_target").is_none() {
+                    self.error(
+                        codes::STEP_ARGUMENTS,
+                        c.name.span,
+                        format!("`{}` needs a count, `per_target`, or both", call.name),
+                    );
+                }
+                if let Some(by) = call.arg("by") {
+                    if let hir::ValueKind::Map(entries) = &by.value.kind {
+                        let positive = entries
+                            .iter()
+                            .any(|(_, v)| v.expr().and_then(hir::Expr::constant).is_none_or(|w| w > 0.0));
+                        if !positive {
+                            self.error(
+                                codes::STEP_ARGUMENTS,
+                                by.value.span,
+                                "`by` needs at least one measurement with a weight above 0",
+                            );
+                        }
+                    }
+                }
+            }
+            "order" => {
+                for key in call.args_named("key") {
+                    let hir::ValueKind::SortKey { measure, name, descending: true } = &key.value.kind else {
+                        continue;
+                    };
+                    let Slot::Done(m) = &self.measures[*measure] else { continue };
+                    if builtins::LOWER_IS_BETTER.contains(&m.call.name) {
+                        let message = format!(
+                            "`{name}` is a `{}` measurement, where lower is better; `descending` puts the worst first",
+                            m.call.name
+                        );
+                        self.diags.push(Diagnostic::warning(
+                            codes::DESCENDING_LOWER_BETTER,
+                            key.value.span,
+                            message,
+                        ));
+                    }
+                }
+            }
+            "pool_limit" => {
+                for m in call.args_named("m") {
+                    if let Some(hir::ExprKind::Ref { decl: DeclRef::Measure(i), name }) = m.value.expr().map(|e| &e.kind) {
+                        if at_most_one.contains(i) {
+                            self.diags.push(Diagnostic::warning(
+                                codes::POOL_LIMIT_NO_EFFECT,
+                                m.value.span,
+                                format!(
+                                    "a `require` already keeps `{name}` at 1 or below, so no unit has an off-target gene and `pool_limit` has no effect"
+                                ),
+                            ));
+                        }
+                    }
+                }
+            }
+            "cross_hybridization" => {
+                for pair in call.arg("allow").map_or(&[][..], |a| a.value.list()) {
+                    let Some(pair) = pair.call() else { continue };
+                    for a in &pair.args {
+                        self.allow_operand(a);
+                    }
+                }
+            }
+            _ => {}
+        }
+        Some(hir::Step {
+            call,
+            from: froms(&s.from),
+        })
+    }
+
+    /// Check 17: an `allow` operand is an oligo, or a part that is a `+` operand of an emitted oligo.
+    fn allow_operand(&mut self, arg: &hir::Arg) {
+        fn operands(e: &hir::Expr, out: &mut Vec<usize>) {
+            match &e.kind {
+                hir::ExprKind::Add(a, b) => {
+                    operands(a, out);
+                    operands(b, out);
+                }
+                hir::ExprKind::Ref {
+                    decl: DeclRef::Sequence(i),
+                    ..
+                } => out.push(*i),
+                _ => {}
+            }
+        }
+        let Some(hir::ExprKind::Ref {
+            decl: DeclRef::Sequence(i),
+            name,
+        }) = arg.value.expr().map(|e| &e.kind)
+        else {
+            return;
+        };
+        if self.is_oligo(*i) {
+            return;
+        }
+        let mut found = Vec::new();
+        for (j, (_, def, oligo)) in self.a_seqs.iter().enumerate() {
+            if let (true, true, Slot::Done(s)) = (
+                *oligo,
+                self.emitted.contains(def.name.name.as_str()),
+                &self.seqs[j],
+            ) {
+                operands(&s.expr, &mut found);
+            }
+        }
+        if !found.contains(i) {
+            self.error(
+                codes::BAD_ALLOW_PAIR,
+                arg.value.span,
+                format!(
+                    "part `{name}` is not a `+` operand of an emitted oligo, so its place in an oligo is unknown; name an oligo or such a part"
+                ),
+            );
+        }
+    }
+
+    fn numeric_measures(&mut self) -> String {
+        let mut names = Vec::new();
+        for i in 0..self.measures.len() {
+            if let Some(m) = self.ensure_measure(i, Span::default()) {
+                if m.ty.is_numeric() {
+                    names.push(m.name.clone());
+                }
+            }
+        }
+        format!("[{}]", names.join(", "))
+    }
+
+    pub fn default_text(&mut self, req: builtins::Req) -> Option<String> {
+        match req {
+            builtins::Req::Default(text) => Some(text.to_string()),
+            builtins::Req::DefaultNumericMeasures => Some(self.numeric_measures()),
+            _ => None,
+        }
+    }
+}
+
+fn molar(v: f64) -> String {
+    let (scaled, unit) = if v >= 1.0 {
+        (v, "M")
+    } else if v >= 1e-3 {
+        (v * 1e3, "mM")
+    } else if v >= 1e-6 {
+        (v * 1e6, "uM")
+    } else {
+        (v * 1e9, "nM")
+    };
+    format!("{} {unit}", (scaled * 1e6).round() / 1e6)
+}
+
+pub(crate) fn article(ty: &Type) -> String {
+    match ty {
+        Type::Int | Type::Enum | Type::Error => format!("an {ty}"),
+        Type::Conditions => "a `conditions` name".into(),
+        _ => format!("a {ty}"),
+    }
+}
+
+/// The result of checking one file.
+pub struct Checked {
+    /// Errors and warnings, in source order.
+    pub diagnostics: Vec<Diagnostic>,
+    /// The resolved protocol; `None` when there is an error.
+    pub protocol: Option<hir::Protocol>,
+    /// Defaulted arguments, for `fmt --explicit`.
+    pub(crate) inserts: Vec<Insert>,
+}
+
+/// Checks a file that parsed without errors and passed `check_structure`.
+pub fn check(file: &ast::File) -> Checked {
+    let mut c = Checker {
+        diags: Vec::new(),
+        names: HashMap::new(),
+        a_seqs: Vec::new(),
+        a_measures: Vec::new(),
+        targets: Vec::new(),
+        tables: Vec::new(),
+        unbound: Vec::new(),
+        reported_unbound: HashSet::new(),
+        conditions: Vec::new(),
+        samples: Vec::new(),
+        site: None,
+        seqs: Vec::new(),
+        measures: Vec::new(),
+        order: Vec::new(),
+        used: HashSet::new(),
+        stack: Vec::new(),
+        deps: vec![Deps::default()],
+        ctx: Ctx::default(),
+        in_default: 0,
+        inserts: Vec::new(),
+        emitted: HashSet::new(),
+    };
+    let protocol = c.run(file);
+    let mut diagnostics = c.diags;
+    diagnostics.sort_by_key(|d| (d.span.start, d.span.end));
+    let ok = !upl_syntax::diagnostic::has_errors(&diagnostics);
+    Checked {
+        diagnostics,
+        protocol: protocol.filter(|_| ok),
+        inserts: c.inserts,
+    }
+}
+
+impl<'a> Checker<'a> {
+    fn run(&mut self, file: &'a ast::File) -> Option<hir::Protocol> {
+        // Pass 1: the protocol namespace.
+        let mut counts = [0usize; 3];
+        let mut a_tables = Vec::new();
+        let mut a_conditions = Vec::new();
+        let mut a_samples = Vec::new();
+        for decl in &file.decls {
+            match &decl.kind {
+                DeclKind::Table(t) => {
+                    self.register(&t.name, DeclRef::Table(counts[0]));
+                    counts[0] += 1;
+                    a_tables.push((decl, t));
+                }
+                DeclKind::Conditions(r) => {
+                    self.register(&r.name, DeclRef::Conditions(counts[1]));
+                    counts[1] += 1;
+                    a_conditions.push((decl, r));
+                }
+                DeclKind::Sample(r) => {
+                    self.register(&r.name, DeclRef::Sample(counts[2]));
+                    counts[2] += 1;
+                    a_samples.push((decl, r));
+                }
+                DeclKind::Part(d) | DeclKind::Oligo(d) => {
+                    self.register(&d.name, DeclRef::Sequence(self.a_seqs.len()));
+                    self.a_seqs
+                        .push((decl, d, matches!(decl.kind, DeclKind::Oligo(_))));
+                    self.seqs.push(Slot::Todo);
+                }
+                DeclKind::Measure(m) => {
+                    self.register(&m.name, DeclRef::Measure(self.a_measures.len()));
+                    self.a_measures.push((decl, m));
+                    self.measures.push(Slot::Todo);
+                }
+                DeclKind::Emit(e) => self.emitted.extend(e.names.iter().map(|n| n.name.as_str())),
+                _ => {}
+            }
+        }
+        let find = |want: &str| file.decls.iter().find(|d| d.kind.keyword() == want);
+
+        // Pass 2: tables, targets, records, site.
+        for (decl, t) in &a_tables {
+            self.table(decl, t);
+        }
+        if let Some(DeclKind::Targets(t)) = find("targets").map(|d| &d.kind) {
+            self.targets(t);
+        }
+        let conditions_sig = builtins::lookup("conditions")?;
+        for (decl, r) in &a_conditions {
+            let record = self.record(decl, r, conditions_sig);
+            self.conditions_rules(&record.call);
+            self.conditions.push(record);
+        }
+        let sample_sig = builtins::lookup("sample")?;
+        for (decl, r) in &a_samples {
+            let record = self.record(decl, r, sample_sig);
+            self.sample_rules(&record.call);
+            self.samples.push(record);
+        }
+        let mut order: Vec<Item> = (0..self.tables.len())
+            .map(|i| Item::Decl(DeclRef::Table(i)))
+            .chain((0..self.conditions.len()).map(|i| Item::Decl(DeclRef::Conditions(i))))
+            .chain((0..self.samples.len()).map(|i| Item::Decl(DeclRef::Sample(i))))
+            .collect();
+        order.push(Item::Site);
+        let site_decl = find("site");
+        if let Some((decl, DeclKind::Site(s))) = site_decl.map(|d| (d, &d.kind)) {
+            self.site(decl, s);
+        }
+
+        // Pass 3: parts, oligos and measurements, each after what it reads.
+        for i in 0..self.a_seqs.len() {
+            self.ensure_seq(i, self.a_seqs[i].1.name.span);
+        }
+        for i in 0..self.a_measures.len() {
+            self.ensure_measure(i, self.a_measures[i].1.name.span);
+        }
+        order.append(&mut self.order);
+
+        // Pass 4: modify, require, select, emit, summary.
+        let mut modifications = Vec::new();
+        let mut modified = HashMap::new();
+        for decl in &file.decls {
+            if let DeclKind::Modify(r) = &decl.kind {
+                if let Some(m) = self.modify(decl, r, &mut modified) {
+                    order.push(Item::Modify(modifications.len()));
+                    modifications.push(m);
+                }
+            }
+        }
+        let mut requires = Vec::new();
+        let mut at_most_one = HashSet::new();
+        for decl in &file.decls {
+            if let DeclKind::Require(r) = &decl.kind {
+                self.ctx = Ctx {
+                    cond: true,
+                    pre_selection: true,
+                    allow_index: false,
+                };
+                self.deps.push(Deps::default());
+                let cond = self.cond(&r.cond);
+                let deps = self.deps.pop().unwrap_or_default();
+                Self::at_most_one(&cond, &mut at_most_one);
+                order.push(Item::Require(requires.len()));
+                requires.push(hir::Require {
+                    span: decl.span,
+                    cond,
+                    reads: deps.reads,
+                    from: froms(&r.from),
+                });
+            }
+        }
+        let mut select = None;
+        if let Some(DeclKind::Select(s)) = find("select").map(|d| &d.kind) {
+            let mut steps = Vec::new();
+            for (i, step) in s.steps.iter().enumerate() {
+                steps.extend(self.step(step, i + 1 == s.steps.len(), &at_most_one));
+            }
+            order.push(Item::Select);
+            select = Some(steps);
+        }
+        self.ctx = Ctx::default();
+        let mut emit = Vec::new();
+        let emit_decl = find("emit");
+        if let Some(DeclKind::Emit(e)) = emit_decl.map(|d| &d.kind) {
+            let mut seen: HashMap<&str, Span> = HashMap::new();
+            for n in &e.names {
+                match self.names.get(n.name.as_str()).copied() {
+                    Some((DeclRef::Sequence(i), _)) if self.is_oligo(i) => {
+                        if let Some(first) = seen.insert(&n.name, n.span) {
+                            self.error(
+                                codes::DUPLICATE_EMIT,
+                                n.span,
+                                format!("`{}` is emitted twice", n.name),
+                            );
+                            self.label(first, "first emitted here");
+                        } else {
+                            emit.push(i);
+                        }
+                    }
+                    Some((d, span)) => {
+                        let what = self.describe(d);
+                        let hint = if matches!(d, DeclRef::Sequence(_)) {
+                            "; declare it with `oligo` to synthesise it"
+                        } else {
+                            ""
+                        };
+                        self.error(
+                            codes::EMIT_NOT_OLIGO,
+                            n.span,
+                            format!("`emit` names oligos, but `{}` is {what}{hint}", n.name),
+                        );
+                        self.label(span, "declared here");
+                    }
+                    None => {
+                        let names = self.decl_names(|d| matches!(d, DeclRef::Sequence(_)));
+                        self.unknown(codes::UNKNOWN_NAME, n.span, "oligo", &n.name, &names, false);
+                    }
+                }
+            }
+            for (_, def, oligo) in self.a_seqs.clone() {
+                if oligo && !self.emitted.contains(def.name.name.as_str()) {
+                    let mut names: Vec<&str> = e.names.iter().map(|n| n.name.as_str()).collect();
+                    names.push(&def.name.name);
+                    self.error(
+                        codes::OLIGO_NOT_EMITTED,
+                        def.name.span,
+                        format!(
+                            "oligo `{}` is not named by `emit`; emit it, or declare it with `part`",
+                            def.name.name
+                        ),
+                    );
+                    let end = e.names.last().map_or(Span::default(), |n| n.span);
+                    self.label(end, format!("`emit {}` would emit it", names.join(", ")));
+                }
+            }
+            order.push(Item::Emit);
+        }
+        let summary_sig = builtins::lookup("summary")?;
+        let summary_decl = find("summary");
+        let summary = match summary_decl.map(|d| (d, &d.kind)) {
+            Some((decl, DeclKind::Summary(s))) => {
+                let head = Span::new(decl.span.start, decl.span.start + "summary".len());
+                self.call(head, &s.args, decl.span, summary_sig)
+            }
+            _ => {
+                let empty = ast::Args {
+                    span: Span::default(),
+                    args: Vec::new(),
+                };
+                self.in_default += 1;
+                let call = self.call(Span::default(), &empty, Span::default(), summary_sig);
+                self.in_default -= 1;
+                call
+            }
+        };
+        order.push(Item::Summary);
+
+        // Unused declarations.
+        for (name, (decl, span)) in self.names.clone() {
+            if self.used.contains(&decl) {
+                continue;
+            }
+            let (code, message) = match decl {
+                DeclRef::Measure(_) => (
+                    codes::UNUSED_MEASURE,
+                    format!("measurement `{name}` is read by no `require`, select step or measurement and is not in `summary(columns:)`"),
+                ),
+                DeclRef::Sequence(i) if !self.is_oligo(i) => (
+                    codes::UNUSED_PART,
+                    format!("part `{name}` is read by no oligo, part or measurement"),
+                ),
+                DeclRef::Table(_) => (codes::UNUSED_TABLE, format!("no expression reads table `{name}`")),
+                DeclRef::Sample(_) => (
+                    codes::UNUSED_SAMPLE,
+                    format!("sample `{name}` has no effect: no `mapped_genes` names it in `expression:`"),
+                ),
+                _ => continue,
+            };
+            self.diags.push(Diagnostic::warning(code, span, message));
+        }
+
+        let done = |slot: Slot<hir::Sequence>| match slot {
+            Slot::Done(s) => Some(s),
+            _ => None,
+        };
+        let sequences: Option<Vec<_>> = std::mem::take(&mut self.seqs)
+            .into_iter()
+            .map(done)
+            .collect();
+        let measures: Option<Vec<_>> = std::mem::take(&mut self.measures)
+            .into_iter()
+            .map(|slot| match slot {
+                Slot::Done(m) => Some(m),
+                _ => None,
+            })
+            .collect();
+        let header = file.protocol.as_ref()?;
+        let DeclKind::Reference(reference) = &find("reference")?.kind else {
+            return None;
+        };
+        emit_decl?;
+        Some(hir::Protocol {
+            name: header.name.name.clone(),
+            description: header.description.as_ref().map(|d| d.value.clone()),
+            reference: hir::Reference {
+                name: reference.name.text().to_string(),
+                from: froms(&reference.from),
+            },
+            targets: std::mem::take(&mut self.targets),
+            tables: std::mem::take(&mut self.tables),
+            conditions: std::mem::take(&mut self.conditions),
+            samples: std::mem::take(&mut self.samples),
+            site: self.site.take()?,
+            sequences: sequences?,
+            modifications,
+            measures: measures?,
+            requires,
+            select,
+            emit,
+            summary,
+            summary_written: summary_decl.is_some(),
+            order,
+        })
+    }
+}

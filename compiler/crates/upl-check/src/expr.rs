@@ -1,0 +1,1435 @@
+//! Calls against the signature table, argument values, expressions and conditions.
+
+use crate::builtins::{self, Bound, Dim, Kind, MapKey, MeasureOf, Param, Req, Res, Sig, Ty};
+use crate::check::{article, froms, Checker};
+use crate::codes;
+use crate::explicit::{parse_arg, Insert};
+use crate::hir::{self, DeclRef, Expr, ExprKind, Len, Type, Value, ValueKind};
+use crate::util::check_pattern;
+use std::collections::HashMap;
+use upl_syntax::ast::{self, Unit};
+use upl_syntax::{Diagnostic, Span};
+
+fn error_value(span: Span) -> Value {
+    Value {
+        span,
+        ty: Type::Error,
+        kind: ValueKind::Expr(Expr::error(span)),
+    }
+}
+
+fn plain(span: Span, ty: Type, kind: ExprKind) -> Expr {
+    Expr {
+        span,
+        ty,
+        len: None,
+        index_dependent: false,
+        sense: false,
+        kind,
+    }
+}
+
+/// How a value is written, for "expected X, found Y".
+fn form(v: &ast::Value) -> &'static str {
+    match &v.kind {
+        ast::ValueKind::Range { .. } => "a range",
+        ast::ValueKind::PartSpec { .. } => "a part specification",
+        ast::ValueKind::SortKey { .. } => "a sort key",
+        ast::ValueKind::List(_) => "a list",
+        ast::ValueKind::Map(_) => "a map",
+        ast::ValueKind::Expr(e) => match &e.kind {
+            ast::ExprKind::Name(_) => "a name",
+            ast::ExprKind::Site => "`site`",
+            ast::ExprKind::Call(_) => "a call",
+            ast::ExprKind::Str(_) => "a string",
+            ast::ExprKind::Number(_) => "a number",
+            ast::ExprKind::Quantity(_) => "a quantity",
+            _ => "an expression",
+        },
+    }
+}
+
+fn unit_suffix(ty: &Type) -> &'static str {
+    match ty {
+        Type::Quantity(Dim::Length) => " nt",
+        Type::Quantity(Dim::Temperature) => " C",
+        Type::Quantity(Dim::Concentration) => " M",
+        Type::Quantity(Dim::Energy) => " kcal/mol",
+        _ => "",
+    }
+}
+
+impl Checker<'_> {
+    // -----------------------------------------------------------------------------------------
+    // Calls
+
+    /// Matches the arguments of a call against its signature; fills in the defaults.
+    pub fn call(
+        &mut self,
+        name_span: Span,
+        args: &ast::Args,
+        span: Span,
+        sig: &'static Sig,
+    ) -> hir::Call {
+        let positional: Vec<usize> = (0..sig.params.len())
+            .filter(|i| sig.params[*i].positional)
+            .collect();
+        let mut slots: Vec<Vec<&ast::Arg>> = vec![Vec::new(); sig.params.len()];
+        let mut next = 0;
+        for arg in &args.args {
+            match &arg.name {
+                None => match positional.get(next) {
+                    Some(&pi) => {
+                        slots[pi].push(arg);
+                        if !sig.params[pi].variadic {
+                            next += 1;
+                        }
+                    }
+                    None => {
+                        let named: Vec<&str> = sig
+                            .params
+                            .iter()
+                            .filter(|p| !p.positional)
+                            .map(|p| p.name)
+                            .collect();
+                        let hint = if named.is_empty() {
+                            String::new()
+                        } else {
+                            format!(
+                                "; its other arguments are named: `{}:`",
+                                named.join(":`, `")
+                            )
+                        };
+                        self.error(
+                            codes::TOO_MANY_POSITIONAL,
+                            arg.span,
+                            format!(
+                                "`{}` takes {} positional argument{}{hint}",
+                                sig.name,
+                                positional.len(),
+                                if positional.len() == 1 { "" } else { "s" }
+                            ),
+                        );
+                    }
+                },
+                Some(id) => match sig.params.iter().position(|p| p.name == id.name) {
+                    None => {
+                        let names: Vec<&str> = sig.params.iter().map(|p| p.name).collect();
+                        let what = format!("argument of `{}`", sig.name);
+                        self.unknown(
+                            codes::UNKNOWN_ARGUMENT,
+                            id.span,
+                            &what,
+                            &id.name,
+                            &names,
+                            false,
+                        );
+                    }
+                    Some(pi) => {
+                        if let Some(first) = slots[pi].first() {
+                            let first = first.span;
+                            self.error(
+                                codes::DUPLICATE_ARGUMENT,
+                                id.span,
+                                format!("`{}` is given twice", id.name),
+                            );
+                            self.label(first, "first given here");
+                        } else {
+                            slots[pi].push(arg);
+                        }
+                    }
+                },
+            }
+        }
+        let mut out = Vec::new();
+        for (p, given) in sig.params.iter().zip(slots) {
+            if given.is_empty() {
+                if p.req == Req::Required {
+                    let message = if p.positional {
+                        format!(
+                            "`{}` needs {} as its {}argument (`{}`)",
+                            sig.name,
+                            p.ty.describe(),
+                            if positional.first().map(|i| sig.params[*i].name) == Some(p.name) {
+                                "first "
+                            } else {
+                                "next positional "
+                            },
+                            p.name
+                        )
+                    } else {
+                        format!(
+                            "`{}` needs the argument `{}:` ({}); it has no default",
+                            sig.name,
+                            p.name,
+                            p.ty.describe()
+                        )
+                    };
+                    self.error(codes::MISSING_ARGUMENT, name_span, message);
+                } else if let Some(text) = self.default_text(p.req) {
+                    let arg = parse_arg(p.name, &text);
+                    if self.in_default == 0 {
+                        self.inserts.push(Insert {
+                            args: args.span,
+                            name: p.name,
+                            text,
+                        });
+                    }
+                    self.in_default += 1;
+                    let value = self.value(&arg.value, &p.ty, p.name);
+                    self.in_default -= 1;
+                    out.push(hir::Arg {
+                        name: p.name,
+                        positional: false,
+                        value,
+                        defaulted: true,
+                        from: Vec::new(),
+                    });
+                }
+                continue;
+            }
+            for arg in given {
+                let before = self.diags.len();
+                let value = self.value(&arg.value, &p.ty, p.name);
+                if let (Some(b), true) = (p.bound, self.diags.len() == before) {
+                    self.bound(&value, b, p);
+                }
+                out.push(hir::Arg {
+                    name: p.name,
+                    positional: arg.name.is_none(),
+                    value,
+                    defaulted: false,
+                    from: froms(&arg.from),
+                });
+            }
+        }
+        hir::Call {
+            span,
+            name: sig.name,
+            kind: sig.kind,
+            args: out,
+        }
+    }
+
+    fn bound(&mut self, value: &Value, b: Bound, p: &Param) {
+        match &value.kind {
+            ValueKind::Expr(e) => {
+                let Some(v) = e.constant() else { return };
+                let below = v < b.lo || (b.open_lo && v == b.lo);
+                if !(below || v > b.hi) {
+                    return;
+                }
+                let unit = unit_suffix(&e.ty);
+                let rule = match (b.open_lo, b.hi.is_finite()) {
+                    (false, false) => format!("at least {}{unit}", b.lo),
+                    (true, false) => format!("above {}{unit}", b.lo),
+                    (false, true) => format!("between {}{unit} and {}{unit}", b.lo, b.hi),
+                    (true, true) => format!("above {}{unit} and at most {}{unit}", b.lo, b.hi),
+                };
+                self.error(
+                    codes::OUT_OF_BOUNDS,
+                    e.span,
+                    format!("`{}` must be {rule}, found `{}`", p.name, e.text()),
+                );
+            }
+            ValueKind::Range(lo, hi) => {
+                for e in [lo, hi] {
+                    let v = Value {
+                        span: e.span,
+                        ty: e.ty.clone(),
+                        kind: ValueKind::Expr(e.clone()),
+                    };
+                    self.bound(&v, b, p);
+                }
+            }
+            ValueKind::List(items) => items.iter().for_each(|v| self.bound(v, b, p)),
+            ValueKind::Map(entries) => entries.iter().for_each(|(_, v)| self.bound(v, b, p)),
+            _ => {}
+        }
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Values
+
+    fn mismatch(&mut self, v: &ast::Value, ty: &Ty, what: &str) -> Value {
+        self.error(
+            codes::TYPE_MISMATCH,
+            v.span,
+            format!("`{what}` takes {}, found {}", ty.describe(), form(v)),
+        );
+        error_value(v.span)
+    }
+
+    fn of_expr(e: Expr) -> Value {
+        Value {
+            span: e.span,
+            ty: e.ty.clone(),
+            kind: ValueKind::Expr(e),
+        }
+    }
+
+    /// Checks one argument value against the type of its parameter.
+    pub fn value(&mut self, v: &ast::Value, ty: &Ty, what: &str) -> Value {
+        let expr = match &v.kind {
+            ast::ValueKind::Expr(e) => Some(e),
+            _ => None,
+        };
+        let name = expr.and_then(|e| match &e.kind {
+            ast::ExprKind::Name(n) => Some(n.as_str()),
+            _ => None,
+        });
+        match (ty, &v.kind) {
+            (Ty::Seq, _) => {
+                let Some(e) = expr else {
+                    return self.mismatch(v, ty, what);
+                };
+                let x = self.expr(e, true);
+                if !matches!(x.ty, Type::Seq | Type::Error) {
+                    self.error(
+                        codes::TYPE_MISMATCH,
+                        e.span,
+                        format!("`{what}` takes a sequence, found {}", article(&x.ty)),
+                    );
+                    return error_value(v.span);
+                }
+                Self::of_expr(x)
+            }
+            (Ty::Int | Ty::Float | Ty::Qty(_), _) => {
+                let Some(e) = expr else {
+                    return self.mismatch(v, ty, what);
+                };
+                let want = match ty {
+                    Ty::Int => Type::Int,
+                    Ty::Float => Type::Float,
+                    Ty::Qty(d) => Type::Quantity(*d),
+                    _ => Type::Error,
+                };
+                let x = self.expr(e, false);
+                self.coerce(&x, &want, what);
+                Self::of_expr(x)
+            }
+            (Ty::Str | Ty::Bases | Ty::Pattern, _) => {
+                let Some(ast::ExprKind::Str(s)) = expr.map(|e| &e.kind) else {
+                    return self.mismatch(v, ty, what);
+                };
+                match ty {
+                    Ty::Bases => {
+                        let distinct = s.chars().all(|c| s.matches(c).count() == 1);
+                        if s.is_empty() || !s.chars().all(|c| "ACGT".contains(c)) || !distinct {
+                            self.error(
+                                codes::BAD_BASES,
+                                v.span,
+                                format!("`{what}` is a string of distinct bases from `ACGT`, found \"{s}\""),
+                            );
+                        }
+                    }
+                    Ty::Pattern => {
+                        if let Err(e) = check_pattern(s) {
+                            let code = if e.reversed {
+                                codes::PATTERN_REPEAT
+                            } else {
+                                codes::BAD_PATTERN
+                            };
+                            let start = (v.span.start + 1 + e.start).min(v.span.end);
+                            let end = (v.span.start + 1 + e.end).min(v.span.end).max(start);
+                            self.error(
+                                code,
+                                Span::new(start, end),
+                                format!("invalid base pattern: {}", e.message),
+                            );
+                        }
+                    }
+                    _ => {}
+                }
+                Self::of_expr(plain(v.span, Type::Str, ExprKind::Str(s.clone())))
+            }
+            (Ty::Enum(words), _) => {
+                let Some(n) = name else {
+                    return self.mismatch(v, ty, what);
+                };
+                if !words.contains(&n) {
+                    let what = format!("value of `{what}`");
+                    self.unknown(codes::UNKNOWN_WORD, v.span, &what, n, words, false);
+                    return error_value(v.span);
+                }
+                Self::of_expr(plain(v.span, Type::Enum, ExprKind::Word(n.to_string())))
+            }
+            (Ty::List(t), ast::ValueKind::List(items)) => {
+                let items: Vec<Value> = items.iter().map(|i| self.value(i, t, what)).collect();
+                let elem = items.first().map_or(Type::Error, |i| i.ty.clone());
+                Value {
+                    span: v.span,
+                    ty: Type::List(Box::new(elem), None),
+                    kind: ValueKind::List(items),
+                }
+            }
+            (Ty::Range(t), ast::ValueKind::Range { start, end }) => {
+                let want = match t {
+                    Ty::Int => Type::Int,
+                    Ty::Float => Type::Float,
+                    Ty::Qty(d) => Type::Quantity(*d),
+                    _ => Type::Error,
+                };
+                let lo = self.expr(start, false);
+                self.coerce(&lo, &want, what);
+                let hi = self.expr(end, false);
+                self.coerce(&hi, &want, what);
+                self.reversed(&lo, &hi, v.span);
+                Value {
+                    span: v.span,
+                    ty: Type::Range(Box::new(want)),
+                    kind: ValueKind::Range(lo, hi),
+                }
+            }
+            (Ty::OrRange(t), ast::ValueKind::Range { .. }) => self.value(v, &Ty::Range(t), what),
+            (Ty::OrRange(t), _) => self.value(v, t, what),
+            (Ty::Map(key, t), ast::ValueKind::Map(entries)) => {
+                let mut seen: HashMap<&str, Span> = HashMap::new();
+                let mut out = Vec::new();
+                for entry in entries {
+                    let k = entry.key.text();
+                    let k_span = entry.key.span();
+                    if let Some(first) = seen.insert(k, k_span) {
+                        self.error(
+                            codes::DUPLICATE_KEY,
+                            k_span,
+                            format!("key `{k}` is given twice"),
+                        );
+                        self.label(first, "first given here");
+                    }
+                    match key {
+                        MapKey::Target => {
+                            if !self.targets.iter().any(|t| t.name == k) {
+                                let names: Vec<String> =
+                                    self.targets.iter().map(|t| t.name.clone()).collect();
+                                let names: Vec<&str> = names.iter().map(String::as_str).collect();
+                                let quoted = matches!(entry.key, ast::Name::Str(_));
+                                self.unknown(
+                                    codes::UNKNOWN_TARGET,
+                                    k_span,
+                                    "target",
+                                    k,
+                                    &names,
+                                    quoted,
+                                );
+                            }
+                        }
+                        MapKey::Measure => {
+                            self.measure_ref(k, k_span, MeasureOf::Numeric);
+                        }
+                    }
+                    out.push((k.to_string(), self.value(&entry.value, t, what)));
+                }
+                let elem = out.first().map_or(Type::Error, |(_, v)| v.ty.clone());
+                Value {
+                    span: v.span,
+                    ty: Type::Map(Box::new(elem)),
+                    kind: ValueKind::Map(out),
+                }
+            }
+            (Ty::AnyList, _) => {
+                let Some(e) = expr else {
+                    return self.mismatch(v, ty, what);
+                };
+                let x = self.expr(e, false);
+                if !matches!(x.ty, Type::List(..) | Type::Error) {
+                    self.error(
+                        codes::TYPE_MISMATCH,
+                        e.span,
+                        format!(
+                            "`{what}` takes a list (a table list column), found {}",
+                            article(&x.ty)
+                        ),
+                    );
+                    return error_value(v.span);
+                }
+                Self::of_expr(x)
+            }
+            (Ty::Conditions | Ty::Sample, _) => {
+                let Some(n) = name else {
+                    return self.mismatch(v, ty, what);
+                };
+                let Some(decl) = self.lookup(n, v.span) else {
+                    return error_value(v.span);
+                };
+                let (ok, t) = match (ty, decl) {
+                    (Ty::Conditions, DeclRef::Conditions(_)) => (true, Type::Conditions),
+                    (Ty::Sample, DeclRef::Sample(_)) => (true, Type::Sample),
+                    _ => (false, Type::Error),
+                };
+                if !ok {
+                    self.wrong_kind(n, decl, v.span, &ty.describe());
+                    return error_value(v.span);
+                }
+                self.read(decl, false, n, v.span);
+                Self::of_expr(plain(
+                    v.span,
+                    t,
+                    ExprKind::Ref {
+                        decl,
+                        name: n.to_string(),
+                    },
+                ))
+            }
+            (Ty::Measure(of), _) => {
+                let Some(n) = name else {
+                    return self.mismatch(v, ty, what);
+                };
+                Self::of_expr(self.measure_ref(n, v.span, *of))
+            }
+            (Ty::SeqName, _) => {
+                let Some(n) = name else {
+                    return self.mismatch(v, ty, what);
+                };
+                match self.lookup(n, v.span) {
+                    Some(DeclRef::Sequence(i)) => {
+                        let mut x = self.seq_ref(i, n, v.span);
+                        if x.ty == Type::Seq {
+                            x.ty = Type::SeqName;
+                        }
+                        Self::of_expr(x)
+                    }
+                    Some(decl) => {
+                        self.wrong_kind(n, decl, v.span, "the name of an oligo or part");
+                        error_value(v.span)
+                    }
+                    None => error_value(v.span),
+                }
+            }
+            (Ty::SortKey, ast::ValueKind::SortKey { name, direction }) => {
+                let x = self.measure_ref(&name.name, name.span, MeasureOf::Numeric);
+                let ExprKind::Ref {
+                    decl: DeclRef::Measure(measure),
+                    ..
+                } = x.kind
+                else {
+                    return error_value(v.span);
+                };
+                Value {
+                    span: v.span,
+                    ty: Type::SortKey,
+                    kind: ValueKind::SortKey {
+                        measure,
+                        name: name.name.clone(),
+                        descending: *direction == ast::Direction::Descending,
+                    },
+                }
+            }
+            (Ty::PartSpec, ast::ValueKind::PartSpec { name, min, max }) => {
+                let mut length = |q: &ast::Quantity| {
+                    if q.unit != Unit::Nt {
+                        self.error(
+                            codes::WRONG_DIMENSION,
+                            q.span,
+                            format!(
+                                "the length of part `{}` is in `nt`, found `{}`",
+                                name.name,
+                                q.unit.as_str()
+                            ),
+                        );
+                        return None;
+                    }
+                    self.int(&q.number).map(|v| v as u64)
+                };
+                let lo = length(min);
+                let hi = match max {
+                    Some(q) => length(q),
+                    None => lo,
+                };
+                let (Some(lo), Some(hi)) = (lo, hi) else {
+                    return error_value(v.span);
+                };
+                if lo > hi {
+                    self.error(
+                        codes::REVERSED_RANGE,
+                        v.span,
+                        format!(
+                            "the length range of part `{}` is reversed: {lo} nt is above {hi} nt",
+                            name.name
+                        ),
+                    );
+                    return error_value(v.span);
+                }
+                Value {
+                    span: v.span,
+                    ty: Type::PartSpec,
+                    kind: ValueKind::PartSpec {
+                        name: name.name.clone(),
+                        len: Len { min: lo, max: hi },
+                    },
+                }
+            }
+            (Ty::Call(names), _) => {
+                let Some(ast::ExprKind::Call(c)) = expr.map(|e| &e.kind) else {
+                    return self.mismatch(v, ty, what);
+                };
+                match builtins::lookup(&c.name.name) {
+                    Some(sig) if names.contains(&sig.name) => {
+                        let call = self.call(c.name.span, &c.args, c.span, sig);
+                        Self::of_expr(plain(
+                            v.span,
+                            Type::Call(sig.name),
+                            ExprKind::Call(Box::new(call)),
+                        ))
+                    }
+                    Some(sig) if sig.kind == Kind::Measurement => {
+                        self.measurement_call(sig, c.name.span);
+                        error_value(v.span)
+                    }
+                    Some(sig) => {
+                        self.error(
+                            codes::WRONG_CALL_KIND,
+                            c.name.span,
+                            format!(
+                                "`{what}` takes {}; `{}` is {}",
+                                ty.describe(),
+                                sig.name,
+                                sig.kind.describe()
+                            ),
+                        );
+                        error_value(v.span)
+                    }
+                    None => {
+                        self.unknown(
+                            codes::UNKNOWN_FUNCTION,
+                            c.name.span,
+                            "function",
+                            &c.name.name,
+                            names,
+                            false,
+                        );
+                        error_value(v.span)
+                    }
+                }
+            }
+            (Ty::Either(a, b), kind) => {
+                let fits = |t: &Ty| match (t, kind) {
+                    (Ty::Enum(_), _) => name.is_some(),
+                    (Ty::List(_), ast::ValueKind::List(_)) => true,
+                    (Ty::Call(_), ast::ValueKind::Expr(e)) => {
+                        matches!(e.kind, ast::ExprKind::Call(_))
+                    }
+                    _ => false,
+                };
+                if fits(a) {
+                    self.value(v, a, what)
+                } else if fits(b) {
+                    self.value(v, b, what)
+                } else {
+                    self.mismatch(v, ty, what)
+                }
+            }
+            _ => self.mismatch(v, ty, what),
+        }
+    }
+
+    fn reversed(&mut self, lo: &Expr, hi: &Expr, span: Span) {
+        if let (Some(a), Some(b)) = (lo.constant(), hi.constant()) {
+            if a > b && lo.ty == hi.ty {
+                self.error(
+                    codes::REVERSED_RANGE,
+                    span,
+                    format!(
+                        "the range is reversed: `{}` is above `{}`",
+                        lo.text(),
+                        hi.text()
+                    ),
+                );
+            }
+        }
+    }
+
+    /// Reports a scalar of the wrong type or unit for `want`.
+    fn coerce(&mut self, e: &Expr, want: &Type, what: &str) {
+        let literal = e.literal();
+        let percent = matches!(
+            literal.map(|l| &l.kind),
+            Some(ExprKind::Quantity {
+                unit: Unit::Percent,
+                ..
+            })
+        );
+        match (want, &e.ty) {
+            (_, Type::Error) | (Type::Float, Type::Int | Type::Float) | (Type::Int, Type::Int) => {}
+            (Type::Quantity(d), Type::Quantity(x)) if d == x => {}
+            (Type::Quantity(d), Type::Quantity(x)) => self.error(
+                codes::WRONG_DIMENSION,
+                e.span,
+                format!(
+                    "`{what}` is a {}, but `{}` is a {}",
+                    d.name(),
+                    e.text(),
+                    x.name()
+                ),
+            ),
+            (Type::Quantity(d), Type::Int | Type::Float) => self.missing_unit(e, *d, what),
+            (Type::Int | Type::Float, Type::Quantity(_)) => {
+                let mut d = Diagnostic::error(
+                    codes::UNEXPECTED_UNIT,
+                    e.span,
+                    format!(
+                        "`{what}` is a plain {want}, not a quantity: remove the unit of `{}`",
+                        e.text()
+                    ),
+                );
+                if let Some(ExprKind::Quantity { number, .. }) = literal.map(|l| &l.kind) {
+                    d = d.with_fix(literal.map_or(e.span, |l| l.span), number.clone());
+                }
+                self.diags.push(d);
+            }
+            (Type::Int, Type::Float) if percent => self.error(
+                codes::TYPE_MISMATCH,
+                e.span,
+                format!("`{what}` is an int (a count); `{}` is a fraction", e.text()),
+            ),
+            _ => self.error(
+                codes::TYPE_MISMATCH,
+                e.span,
+                format!("`{what}` takes {}, found {}", article(want), article(&e.ty)),
+            ),
+        }
+    }
+
+    /// A bare number where a quantity of dimension `d` is expected.
+    fn missing_unit(&mut self, e: &Expr, d: Dim, what: &str) {
+        let Some(literal) = e.literal() else {
+            self.error(
+                codes::TYPE_MISMATCH,
+                e.span,
+                format!("`{what}` is a {}, found {}", d.name(), article(&e.ty)),
+            );
+            return;
+        };
+        if matches!(literal.kind, ExprKind::Quantity { .. }) {
+            self.error(
+                codes::WRONG_DIMENSION,
+                e.span,
+                format!(
+                    "`{what}` is a {}; `%` is a fraction, not a unit of {}",
+                    d.name(),
+                    d.name()
+                ),
+            );
+            return;
+        }
+        let units: Vec<&str> = d.units().iter().map(|u| u.as_str()).collect();
+        let mut diag = Diagnostic::error(
+            codes::MISSING_UNIT,
+            e.span,
+            format!(
+                "`{what}` is a {}: `{}` needs a unit (`{}`)",
+                d.name(),
+                e.text(),
+                units.join("`, `")
+            ),
+        );
+        if let [unit] = units[..] {
+            diag = diag.with_fix(Span::at(literal.span.end), format!(" {unit}"));
+        }
+        self.diags.push(diag);
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Names
+
+    /// Resolves a name of the protocol namespace and marks it as used.
+    fn lookup(&mut self, name: &str, span: Span) -> Option<DeclRef> {
+        match self.names.get(name) {
+            Some((decl, _)) => {
+                self.used.insert(*decl);
+                Some(*decl)
+            }
+            None => {
+                let mut names = self.decl_names(|_| true);
+                names.push("index");
+                self.unknown(codes::UNKNOWN_NAME, span, "name", name, &names, false);
+                None
+            }
+        }
+    }
+
+    fn wrong_kind(&mut self, name: &str, decl: DeclRef, span: Span, expected: &str) {
+        let what = self.describe(decl);
+        self.error(
+            codes::WRONG_NAME_KIND,
+            span,
+            format!("`{name}` is {what}; {expected} is expected here"),
+        );
+        if let Some((_, declared)) = self.names.get(name).copied() {
+            self.label(declared, "declared here");
+        }
+    }
+
+    /// Records a read for the dependency lists and applies the selection rule (check 21).
+    fn read(&mut self, decl: DeclRef, index_dependent: bool, name: &str, span: Span) {
+        if let Some(d) = self.deps.last_mut() {
+            if !d.reads.contains(&decl) {
+                d.reads.push(decl);
+            }
+            d.index |= index_dependent;
+        }
+        if index_dependent && self.ctx.pre_selection {
+            self.error(
+                codes::INDEX_DEPENDENT,
+                span,
+                format!(
+                    "`{name}` depends on `index`, which exists only after selection; `require` and select steps cannot read it"
+                ),
+            );
+            if let Some((_, declared)) = self.names.get(name).copied() {
+                self.label(declared, "declared here");
+            }
+        }
+    }
+
+    fn seq_ref(&mut self, i: usize, name: &str, span: Span) -> Expr {
+        let Some(s) = self.ensure_seq(i, span) else {
+            return Expr::error(span);
+        };
+        let (len, index_dependent, sense) = (s.len, s.index_dependent, s.expr.sense);
+        let ty = if s.expr.ty == Type::Seq {
+            Type::Seq
+        } else {
+            Type::Error
+        };
+        self.read(DeclRef::Sequence(i), index_dependent, name, span);
+        Expr {
+            span,
+            ty,
+            len,
+            index_dependent,
+            sense,
+            kind: ExprKind::Ref {
+                decl: DeclRef::Sequence(i),
+                name: name.to_string(),
+            },
+        }
+    }
+
+    /// A name that must be a measurement of the given kind.
+    fn measure_ref(&mut self, name: &str, span: Span, of: MeasureOf) -> Expr {
+        let i = match self.lookup(name, span) {
+            Some(DeclRef::Measure(i)) => i,
+            Some(decl) => {
+                let hint = if self.ctx.cond {
+                    "a measurement (`measure NAME = ...`)"
+                } else {
+                    "the name of a measurement"
+                };
+                self.wrong_kind(name, decl, span, hint);
+                return Expr::error(span);
+            }
+            None => return Expr::error(span),
+        };
+        let Some(m) = self.ensure_measure(i, span) else {
+            return Expr::error(span);
+        };
+        let (ty, index_dependent, function, declared) =
+            (m.ty.clone(), m.index_dependent, m.call.name, m.span);
+        self.read(DeclRef::Measure(i), index_dependent, name, span);
+        let wrong = match of {
+            MeasureOf::Any => None,
+            MeasureOf::Numeric if ty.is_numeric() || ty == Type::Error => None,
+            MeasureOf::Numeric => Some(format!(
+                "a numeric measurement is needed, but `{name}` is a {ty}"
+            )),
+            MeasureOf::Function(f) if f == function || function.is_empty() => None,
+            MeasureOf::Function(f) => Some(format!(
+                "a `{f}` measurement is needed, but `{name}` is declared with `{function}`"
+            )),
+        };
+        if let Some(message) = wrong {
+            self.error(codes::STEP_MEASUREMENT, span, message);
+            self.label(declared, "declared here");
+            return Expr::error(span);
+        }
+        plain(
+            span,
+            Type::Measurement(Box::new(ty)),
+            ExprKind::Ref {
+                decl: DeclRef::Measure(i),
+                name: name.to_string(),
+            },
+        )
+    }
+
+    fn measurement_call(&mut self, sig: &Sig, span: Span) {
+        self.error(
+            codes::MEASUREMENT_OUTSIDE_MEASURE,
+            span,
+            format!(
+                "`{0}` is a measurement function and is called only in `measure`: declare `measure NAME = {0}(...)` and use `NAME` here",
+                sig.name
+            ),
+        );
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Expressions
+
+    /// Checks an expression. `seq` says a sequence is expected, so a string is a sequence literal.
+    pub fn expr(&mut self, e: &ast::Expr, seq: bool) -> Expr {
+        let span = e.span;
+        match &e.kind {
+            ast::ExprKind::Name(n) if n == "index" => {
+                if !self.ctx.allow_index {
+                    self.error(
+                        codes::INDEX_MISUSE,
+                        span,
+                        "`index` is the number of the unit after selection; it may be used only in a `part` or `oligo`",
+                    );
+                    return Expr::error(span);
+                }
+                if let Some(d) = self.deps.last_mut() {
+                    d.index = true;
+                }
+                Expr {
+                    index_dependent: true,
+                    ..plain(span, Type::Int, ExprKind::Index)
+                }
+            }
+            ast::ExprKind::Name(n) => {
+                if self.ctx.cond {
+                    return self.measure_ref(n, span, MeasureOf::Any);
+                }
+                match self.lookup(n, span) {
+                    None => Expr::error(span),
+                    Some(DeclRef::Sequence(i)) => self.seq_ref(i, n, span),
+                    Some(DeclRef::Measure(_)) => self.measure_ref(n, span, MeasureOf::Any),
+                    Some(decl) => {
+                        let ty = match decl {
+                            DeclRef::Table(_) => Type::Table,
+                            DeclRef::Conditions(_) => Type::Conditions,
+                            _ => Type::Sample,
+                        };
+                        plain(
+                            span,
+                            ty,
+                            ExprKind::Ref {
+                                decl,
+                                name: n.clone(),
+                            },
+                        )
+                    }
+                }
+            }
+            ast::ExprKind::Site => match &self.site {
+                Some(site) => Expr {
+                    len: Some(site.len),
+                    sense: true,
+                    ..plain(span, Type::Seq, ExprKind::Site)
+                },
+                None => Expr::error(span),
+            },
+            ast::ExprKind::Call(c) => self.call_expr(c, span),
+            ast::ExprKind::Str(s) if seq => match self.seq_literal(s, span) {
+                Some(len) => Expr {
+                    len: Some(len),
+                    ..plain(span, Type::Seq, ExprKind::Seq(s.clone()))
+                },
+                None => Expr::error(span),
+            },
+            ast::ExprKind::Str(s) => plain(span, Type::Str, ExprKind::Str(s.clone())),
+            ast::ExprKind::Number(n) if n.float => match n.text.replace('_', "").parse::<f64>() {
+                Ok(v) => plain(span, Type::Float, ExprKind::Float(v, n.text.clone())),
+                Err(_) => Expr::error(span),
+            },
+            ast::ExprKind::Number(n) => match self.int(n) {
+                Some(v) => plain(span, Type::Int, ExprKind::Int(v, n.text.clone())),
+                None => Expr::error(span),
+            },
+            ast::ExprKind::Quantity(q) => {
+                let Ok(v) = q.number.text.replace('_', "").parse::<f64>() else {
+                    return Expr::error(span);
+                };
+                let ty = Dim::of(q.unit).map_or(Type::Float, Type::Quantity);
+                plain(
+                    span,
+                    ty,
+                    ExprKind::Quantity {
+                        value: v * builtins::unit_scale(q.unit),
+                        number: q.number.text.clone(),
+                        unit: q.unit,
+                    },
+                )
+            }
+            ast::ExprKind::Paren(inner) => Expr {
+                span,
+                ..self.expr(inner, seq)
+            },
+            ast::ExprKind::Neg(inner) => {
+                let x = self.expr(inner, false);
+                if !(x.ty.is_numeric() || x.ty == Type::Error) {
+                    self.error(
+                        codes::OPERAND_TYPE,
+                        inner.span,
+                        format!(
+                            "`-` negates a number or a quantity, found {}",
+                            article(&x.ty)
+                        ),
+                    );
+                    return Expr::error(span);
+                }
+                Expr {
+                    index_dependent: x.index_dependent,
+                    ..plain(span, x.ty.clone(), ExprKind::Neg(Box::new(x)))
+                }
+            }
+            ast::ExprKind::Add { lhs, rhs } => {
+                let l = self.expr(lhs, seq);
+                let r = self.expr(rhs, seq || l.ty == Type::Seq);
+                let (ty, len) = match (&l.ty, &r.ty) {
+                    (Type::Error, _) | (_, Type::Error) => (Type::Error, None),
+                    (Type::Seq, Type::Seq) => (Type::Seq, l.len.zip(r.len).map(|(a, b)| a.plus(b))),
+                    (Type::Int, Type::Int) => (Type::Int, None),
+                    _ => {
+                        let at = if matches!(l.ty, Type::Seq | Type::Int) {
+                            r.span
+                        } else {
+                            l.span
+                        };
+                        self.error(
+                            codes::OPERAND_TYPE,
+                            at,
+                            format!(
+                                "`+` joins two sequences or adds two ints, found {} + {}",
+                                article(&l.ty),
+                                article(&r.ty)
+                            ),
+                        );
+                        (Type::Error, None)
+                    }
+                };
+                Expr {
+                    span,
+                    ty,
+                    len,
+                    index_dependent: l.index_dependent || r.index_dependent,
+                    sense: false,
+                    kind: ExprKind::Add(Box::new(l), Box::new(r)),
+                }
+            }
+            ast::ExprKind::Field { base, name } => self.field(base, name, span),
+            ast::ExprKind::Index { base, index } => {
+                let b = self.expr(base, false);
+                let i = self.expr(index, false);
+                let Type::List(elem, count) = &b.ty else {
+                    if b.ty != Type::Error {
+                        let hint = if b.ty == Type::Seq {
+                            "; to take bases of a sequence write a slice, `s[a .. b]`"
+                        } else {
+                            ""
+                        };
+                        self.error(
+                            codes::TYPE_MISMATCH,
+                            span,
+                            format!(
+                                "`[i]` takes an element of a list, but this is {}{hint}",
+                                article(&b.ty)
+                            ),
+                        );
+                    }
+                    return Expr::error(span);
+                };
+                let mut position = 0;
+                if i.index_dependent {
+                    let fixed = format!("cycle({}, {})", b.text(), i.text());
+                    self.diags.push(
+                        Diagnostic::error(
+                            codes::INDEX_NEEDS_CYCLE,
+                            span,
+                            format!(
+                                "a list element chosen by `index` must use `cycle`, which wraps round the list: `{fixed}`"
+                            ),
+                        )
+                        .with_fix(span, fixed),
+                    );
+                } else if !matches!(i.ty, Type::Int | Type::Error) {
+                    self.error(
+                        codes::TYPE_MISMATCH,
+                        index.span,
+                        format!("a list index is an int, found {}", article(&i.ty)),
+                    );
+                } else if i.ty == Type::Int {
+                    match (i.constant(), count) {
+                        (Some(v), Some(n)) if v < 1.0 || v > *n as f64 => self.error(
+                            codes::LIST_INDEX,
+                            index.span,
+                            format!(
+                                "element {v} is outside the list: `{}` has elements 1 .. {n}",
+                                b.text()
+                            ),
+                        ),
+                        (Some(v), _) => position = v as i64,
+                        (None, _) => self.error(
+                            codes::LIST_INDEX,
+                            index.span,
+                            "a list index must be a constant int",
+                        ),
+                    }
+                }
+                Expr {
+                    span,
+                    ty: (**elem).clone(),
+                    len: b.len,
+                    index_dependent: b.index_dependent,
+                    sense: false,
+                    kind: ExprKind::Element(Box::new(b), position),
+                }
+            }
+            ast::ExprKind::Slice { base, start, end } => self.slice(base, start, end, span),
+        }
+    }
+
+    fn call_expr(&mut self, c: &ast::Call, span: Span) -> Expr {
+        let sig = match builtins::lookup(&c.name.name) {
+            Some(sig) if sig.kind == Kind::SeqFn => sig,
+            Some(sig) if sig.kind == Kind::Measurement => {
+                self.measurement_call(sig, c.name.span);
+                return Expr::error(span);
+            }
+            Some(sig) => {
+                self.error(
+                    codes::WRONG_CALL_KIND,
+                    c.name.span,
+                    format!(
+                        "`{}` is {} and cannot be used in an expression",
+                        sig.name,
+                        sig.kind.describe()
+                    ),
+                );
+                return Expr::error(span);
+            }
+            None => {
+                let names = builtins::names(&[Kind::SeqFn, Kind::Measurement]);
+                self.unknown(
+                    codes::UNKNOWN_FUNCTION,
+                    c.name.span,
+                    "function",
+                    &c.name.name,
+                    &names,
+                    false,
+                );
+                return Expr::error(span);
+            }
+        };
+        let call = self.call(c.name.span, &c.args, c.span, sig);
+        let first = call.args.first().and_then(|a| a.value.expr());
+        let index_dependent = call
+            .args
+            .iter()
+            .any(|a| a.value.expr().is_some_and(|e| e.index_dependent));
+        let (ty, len) = match (sig.result, first) {
+            (Res::Seq, Some(s)) if s.ty == Type::Seq => (Type::Seq, s.len),
+            (Res::Element, Some(list)) => match &list.ty {
+                Type::List(elem, _) => ((**elem).clone(), list.len),
+                _ => (Type::Error, None),
+            },
+            _ => (Type::Error, None),
+        };
+        Expr {
+            span,
+            ty,
+            len,
+            index_dependent,
+            sense: false,
+            kind: ExprKind::Call(Box::new(call)),
+        }
+    }
+
+    fn field(&mut self, base: &ast::Expr, name: &ast::Ident, span: Span) -> Expr {
+        if matches!(base.kind, ast::ExprKind::Site) {
+            let Some(site) = &self.site else {
+                return Expr::error(span);
+            };
+            return match site.parts.iter().position(|p| p.name == name.name) {
+                Some(i) => Expr {
+                    len: Some(site.parts[i].len),
+                    sense: true,
+                    ..plain(span, Type::Seq, ExprKind::SitePart(i, name.name.clone()))
+                },
+                None => {
+                    let parts: Vec<String> = site.parts.iter().map(|p| p.name.clone()).collect();
+                    let site_span = site.span;
+                    let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
+                    self.unknown(
+                        codes::UNKNOWN_SITE_PART,
+                        name.span,
+                        "site part",
+                        &name.name,
+                        &parts,
+                        false,
+                    );
+                    if parts.is_empty() {
+                        self.label(site_span, "the site declares no `parts:`");
+                    }
+                    Expr::error(span)
+                }
+            };
+        }
+        let table = match &base.kind {
+            ast::ExprKind::Name(t) => match self.names.get(t.as_str()) {
+                Some((DeclRef::Table(ti), _)) => Some((*ti, t)),
+                _ => None,
+            },
+            _ => None,
+        };
+        let Some((ti, t)) = table else {
+            let b = self.expr(base, false);
+            if b.ty != Type::Error {
+                let hint = if matches!(b.ty, Type::Measurement(_)) {
+                    " (detail columns of a measurement are output only)"
+                } else {
+                    ""
+                };
+                self.error(
+                    codes::NO_SUCH_FIELD,
+                    name.span,
+                    format!(
+                        "{} has no `.{}`; only `site.<part>` and `<table>.<column>` exist{hint}",
+                        article(&b.ty),
+                        name.name
+                    ),
+                );
+            }
+            return Expr::error(span);
+        };
+        self.used.insert(DeclRef::Table(ti));
+        self.read(DeclRef::Table(ti), false, t, base.span);
+        let Some(ci) = self.tables[ti]
+            .columns
+            .iter()
+            .position(|c| c.name == name.name)
+        else {
+            let columns: Vec<String> = self.tables[ti]
+                .columns
+                .iter()
+                .map(|c| c.name.clone())
+                .collect();
+            let columns: Vec<&str> = columns.iter().map(String::as_str).collect();
+            let what = format!("column of table `{t}`");
+            self.unknown(
+                codes::UNKNOWN_COLUMN,
+                name.span,
+                &what,
+                &name.name,
+                &columns,
+                false,
+            );
+            let table_span = self.tables[ti].span;
+            self.label(table_span, "the table is declared here");
+            return Expr::error(span);
+        };
+        self.table_read(ti, span);
+        let column = &self.tables[ti].columns[ci];
+        let base_ty = match column.base {
+            ast::BaseType::Seq => Type::Seq,
+            ast::BaseType::Int => Type::Int,
+            ast::BaseType::Float => Type::Float,
+        };
+        let ty = match column.count {
+            Some(n) => Type::List(Box::new(base_ty), Some(n)),
+            None => base_ty,
+        };
+        Expr {
+            len: column.len,
+            ..plain(
+                span,
+                ty,
+                ExprKind::Cell {
+                    table: ti,
+                    column: ci,
+                    text: format!("{t}.{}", name.name),
+                },
+            )
+        }
+    }
+
+    fn slice(&mut self, base: &ast::Expr, start: &ast::Expr, end: &ast::Expr, span: Span) -> Expr {
+        let b = self.expr(base, true);
+        let mut position = |e: &ast::Expr| {
+            let (negative, number) = match &e.kind {
+                ast::ExprKind::Number(n) if !n.float => (false, Some(n)),
+                ast::ExprKind::Neg(inner) => match &inner.kind {
+                    ast::ExprKind::Number(n) if !n.float => (true, Some(n)),
+                    _ => (true, None),
+                },
+                _ => (false, None),
+            };
+            let v = number.and_then(|n| self.int(n)).filter(|v| *v != 0);
+            if v.is_none() {
+                self.error(
+                    codes::BAD_SLICE,
+                    e.span,
+                    "a slice position is an int literal, 1-based (`1` is the first base, `-1` the last); there is no position 0",
+                );
+            }
+            v.map(|v| if negative { -v } else { v })
+        };
+        let (a, z) = (position(start), position(end));
+        if b.ty != Type::Seq {
+            if b.ty != Type::Error {
+                let hint = if matches!(b.ty, Type::List(..)) {
+                    "; an element of a list is `list[i]`"
+                } else {
+                    ""
+                };
+                self.error(
+                    codes::TYPE_MISMATCH,
+                    base.span,
+                    format!(
+                        "only a sequence can be sliced, but this is {}{hint}",
+                        article(&b.ty)
+                    ),
+                );
+            }
+            return Expr::error(span);
+        }
+        let (Some(a), Some(z)) = (a, z) else {
+            return Expr::error(span);
+        };
+        let mut len = None;
+        if let Some(l) = b.len {
+            let clamp = |n: u64| i64::try_from(n).unwrap_or(i64::MAX / 4).min(i64::MAX / 4);
+            let (min, max) = (clamp(l.min), clamp(l.max));
+            let mut inside = true;
+            for (v, e) in [(a, start), (z, end)] {
+                if v.abs() > min {
+                    inside = false;
+                    self.error(
+                        codes::SLICE_BOUNDS,
+                        e.span,
+                        format!(
+                            "position {v} is outside `{}`, whose {}length is {min} nt",
+                            b.text(),
+                            if min == max { "" } else { "minimum " }
+                        ),
+                    );
+                }
+            }
+            if !inside {
+                return Expr::error(span);
+            }
+            // Number of bases for the shortest and the longest base sequence.
+            let count = |n: i64| {
+                let from = if a < 0 { n + a + 1 } else { a };
+                let to = if z < 0 { n + z + 1 } else { z };
+                to - from + 1
+            };
+            let (c1, c2) = (count(min), count(max));
+            if c1 < 1 || c2 < 1 {
+                self.error(
+                    codes::BAD_SLICE,
+                    start.span.to(end.span),
+                    format!(
+                        "the slice is empty or reversed: position {a} is after position {z} in a sequence of {} nt",
+                        if c1 < 1 { min } else { max }
+                    ),
+                );
+                return Expr::error(span);
+            }
+            len = Some(Len {
+                min: c1.min(c2) as u64,
+                max: c1.max(c2) as u64,
+            });
+        }
+        Expr {
+            span,
+            ty: Type::Seq,
+            len,
+            index_dependent: b.index_dependent,
+            sense: b.sense,
+            kind: ExprKind::Slice(Box::new(b), a, z),
+        }
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Conditions
+
+    pub fn cond(&mut self, c: &ast::Cond) -> hir::Cond {
+        match &c.kind {
+            ast::CondKind::Or { lhs, rhs } => {
+                hir::Cond::Or(Box::new(self.cond(lhs)), Box::new(self.cond(rhs)))
+            }
+            ast::CondKind::And { lhs, rhs } => {
+                hir::Cond::And(Box::new(self.cond(lhs)), Box::new(self.cond(rhs)))
+            }
+            ast::CondKind::Not(inner) => hir::Cond::Not(Box::new(self.cond(inner))),
+            ast::CondKind::Paren(inner) => self.cond(inner),
+            ast::CondKind::Expr(e) => {
+                let x = self.expr(e, false);
+                if !matches!(x.ty.scalar(), Type::Bool | Type::Error) {
+                    self.error(
+                        codes::NOT_BOOL,
+                        e.span,
+                        format!(
+                            "a requirement is a bool, but `{0}` is {1}: compare it, e.g. `{0} <= ...`",
+                            x.text(),
+                            article(x.ty.scalar())
+                        ),
+                    );
+                }
+                hir::Cond::Test(x)
+            }
+            ast::CondKind::Compare { lhs, op, rhs } => {
+                let l = self.expr(lhs, false);
+                let r = self.expr(rhs, false);
+                self.comparable(&l, &r);
+                hir::Cond::Compare(l, *op, r)
+            }
+            ast::CondKind::In { value, low, high } => {
+                let v = self.expr(value, false);
+                let lo = self.expr(low, false);
+                let hi = self.expr(high, false);
+                self.comparable(&v, &lo);
+                self.comparable(&v, &hi);
+                self.reversed(&lo, &hi, low.span.to(high.span));
+                hir::Cond::In(v, lo, hi)
+            }
+        }
+    }
+
+    /// Check 7: both sides of a comparison have the same type.
+    fn comparable(&mut self, l: &Expr, r: &Expr) {
+        let name = |e: &Expr| match &e.kind {
+            ExprKind::Ref { name, .. } => name.clone(),
+            _ => "value".to_string(),
+        };
+        match (l.ty.scalar(), r.ty.scalar()) {
+            (Type::Error, _) | (_, Type::Error) => {}
+            (Type::Int | Type::Float, Type::Int | Type::Float) => {}
+            (Type::Quantity(a), Type::Quantity(b)) if a == b => {}
+            (Type::Quantity(a), Type::Quantity(b)) => self.error(
+                codes::WRONG_DIMENSION,
+                r.span,
+                format!(
+                    "cannot compare a {} with a {}: `{}` and `{}`",
+                    a.name(),
+                    b.name(),
+                    l.text(),
+                    r.text()
+                ),
+            ),
+            (Type::Quantity(d), Type::Int | Type::Float) if r.literal().is_some() => {
+                self.missing_unit(r, *d, &name(l))
+            }
+            (Type::Int | Type::Float, Type::Quantity(d)) if l.literal().is_some() => {
+                self.missing_unit(l, *d, &name(r))
+            }
+            (Type::Int | Type::Float, Type::Quantity(_)) if r.literal().is_some() => {
+                self.coerce(r, l.ty.scalar(), &name(l))
+            }
+            (a, b) => self.error(
+                codes::COMPARISON_TYPES,
+                r.span,
+                format!(
+                    "cannot compare {} with {}: `{}` and `{}`",
+                    article(a),
+                    article(b),
+                    l.text(),
+                    r.text()
+                ),
+            ),
+        }
+    }
+}

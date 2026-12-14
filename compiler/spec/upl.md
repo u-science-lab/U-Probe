@@ -119,7 +119,7 @@ with one space, numbers as written. The layout rules (line breaking, comments, `
 
 | Type | Values | Notes |
 |---|---|---|
-| `seq` | nucleotide sequence, 5'->3' | carries a static length interval `[min, max]` nt |
+| `seq` | nucleotide sequence, 5'->3' | carries a static length interval `[min, max]` nt; a table `seq` column has the interval over all rows of the table |
 | `int`, `float` | numbers | `int` converts to `float` implicitly; nothing else converts |
 | `length`, `temperature`, `concentration`, `energy` | quantities | a number with a dimension; comparing or mixing two dimensions, or a quantity with a bare number, is an error |
 | `bool` | | only from comparisons and bool measurements |
@@ -225,7 +225,7 @@ Both must have type `seq`. Operators and functions:
 | `rc(s)` | `seq` | reverse complement (IUPAC-aware) |
 | `reverse(s)` | `seq` | reversed, not complemented (0.7.0 `[::-1]`) |
 | `s[a .. b]` | `seq` | bases `a` to `b`, **1-based, both included**; negative positions count from the 3' end (`s[-13 .. -1]` = last 13 nt). `a`, `b` are `int` literals (optionally negated). |
-| `list[i]` | element | element `i` of a table list column, **1-based**; `i` is a constant `int` expression in `1 .. n` |
+| `list[i]` | element | element `i` of a table list column, **1-based**; `i` is a constant `int` expression in `1 .. n`. A `seq` has no `[i]`: one base is `s[i .. i]` |
 | `cycle(list, k)` | element | element `((k - 1) mod n) + 1` of a list of `n` elements, for any `int` `k` (also `k <= 0`): `cycle(l, 1)` is the first element, `cycle(l, n + 1)` the first again |
 | `site.p`, `t.c` | `seq` / column type | site part; table cell of the current target's row |
 | `index` | `int` | unit number within the target, section 4 |
@@ -250,7 +250,8 @@ modify probe(three_prime: fluorophore("Quasar 670"))
 | `five_prime`, `three_prime` | `phosphate`, `hydroxyl` or `fluorophore("dye name")` |
 | `internal` | list of `disulfide(after: N)` and `phosphorothioate(after: N)`; `N` (`int`) is the 1-based base after which the bond lies, `1 <= N < length` |
 
-`modify` names an `oligo` (not a `part`); one `modify` per oligo; one modification per site.
+`modify` names an `oligo` (not a `part`); one `modify` per oligo; one modification per site
+(each end once, each `after:` position once).
 
 ## 8. Conditions and samples
 
@@ -285,7 +286,7 @@ may be called only in a `measure` declaration. A parameter is required unless it
 |---|---|---|
 | `gc(s)` (`gc_content`) | `float` 0-1 | |
 | `length(s)` (`length`) | `length` | |
-| `base_fraction(s, bases:, positions:)` | `float` 0-1 | `bases`: string of `ACGT`; `positions` (opt.): range of `int`, 1-based from the 5' end, negative from the 3' end, clipped to the sequence |
+| `base_fraction(s, bases:, positions:)` | `float` 0-1 | `bases`: non-empty string of distinct letters from `ACGT`; `positions` (opt.): range of `int`, 1-based from the 5' end, negative from the 3' end, clipped to the sequence |
 | `max_homopolymer(s, bases:, positions:)` | `int` | as above; `bases: "ACGT"` = any base |
 | `max_window_count(s, bases:, window:, positions:)` | `int` | `window`: `length` >= 1 nt |
 | `tm(s, at:, method:)` (`annealing_temperature`) | `temperature` | `at`: conditions; `method`: `primer3` \| `multi_padlock_design` \| `merfish_design` \| `oligominer` |
@@ -428,7 +429,8 @@ which depends on `emit`); `take_uniform` `seed` (0.7.0: unseeded); `spacing` gap
 ## 13. Static checks
 
 All of these are reported by `uprobe check` with no reference data. Each has a stable code
-(`diagnostics.md`; the syntax codes are assigned, the ranges of the others reserved).
+(`diagnostics.md`). The checker is `crates/upl-check`; `uprobe-upl explain` (`explain.md`)
+prints what it resolved.
 
 Syntax and names
 1. The file parses; required declarations are present, single ones are not repeated.
@@ -450,8 +452,8 @@ Types and units
 
 Sequences and lengths
 11. Part lengths can sum to a window length; `length` is given unless all parts are fixed.
-12. Slice bounds lie inside the minimum static length of the sliced sequence; `a <= b` after
-    resolving negative positions.
+12. Slice bounds are non-zero `int` literals inside the minimum static length of the sliced
+    sequence; `a <= b` after resolving negative positions, for every possible length.
 13. A list index `list[i]` is a constant in `1 .. n`; an index that depends on `index` must use
     `cycle`.
 14. `binding` entries are adjacent site parts in order, each part at most once, at least two.
@@ -473,12 +475,21 @@ Consistency
     measurements; map keys of `per_target` and `on_target` are declared targets;
     `isoform_coverage` is last.
 23. Patterns of `matches` follow the pattern grammar; repeat bounds are not reversed.
+24. `index` appears only in a `part` or `oligo`; `start`/`end` take `site` or a site part;
+    `spread` takes two or more numeric measurements of one type.
+25. `take_evenly` and `take_uniform` have a count, `per_target` or both; `by` has a weight
+    above 0; a sample of level `transcripts` has exactly one id column.
+26. A `region` is `"chrom:start-end"` with `1 <= start <= end`.
 
-Warnings (not errors): a `measure` that nothing reads and `summary` does not list; a lower-is-
-better measurement (`fold`, `self_match`, `kmer_count`, `mapped_genes`) sorted `descending`;
-`pool_limit` together with `require m <= 1` on the same measurement (no effect); `mapped_genes`
-with `method: local` on a sequence whose maximum length is below 22 nt (never aligns);
-`strand: both` or `antisense` on a sense sequence such as `site`.
+Warnings (not errors): a `measure` that nothing reads and `summary` does not list (the default
+`columns` lists every numeric measurement, so this needs explicit `columns:` or a `bool`
+measurement); a `part`, `table` or `sample` that nothing reads (an unused `conditions` is not
+reported: it documents the experiment); a lower-is-better measurement (`fold`, `self_match`,
+`kmer_count`, `mapped_genes`) sorted `descending`; `pool_limit` together with `require m <= 1`
+on the same measurement (no effect); `mapped_genes` with `method: local` on a sequence whose
+maximum length is below 22 nt (never aligns); `mapped_genes` with `strand: both` or `antisense`
+on a sense sequence (`site`, a site part or a slice of one); a `sodium` outside 1 mM - 5 M or a
+`probe` outside 0.001 nM - 100 uM (the unit is probably wrong: `sodium: 390 nM`).
 
 ### Known only after binding to a reference
 

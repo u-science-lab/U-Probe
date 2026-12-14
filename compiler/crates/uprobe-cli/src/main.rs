@@ -1,7 +1,7 @@
-//! `uprobe-upl`: the command line of the UPL syntax layer.
+//! `uprobe-upl`: the command line of the UPL front end (parse, format, check, explain).
 //!
-//! Exit codes: 0 success; 1 the input has errors (or, with `fmt --check`, is not in canonical
-//! form); 2 usage error or unreadable file.
+//! Exit codes: 0 success (warnings included); 1 the input has errors (or, with `fmt --check`,
+//! is not in canonical form); 2 usage error or unreadable file.
 
 use clap::{Parser, Subcommand};
 use std::io::Write;
@@ -13,7 +13,7 @@ use upl_syntax::diagnostic::{has_errors, render_text, to_json};
 #[command(
     name = "uprobe-upl",
     version,
-    about = "UPL syntax tools: parse and format"
+    about = "UPL tools: parse, format, check and explain"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -39,6 +39,26 @@ enum Command {
         /// Rewrite the files in place
         #[arg(long)]
         write: bool,
+        /// Write out every defaulted argument (the files must check without errors)
+        #[arg(long)]
+        explicit: bool,
+    },
+    /// Check files against the static rules of the language (no reference data needed)
+    Check {
+        #[arg(required = true)]
+        files: Vec<PathBuf>,
+        /// Print one JSON object: {"files": [{"path", "valid", "diagnostics"}]}
+        #[arg(long)]
+        json: bool,
+    },
+    /// Print the resolved protocol: declarations in dependency order, every argument with its
+    /// value and whether it was written or defaulted, static lengths, and what only binding to
+    /// a reference can check
+    Explain {
+        file: PathBuf,
+        /// Print JSON (schema: compiler/spec/explain.md)
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -78,12 +98,65 @@ fn parse(path: &Path, json: bool) -> Result<ExitCode, ExitCode> {
     Ok(ExitCode::from(u8::from(failed)))
 }
 
-fn fmt(files: &[PathBuf], check: bool, write: bool) -> Result<ExitCode, ExitCode> {
+fn check(files: &[PathBuf], json: bool) -> Result<ExitCode, ExitCode> {
+    let mut failed = false;
+    let mut reports = Vec::new();
+    for path in files {
+        let src = read(path)?;
+        let name = path.display().to_string();
+        let analysis = upl_check::analyze(&src);
+        failed |= analysis.has_errors();
+        if json {
+            reports.push(serde_json::json!({
+                "path": name,
+                "valid": !analysis.has_errors(),
+                "diagnostics": to_json(&analysis.diagnostics, &name, &src),
+            }));
+        } else {
+            eprint!("{}", render_text(&analysis.diagnostics, &name, &src));
+            let errors = analysis.diagnostics.iter().filter(|d| d.is_error()).count();
+            let warnings = analysis.diagnostics.len() - errors;
+            let verdict = match (errors, warnings) {
+                (0, 0) => "ok".to_string(),
+                (0, w) => format!("ok, {w} warning(s)"),
+                (e, w) => format!("{e} error(s), {w} warning(s)"),
+            };
+            emit(&format!("{name}: {verdict}\n"));
+        }
+    }
+    if json {
+        emit(&format!("{:#}\n", serde_json::json!({ "files": reports })));
+    }
+    Ok(ExitCode::from(u8::from(failed)))
+}
+
+fn explain(path: &Path, json: bool) -> Result<ExitCode, ExitCode> {
+    let src = read(path)?;
+    let name = path.display().to_string();
+    let analysis = upl_check::analyze(&src);
+    let Some(protocol) = &analysis.protocol else {
+        eprint!("{}", render_text(&analysis.diagnostics, &name, &src));
+        return Ok(ExitCode::from(1));
+    };
+    if json {
+        emit(&format!("{:#}\n", upl_check::explain::to_json(protocol)));
+    } else {
+        emit(&upl_check::explain::to_text(protocol));
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn fmt(files: &[PathBuf], check: bool, write: bool, explicit: bool) -> Result<ExitCode, ExitCode> {
     let mut failed = false;
     for path in files {
         let src = read(path)?;
         let name = path.display().to_string();
-        match upl_syntax::format(&src) {
+        let formatted = if explicit {
+            upl_check::format_explicit(&src)
+        } else {
+            upl_syntax::format(&src)
+        };
+        match formatted {
             Err(diagnostics) => {
                 eprint!("{}", render_text(&diagnostics, &name, &src));
                 failed = true;
@@ -116,7 +189,10 @@ fn main() -> ExitCode {
             files,
             check,
             write,
-        } => fmt(files, *check, *write),
+            explicit,
+        } => fmt(files, *check, *write, *explicit),
+        Command::Check { files, json } => check(files, *json),
+        Command::Explain { file, json } => explain(file, *json),
     };
     result.unwrap_or_else(|code| code)
 }

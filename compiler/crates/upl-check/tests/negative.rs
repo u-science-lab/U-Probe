@@ -1,0 +1,403 @@
+//! Negative tests: every diagnostic code of the checker, each with its code, primary span and,
+//! where one exists, its fix. A case is the valid protocol below with a few text edits.
+
+use upl_syntax::diagnostic::render_text;
+
+const BASE: &str = r#"protocol p
+reference hg38
+targets {
+  gene GAPDH with amp B1
+  gene ACTB with amp B2
+}
+table amp(init: seq, n: int, readouts: seq[2]) {
+  B1 = ["GAGGAGGG", 1, ["ACGT", "CCGT"]]
+  B2 = ["CCTCGTAA", 2, ["GGTT", "TTAA"]]
+}
+conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 2 nM, formamide: 10 %)
+sample hela(file: "quant.tsv", ids: ["gene"], value: "TPM", min_value: 1)
+site = windows(mrna(transcripts: mane), length: 52 nt, parts: [left 25 nt, gap 2 nt, right 25 nt])
+part left_binding = rc(site.left)
+part right_binding = rc(site.right)
+oligo probe_a = amp.init + "AA" + left_binding
+oligo probe_b = right_binding + cycle(amp.readouts, index)
+modify probe_a(five_prime: phosphate, internal: [phosphorothioate(after: 3)])
+measure gc_left = gc(site.left)
+measure tm_left = tm(left_binding, at: hyb)
+measure tm_right = tm(right_binding, at: hyb)
+measure genes = mapped_genes(site, method: end_to_end, mismatches: 2, strand: sense, binding: [site.left, site.right], expression: hela)
+measure sites = mapped_sites(site)
+measure homopolymer = matches(site, "A{5}|T{5}")
+require genes <= 1
+require tm_left >= 37 C and tm_right >= 37 C
+require gc_left in 0.4 .. 0.6
+require not homopolymer
+select {
+  spacing(2 nt)
+  take_evenly(20)
+  order(genes ascending)
+}
+emit probe_a, probe_b
+summary(columns: [gc_left, tm_left, tm_right, genes, sites])
+"#;
+
+/// Edits `(from, to)`: the first occurrence of `from` is replaced; an empty `from` appends.
+type Edits = &'static [(&'static str, &'static str)];
+
+struct Case {
+    code: &'static str,
+    edits: Edits,
+    /// The source text under the primary span.
+    at: &'static str,
+    fix: Option<&'static str>,
+}
+
+const fn c(code: &'static str, edits: Edits, at: &'static str) -> Case {
+    Case {
+        code,
+        edits,
+        at,
+        fix: None,
+    }
+}
+
+const fn f(code: &'static str, edits: Edits, at: &'static str, fix: &'static str) -> Case {
+    Case {
+        code,
+        edits,
+        at,
+        fix: Some(fix),
+    }
+}
+
+const BINDING: &str = "binding: [site.left, site.right]";
+const TABLE_B1: &str = r#"B1 = ["GAGGAGGG", 1, ["ACGT", "CCGT"]]"#;
+
+const CASES: &[Case] = &[
+    // Duplicates, cycles, emit and modify.
+    c("E0100", &[("", "part gc_left = site.left")], "gc_left"),
+    c("E0101", &[("", "part index = site.left")], "index"),
+    c("E0102", &[("spacing(2 nt)", "spacing(2 nt, gap: 3 nt)")], "gap"),
+    c("E0102", &[("sodium: 390 mM,", "sodium: 390 mM, sodium: 1 M,")], "sodium"),
+    c(
+        "E0103",
+        &[("rc(site.left)\n", "rc(site.left) + right_binding\n"), ("rc(site.right)\n", "rc(site.right) + left_binding\n")],
+        "left_binding",
+    ),
+    c("E0103", &[("", "measure loop = spread(loop, tm_left)")], "loop"),
+    c("E0104", &[("emit probe_a, probe_b", "emit probe_a")], "probe_b"),
+    c("E0105", &[("emit probe_a, probe_b", "emit probe_a, probe_b, left_binding")], "left_binding"),
+    c("E0105", &[("emit probe_a, probe_b", "emit probe_a, probe_b, genes")], "genes"),
+    c("E0106", &[("", "modify left_binding(five_prime: phosphate)")], "left_binding"),
+    c("E0107", &[("gene ACTB", "gene GAPDH")], "GAPDH"),
+    c("E0108", &[("B2 = [", "B1 = [")], "B1"),
+    c("E0109", &[("n: int", "init: int")], "init"),
+    c("E0110", &[("take_evenly(20)", "take_evenly(per_target: {GAPDH: 3, GAPDH: 4})")], "GAPDH"),
+    c("E0111", &[("with amp B1", "with amp B1 with amp B2")], "with amp B2"),
+    c("E0112", &[("", "modify probe_a(three_prime: hydroxyl)")], "probe_a"),
+    c("E0113", &[("emit probe_a, probe_b", "emit probe_a, probe_b, probe_a")], "probe_a"),
+    c("E0114", &[("gap 2 nt", "left 2 nt")], "left 2 nt"),
+    // Types and units.
+    c("E0200", &[("mismatches: 2", "mismatches: \"two\"")], "\"two\""),
+    c("E0200", &[("strand: sense", "strand: [sense]")], "[sense]"),
+    c("E0200", &[("take_evenly(20)", "take_evenly(2.5)")], "2.5"),
+    c("E0200", &[("at: hyb", "at: 37 C")], "37 C"),
+    c("E0200", &[("gc(site.left)", "gc(amp.readouts)")], "amp.readouts"),
+    c("E0200", &[("rc(site.left)", "rc(site.left[3])")], "site.left[3]"),
+    c("E0201", &[(", strand: sense", "")], "mapped_genes"),
+    c("E0201", &[("spacing(2 nt)", "spacing()")], "spacing"),
+    c("E0201", &[("min_value: 1", "level: genes")], "hela"),
+    c("E0202", &[("spacing(2 nt)", "spacing(2 nt, 3 nt)")], "3 nt"),
+    f("E0203", &[("tm_left >= 37 C", "tm_left >= 37")], "37", " C"),
+    f("E0203", &[("length: 52 nt", "length: 52")], "52", " nt"),
+    c("E0203", &[("sodium: 390 mM", "sodium: 390")], "390"),
+    f("E0203", &[("spacing(2 nt)", "spacing(2)")], "2", " nt"),
+    c("E0204", &[("sodium: 390 mM", "sodium: 390 nt")], "390 nt"),
+    c("E0204", &[("tm_left >= 37 C", "tm_left >= 37 nt")], "37 nt"),
+    c("E0204", &[("length: 52 nt", "length: 52 %")], "52 %"),
+    c("E0204", &[("gap 2 nt", "gap 2 C")], "2 C"),
+    f("E0205", &[("mismatches: 2", "mismatches: 2 nt")], "2 nt", "2"),
+    f("E0205", &[("genes <= 1", "genes <= 1 nt")], "1 nt", "1"),
+    c("E0206", &[("genes <= 1", "genes <= tm_left")], "tm_left"),
+    c("E0206", &[("not homopolymer", "homopolymer == 1")], "1"),
+    c("E0207", &[("mismatches: 2", "mismatches: 5")], "5"),
+    c("E0207", &[("formamide: 10 %", "formamide: 110 %")], "110 %"),
+    c("E0207", &[("temperature: 37 C", "temperature: 137 C")], "137 C"),
+    c("E0207", &[("spacing(2 nt)", "spacing(-2 nt)")], "-2 nt"),
+    c("E0207", &[("sodium: 390 mM", "sodium: 0 mM")], "0 mM"),
+    c("E0208", &[("0.4 .. 0.6", "0.6 .. 0.4")], "0.6 .. 0.4"),
+    c("E0208", &[("length: 52 nt", "length: 60 nt .. 52 nt")], "60 nt .. 52 nt"),
+    c("E0208", &[("gap 2 nt", "gap 3 nt .. 2 nt")], "gap 3 nt .. 2 nt"),
+    c("E0209", &[(TABLE_B1, r#"B1 = ["GAGGAGGG", 1]"#)], r#"B1 = ["GAGGAGGG", 1]"#),
+    c("E0210", &[("\"GAGGAGGG\", 1,", "\"GAGGAGGG\", 1.5,")], "1.5"),
+    c("E0210", &[("\"GAGGAGGG\", 1,", "7, 1,")], "7"),
+    c("E0210", &[("[\"ACGT\", \"CCGT\"]", "\"ACGT\"")], "\"ACGT\""),
+    c("E0211", &[("[\"ACGT\", \"CCGT\"]", "[\"ACGT\"]")], "[\"ACGT\"]"),
+    f("E0212", &[("\"GAGGAGGG\"", "\"GAGGAGGU\"")], "U", "\"GAGGAGGT\""),
+    f("E0212", &[("\"AA\"", "\"aa\"")], "a", "\"AA\""),
+    c("E0212", &[("\"AA\"", "\"A-A\"")], "-"),
+    c("E0213", &[("part left_binding = rc(site.left)", "part left_binding = amp.n")], "amp.n"),
+    c("E0214", &[("require not homopolymer", "require gc_left")], "gc_left"),
+    c("E0215", &[("amp.init + \"AA\"", "amp.init + amp.n")], "amp.n"),
+    c("E0215", &[("rc(site.left)", "-site.left")], "site.left"),
+    c("E0216", &[("seq[2]", "seq[0]")], "0"),
+    c("E0216", &[("mismatches: 2", "mismatches: 99999999999999999999")], "99999999999999999999"),
+    c("E0217", &[("", "measure hp = max_homopolymer(site, bases: \"AX\")")], "\"AX\""),
+    c("E0218", &[("gene ACTB", "region \"chr1:500-100\"")], "\"chr1:500-100\""),
+    c("E0218", &[("gene ACTB", "region \"chr1\"")], "\"chr1\""),
+    // Names.
+    f("E0300", &[("require genes <= 1", "require gens <= 1")], "gens", "genes"),
+    f("E0300", &[("at: hyb", "at: hybb")], "hybb", "hyb"),
+    c("E0300", &[("emit probe_a, probe_b", "emit probe_a, probe_b, probe_c")], "probe_c"),
+    f("E0301", &[("gc(site.left)", "gcc(site.left)")], "gcc", "gc"),
+    f("E0301", &[("spacing(2 nt)", "spacings(2 nt)")], "spacings", "spacing"),
+    c("E0301", &[("rc(site.left)", "revcomp(site.left)")], "revcomp"),
+    f("E0301", &[("windows(", "window(")], "window", "windows"),
+    f("E0302", &[("mismatches: 2", "mismatch: 2")], "mismatch", "mismatches"),
+    f("E0303", &[("strand: sense", "strand: sens")], "sens", "sense"),
+    c("E0303", &[("transcripts: mane", "transcripts: main")], "main"),
+    f("E0304", &[("take_evenly(20)", "take_evenly(per_target: {GAPDHH: 3})")], "GAPDHH", "GAPDH"),
+    f("E0305", &[("with amp B1", "with amps B1")], "amps", "amp"),
+    c("E0306", &[("with amp B1", "with amp B3")], "B3"),
+    f("E0307", &[("amp.init +", "amp.initt +")], "initt", "init"),
+    f("E0308", &[("gc(site.left)", "gc(site.lefty)")], "lefty", "left"),
+    c("E0309", &[("require genes <= 1", "require gc(site) <= 1")], "gc"),
+    c("E0309", &[("+ left_binding", "+ gc(site)")], "gc"),
+    c("E0310", &[("= gc(site.left)", "= rc(site.left)")], "rc"),
+    c("E0310", &[("spacing(2 nt)", "rc(site)")], "rc"),
+    c("E0310", &[("mrna(transcripts: mane)", "copies()")], "copies"),
+    c("E0311", &[("require genes <= 1", "require left_binding <= 1")], "left_binding"),
+    c("E0311", &[("at: hyb", "at: hela")], "hela"),
+    c("E0311", &[("with amp B1", "with hyb B1")], "hyb"),
+    c("E0312", &[("require genes <= 1", "require genes.off_targets <= 1")], "off_targets"),
+    // Sequences and lengths.
+    c("E0400", &[("length: 52 nt", "length: 50 nt")], "50 nt"),
+    c("E0401", &[("length: 52 nt, ", ""), ("gap 2 nt", "gap 1 nt .. 2 nt")], "windows"),
+    c("E0401", &[(", length: 52 nt, parts: [left 25 nt, gap 2 nt, right 25 nt]", "")], "windows"),
+    c("E0402", &[("rc(site.left)", "rc(site.left[1 .. 30])")], "30"),
+    c("E0402", &[("rc(site.left)", "rc(site.left[-30 .. -1])")], "-30"),
+    c("E0403", &[("rc(site.left)", "rc(site.left[5 .. 2])")], "5 .. 2"),
+    c("E0403", &[("rc(site.left)", "rc(site.left[0 .. 3])")], "0"),
+    c("E0403", &[("rc(site.left)", "rc(site.left[-2 .. 3])")], "-2 .. 3"),
+    c("E0404", &[("cycle(amp.readouts, index)", "amp.readouts[3]")], "3"),
+    f(
+        "E0405",
+        &[("cycle(amp.readouts, index)", "amp.readouts[index + 1]")],
+        "amp.readouts[index + 1]",
+        "cycle(amp.readouts, index + 1)",
+    ),
+    c("E0406", &[(BINDING, "binding: [site.left]")], "[site.left]"),
+    c("E0406", &[(BINDING, "binding: [site.left + site.right, site.gap]")], "site.left + site.right"),
+    c("E0406", &[(BINDING, "binding: [site.left, left_binding]")], "left_binding"),
+    c("E0407", &[("gene ACTB with amp B2", "gene ACTB")], "amp.init"),
+    c(
+        "E0408",
+        &[("[phosphorothioate(after: 3)]", "[phosphorothioate(after: 3), disulfide(after: 3)]")],
+        "disulfide(after: 3)",
+    ),
+    c("E0409", &[("after: 3", "after: 35")], "35"),
+    c(
+        "E0410",
+        &[
+            ("take_evenly(20)", "cross_hybridization(oligos: [probe_a], allow: [within_unit(probe_a, extra)])"),
+            ("", "part extra = rc(site.gap)"),
+        ],
+        "extra",
+    ),
+    // Consistency.
+    c("E0500", &[("gene ACTB with amp B2", "region \"chr1:1-100\" with amp B2")], "region \"chr1:1-100\" with amp B2"),
+    c("E0500", &[("mrna(transcripts: mane)", "literal()")], "gene GAPDH with amp B1"),
+    c("E0501", &[("probe: 2 nM, ", "")], "hyb"),
+    c("E0501", &[("temperature: 37 C, ", ""), ("", "measure f = fold(site, at: hyb) require f <= 1 kcal/mol")], "hyb"),
+    c("E0502", &[("mismatches: 2, ", "")], "end_to_end"),
+    c("E0502", &[("method: end_to_end", "method: local")], "2"),
+    c("E0503", &[("mapped_genes(site,", "mapped_genes(site.left,")], "site.left"),
+    c("E0503", &[("method: end_to_end, mismatches: 2", "method: local")], "[site.left, site.right]"),
+    c("E0504", &[(BINDING, "max_gap: 5 nt")], "5 nt"),
+    c("E0505", &[("mrna(transcripts: mane)", "genome(mask: \"m.bed\")")], "\"m.bed\""),
+    c("E0506", &[("", "measure gc_b = gc(probe_b) require gc_b <= 0.5")], "gc_b"),
+    c("E0506", &[("take_evenly(20)", "cross_hybridization(oligos: [probe_a, probe_b])")], "probe_b"),
+    c("E0507", &[("take_evenly(20)", "pool_limit(sites, max_per_gene: 2)")], "sites"),
+    c("E0507", &[("order(genes ascending)", "order(homopolymer ascending)")], "homopolymer"),
+    c("E0508", &[("take_evenly(20)", "avoid_clusters(sites, on_target: {GAPDH: [\"chr1:1-5\"]})")], "avoid_clusters"),
+    c("E0509", &[("spacing(2 nt)", "isoform_coverage()")], "isoform_coverage"),
+    c("E0510", &[("\"A{5}|T{5}\"", "\"[AT]{5}\"")], "["),
+    // At the end of the pattern the span is empty, in front of the closing quote.
+    c("E0510", &[("\"A{5}|T{5}\"", "\"A{5}|\"")], ""),
+    c("E0511", &[("\"A{5}|T{5}\"", "\"A{5,2}\"")], "{5,2}"),
+    c("E0512", &[("take_evenly(20)", "take_evenly()")], "take_evenly"),
+    c("E0512", &[("take_evenly(20)", "take_uniform(5, by: {gc_left: 0}, seed: 1)")], "{gc_left: 0}"),
+    c(
+        "E0513",
+        &[("min_value: 1", "min_value: 1, level: transcripts"), ("ids: [\"gene\"]", "ids: [\"gene\", \"tx\"]")],
+        "[\"gene\", \"tx\"]",
+    ),
+    c("E0514", &[("", "measure d = spread(tm_left) require d <= 1 C")], "spread"),
+    c("E0514", &[("", "measure d = spread(tm_left, gc_left) require d <= 1 C")], "gc_left"),
+    c("E0515", &[("", "measure s = start(left_binding) require s <= 9 nt")], "left_binding"),
+    c("E0516", &[("gc(site.left)", "gc(cycle(amp.readouts, index))")], "index"),
+    c("E0516", &[("take_evenly(20)", "take_evenly(index)")], "index"),
+    // Warnings.
+    c("W0001", &[("", "measure extra = gc(site)")], "extra"),
+    c("W0001", &[(", sites]", "]")], "sites"),
+    c("W0002", &[("", "part extra = rc(site.gap)")], "extra"),
+    c("W0003", &[("", "table t2(a: int) { r = [1] }")], "t2"),
+    c("W0004", &[(", expression: hela", "")], "hela"),
+    c("W0005", &[("order(genes ascending)", "order(genes descending)")], "genes descending"),
+    c("W0006", &[("take_evenly(20)", "pool_limit(genes, max_per_gene: 1)")], "genes"),
+    c(
+        "W0007",
+        &[("", "measure g2 = mapped_genes(site.left[1 .. 20], method: local, strand: sense) require g2 <= 1")],
+        "site.left[1 .. 20]",
+    ),
+    f("W0008", &[("strand: sense", "strand: both")], "both", "sense"),
+    f("W0009", &[("sodium: 390 mM", "sodium: 390 nM")], "390 nM", "390 mM"),
+    c("W0009", &[("probe: 2 nM", "probe: 2 M")], "2 M"),
+];
+
+fn apply(edits: Edits) -> String {
+    let mut src = BASE.to_string();
+    for (from, to) in edits {
+        if from.is_empty() {
+            src.push_str(to);
+            src.push('\n');
+        } else {
+            assert!(src.contains(from), "the base protocol has no `{from}`");
+            src = src.replacen(from, to, 1);
+        }
+    }
+    src
+}
+
+#[test]
+fn base_protocol_is_clean() {
+    let a = upl_check::analyze(BASE);
+    assert!(
+        a.diagnostics.is_empty(),
+        "{}",
+        render_text(&a.diagnostics, "base", BASE)
+    );
+    assert!(a.protocol.is_some());
+}
+
+#[test]
+fn every_case_reports_its_code_at_its_span() {
+    assert!(CASES.len() >= 60);
+    let mut failures = Vec::new();
+    for case in CASES {
+        let src = apply(case.edits);
+        let a = upl_check::analyze(&src);
+        let hit = a
+            .diagnostics
+            .iter()
+            .find(|d| d.code == case.code && src.get(d.span.start..d.span.end) == Some(case.at));
+        let Some(d) = hit else {
+            failures.push(format!(
+                "{} {:?}: no {} at `{}`; got:\n{}",
+                case.code,
+                case.edits,
+                case.code,
+                case.at,
+                render_text(&a.diagnostics, "case", &src)
+            ));
+            continue;
+        };
+        assert_eq!(d.code.starts_with('W'), !d.is_error(), "{}", case.code);
+        if d.is_error() {
+            assert!(
+                a.protocol.is_none(),
+                "{}: no protocol with errors",
+                case.code
+            );
+        } else if !a.has_errors() {
+            assert!(
+                a.protocol.is_some(),
+                "{}: warnings keep the protocol",
+                case.code
+            );
+        }
+        let fix = d.fix.as_ref().map(|f| f.replacement.as_str());
+        if fix != case.fix {
+            failures.push(format!(
+                "{} {:?}: fix {fix:?}, expected {:?}",
+                case.code, case.edits, case.fix
+            ));
+        }
+        // A fix must repair what it was reported for.
+        if let Some(f) = &d.fix {
+            let mut fixed = src.clone();
+            fixed.replace_range(f.span.start..f.span.end, &f.replacement);
+            let again = upl_check::analyze(&fixed);
+            if again.diagnostics.iter().any(|x| x.code == case.code) {
+                failures.push(format!(
+                    "{} {:?}: the fix does not remove the diagnostic",
+                    case.code, case.edits
+                ));
+            }
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} failures:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+}
+
+#[test]
+fn every_code_has_a_case() {
+    for (code, _) in upl_check::codes::ALL {
+        assert!(
+            CASES.iter().any(|c| c.code == *code),
+            "no negative test for {code}"
+        );
+    }
+}
+
+#[test]
+fn diagnostics_carry_declaration_labels() {
+    let src = apply(&[("require genes <= 1", "require left_binding <= 1")]);
+    let a = upl_check::analyze(&src);
+    let d = a.diagnostics.iter().find(|d| d.code == "E0311").unwrap();
+    let label = &d.labels[0];
+    assert_eq!(&src[label.span.start..label.span.end], "left_binding");
+    assert!(label.span.start < d.span.start);
+
+    let src = apply(&[("probe: 2 nM, ", "")]);
+    let a = upl_check::analyze(&src);
+    let d = a.diagnostics.iter().find(|d| d.code == "E0501").unwrap();
+    assert!(src[d.labels[0].span.start..].starts_with("conditions hyb("));
+    assert!(d.message.contains("`probe`"), "{}", d.message);
+}
+
+#[test]
+fn syntax_errors_stop_the_checker() {
+    let a = upl_check::analyze("protocol p reference hg38 targets { gene }");
+    assert!(a.has_errors() && a.protocol.is_none());
+    assert!(a.diagnostics.iter().all(|d| d.code < "E0100"));
+    // Structure errors are reported together with the checker's.
+    let a = upl_check::analyze("protocol p reference hg38 targets { gene A } oligo o = \"ACGU\"");
+    let codes: Vec<&str> = a.diagnostics.iter().map(|d| d.code).collect();
+    assert!(
+        codes.contains(&"E0030") && codes.contains(&"E0212"),
+        "{codes:?}"
+    );
+}
+
+/// Prints the rows of the code tables of `spec/diagnostics.md` (meaning, example message of the
+/// first case, fix): `cargo test -p upl-check --test negative -- --ignored --nocapture`.
+#[test]
+#[ignore = "documentation helper"]
+fn print_code_table() {
+    for (code, title) in upl_check::codes::ALL {
+        let case = CASES.iter().find(|c| c.code == *code).unwrap();
+        let src = apply(case.edits);
+        let a = upl_check::analyze(&src);
+        let d = a.diagnostics.iter().find(|d| d.code == *code).unwrap();
+        let fix = d
+            .fix
+            .as_ref()
+            .map_or(String::new(), |f| format!("`{}`", f.replacement.trim()));
+        let message = d.message.replace('|', "\\|");
+        println!("| `{code}` | {title} | {message} | {fix} |");
+    }
+}
