@@ -433,6 +433,11 @@ def post_process(df: pd.DataFrame,
                         df = df[df['target'] != target].reset_index(drop=True)
         else:
             logger.error("No mapped_sites columns found in DataFrame, please check the input data")
+        # Counts of alignments are integers: a column with empty cells (targets without an
+        # avoid_otp entry) made them floats (1.0); the nullable integer type keeps those cells empty.
+        for column in ('on_target', 'off_target'):
+            if column in df.columns:
+                df[column] = df[column].astype('Int64')
         record('Avoid off-target priming')
     if "remove_overlap" in processes and processes['remove_overlap']:
         logger.info("Removing overlap")
