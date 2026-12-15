@@ -295,7 +295,7 @@ targets are skipped and listed in `inputs.invalid_targets` and the warning `inva
 |---|---|---|---|
 | `E0600` | no reference registry, or it cannot be read | `reference hg38` needs the reference registry: pass `--genomes FILE` | - |
 | `E0601` | the reference is not in the registry, or its entry lacks `fasta` / `gtf` | reference `hg19` is not in the registry genomes.yaml (it has: hg38, mm39) | - |
-| `E0602` | a reference file is missing, unreadable or malformed; a compressed FASTA (gzip, bgzip) is rejected | genome.fa.gz: compressed FASTA (gzip or bgzip) is not supported; decompress it | - |
+| `E0602` | a reference file is missing, unreadable or malformed; a gzip FASTA, or a bgzip FASTA without fresh `.fai` and `.gzi` indexes (those of `samtools faidx`), is rejected | genome.fa.gz: a bgzip-compressed FASTA needs its indexes `.fai` and `.gzi`, and genome.fa.gz.gzi does not exist; run `samtools faidx genome.fa.gz` | - |
 | `E0603` | a `gene` target is not a gene name of the annotation; close names are suggested (a case-only difference first, then edit distance up to a third of the length) | gene `Gapdh` is not in the annotation of reference `hg38` (targets are matched against the GTF `gene_name`, case-sensitively); did you mean `GAPDH`? | the target |
 | `E0604` | a `region` names a sequence the FASTA does not have, or ends past it; a gene lies on a sequence the FASTA does not have | region `chr1:90001-120000` ends at 120000, but `chr1` has 100000 bases | the target |
 | `E0605` | `transcripts:` does not fit: no transcript with the tag, a listed id that is unknown, ambiguous without its version or of a gene that is not a target, a target without a listed transcript | no transcript of `LNC1` is tagged `Ensembl_canonical` in the annotation; list its transcript ids or use `transcripts: all` | the target, when one is concerned |
@@ -316,15 +316,15 @@ place in the source.
 | Code | Meaning | Example message | Fix |
 |---|---|---|---|
 | `E0740` | reserved (until the reference readers existed: a source other than `literal()`); no longer reported | | |
-| `E0741` | measurement not executable: `fold` (no folding back end), or an alignment measurement in a protocol without a reference | node 2, measurement `f` (`fold`): not executable yet (missing: an RNA folding back end (ViennaRNA)); a registered plugin can provide it as an external measurement | declare it in a registered plugin |
-| `E0742` | select step not executable yet: `cross_hybridization`, and `isoform_coverage` on gene targets | node 9, select step `isoform_coverage`: not executable yet on gene targets (missing: the evaluation of which isoforms each final unit binds) | |
+| `E0741` | measurement not executable: an alignment measurement in a protocol without a reference (`fold` runs through RNAfold; a missing program is `E0750`) | node 2, measurement `f` (`fold`): not executable yet (missing: an RNA folding back end (ViennaRNA)); a registered plugin can provide it as an external measurement | declare it in a registered plugin |
+| `E0742` | select step not executable: a built-in step without an implementation (none in this version: `cross_hybridization` runs through blastn, `isoform_coverage` on the bound annotation) | node 9, select step `isoform_coverage`: not executable yet on gene targets (missing: the evaluation of which isoforms each final unit binds) | |
 | `E0743` | external function needs the bound reference | | |
 | `E0744` | a build, measurement or filter failed while running | | |
 | `E0750` | a program of an alignment back end is not installed (looked up in `UPL_TOOLS_DIR`, then `PATH`) | measurement `genes`: `bowtie` is needed by `mapped_genes(method: end_to_end)` and was not found ... | install it (`conda install -c bioconda bowtie`) or set `UPL_TOOLS_DIR` |
 | `E0751` | an index of the reference is not built, or an alignment measurement has no reference / no `--genomes` | measurement `genes`: no bowtie index at .../bowtie_transcript/offt ... | `uprobe-upl reference build NAME --genomes FILE --index bowtie` |
 | `E0752` | an index carries a record (`<index>.upl.json`) of other FASTA / GTF files than the bound ones | | delete the index and build it again |
 | `E0753` | a back-end program failed while running (exit status and the end of its standard error are given) | | |
-| `E0754` | the expression table of a `sample` cannot be used (missing file or column, value column not numeric, no gene of the annotation listed, gzip) | | |
+| `E0754` | the expression table of a `sample` cannot be used (missing or unreadable file or column, value column not numeric, no gene of the annotation listed); a table whose name ends in `.gz` is read through gzip | | |
 | `W0750` | an index without a record of what it was built from (built by 0.7.0 or by hand) is older than the reference files; it is used as it is | | |
 | `E0745` | a plugin failed while running (transport, a wrong result, or an item error under `on_error: fail`) | measure `skew`: no G or C in sequence | |
 | `E0746` | a select step failed while running (also: an external step returned unknown or repeated ids) | | |
@@ -360,7 +360,7 @@ behaviours that UPL does not reproduce") that the code covers.
 | `M0007` | note | an attribute `hybridization:` override, merged over the protocol block, is written as a second `conditions` holding the fields its measurements read | 5 |
 | `M0008` | note | a step that 0.7.0 does not run is dropped: an empty stub, blank options, `enabled: false`, `avoid_otp` without a `mapped_sites` attribute, an entry for a name that is not a target | 6 |
 | `M0009` | note | `avoid_otp` in an RNA protocol is dropped, as 0.7.0 drops it | 7 |
-| `M0010` | note | the YAML lists the steps in another order than the fixed 0.7.0 order, or `off_target_pool` is ranked by `sorts`: `select` lists the steps in the order 0.7.0 runs them, with an `order` step before `pool_limit` | 8, 9 |
+| `M0010` | note | the YAML lists the steps in another order than the fixed 0.7.0 order, or `off_target_pool` is ranked by `sorts`: `select` lists the steps in the order 0.7.0 runs them, with the sort keys as `rank:` of `pool_limit` | 8, 9 |
 | `M0011` | warning | a filter, sort key or summary attribute names a column that does not exist: 0.7.0 skips it silently (and shifts the directions of the remaining sort keys); it is left out | 1, 10 |
 | `M0012` | error | an expression fails at run time in 0.7.0, which then builds an empty probe: a missing `encoding` key or row, a list index out of range, a remainder by zero | 11 |
 | `M0013` | note / error | an `encoding` value that a typed table cannot hold (a label, a mapping, values of different types or list lengths, a key that some target lacks): dropped with a note when no expression reads it, an error when one does | 12 |

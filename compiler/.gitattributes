@@ -1,0 +1,2 @@
+# Test references are small; keep them as plain files, not LFS pointers.
+*.fa -filter -diff -merge text

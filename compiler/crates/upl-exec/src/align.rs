@@ -193,13 +193,9 @@ impl Expression {
         let name = path
             .file_name()
             .map_or(String::new(), |n| n.to_string_lossy().to_lowercase());
-        if name.ends_with(".gz") {
-            return Err(fail(format!(
-                "sample file {file}: gzipped tables are not read yet; decompress it"
-            )));
-        }
-        let content = std::fs::read_to_string(&path)
-            .map_err(|e| fail(format!("sample file {}: {e}", path.display())))?;
+        // Gzip by name (`.gz`, any case), as 0.7.0 `read_table`.
+        let content = upl_ref::read_table_text(&path)
+            .map_err(|e| fail(format!("sample file {}", e.message)))?;
         // A GCT file starts with a version and a size line; other tables may start with `#`.
         let mut lines = content.lines().peekable();
         if lines.peek().is_some_and(|l| l.starts_with("#1.")) {
@@ -325,6 +321,51 @@ impl Expression {
             (Some(f), Some(v)) => self.min_value.max(f * v),
             _ => self.min_value,
         }
+    }
+}
+
+#[cfg(test)]
+mod expression_tests {
+    use super::*;
+
+    /// Two gzip members: a `#` comment, the header and one row; then a second row.
+    const TABLE_GZ: &[u8] = &[
+        31, 139, 8, 0, 0, 0, 0, 0, 2, 255, 83, 86, 72, 206, 207, 205, 77, 205, 43, 225, 74, 79,
+        205, 75, 141, 207, 76, 225, 4, 211, 121, 137, 185, 169, 156, 33, 1, 190, 92, 174, 126, 193,
+        238, 6, 134, 122, 198, 156, 142, 142, 142, 156, 166, 122, 166, 92, 0, 241, 217, 183, 65,
+        49, 0, 0, 0, 31, 139, 8, 0, 0, 0, 0, 0, 2, 255, 115, 245, 11, 118, 55, 48, 226, 116, 114,
+        114, 226, 52, 208, 51, 50, 229, 2, 0, 67, 52, 58, 119, 16, 0, 0, 0,
+    ];
+
+    #[test]
+    fn gzipped_expression_tables_are_read_by_name() {
+        let dir = std::env::temp_dir().join(format!("upl-exec-expr-gz-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // The suffix decides, in any case (0.7.0 `read_table`).
+        for name in ["expr.tsv.gz", "EXPR.TSV.GZ"] {
+            std::fs::write(dir.join(name), TABLE_GZ).unwrap();
+            let sample = vec![
+                ("file".to_string(), Value::Str(name.to_string())),
+                (
+                    "ids".to_string(),
+                    Value::List(vec![Value::Str("gene_id".into())]),
+                ),
+                ("value".to_string(), Value::Str("TPM".into())),
+            ];
+            let e = Expression::load(&sample, Some(&dir)).unwrap();
+            assert_eq!(e.value("ENSG01", None), Some(5.5));
+            assert_eq!(e.value("ENSG02.7", None), Some(0.25));
+            assert_eq!(e.description["table_rows"], 2);
+        }
+        // Gzip bytes under a name without `.gz` are not decompressed: not a table.
+        std::fs::write(dir.join("expr.tsv"), TABLE_GZ).unwrap();
+        let sample = vec![
+            ("file".to_string(), Value::Str("expr.tsv".to_string())),
+            ("value".to_string(), Value::Str("TPM".into())),
+        ];
+        let e = Expression::load(&sample, Some(&dir)).err().unwrap();
+        assert_eq!(e.code, EXPRESSION_TABLE);
+        std::fs::remove_dir_all(&dir).ok();
     }
 }
 
@@ -1552,6 +1593,9 @@ impl Context {
         if binding.is_some() {
             stats["max_gap"] = json!(arg(&m.args, "max_gap").and_then(Value::number));
         }
+        // The candidates these statistics describe: every row that reached the measurement
+        // at its first evaluation (all candidate windows in a plan as lowered).
+        stats["candidates_measured"] = json!(rows);
         self.stats.insert(name, stats);
         Ok(())
     }
@@ -1733,9 +1777,50 @@ pub fn pool_limit(plan: &Plan, table: &Table, step: &Step) -> Result<Kept, RunEr
         .into_iter()
         .map(|c| texts(plan, table, c, "off_targets", "pool_limit"))
         .collect::<Result<_, _>>()?;
+    // `rank:` (0.7.0 `rank_order`): the units are visited from best to worst by these keys
+    // (a stable sort, each key in its own direction, undefined values last); without it, in
+    // the current order. The kept rows stay where they were either way.
+    let mut keys: Vec<(Vec<f64>, bool)> = Vec::new();
+    if let Some(Value::List(items)) = arg(&step.args, "rank") {
+        for item in items {
+            if let Value::SortKey { column, descending } = item {
+                let cells = table.col(*column).ok_or_else(|| {
+                    RunError::new(
+                        STEP_FAILED,
+                        "a `rank` key of `pool_limit` is not measured yet",
+                    )
+                })?;
+                keys.push((
+                    (0..table.rows()).map(|r| cells.num(r)).collect(),
+                    *descending,
+                ));
+            }
+        }
+    }
+    let mut visit: Vec<usize> = (0..table.rows()).collect();
+    visit.sort_by(|a, b| {
+        for (values, descending) in &keys {
+            let (x, y) = (values[*a], values[*b]);
+            let o = match (x.is_nan(), y.is_nan()) {
+                (false, false) => {
+                    let o = x.partial_cmp(&y).expect("no NaN");
+                    if *descending {
+                        o.reverse()
+                    } else {
+                        o
+                    }
+                }
+                (x_nan, y_nan) => x_nan.cmp(&y_nan),
+            };
+            if o != std::cmp::Ordering::Equal {
+                return o;
+            }
+        }
+        std::cmp::Ordering::Equal
+    });
     let mut hits: HashMap<(usize, String), usize> = HashMap::new();
     let mut rows = Vec::new();
-    for row in 0..table.rows() {
+    for row in visit {
         let target = table.target[row];
         let genes: BTreeSet<String> = lists
             .iter()
@@ -1752,6 +1837,7 @@ pub fn pool_limit(plan: &Plan, table: &Table, step: &Step) -> Result<Kept, RunEr
             *hits.entry((target, g)).or_insert(0) += 1;
         }
     }
+    rows.sort_unstable();
     Ok(Kept { rows, sites: None })
 }
 

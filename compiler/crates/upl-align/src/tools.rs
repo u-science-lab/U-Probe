@@ -21,6 +21,8 @@ fn package(program: &str) -> &'static str {
         "bowtie" | "bowtie-build" | "bowtie-inspect" => "bowtie",
         "bowtie2" | "bowtie2-build" | "bowtie2-inspect" => "bowtie2",
         "jellyfish" => "kmer-jellyfish",
+        "RNAfold" => "viennarna",
+        "blastn" => "blast",
         _ => "the package of the program",
     }
 }
@@ -109,13 +111,21 @@ impl Tools {
         command
     }
 
-    /// The version a program reports (`--version`): the first `N.N[.N]` in its output.
+    /// The version a program reports (`--version`; `-version` for BLAST+): the first
+    /// `N.N[.N]` in its output.
     pub fn version(&self, program: &str) -> Result<String, AlignError> {
         let path = self.require(program, "version detection")?;
-        let out =
-            self.command(&path).arg("--version").output().map_err(|e| {
-                AlignError::failed(format!("`{program} --version` cannot run: {e}"))
-            })?;
+        // BLAST+ programs take `-version`.
+        let flag = if program == "blastn" {
+            "-version"
+        } else {
+            "--version"
+        };
+        let out = self
+            .command(&path)
+            .arg(flag)
+            .output()
+            .map_err(|e| AlignError::failed(format!("`{program} {flag}` cannot run: {e}")))?;
         let text = format!(
             "{}\n{}",
             String::from_utf8_lossy(&out.stdout),
@@ -142,7 +152,11 @@ pub fn parse_version(text: &str) -> Option<String> {
             && parts[0].bytes().all(|b| b.is_ascii_digit())
     };
     let first = text.lines().find(|l| !l.trim().is_empty())?;
-    let tokens: Vec<&str> = first.split_whitespace().collect();
+    // `blastn: 2.17.0+`: the `+` of the BLAST+ suite is not part of the number.
+    let tokens: Vec<&str> = first
+        .split_whitespace()
+        .map(|t| t.trim_end_matches('+'))
+        .collect();
     if let Some(i) = tokens.iter().position(|t| *t == "version") {
         if let Some(t) = tokens.get(i + 1).filter(|t| is_version(t)) {
             return Some(t.to_string());
@@ -170,6 +184,11 @@ mod tests {
             Some("2.5.5")
         );
         assert_eq!(parse_version("jellyfish 2.3.1\n").as_deref(), Some("2.3.1"));
+        assert_eq!(parse_version("RNAfold 2.8.0\n").as_deref(), Some("2.8.0"));
+        assert_eq!(
+            parse_version("blastn: 2.17.0+\n Package: blast 2.17.0\n").as_deref(),
+            Some("2.17.0")
+        );
         assert_eq!(parse_version("no numbers here\n"), None);
     }
 

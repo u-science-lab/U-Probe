@@ -1533,19 +1533,21 @@ impl Mig<'_> {
                     "off_target_pool needs `attribute` and an integer `max_probes_per_gene` >= 0",
                 );
             };
-            if let Some(sorts) = &sorts {
-                let keys = self.sort_keys(sorts, true);
-                if !keys.is_empty() {
-                    let mut d =
-                        Decl::new(format!("{p}.sorts"), format!("order({})", keys.join(", ")));
-                    d.comments.push("0.7.0 ranks the pool by the sort keys, so the order is set before pool_limit.".into());
-                    self.steps.push(d);
-                    self.note("M0010", &path, line, "`off_target_pool` ranks candidates by `sorts`, which 0.7.0 runs later: an `order` step is written before `pool_limit` as well");
-                }
-            }
+            // 0.7.0 `rank_order`: the pool is visited by the sort keys, each in its own
+            // direction, while the rows stay where they are (`sorts` itself runs last).
+            let rank = match &sorts {
+                Some(sorts) => self.sort_keys(sorts, true),
+                None => Vec::new(),
+            };
+            let rank = if rank.is_empty() {
+                String::new()
+            } else {
+                self.note("M0010", &path, line, "`off_target_pool` ranks candidates by `sorts`, which 0.7.0 runs later: the keys are written as `rank:` of `pool_limit`");
+                format!(", rank: [{}]", rank.join(", "))
+            };
             self.steps.push(Decl::new(
                 path,
-                format!("pool_limit({}, max_per_gene: {limit})", ms.join(", ")),
+                format!("pool_limit({}, max_per_gene: {limit}{rank})", ms.join(", ")),
             ));
         }
         // cross_hybridization

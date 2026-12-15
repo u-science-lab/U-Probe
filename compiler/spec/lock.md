@@ -19,7 +19,7 @@ reference. One JSON object, keys sorted, two-space indent.
 | `reference.fasta`, `reference.gtf` | `path` (as the registry gives it, relative ones resolved against the registry file), `size` (bytes), `sha256`, `checksum_scope` |
 | `reference.transcripts` | per gene target: `{selection, chosen_by, ids}`, the transcripts the windows were cut from |
 | `plugins` | one entry per bound plugin: `name`, `version`, `sha256` of its executable |
-| `backends` | one entry per index searched (empty list when none): `backend` (`transcriptome/end_to_end`, `transcriptome/local`, `genome/local`, `kmer/<k>`), `measures`, `program`, `version` (as the program reports it), `index` (`path`, `files` with sizes, `sha256` over the index files, `built_from`: the FASTA / GTF identity recorded in `<index>.upl.json`, or null), `index_verified` (the record matches the bound reference) |
+| `backends` | one entry per index searched (empty list when none): `backend` (`transcriptome/end_to_end`, `transcriptome/local`, `genome/local`, `kmer/<k>`), `measures`, `program`, `version` (as the program reports it), `index` (`path`, `files` with sizes, `sha256` over the index files, `built_from`: the FASTA / GTF identity recorded in `<index>.upl.json`, or null), `index_verified` (the record matches the bound reference). `fold` (`RNAfold`) and `cross_hybridization` (`blastn`) have entries with `backend`, `program`, `version`, `parameters`, and `index: null` |
 
 `checksum_scope` is `full` (SHA-256 of the whole file) for files up to 256 MiB, and
 `head-tail-1MiB` above: SHA-256 over the first MiB followed by the last MiB (read with

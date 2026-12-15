@@ -134,8 +134,10 @@ Both paths must exist but are never opened (empty files do); without the key `al
 `--genomes` names a 0.7.0 `genomes.yaml`; of an entry only `fasta` and `gtf` are read, other keys
 are noted (`W0600`). Relative paths of the registry are relative to the registry file, a relative
 `mask:` to the directory of the protocol. The FASTA is read through its `.fai` (created next to
-it when missing or older; never loaded whole); gzip / bgzip FASTA is rejected (`E0602`:
-decompress it). The GTF may be `.gz`; its parsed model is cached in `<gtf>.uplgtf`, or under
+it when missing or older; never loaded whole); a bgzip FASTA
+(`.fa.gz`) is read by position when `samtools faidx` has written its `.fai` and `.gzi` next to
+it (neither is built here; one older than the FASTA is refused); plain gzip, or bgzip without
+both indexes, is rejected (`E0602`, naming the missing file and the command). The GTF may be `.gz`; its parsed model is cached in `<gtf>.uplgtf`, or under
 `--cache-dir`, keyed by size, mtime and a hash of the first and last MiB. `uprobe-upl reference
 NAME --genomes FILE` prints what a reference holds and the parse and cache-load times.
 Outputs: the table, `summary.json` and `<protocol>.lock.json` (`lock.md`).
@@ -153,15 +155,32 @@ Bowtie, Bowtie 2 and Jellyfish (`align.md`). `uprobe-upl reference build NAME --
 the threads of the searches (the results do not depend on it). `run` never builds an index
 (`E0751` names the command). `summary.json` gains `off_targets` (the 0.7.0 object: per
 `mapped_genes` measurement the aligner, strand, number of off-target genes, copies and
-expression counts, computed over all candidates at the first evaluation; and
+expression counts, over the candidates that reached the measurement: see below; and
 `gene_expression`), the 0.7.0 warning codes `off_target_genes_not_in_expression_table`,
 `targets_not_in_expression_table`, `copies_not_checked`, and `external_programs`
 (`seconds`, `calls`: wall time inside the child processes).
 
-The differential test `crates/upl-exec/tests/align.rs` runs the 97 protocols of
-`tests/align_corpus/` against `uprobe run` 0.7.0 (`tools/gen_align_golden.py`): 84 exact,
-10 documented differences (`python-behaviours.md` 30, 31), 3 excluded (`fold`,
-`cross_hybridization`, `isoform_coverage` on genes).
+**What the off-target statistics describe.** One definition for every plan: the statistics
+of a `mapped_genes` measurement describe the candidates that reached the measurement at its
+first evaluation, and `off_targets.attributes.<m>.candidates_measured` says how many that
+was. In the plan as lowered (`--no-opt`) every candidate window reaches every measurement:
+`candidates_measured` equals `counts.candidate_windows` and the numbers are those of 0.7.0
+(`python-behaviours.md` 33). An optimised plan measures after the filters that do not need
+the measurement, so `candidates_measured` is smaller and the counts (`off_target_genes`,
+copies, expression counts) cover those candidates only; the settings (`aligner`, `strand`,
+`max_mismatches`, `absent`, `max_gap`) are the same. The table and every other field of the
+summary do not depend on the mode. The differential test compares all statistics on the plan
+as lowered, and on the optimised plan the settings always and the counts whenever it measured
+every candidate.
+
+`fold` runs through RNAfold and `cross_hybridization` through blastn (`align.md` 7);
+`summary.json` gains `optimizer.cross_hybridization` and `optimizer.isoform_coverage` (the
+0.7.0 objects) and `inputs.isoform_coverage`. Not written: `optimizer.homogeneity`.
+
+The differential test `crates/upl-exec/tests/align.rs` runs the 144 protocols of
+`tests/align_corpus/` against `uprobe run` 0.7.0 (`tools/gen_align_golden.py`): 135 exact,
+9 documented differences (`python-behaviours.md` 30), none excluded. `spec/parity.md`
+(`tools/parity_report.py`) lists every suite per 0.7.0 feature.
 
 ## 5. Not executable yet
 
@@ -170,10 +189,10 @@ Checked before any work; one diagnostic per plan node, naming the node and what 
 | Code | Node |
 |---|---|
 | `E0740` | reserved (was: sources other than `literal()`; every source is executable now) |
-| `E0741` | `fold` (ViennaRNA); an alignment measurement without a reference |
-| `E0742` | `cross_hybridization`; `isoform_coverage` on gene targets |
+| `E0741` | an alignment measurement without a reference |
+| `E0742` | reserved (was: `cross_hybridization`, `isoform_coverage` on gene targets) |
 | `E0743` | an external function that asks for the reference |
 
-A function of a registered plugin is executed whatever its name. `isoform_coverage` runs as a
-no-op on literal targets (`W0740`). Not implemented in this version: the lock file and the
+A function of a registered plugin is executed whatever its name. `isoform_coverage` reports
+literal and region targets as `not_applicable` (`W0740` when no target is a gene). Not implemented in this version: the lock file and the
 cache of external results (`extern.md`).

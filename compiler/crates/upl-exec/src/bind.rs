@@ -244,6 +244,9 @@ impl Chosen {
     }
 }
 
+/// The transcripts of a gene as `(id, spliced sequence)`, or why there are none.
+pub type Isoforms = Result<Vec<(String, Vec<u8>)>, String>;
+
 /// A plan bound to its reference.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Bound {
@@ -257,6 +260,10 @@ pub struct Bound {
     /// `transcripts:` of the source as written (`all`, `canonical`, `mane`, or the ids).
     pub selection: Option<serde_json::Value>,
     pub provenance: Provenance,
+    /// Per target, when the plan has `isoform_coverage` and the target is a gene: every
+    /// annotated transcript as spliced 5'->3' RNA (0.7.0 `load_evaluation_transcripts`), or
+    /// why the gene cannot be evaluated.
+    pub isoforms: Vec<Option<Isoforms>>,
     /// Warnings of the binding (`W0600`-`W0602`).
     pub notes: Vec<Diagnostic>,
 }
@@ -453,6 +460,72 @@ impl Binder<'_> {
             }
         }
         Ok((seq, contig.name.clone()))
+    }
+
+    /// Every annotated transcript of a gene as full spliced RNA, in the order the GTF first
+    /// names them; `Err`: the 0.7.0 reason why the gene has no evaluation universe.
+    fn isoforms(
+        &self,
+        fasta: &Fasta,
+        annotation: &Annotation,
+        gene: &Gene,
+        target: usize,
+    ) -> Isoforms {
+        let unnamed = |t: &Transcript| matches!(t.id.trim(), "" | ".");
+        if gene.transcripts.is_empty() || gene.transcripts.iter().any(unnamed) {
+            return Err("reference annotation has missing transcript IDs".into());
+        }
+        let mut out = Vec::new();
+        for t in &gene.transcripts {
+            let only: HashSet<&str> = std::iter::once(t.id.as_str()).collect();
+            let exons = gene_segments(gene, "mrna", Some(&only));
+            if exons.is_empty() || exons.iter().any(|(_, f)| !matches!(f.strand, b'+' | b'-')) {
+                return Err(format!(
+                    "transcript {} has missing or invalid exon annotation",
+                    t.id
+                ));
+            }
+            if exons.iter().any(|(_, f)| f.start < 1 || f.end < f.start) {
+                return Err(format!("transcript {} has invalid exon coordinates", t.id));
+            }
+            let inconsistent = || {
+                format!(
+                    "transcript {} is inconsistent with the reference FASTA or annotation",
+                    t.id
+                )
+            };
+            let mut distinct: BTreeMap<Interval, &Feature> = BTreeMap::new();
+            for (_, f) in &exons {
+                let key = (
+                    python_chromosome(&annotation.contigs[f.contig as usize]),
+                    f.start,
+                    f.end,
+                    f.strand,
+                );
+                distinct.entry(key).or_insert(f);
+            }
+            let mut order: Vec<&Feature> = distinct.values().copied().collect();
+            order.sort_by_key(|f| (f.start, f.end));
+            let places: BTreeSet<(u32, u8)> = order.iter().map(|f| (f.contig, f.strand)).collect();
+            if places.len() != 1 {
+                return Err(inconsistent());
+            }
+            if order[0].strand == b'-' {
+                order.reverse();
+            }
+            let mut sequence = Vec::new();
+            for f in order {
+                let (seq, _) = self
+                    .read_segment(fasta, annotation, f, target)
+                    .map_err(|_| inconsistent())?;
+                sequence.extend_from_slice(&seq);
+            }
+            if sequence.is_empty() {
+                return Err(format!("transcript {} has no reference sequence", t.id));
+            }
+            out.push((t.id.clone(), sequence));
+        }
+        Ok(out)
     }
 
     fn gene_tiles(
@@ -1087,6 +1160,10 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
             return Err(stopped("extract_target_regions", problems, b.bound));
         }
         let lower = shortest_window(x);
+        let wants_isoforms = plan.nodes.iter().any(|n| {
+            matches!(&n.op, upl_plan::Op::Select(s)
+                if s.external.is_none() && s.function == "isoform_coverage")
+        });
         for &ti in &valid {
             let gene = annotation.gene(&plan.targets[ti].name).expect("valid");
             let chosen = b.bound.transcripts[ti].clone().unwrap_or(Chosen {
@@ -1094,6 +1171,11 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
                 chosen_by: "all",
                 ids: Vec::new(),
             });
+            if wants_isoforms {
+                let isoforms = b.isoforms(&fasta, annotation, gene, ti);
+                b.bound.isoforms.resize(n, None);
+                b.bound.isoforms[ti] = Some(isoforms);
+            }
             match b.gene_tiles(&fasta, annotation, ti, &x.source, &chosen, lower) {
                 Ok(tiles) => b.bound.tiles[ti] = tiles,
                 Err(d) => return Err(stopped("extract_target_regions", vec![d], b.bound)),

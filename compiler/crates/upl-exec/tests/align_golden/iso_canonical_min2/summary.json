@@ -1,0 +1,153 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "iso_canonical_min2",
+  "status": "ok",
+  "message": "50 probes designed for all 2 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:21:01-08:00",
+  "finished_at": "2026-12-14T21:21:01-08:00",
+  "duration_seconds": 0.034,
+  "inputs": {
+    "genome": "offt",
+    "extract_source": "mRNA",
+    "transcripts": "canonical",
+    "target_length": 30,
+    "step": 7,
+    "requested_targets": [
+      "ISO1",
+      "UNIQ1"
+    ],
+    "valid_targets": [
+      "ISO1",
+      "UNIQ1"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": null,
+    "genome_source": null,
+    "isoform_coverage": {
+      "scope": "all_annotated_transcripts",
+      "sequence_source": "reference_fasta_and_gtf"
+    }
+  },
+  "counts": {
+    "requested_targets": 2,
+    "valid_targets": 2,
+    "candidate_windows": 250,
+    "probes_constructed": 250,
+    "final_probes": 50,
+    "targets_with_probes": 2
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 250,
+      "after": 250,
+      "removed": 0
+    },
+    {
+      "stage": "Remove overlap",
+      "before": 250,
+      "after": 50,
+      "removed": 200
+    }
+  ],
+  "targets": {
+    "ISO1": {
+      "candidate_windows": 125,
+      "probes_constructed": 125,
+      "after_stage": {
+        "Filters": 125,
+        "Remove overlap": 25
+      },
+      "final": 25,
+      "requested_probes": null,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": {
+        "selection": "canonical",
+        "chosen_by": "Ensembl_canonical",
+        "ids": [
+          "ISO1-201"
+        ]
+      }
+    },
+    "UNIQ1": {
+      "candidate_windows": 125,
+      "probes_constructed": 125,
+      "after_stage": {
+        "Filters": 125,
+        "Remove overlap": 25
+      },
+      "final": 25,
+      "requested_probes": null,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": {
+        "selection": "canonical",
+        "chosen_by": "Ensembl_canonical",
+        "ids": [
+          "UNIQ1-201"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 50,
+      "min": 0.2333,
+      "median": 0.5,
+      "max": 0.7333
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "iso_canonical_min2_20261214_212101.xlsx",
+    "raw_xlsx": null,
+    "tsv": "iso_canonical_min2_20261214_212101_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": [],
+  "optimizer": {
+    "isoform_coverage": {
+      "ISO1": {
+        "status": "ok",
+        "isoform_coverage": 1.0,
+        "effective_isoform_coverage": 1.0,
+        "mean_probes_per_isoform": 21.5,
+        "min_probes_per_isoform": 18,
+        "isoform_probe_counts": {
+          "ISO1-201": 25,
+          "ISO1-202": 18
+        },
+        "total_isoforms": 2,
+        "covered_isoforms": 2
+      },
+      "UNIQ1": {
+        "status": "ok",
+        "isoform_coverage": 1.0,
+        "effective_isoform_coverage": 1.0,
+        "mean_probes_per_isoform": 25.0,
+        "min_probes_per_isoform": 25,
+        "isoform_probe_counts": {
+          "UNIQ1-201": 25
+        },
+        "total_isoforms": 1,
+        "covered_isoforms": 1
+      }
+    }
+  }
+}

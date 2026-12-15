@@ -1,0 +1,154 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "fold_site_37",
+  "status": "ok",
+  "message": "279 probes designed for all 4 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:03:31-08:00",
+  "finished_at": "2026-12-14T21:03:32-08:00",
+  "duration_seconds": 0.066,
+  "inputs": {
+    "genome": "offt",
+    "extract_source": "mRNA",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 13,
+    "requested_targets": [
+      "PARA1",
+      "REP1",
+      "SHA1",
+      "UNIQ1"
+    ],
+    "valid_targets": [
+      "PARA1",
+      "REP1",
+      "SHA1",
+      "UNIQ1"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": {
+      "fold": {
+        "temperature_c": 37.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 4,
+    "valid_targets": 4,
+    "candidate_windows": 279,
+    "probes_constructed": 279,
+    "final_probes": 279,
+    "targets_with_probes": 4
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 279,
+      "after": 279,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "PARA1": {
+      "candidate_windows": 87,
+      "probes_constructed": 87,
+      "after_stage": {
+        "Filters": 87
+      },
+      "final": 87,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "PARA1-201"
+        ]
+      }
+    },
+    "REP1": {
+      "candidate_windows": 70,
+      "probes_constructed": 70,
+      "after_stage": {
+        "Filters": 70
+      },
+      "final": 70,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "REP1-201"
+        ]
+      }
+    },
+    "SHA1": {
+      "candidate_windows": 56,
+      "probes_constructed": 56,
+      "after_stage": {
+        "Filters": 56
+      },
+      "final": 56,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "SHA1-201"
+        ]
+      }
+    },
+    "UNIQ1": {
+      "candidate_windows": 66,
+      "probes_constructed": 66,
+      "after_stage": {
+        "Filters": 66
+      },
+      "final": 66,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "UNIQ1-201"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 279,
+      "min": 0.2,
+      "median": 0.5,
+      "max": 0.7333
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "fold_site_37_20261214_210332.xlsx",
+    "raw_xlsx": null,
+    "tsv": "fold_site_37_20261214_210332_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

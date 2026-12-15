@@ -171,6 +171,24 @@ pub fn identify(path: &Path, full_limit: u64) -> Result<FileIdentity, RefError> 
     })
 }
 
+/// The text of a table, through gzip (several members included) when its name ends in
+/// `.gz` in any case: the rule of 0.7.0 (`gene_expression.read_table`, pandas' inference).
+pub fn read_table_text(path: &Path) -> Result<String, RefError> {
+    use std::io::Read;
+    let file = std::fs::File::open(path).map_err(|e| RefError::io(path, e))?;
+    let gz = path
+        .file_name()
+        .is_some_and(|n| n.to_string_lossy().to_lowercase().ends_with(".gz"));
+    let mut text = String::new();
+    if gz {
+        flate2::read::MultiGzDecoder::new(file).read_to_string(&mut text)
+    } else {
+        std::io::BufReader::new(file).read_to_string(&mut text)
+    }
+    .map_err(|e| RefError::io(path, e))?;
+    Ok(text)
+}
+
 /// Opens a text file, through gzip when its name ends in `.gz`.
 pub(crate) fn open_text(path: &Path) -> Result<Box<dyn std::io::BufRead>, RefError> {
     let file = std::fs::File::open(path).map_err(|e| RefError::io(path, e))?;

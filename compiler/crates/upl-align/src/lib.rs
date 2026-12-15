@@ -11,9 +11,14 @@
 //! - [`gtf`]: the exon lines of a GTF as 0.7.0 reads them: gene keys, names, biotypes,
 //!   transcript records, and the transcriptome FASTA (`transcript.fa`).
 //! - [`index`]: where indexes live, building them, their identity and staleness.
+//! - [`fold`]: minimum free energies from `RNAfold` (ViennaRNA), as 0.7.0 `fold_score`.
+//! - [`blast`]: `blastn-short` of a set of oligos against itself (0.7.0
+//!   `cross_hybridization`).
 //! - [`search`]: the [`search::Searcher`] and [`search::KmerCounter`] traits and their
 //!   process-backed implementations.
 
+pub mod blast;
+pub mod fold;
 pub mod gtf;
 pub mod index;
 pub mod search;

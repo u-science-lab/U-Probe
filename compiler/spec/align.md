@@ -1,6 +1,6 @@
 # Alignment back ends
 
-`mapped_genes`, `mapped_sites` and `kmer_count` are answered by external programs, run as
+`mapped_genes`, `mapped_sites`, `kmer_count`, `fold` and `cross_hybridization` are answered by external programs, run as
 child processes with the parameters of U-Probe 0.7.0. This file says what is run, where the
 indexes live, how results are made reproducible, and what an in-process back end would have
 to reproduce to replace each program.
@@ -89,5 +89,46 @@ stays green. Per program:
 
 ## 6. Not implemented
 
-`fold` (RNAfold), `cross_hybridization` (0.7.0: `blastn-short` of the oligos against each
-other), `isoform_coverage` on gene targets, gzipped expression tables.
+In-process back ends (section 5). `reference build` on a bgzipped FASTA is not checked.
+
+## 7. Programs without an index: `fold` and `cross_hybridization`
+
+| What | Command | Module |
+|---|---|---|
+| `fold(s, at:)` | `RNAfold --noPS --jobs=T -T TEMP`, sequences on standard input one per line, two output lines per sequence | `upl-align::fold`, `upl-exec::optimise` |
+| `cross_hybridization(...)` | `blastn -task blastn-short -word_size 4 -query FA -subject FA -dust no -soft_masking false -evalue 1000000 -max_target_seqs N -outfmt "6 qseqid sseqid pident length qstart qend sstart send"` | `upl-align::blast`, `upl-exec::optimise` |
+
+**`fold`.** 0.7.0 calls the ViennaRNA library: `RNA.fold_compound(seq, md).mfe()` with the
+default model details and `md.temperature` set to `temperature_c` (37 C when the protocol has
+none); the sequence is upper-cased, `T` read as `U`, every other letter replaced by `A`; the
+value is minus the energy, rounded to 2 decimals. Every one of these settings is the default
+of the `RNAfold` program or its `-T` option, so the program is driven as it is: no library
+binding, no helper. Energies are integers of 0.01 kcal/mol inside ViennaRNA and `RNAfold`
+prints two decimals, so the values are equal to those of 0.7.0, not merely within a bound
+(checked: 1232 sequences of 1-200 nt at eight temperatures between 0 and 72.25 C, largest
+difference 0; in the differential test the 18 protocols with a `fold` measurement, largest
+difference 0). One process per
+measurement and temperature folds the distinct sequences not folded yet; `--jobs` keeps the
+output in input order. DNA parameters are not used by 0.7.0 and not here.
+
+**`cross_hybridization`.** The distinct listed sequences are written as `>o0`, `>o1`, ... in
+the order 0.7.0 meets them, to one temporary FASTA that is both query and subject (BLAST
+reads the subject more than once: a pipe cannot serve; 0.7.0 does the same) and removed after
+the call; hits are read from standard output instead of `-out`. The selection is
+`process/cross_hybridization.py` step for step: units are the first rows of each (target,
+oligo tuple); an HSP counts when it is on opposite strands and meets identity, length and
+coverage (the larger share of either sequence); it is a conflict between every pair of units
+holding the two sequences except inside one oligo or inside an `allow` pair; units are
+removed by highest degree (or largest target first), ties to the later unit. The report
+(`input_units`, `conflicts_before`, ...) is `summary.json` `optimizer.cross_hybridization`.
+
+**`isoform_coverage`** needs no program: binding collects every annotated transcript of each
+gene target as spliced RNA (0.7.0 `load_evaluation_transcripts`), and the step counts, per
+transcript, the final units whose binding pattern occurs in it (the window, or the bound
+layout parts with the parts between them as spacers of their length). Report:
+`optimizer.isoform_coverage`, with the 0.7.0 statuses and reasons.
+
+Both programs and their versions are in the lock file (`backends`, `index: null`).
+
+Expression tables of a `sample` whose name ends in `.gz` (any case) are read through gzip,
+several members included: the rule of 0.7.0 `read_table`.

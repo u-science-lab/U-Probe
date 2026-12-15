@@ -10,15 +10,16 @@
 //! with golden outputs of the Python implementation. Formats and codes:
 //! `compiler/spec/summary.md`, `compiler/spec/diagnostics.md` (`E0740`-`E0747`).
 //!
-//! What cannot run yet (`mapped_genes`, `mapped_sites`, `kmer_count`, `fold`, `pool_limit`,
-//! `avoid_clusters`, `cross_hybridization`, `isoform_coverage` on gene targets) is reported
-//! by [`preflight`] before any work, one diagnostic per node.
+//! What cannot run (an alignment measurement without a reference, an external function that
+//! asks for the reference) is reported by [`preflight`] before any work, one diagnostic per
+//! node. `fold`, `cross_hybridization` and `isoform_coverage` are in [`optimise`].
 
 pub mod align;
 pub mod bind;
 pub mod eval;
 pub mod external;
 pub mod npy;
+pub mod optimise;
 mod output;
 pub mod select;
 pub mod table;
@@ -69,8 +70,8 @@ pub const CODES: &[(&str, &str)] = &[
         UNSUPPORTED_SOURCE,
         "source or target kind not executable yet",
     ),
-    (UNSUPPORTED_MEASURE, "measurement not executable yet"),
-    (UNSUPPORTED_STEP, "select step not executable yet"),
+    (UNSUPPORTED_MEASURE, "measurement not executable"),
+    (UNSUPPORTED_STEP, "select step not executable"),
     (
         NEEDS_REFERENCE,
         "external function needs the bound reference",
@@ -302,6 +303,7 @@ const NATIVE_STEPS: &[&str] = &[
     "isoform_coverage",
     "pool_limit",
     "avoid_clusters",
+    "cross_hybridization",
 ];
 
 /// Everything in the plan this executor cannot run, one diagnostic per node, each naming the
@@ -350,10 +352,10 @@ pub fn preflight(plan: &Plan) -> Vec<Diagnostic> {
             }
             return;
         }
-        let missing = match m.function.as_str() {
-            "fold" => "an RNA folding back end (ViennaRNA)",
-            _ => "an implementation",
-        };
+        if m.function == "fold" {
+            return;
+        }
+        let missing = "an implementation";
         reported.push(name.clone());
         out.push(Diagnostic::error(
             UNSUPPORTED_MEASURE,
@@ -382,26 +384,8 @@ pub fn preflight(plan: &Plan) -> Vec<Diagnostic> {
                             ),
                         ));
                     }
-                } else if s.function == "isoform_coverage"
-                    && plan.targets.iter().any(|t| t.kind == "gene")
-                {
-                    out.push(Diagnostic::error(
-                        UNSUPPORTED_STEP,
-                        none,
-                        format!(
-                            "node {}, select step `isoform_coverage`: not executable yet on \
-                             gene targets (missing: the evaluation of which isoforms each \
-                             final unit binds)",
-                            n.id
-                        ),
-                    ));
                 } else if !NATIVE_STEPS.contains(&s.function.as_str()) {
-                    let missing = match s.function.as_str() {
-                        "cross_hybridization" => {
-                            "an oligo-against-oligo alignment back end (0.7.0: blastn-short)"
-                        }
-                        _ => "an implementation",
-                    };
+                    let missing = "an implementation";
                     out.push(Diagnostic::error(
                         UNSUPPORTED_STEP,
                         none,
@@ -431,6 +415,8 @@ struct Run<'a> {
     doing: String,
     /// The alignment back ends, when the plan has an alignment measurement.
     align: Option<align::Context>,
+    /// RNAfold, blastn and the optimiser reports, when the plan needs them.
+    programs: Option<optimise::Programs>,
 }
 
 impl Run<'_> {
@@ -497,6 +483,11 @@ impl Run<'_> {
                                 ),
                             ));
                         }
+                    } else if m.function == "fold" {
+                        let programs = self.programs.as_mut().ok_or_else(|| {
+                            RunError::new(BACKEND_FAILED, "the folding back end is not bound")
+                        })?;
+                        programs.fold(plan, &mut self.table, m)?;
                     } else if align::MEASURES.contains(&m.function.as_str()) {
                         let ctx = self.align.as_mut().ok_or_else(|| {
                             RunError::new(BACKEND_FAILED, "the alignment back ends are not bound")
@@ -542,14 +533,25 @@ impl Run<'_> {
                                 ]);
                                 Some(c.kept)
                             }
+                            "cross_hybridization" => {
+                                let programs = self.programs.as_mut().ok_or_else(|| {
+                                    RunError::new(BACKEND_FAILED, "blastn is not bound")
+                                })?;
+                                Some(programs.cross_hybridization(plan, &self.table, s)?)
+                            }
                             "isoform_coverage" => {
-                                self.notes.push(Diagnostic::warning(
-                                    NOTE_NO_ISOFORMS,
-                                    Span::default(),
-                                    "`isoform_coverage`: literal sequence targets have no \
-                                     transcript definition; nothing is evaluated (0.7.0 reports \
-                                     them as `not_applicable`)",
-                                ));
+                                if !plan.targets.iter().any(|t| t.kind == "gene") {
+                                    self.notes.push(Diagnostic::warning(
+                                        NOTE_NO_ISOFORMS,
+                                        Span::default(),
+                                        "`isoform_coverage`: the targets have no transcript \
+                                         definition; every target is reported as \
+                                         `not_applicable`, as 0.7.0 does",
+                                    ));
+                                }
+                                if let Some(programs) = self.programs.as_mut() {
+                                    programs.isoform_coverage(plan, &self.table, s, self.bound);
+                                }
                                 None
                             }
                             other => {
@@ -690,6 +692,17 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
             }
         }
     };
+    let programs = if stopped.is_some() {
+        None
+    } else {
+        match optimise::Programs::open(plan, options.tools_dir, options.threads) {
+            Ok(p) => p,
+            Err(diagnostics) => {
+                plugins.shutdown();
+                return Err(diagnostics);
+            }
+        }
+    };
     let identities = plugins.identities.clone();
     let none_valid = !bound.invalid.is_empty() && bound.invalid.iter().all(|i| *i);
     let mut run = Run {
@@ -703,6 +716,7 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
         windows: Vec::new(),
         doing: String::new(),
         align,
+        programs,
     };
     let mut bind_diagnostics = Vec::new();
     let (result, ran) = match stopped {
@@ -728,9 +742,11 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
         windows,
         doing,
         align,
+        programs,
         ..
     } = run;
     plugins.shutdown();
+    let error_free = result.is_ok();
     let (tsv, error) = match result {
         Ok(tsv) => (tsv, None),
         Err(e) => (None, Some((doing, e))),
@@ -787,6 +803,29 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
         }
         if let Some(warnings) = summary["warnings"].as_array_mut() {
             warnings.extend(ctx.warnings.iter().cloned());
+        }
+    }
+    if let Some(programs) = &programs {
+        if let Some(list) = outcome.lock["backends"].as_array_mut() {
+            list.extend(programs.lock());
+        }
+        let (seconds, calls) = programs.external_seconds();
+        if calls > 0 {
+            let before = &summary["external_programs"];
+            let total = before["seconds"].as_f64().unwrap_or(0.0) + seconds;
+            let calls = before["calls"].as_u64().unwrap_or(0) + calls;
+            summary["external_programs"] = serde_json::json!({
+                "seconds": (total * 1000.0).round() / 1000.0, "calls": calls,
+            });
+        }
+        if !programs.reports.is_empty() && error_free {
+            if programs.reports.contains_key("isoform_coverage") {
+                summary["inputs"]["isoform_coverage"] = serde_json::json!({
+                    "scope": "all_annotated_transcripts",
+                    "sequence_source": "reference_fasta_and_gtf",
+                });
+            }
+            summary["optimizer"] = serde_json::Value::Object(programs.reports.clone());
         }
     }
     outcome.status = status;

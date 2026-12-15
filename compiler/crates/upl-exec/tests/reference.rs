@@ -947,7 +947,7 @@ fn the_reference_is_resolved_before_any_work() {
 
 /// Aligner-based measurements are bound to their back end before anything runs: this
 /// registry has no index, so the run stops on the program (not installed) or the index
-/// (not built), and `fold` stays unsupported.
+/// (not built).
 #[test]
 fn aligner_measurements_need_their_back_end() {
     let genomes = root().join("refs/genomes.yaml");

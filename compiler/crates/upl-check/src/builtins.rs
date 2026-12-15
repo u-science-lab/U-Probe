@@ -626,6 +626,7 @@ pub static BUILTINS: &[Sig] = &[
         &[
             pos("m", Ty::Measure(MeasureOf::Function("mapped_genes"))).variadic(),
             named("max_per_gene", Ty::Int).within(0.0, INF),
+            opt("rank", Ty::List(&Ty::SortKey)),
         ],
     ),
     sig(

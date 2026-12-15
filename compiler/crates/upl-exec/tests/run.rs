@@ -155,13 +155,13 @@ fn what_cannot_run_is_reported_before_any_work() {
         .iter()
         .map(|d| format!("{} {}", d.code, d.message))
         .collect();
-    assert_eq!(diagnostics.len(), 2, "{text:?}");
+    // `fold` runs through RNAfold (bound later, `E0750` when missing); an alignment
+    // measurement without a reference cannot run at all.
+    assert_eq!(diagnostics.len(), 1, "{text:?}");
     assert!(
-        text[0].starts_with("E0741") && text[0].contains("`f` (`fold`)"),
+        text[0].starts_with("E0741") && text[0].contains("`k` (`kmer_count`)"),
         "{text:?}"
     );
-    assert!(text[0].contains("ViennaRNA"), "{text:?}");
-    assert!(text[1].contains("`k` (`kmer_count`)"), "{text:?}");
 }
 
 #[test]

@@ -6,9 +6,9 @@
   "message": "43 probes designed for all 1 target(s).",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T16:16:39-08:00",
-  "finished_at": "2026-12-14T16:16:39-08:00",
-  "duration_seconds": 0.018,
+  "started_at": "2026-12-14T21:03:14-08:00",
+  "finished_at": "2026-12-14T21:03:14-08:00",
+  "duration_seconds": 0.016,
   "inputs": {
     "genome": "optimizer",
     "extract_source": "mRNA",
@@ -79,28 +79,28 @@
   "attributes": {
     "gc": {
       "count": 43,
-      "min": 0.4,
-      "median": 0.4667,
-      "max": 0.6
+      "min": 0.3667,
+      "median": 0.5,
+      "max": 0.6333
     },
     "tm": {
       "count": 43,
-      "min": 43.6551,
-      "median": 47.982,
-      "max": 55.0193
+      "min": 42.4859,
+      "median": 49.2208,
+      "max": 57.7327
     },
     "hp": {
       "count": 43,
       "min": 2.0,
       "median": 3.0,
-      "max": 4.0
+      "max": 5.0
     }
   },
   "off_targets": null,
   "output_files": {
-    "xlsx": "optimizer_mrna_mane_20261214_161639.xlsx",
+    "xlsx": "optimizer_mrna_mane_20261214_210314.xlsx",
     "raw_xlsx": null,
-    "tsv": "optimizer_mrna_mane_20261214_161639_probes.tsv",
+    "tsv": "optimizer_mrna_mane_20261214_210314_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

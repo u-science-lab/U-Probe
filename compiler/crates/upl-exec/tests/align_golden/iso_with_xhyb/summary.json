@@ -1,0 +1,396 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "iso_with_xhyb",
+  "status": "ok",
+  "message": "24 probes designed for all 4 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:21:04-08:00",
+  "finished_at": "2026-12-14T21:21:05-08:00",
+  "duration_seconds": 0.88,
+  "inputs": {
+    "genome": "offt",
+    "extract_source": "mRNA",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 5,
+    "requested_targets": [
+      "ISO1",
+      "ISO2",
+      "OVP",
+      "OVM"
+    ],
+    "valid_targets": [
+      "ISO1",
+      "ISO2",
+      "OVP",
+      "OVM"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": null,
+    "genome_source": null,
+    "isoform_coverage": {
+      "scope": "all_annotated_transcripts",
+      "sequence_source": "reference_fasta_and_gtf"
+    }
+  },
+  "counts": {
+    "requested_targets": 4,
+    "valid_targets": 4,
+    "candidate_windows": 730,
+    "probes_constructed": 730,
+    "final_probes": 24,
+    "targets_with_probes": 4
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 730,
+      "after": 730,
+      "removed": 0
+    },
+    {
+      "stage": "Remove overlap",
+      "before": 730,
+      "after": 107,
+      "removed": 623
+    },
+    {
+      "stage": "Cross-hybridization",
+      "before": 107,
+      "after": 86,
+      "removed": 21
+    },
+    {
+      "stage": "Homogeneity",
+      "before": 86,
+      "after": 24,
+      "removed": 62
+    }
+  ],
+  "targets": {
+    "ISO1": {
+      "candidate_windows": 165,
+      "probes_constructed": 165,
+      "after_stage": {
+        "Filters": 165,
+        "Remove overlap": 24,
+        "Cross-hybridization": 22,
+        "Homogeneity": 6
+      },
+      "final": 6,
+      "requested_probes": 6,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "ISO1-201",
+          "ISO1-202"
+        ]
+      }
+    },
+    "ISO2": {
+      "candidate_windows": 165,
+      "probes_constructed": 165,
+      "after_stage": {
+        "Filters": 165,
+        "Remove overlap": 24,
+        "Cross-hybridization": 21,
+        "Homogeneity": 6
+      },
+      "final": 6,
+      "requested_probes": 6,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "ISO2-201",
+          "ISO2-202"
+        ]
+      }
+    },
+    "OVP": {
+      "candidate_windows": 210,
+      "probes_constructed": 210,
+      "after_stage": {
+        "Filters": 210,
+        "Remove overlap": 31,
+        "Cross-hybridization": 17,
+        "Homogeneity": 6
+      },
+      "final": 6,
+      "requested_probes": 6,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "OVP-201"
+        ]
+      }
+    },
+    "OVM": {
+      "candidate_windows": 190,
+      "probes_constructed": 190,
+      "after_stage": {
+        "Filters": 190,
+        "Remove overlap": 28,
+        "Cross-hybridization": 26,
+        "Homogeneity": 6
+      },
+      "final": 6,
+      "requested_probes": 6,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "OVM-201"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 24,
+      "min": 0.4667,
+      "median": 0.5,
+      "max": 0.5667
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "iso_with_xhyb_20261214_212104.xlsx",
+    "raw_xlsx": null,
+    "tsv": "iso_with_xhyb_20261214_212104_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": [],
+  "optimizer": {
+    "cross_hybridization": {
+      "input_units": 107,
+      "output_units": 86,
+      "conflicts_before": 28,
+      "conflicts_after": 0,
+      "allowed_interaction_count": 0,
+      "removed_units": 21,
+      "per_target_counts": {
+        "ISO1": {
+          "input_units": 24,
+          "output_units": 22
+        },
+        "ISO2": {
+          "input_units": 24,
+          "output_units": 21
+        },
+        "OVM": {
+          "input_units": 28,
+          "output_units": 26
+        },
+        "OVP": {
+          "input_units": 31,
+          "output_units": 17
+        }
+      }
+    },
+    "homogeneity": {
+      "ISO1": {
+        "input_units": 22,
+        "requested_units": 6,
+        "output_units": 6,
+        "shortfall": 0,
+        "normalization": "minmax",
+        "properties": [
+          "gc"
+        ],
+        "weights": {
+          "gc": 1.0
+        },
+        "loss": 0.0008218277449046667,
+        "input_attribute_statistics": {
+          "gc": {
+            "mean": 0.4636363636363636,
+            "std": 0.09687495371603502,
+            "variance": 0.009384756657483928,
+            "min": 0.23333333333333334,
+            "max": 0.6666666666666666
+          }
+        },
+        "attribute_statistics": {
+          "gc": {
+            "mean": 0.47222222222222227,
+            "std": 0.01242259987499883,
+            "variance": 0.00015432098765432093,
+            "min": 0.4666666666666667,
+            "max": 0.5
+          }
+        }
+      },
+      "ISO2": {
+        "input_units": 21,
+        "requested_units": 6,
+        "output_units": 6,
+        "shortfall": 0,
+        "normalization": "minmax",
+        "properties": [
+          "gc"
+        ],
+        "weights": {
+          "gc": 1.0
+        },
+        "loss": 0.0039026629935720817,
+        "input_attribute_statistics": {
+          "gc": {
+            "mean": 0.46349206349206346,
+            "std": 0.10333321142069711,
+            "variance": 0.010677752582514488,
+            "min": 0.26666666666666666,
+            "max": 0.6333333333333333
+          }
+        },
+        "attribute_statistics": {
+          "gc": {
+            "mean": 0.49444444444444446,
+            "std": 0.022906142364542564,
+            "variance": 0.0005246913580246916,
+            "min": 0.4666666666666667,
+            "max": 0.5333333333333333
+          }
+        }
+      },
+      "OVM": {
+        "input_units": 26,
+        "requested_units": 6,
+        "output_units": 6,
+        "shortfall": 0,
+        "normalization": "minmax",
+        "properties": [
+          "gc"
+        ],
+        "weights": {
+          "gc": 1.0
+        },
+        "loss": 0.0011337868480725613,
+        "input_attribute_statistics": {
+          "gc": {
+            "mean": 0.4666666666666666,
+            "std": 0.11694106924093722,
+            "variance": 0.013675213675213673,
+            "min": 0.2,
+            "max": 0.6666666666666666
+          }
+        },
+        "attribute_statistics": {
+          "gc": {
+            "mean": 0.5444444444444444,
+            "std": 0.015713484026367727,
+            "variance": 0.0002469135802469137,
+            "min": 0.5333333333333333,
+            "max": 0.5666666666666667
+          }
+        }
+      },
+      "OVP": {
+        "input_units": 17,
+        "requested_units": 6,
+        "output_units": 6,
+        "shortfall": 0,
+        "normalization": "minmax",
+        "properties": [
+          "gc"
+        ],
+        "weights": {
+          "gc": 1.0
+        },
+        "loss": 0.0058299039780521185,
+        "input_attribute_statistics": {
+          "gc": {
+            "mean": 0.4980392156862745,
+            "std": 0.07959914953013503,
+            "variance": 0.006336024605920795,
+            "min": 0.36666666666666664,
+            "max": 0.6666666666666666
+          }
+        },
+        "attribute_statistics": {
+          "gc": {
+            "mean": 0.49444444444444446,
+            "std": 0.022906142364542564,
+            "variance": 0.0005246913580246916,
+            "min": 0.4666666666666667,
+            "max": 0.5333333333333333
+          }
+        }
+      }
+    },
+    "isoform_coverage": {
+      "ISO1": {
+        "status": "ok",
+        "isoform_coverage": 1.0,
+        "effective_isoform_coverage": 1.0,
+        "mean_probes_per_isoform": 5.5,
+        "min_probes_per_isoform": 5,
+        "isoform_probe_counts": {
+          "ISO1-201": 6,
+          "ISO1-202": 5
+        },
+        "total_isoforms": 2,
+        "covered_isoforms": 2
+      },
+      "ISO2": {
+        "status": "ok",
+        "isoform_coverage": 1.0,
+        "effective_isoform_coverage": 0.5,
+        "mean_probes_per_isoform": 3.5,
+        "min_probes_per_isoform": 1,
+        "isoform_probe_counts": {
+          "ISO2-201": 6,
+          "ISO2-202": 1
+        },
+        "total_isoforms": 2,
+        "covered_isoforms": 2
+      },
+      "OVM": {
+        "status": "ok",
+        "isoform_coverage": 1.0,
+        "effective_isoform_coverage": 1.0,
+        "mean_probes_per_isoform": 6.0,
+        "min_probes_per_isoform": 6,
+        "isoform_probe_counts": {
+          "OVM-201": 6
+        },
+        "total_isoforms": 1,
+        "covered_isoforms": 1
+      },
+      "OVP": {
+        "status": "ok",
+        "isoform_coverage": 1.0,
+        "effective_isoform_coverage": 1.0,
+        "mean_probes_per_isoform": 6.0,
+        "min_probes_per_isoform": 6,
+        "isoform_probe_counts": {
+          "OVP-201": 6
+        },
+        "total_isoforms": 1,
+        "covered_isoforms": 1
+      }
+    }
+  }
+}

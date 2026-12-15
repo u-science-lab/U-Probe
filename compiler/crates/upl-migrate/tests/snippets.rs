@@ -338,15 +338,29 @@ fn off_target_pool_is_ranked_by_the_sort_keys() {
         ("post_process", "post_process:\n  remove_overlap: {location_interval: 0}\n  off_target_pool: {attribute: genes, max_probes_per_gene: 3}\n  equal_space: {number_desired: 10}\n  sorts: {is_ascending: [genes, gc]}"),
     ]);
     let text = upl(&m);
-    let first = text
-        .find("order(genes ascending, gc ascending)")
-        .expect("order before the pool");
+    // 0.7.0 visits the pool by the sort keys and moves no row: the keys are the `rank:` of
+    // `pool_limit`, and `order` stays the last step (python-behaviours 31).
     let pool = text
-        .find("pool_limit(genes, max_per_gene: 3)")
-        .expect("pool_limit");
-    let last = text.rfind("order(genes ascending, gc ascending)").unwrap();
-    assert!(first < pool && pool < text.find("take_evenly(10)").unwrap() && first != last);
+        .find("pool_limit(genes, max_per_gene: 3, rank: [genes ascending, gc ascending])")
+        .expect("pool_limit with its rank");
+    let order = text.find("order(genes ascending, gc ascending)").unwrap();
+    assert_eq!(text.matches("order(").count(), 1, "{text}");
+    assert!(pool < text.find("take_evenly(10)").unwrap() && pool < order);
     assert!(has(&m, "M0010") && m.exact, "{}", m.render("t"));
+}
+
+#[test]
+fn off_target_pool_without_sorts_has_no_rank() {
+    let m = run(&[
+        ("attributes", "attributes:\n  gc: {target: target_region, type: gc_content}\n  genes: {target: target_region, type: mapped_genes, aligner: bowtie, strand: sense}"),
+        ("post_process", "post_process:\n  off_target_pool: {attribute: genes, max_probes_per_gene: 1}\n  sorts: {is_descending: [missing]}"),
+    ]);
+    let text = upl(&m);
+    assert!(
+        text.contains("pool_limit(genes, max_per_gene: 1)"),
+        "{text}"
+    );
+    assert!(!text.contains("rank:"), "{text}");
 }
 
 #[test]
@@ -981,4 +995,62 @@ fn encoding_integers_as_slice_bounds_and_list_indices() {
         ("probes", &probes("target_region[0:encoding[target]['n']]")),
     ]);
     assert!(m.output.is_none() && has(&m, "M0099"), "{}", m.render("t"));
+}
+
+#[test]
+fn genome_is_not_carried_when_nothing_reads_a_reference() {
+    // M0037: every target is a literal sequence and no measurement or step needs the genome.
+    let literal = "targets: [{T1: ACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGT}]";
+    let m = run(&[
+        ("targets", literal),
+        ("encoding", "encoding: {}"),
+        (
+            "extracts",
+            "extracts:\n  target_region: {source: genome, length: 30}",
+        ),
+    ]);
+    assert!(has(&m, "M0037"), "{}", m.render("test"));
+    assert!(!upl(&m).contains("reference"), "{}", upl(&m));
+    assert_has(&m, &["literal()"]);
+    // A gene target reads the reference: `genome` is carried and there is no note.
+    let m = run(&[]);
+    assert!(!has(&m, "M0037"), "{}", m.render("test"));
+    assert_has(&m, &["reference hg38"]);
+}
+
+#[test]
+fn literal_targets_are_written_after_genes_and_regions() {
+    // M0038: 0.7.0 extracts gene and region targets before literal sequences.
+    let mixed = "targets: [{LIT: ACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGT}, GAPDH]";
+    let m = run(&[("targets", mixed), ("encoding", "encoding: {}")]);
+    assert!(has(&m, "M0038"), "{}", m.render("test"));
+    let text = upl(&m);
+    let (gene, literal) = (
+        text.find("GAPDH").expect("the gene target"),
+        text.find("sequence LIT").expect("the literal target"),
+    );
+    assert!(gene < literal, "{text}");
+    // Already in the order of 0.7.0: nothing to say.
+    let ordered = "targets: [GAPDH, {LIT: ACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGT}]";
+    let m = run(&[("targets", ordered), ("encoding", "encoding: {}")]);
+    assert!(!has(&m, "M0038"), "{}", m.render("test"));
+}
+
+#[test]
+fn mask_without_masked_drop_is_dropped() {
+    // M0039: 0.7.0 opens the mask only under `masked: drop`.
+    let m = dna(&[(
+        "extracts",
+        "extracts:\n  target_region: {source: genome, length: 40, mask: repeats.bed}",
+    )]);
+    assert!(has(&m, "M0039"), "{}", m.render("test"));
+    assert!(!upl(&m).contains("repeats.bed"), "{}", upl(&m));
+    assert_has(&m, &["site = windows(genome(), length: 40 nt"]);
+    // With `masked: drop` the mask is carried and there is no note.
+    let m = dna(&[(
+        "extracts",
+        "extracts:\n  target_region: {source: genome, length: 40, masked: drop, mask: repeats.bed}",
+    )]);
+    assert!(!has(&m, "M0039"), "{}", m.render("test"));
+    assert_has(&m, &["genome(masked: drop, mask: \"repeats.bed\")"]);
 }

@@ -216,3 +216,107 @@ fn regions_and_checksums() {
     assert_eq!(id.scope, "head-tail-1MiB");
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// One BGZF block: a gzip member whose extra field `BC` holds its size minus one.
+fn bgzf_block(data: &[u8]) -> Vec<u8> {
+    use std::io::Write;
+    let mut encoder = flate2::GzBuilder::new()
+        .extra(vec![b'B', b'C', 2, 0, 0, 0])
+        .write(Vec::new(), flate2::Compression::default());
+    encoder.write_all(data).unwrap();
+    let mut block = encoder.finish().unwrap();
+    let size = (block.len() - 1) as u16;
+    block[16..18].copy_from_slice(&size.to_le_bytes());
+    block
+}
+
+/// The text in blocks of `chunk` bytes plus the empty end block, and its `.gzi`.
+fn bgzip(text: &[u8], chunk: usize) -> (Vec<u8>, Vec<u8>) {
+    let (mut file, mut entries) = (Vec::new(), Vec::new());
+    for (i, piece) in text.chunks(chunk).enumerate() {
+        if i > 0 {
+            entries.push((file.len() as u64, (i * chunk) as u64));
+        }
+        file.extend(bgzf_block(piece));
+    }
+    file.extend(bgzf_block(b""));
+    let mut gzi = (entries.len() as u64).to_le_bytes().to_vec();
+    for (compressed, plain) in entries {
+        gzi.extend(compressed.to_le_bytes());
+        gzi.extend(plain.to_le_bytes());
+    }
+    (file, gzi)
+}
+
+#[test]
+fn bgzipped_fasta_is_read_through_fai_and_gzi() {
+    let d = dir("bgzf");
+    let plain = d.join("g.fa");
+    std::fs::write(&plain, FASTA).unwrap();
+    let reference = Fasta::open(&plain).unwrap();
+    let path = d.join("g.fa.gz");
+    // Blocks of 7 bytes: every fetch below starts inside a block and most cross several.
+    let (file, gzi) = bgzip(FASTA.as_bytes(), 7);
+    std::fs::write(&path, &file).unwrap();
+    // Without indexes: rejected, naming the missing file and the command that writes it.
+    let e = Fasta::open(&path).unwrap_err();
+    assert_eq!(e.kind, ErrorKind::Compressed);
+    for part in ["g.fa.gz.fai", "samtools faidx", "does not exist"] {
+        assert!(e.message.contains(part), "{}", e.message);
+    }
+    // Written now (a copy would keep the older time stamp): the offsets are those of the text.
+    let fai = std::fs::read(d.join("g.fa.fai")).unwrap();
+    std::fs::write(d.join("g.fa.gz.fai"), fai).unwrap();
+    let e = Fasta::open(&path).unwrap_err();
+    assert_eq!(e.kind, ErrorKind::Compressed);
+    assert!(e.message.contains("g.fa.gz.gzi"), "{}", e.message);
+    std::fs::write(d.join("g.fa.gz.gzi"), &gzi).unwrap();
+    let fasta = Fasta::open(&path).unwrap();
+    assert!(!fasta.index_built && !fasta.index_written);
+    for contig in reference.contigs() {
+        let c = fasta.contig(&contig.name).unwrap();
+        for start in 1..=contig.len {
+            for end in start..=contig.len + 1 {
+                assert_eq!(
+                    fasta.fetch(c, start, end).unwrap(),
+                    reference.fetch(contig, start, end).unwrap(),
+                    "{}:{start}-{end}",
+                    contig.name
+                );
+            }
+        }
+    }
+    // A truncated `.gzi` is an error, not a wrong sequence.
+    std::fs::write(d.join("g.fa.gz.gzi"), &gzi[..gzi.len() - 3]).unwrap();
+    assert_eq!(Fasta::open(&path).unwrap_err().kind, ErrorKind::Format);
+    // Plain gzip (one member, no BGZF field) has no random access: rejected with the remedy.
+    let gz = d.join("plain.fa.gz");
+    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    std::io::Write::write_all(&mut encoder, FASTA.as_bytes()).unwrap();
+    std::fs::write(&gz, encoder.finish().unwrap()).unwrap();
+    let e = Fasta::open(&gz).unwrap_err();
+    assert_eq!(e.kind, ErrorKind::Compressed);
+    assert!(e.message.contains("bgzip") && e.message.contains("compressed FASTA"));
+}
+
+#[test]
+fn tables_are_read_through_gzip_by_name() {
+    let d = dir("table-gz");
+    let member = |text: &str| {
+        let mut e = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        std::io::Write::write_all(&mut e, text.as_bytes()).unwrap();
+        e.finish().unwrap()
+    };
+    // Two members (as `cat a.gz b.gz`), and the suffix in upper case.
+    let mut bytes = member("gene\tTPM\n");
+    bytes.extend(member("G1\t2.5\n"));
+    let path = d.join("EXPR.TSV.GZ");
+    std::fs::write(&path, &bytes).unwrap();
+    assert_eq!(
+        upl_ref::read_table_text(&path).unwrap(),
+        "gene\tTPM\nG1\t2.5\n"
+    );
+    let plain = d.join("expr.tsv");
+    std::fs::write(&plain, "gene\tTPM\n").unwrap();
+    assert_eq!(upl_ref::read_table_text(&plain).unwrap(), "gene\tTPM\n");
+}

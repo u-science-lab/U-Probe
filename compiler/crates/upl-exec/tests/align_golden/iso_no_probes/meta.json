@@ -1,0 +1,12 @@
+{
+  "exit_code": 3,
+  "seconds": 0.899,
+  "probes_tsv": false,
+  "args": [],
+  "errors": [
+    "No probes designed (status no_probes): No candidate passed post-processing. Raw candidates: iso_no_probes_20261214_212104_raw.xlsx. See /private/var/folders/tq/285915z105g568z0ss3ll7_w0000gn/T/uprobe-align-golden-j_hgt20p/out/iso_no_probes/summary.json."
+  ],
+  "log_warnings": [
+    "@ 12/14/26 21:21:04: No probes passed post-processing. Raw candidates are available for inspection only."
+  ]
+}

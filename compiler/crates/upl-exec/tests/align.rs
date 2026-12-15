@@ -32,6 +32,8 @@ const PROGRAMS: &[&str] = &[
     "bowtie2",
     "bowtie2-build",
     "jellyfish",
+    "RNAfold",
+    "blastn",
 ];
 
 /// Columns of the 0.7.0 table without a UPL column of their own: bookkeeping of the
@@ -60,32 +62,19 @@ const EXPECTED: &[(&str, &str, &str)] = &[
     // A 50-nt window inside a tandem repeat has more local alignments than Bowtie 2 reports
     // for one read; which of them it finds follows the read name (18 with the name 0.7.0
     // gives the row, 19 with the sequence as the name).
-    ("sites_50", SITE_ORDER, "column `sites_num`, row 40: 0.7.0 `18`, UPL `19`"),
-    // 0.7.0 ranks the pool by `sorts` but leaves the rows where they were; the migrated
-    // protocol sorts before `pool_limit`, so `take_evenly` sees another order.
-    ("pool_sorted", "PB-31", "summary stages: 0.7.0 [\"Filters 720->720\", \"Remove overlap 720->105\", \"Off-target pool limit 105->60\""),
+    (
+        "sites_50",
+        SITE_ORDER,
+        "column `sites_num`, row 40: 0.7.0 `18`, UPL `19`",
+    ),
 ];
 
 /// Why a protocol cannot run here, from the diagnostics of `upl_exec::run`; `None`: the
 /// failure is not an accepted exclusion.
 fn excluded(error: &str) -> Option<String> {
-    for (code, function, why) in [
-        (
-            "E0741",
-            "`fold`",
-            "fold_score needs RNAfold / ViennaRNA (out of scope)",
-        ),
-        (
-            "E0742",
-            "cross_hybridization",
-            "cross_hybridization needs a blastn-short back end",
-        ),
-        (
-            "E0742",
-            "isoform_coverage",
-            "isoform_coverage on gene targets is not implemented",
-        ),
-    ] {
+    // Nothing of the corpus is excluded any more; the table stays for future entries.
+    let reasons: [(&str, &str, &str); 0] = [];
+    for (code, function, why) in reasons {
         if error.contains(code) && error.contains(function) {
             return Some(format!("{code}: {why}"));
         }
@@ -166,10 +155,12 @@ fn setup() -> Option<&'static Setup> {
             std::fs::write(
                 &genomes,
                 format!(
-                    "offt:\n  fasta: {}\n  gtf: {}\n  index_dir: {}\n  align_index: [bowtie, bowtie2]\n  jellyfish: true\n",
+                    "offt:\n  fasta: {}\n  gtf: {}\n  index_dir: {}\n  align_index: [bowtie, bowtie2]\n  jellyfish: true\noptimizer:\n  fasta: {}\n  gtf: {}\n  align_index: []\n",
                     reference.join("offt.fa").display(),
                     reference.join("offt.gtf").display(),
-                    dir.join("idx").display()
+                    dir.join("idx").display(),
+                    root().join("refs/optimizer/reference.fa").display(),
+                    root().join("refs/optimizer/annotation.gtf").display()
                 ),
             )
             .unwrap();
@@ -393,11 +384,13 @@ fn compare_statistics(
     golden: &serde_json::Value,
     ours: &serde_json::Value,
     renamed: &BTreeMap<String, String>,
+    lowered: bool,
     r: &mut Report,
 ) {
     let Some(attributes) = golden["off_targets"]["attributes"].as_object() else {
         return;
     };
+    let windows = &golden["counts"]["candidate_windows"];
     for (name, stats) in attributes {
         let upl = renamed.get(name).cloned().unwrap_or_else(|| name.clone());
         let mine = &ours["off_targets"]["attributes"][&upl];
@@ -406,6 +399,16 @@ fn compare_statistics(
                 .push(format!("off_targets.attributes.{name}: not reported"));
             continue;
         }
+        let measured = &mine["candidates_measured"];
+        if !measured.is_u64() || (lowered && measured != windows) {
+            r.differences.push(format!(
+                "off_targets.attributes.{name}.candidates_measured: {measured}, candidate \
+                 windows {windows}"
+            ));
+        }
+        // Settings do not depend on the candidates; counts do.
+        let settings = ["aligner", "max_mismatches", "strand", "absent", "max_gap"];
+        let all = measured == windows;
         for key in [
             "aligner",
             "max_mismatches",
@@ -424,6 +427,9 @@ fn compare_statistics(
             "below_target_fraction",
             "max_gap",
         ] {
+            if !all && !settings.contains(&key) {
+                continue;
+            }
             if stats.get(key).is_some() && !close(&stats[key], &mine[key]) {
                 r.differences.push(format!(
                     "off_targets.attributes.{name}.{key}: 0.7.0 {}, UPL {}",
@@ -436,7 +442,11 @@ fn compare_statistics(
         &golden["off_targets"]["gene_expression"],
         &ours["off_targets"]["gene_expression"],
     );
-    if let Some(expression) = g.as_object() {
+    let every = attributes.keys().all(|name| {
+        let upl = renamed.get(name).cloned().unwrap_or_else(|| name.clone());
+        &ours["off_targets"]["attributes"][&upl]["candidates_measured"] == windows
+    });
+    if let Some(expression) = g.as_object().filter(|_| every) {
         for (key, value) in expression {
             if !close(value, &o[key]) {
                 r.differences.push(format!(
@@ -546,8 +556,24 @@ fn compare(
             stages(osum)
         ));
     }
-    if full {
-        compare_statistics(&gsum, osum, renamed, &mut r);
+    // Statistics describe the candidates that reached the measurement (`summary.md` 4b):
+    // all of them in the plan as lowered, where the numbers are those of 0.7.0. An optimised
+    // plan measures after the cheap filters; its statistics are compared when it measured
+    // every candidate too, and its settings always.
+    compare_statistics(&gsum, osum, renamed, full, &mut r);
+    // The optimiser reports: every field of `cross_hybridization` and `isoform_coverage`.
+    for optimiser in ["cross_hybridization", "isoform_coverage"] {
+        let (g, o) = (&gsum["optimizer"][optimiser], &osum["optimizer"][optimiser]);
+        if !close(g, o) {
+            r.differences
+                .push(format!("summary optimizer.{optimiser}: 0.7.0 {g}, UPL {o}"));
+        }
+    }
+    if gsum["inputs"]["isoform_coverage"] != osum["inputs"]["isoform_coverage"] {
+        r.differences.push(format!(
+            "summary inputs.isoform_coverage: 0.7.0 {}, UPL {}",
+            gsum["inputs"]["isoform_coverage"], osum["inputs"]["isoform_coverage"]
+        ));
     }
     let golden_tsv = read("probes.tsv").ok();
     let (golden, ours) = match (&golden_tsv, &run.tsv) {

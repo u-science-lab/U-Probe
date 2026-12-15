@@ -3,7 +3,12 @@
 //! The index `<fasta>.fai` is used when it exists and is not older than the FASTA; otherwise
 //! it is built by one streaming pass and written next to the FASTA (when the directory is
 //! not writable the index lives in memory only). Sequence is read by byte range: the genome
-//! is never loaded whole. Compressed input (`.gz`, bgzip included) is rejected.
+//! is never loaded whole.
+//!
+//! A bgzip-compressed FASTA is read when both of its indexes lie next to it, as `samtools
+//! faidx genome.fa.gz` writes them: `.fai` (offsets in the uncompressed text) and `.gzi`
+//! (where the BGZF blocks start). Neither is built here. Plain gzip has no random access and
+//! is rejected.
 
 use crate::{ErrorKind, RefError};
 use std::cell::RefCell;
@@ -32,6 +37,8 @@ pub struct Fasta {
     contigs: Vec<Contig>,
     by_name: HashMap<String, usize>,
     file: RefCell<std::fs::File>,
+    /// bgzip input: where its blocks start.
+    blocks: Option<Blocks>,
     /// Whether this open built the index (false: an existing `.fai` was read).
     pub index_built: bool,
     /// Whether the built index was written next to the FASTA.
@@ -42,6 +49,83 @@ fn fai_path(path: &Path) -> PathBuf {
     let mut name = path.as_os_str().to_os_string();
     name.push(".fai");
     PathBuf::from(name)
+}
+
+/// (compressed, uncompressed) offset of every BGZF block start, ascending.
+type Blocks = Vec<(u64, u64)>;
+
+fn gzi_path(path: &Path) -> PathBuf {
+    let mut name = path.as_os_str().to_os_string();
+    name.push(".gzi");
+    PathBuf::from(name)
+}
+
+/// The `.gzi` index: a count, then (compressed, uncompressed) offsets of the blocks after
+/// the first, all 64-bit little-endian. The first block (0, 0) is added.
+fn read_gzi(path: &Path) -> Option<Blocks> {
+    let raw = std::fs::read(path).ok()?;
+    let word = |i: usize| -> Option<u64> {
+        Some(u64::from_le_bytes(
+            raw.get(i * 8..i * 8 + 8)?.try_into().ok()?,
+        ))
+    };
+    let count = usize::try_from(word(0)?).ok()?;
+    if raw.len() != count.checked_mul(16)?.checked_add(8)? {
+        return None;
+    }
+    let mut blocks = vec![(0, 0)];
+    for i in 0..count {
+        let entry = (word(1 + 2 * i)?, word(2 + 2 * i)?);
+        if entry <= *blocks.last()? {
+            return None;
+        }
+        blocks.push(entry);
+    }
+    Some(blocks)
+}
+
+/// Opens the indexes of a compressed FASTA, or says exactly what is missing.
+fn open_compressed(path: &Path, head: &[u8]) -> Result<(Vec<Contig>, Blocks), RefError> {
+    let refuse = |what: String| RefError::new(ErrorKind::Compressed, what);
+    let shown = path.display();
+    // BGZF: a gzip member with an extra field whose first subfield is `BC`.
+    let bgzf = head.len() >= 14 && head[3] & 4 != 0 && &head[12..14] == b"BC";
+    if !bgzf {
+        return Err(refuse(format!(
+            "{shown}: a gzip-compressed FASTA cannot be read by position; decompress it \
+             (`gunzip`) or recompress it with bgzip and index it (`bgzip`, then `samtools \
+             faidx`) and point the registry at that file"
+        )));
+    }
+    let (fai, gzi) = (fai_path(path), gzi_path(path));
+    let modified = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    for index in [&fai, &gzi] {
+        let remedy = format!(
+            "run `samtools faidx {shown}` (it writes `.fai` and `.gzi`; `bgzip -r` writes the \
+             `.gzi` alone), or decompress the file (`bgzip -d`)"
+        );
+        match (modified(index), modified(path)) {
+            (None, _) => {
+                return Err(refuse(format!(
+                    "{shown}: a bgzip-compressed FASTA needs its indexes `.fai` and `.gzi`, and \
+                     {} does not exist; {remedy}",
+                    index.display()
+                )))
+            }
+            (Some(i), Some(f)) if i < f => {
+                return Err(refuse(format!(
+                    "{shown}: the index {} is older than the bgzip-compressed FASTA; {remedy}",
+                    index.display()
+                )))
+            }
+            _ => {}
+        }
+    }
+    let contigs = read_index(&fai)
+        .ok_or_else(|| RefError::format(&fai, "not a FASTA index (5 tab-separated columns)"))?;
+    let blocks = read_gzi(&gzi)
+        .ok_or_else(|| RefError::format(&gzi, "not a bgzip index (`.gzi` of `bgzip -r`)"))?;
+    Ok((contigs, blocks))
 }
 
 fn build_index(path: &Path) -> Result<Vec<Contig>, RefError> {
@@ -149,28 +233,34 @@ fn read_index(path: &Path) -> Option<Vec<Contig>> {
 }
 
 impl Fasta {
-    /// Opens an uncompressed FASTA, reading or building its index.
+    /// Opens a FASTA, reading or building its index; a bgzip-compressed one through its
+    /// existing `.fai` and `.gzi`.
     pub fn open(path: &Path) -> Result<Fasta, RefError> {
         let mut file = std::fs::File::open(path).map_err(|e| RefError::io(path, e))?;
-        let mut magic = [0u8; 2];
-        let got = file.read(&mut magic).map_err(|e| RefError::io(path, e))?;
-        if got == 2 && magic == [0x1f, 0x8b] {
-            return Err(RefError::new(
-                ErrorKind::Compressed,
-                format!(
-                    "{}: compressed FASTA (gzip or bgzip) is not supported; decompress it \
-                     (`bgzip -d` or `gunzip`) and point the registry at the plain file",
-                    path.display()
-                ),
-            ));
-        }
+        let mut head = Vec::with_capacity(18);
+        (&mut file)
+            .take(18)
+            .read_to_end(&mut head)
+            .map_err(|e| RefError::io(path, e))?;
+        let mut blocks = None;
+        let compressed = if head.starts_with(&[0x1f, 0x8b]) {
+            let (contigs, starts) = open_compressed(path, &head)?;
+            blocks = Some(starts);
+            Some(contigs)
+        } else {
+            None
+        };
         let fai = fai_path(path);
         let modified = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
         let fresh = match (modified(&fai), modified(path)) {
             (Some(index), Some(fasta)) => index >= fasta,
             _ => false,
         };
-        let existing = if fresh { read_index(&fai) } else { None };
+        let existing = match compressed {
+            Some(contigs) => Some(contigs),
+            None if fresh => read_index(&fai),
+            None => None,
+        };
         let (contigs, index_built, index_written) = match existing {
             Some(c) => (c, false, false),
             None => {
@@ -202,6 +292,7 @@ impl Fasta {
             contigs,
             by_name,
             file: RefCell::new(file),
+            blocks,
             index_built,
             index_written,
         })
@@ -242,9 +333,21 @@ impl Fasta {
         let (from, to) = (at(first), at(last - 1) + 1);
         let mut raw = vec![0u8; (to - from) as usize];
         let mut file = self.file.borrow_mut();
-        file.seek(SeekFrom::Start(from))
-            .and_then(|_| file.read_exact(&mut raw))
-            .map_err(|e| RefError::io(&self.path, e))?;
+        match &self.blocks {
+            None => file
+                .seek(SeekFrom::Start(from))
+                .and_then(|_| file.read_exact(&mut raw)),
+            // BGZF blocks are gzip members: decompress from the block that holds `from`.
+            Some(blocks) => {
+                let (at, start) = blocks[blocks.partition_point(|b| b.1 <= from) - 1];
+                file.seek(SeekFrom::Start(at)).and_then(|_| {
+                    let mut text = flate2::read::MultiGzDecoder::new(&mut *file);
+                    std::io::copy(&mut (&mut text).take(from - start), &mut std::io::sink())?;
+                    text.read_exact(&mut raw)
+                })
+            }
+        }
+        .map_err(|e| RefError::io(&self.path, e))?;
         raw.retain(|b| *b != b'\n' && *b != b'\r');
         if raw.len() as u64 != last - first {
             return Err(RefError::format(

@@ -306,7 +306,8 @@ kcal/mol, 9.1e-13 C). `multi_padlock_design` uses `+=` and is not affected.
 `blocks` (`cal_target_blocks`, `_attributes.py:600-604`) need ViennaRNA. The crate exposes
 `fold` and `blocks` returning `Err(NotNative { needs: ExternalTool::ViennaRna })`, and
 `kernel(name)` / `MEASUREMENTS`, which class every measurement of section 9 as `Native`,
-`External(ViennaRna)` or `Reference`. For the back end that will implement `fold`: 0.7.0 reads
+`External(ViennaRna)` or `Reference`. `fold` is implemented by the RNAfold back end
+(`align.md` 7); `blocks` is not (`python-behaviours.md` 40). 0.7.0 reads
 `T` as `U`, replaces every other letter by `A`, catches every exception and returns NaN, and
 rounds to 2 decimals.
 

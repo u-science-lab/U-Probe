@@ -1,0 +1,139 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "iso_no_probes",
+  "status": "no_probes",
+  "message": "No candidate passed post-processing. Raw candidates: iso_no_probes_20261214_212104_raw.xlsx.",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:21:04-08:00",
+  "finished_at": "2026-12-14T21:21:04-08:00",
+  "duration_seconds": 0.051,
+  "inputs": {
+    "genome": "offt",
+    "extract_source": "mRNA",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 7,
+    "requested_targets": [
+      "ISO1"
+    ],
+    "valid_targets": [
+      "ISO1"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": null,
+    "genome_source": null,
+    "isoform_coverage": {
+      "scope": "all_annotated_transcripts",
+      "sequence_source": "reference_fasta_and_gtf"
+    }
+  },
+  "counts": {
+    "requested_targets": 1,
+    "valid_targets": 1,
+    "candidate_windows": 117,
+    "probes_constructed": 117,
+    "final_probes": 0,
+    "targets_with_probes": 0
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 117,
+      "after": 0,
+      "removed": 117
+    },
+    {
+      "stage": "Remove overlap",
+      "before": 0,
+      "after": 0,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "ISO1": {
+      "candidate_windows": 117,
+      "probes_constructed": 117,
+      "after_stage": {
+        "Filters": 0,
+        "Remove overlap": 0
+      },
+      "final": 0,
+      "requested_probes": null,
+      "top_removal_stage": "Filters",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "ISO1-201",
+          "ISO1-202"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 0,
+      "min": null,
+      "median": null,
+      "max": null
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": null,
+    "raw_xlsx": "iso_no_probes_20261214_212104_raw.xlsx",
+    "tsv": null,
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": true,
+    "raw_file": "iso_no_probes_20261214_212104_raw.xlsx"
+  },
+  "warnings": [
+    {
+      "code": "stage_removed_all",
+      "stage": "Filters",
+      "removed": 117,
+      "message": "Post-process stage 'Filters' removed all 117 remaining candidates."
+    },
+    {
+      "code": "targets_without_probes",
+      "targets": [
+        "ISO1"
+      ],
+      "eliminated_by": {
+        "ISO1": "Filters"
+      },
+      "message": "1 target(s) have no final probes."
+    }
+  ],
+  "optimizer": {
+    "isoform_coverage": {
+      "ISO1": {
+        "status": "ok",
+        "isoform_coverage": 0.0,
+        "effective_isoform_coverage": 0.0,
+        "mean_probes_per_isoform": 0.0,
+        "min_probes_per_isoform": 0,
+        "isoform_probe_counts": {
+          "ISO1-201": 0,
+          "ISO1-202": 0
+        },
+        "total_isoforms": 2,
+        "covered_isoforms": 0
+      }
+    }
+  }
+}

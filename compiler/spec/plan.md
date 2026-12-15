@@ -95,7 +95,9 @@ false (`upl.md` section 10), also under `not`.
 **Select steps** carry `function`, `args`, `scope` (`per_target`: one call per target with that
 target's rows; `pool`: one call with all rows), `effect` (`remove`, `reorder` for `order`,
 `report` for `isoform_coverage`), `cost`, `needs_reference`, `external` and `adds` (the columns
-`avoid_clusters` adds). `order` and `cross_hybridization` are `pool`; a plugin step is `pool`
+`avoid_clusters` adds). Lowering gives `cross_hybridization` and `isoform_coverage` one more
+argument, `unit`: the emitted oligos that exist during selection, by which both identify a
+unit (0.7.0 `collapse_units`), so that they are built before the step in every plan. `order` and `cross_hybridization` are `pool`; a plugin step is `pool`
 unless it has the flag `per_target`; every other step is `per_target`.
 
 **Emit** carries `oligos` (name, column, the `modify` record), `columns` (name and column of

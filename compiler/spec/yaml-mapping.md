@@ -128,7 +128,7 @@ length has no UPL form (section 2, row 23). The output column `index` is `probe_
 | `annealing_temperature` | `tm(s, at: COND)` |
 | `tm_method` | `method: primer3 \| multi_padlock_design \| merfish_design \| oligominer` |
 | `hybridization:` override on an attribute | a second `conditions` holding the merged fields, named in `at:` |
-| `fold_score` | `fold(s, at: COND)` |
+| `fold_score` | `fold(s, at: COND)` (RNAfold at the `temperature` of `COND`; 37 C is written out when 0.7.0 had none) |
 | `rna_dna_dg37`, `sequence: probe` | `rna_dna_dg37(s)` |
 | `rna_dna_dg37`, `sequence: target` | `rna_dna_dg37(rc(s))` |
 | `self_match` | `self_match(s)` |
@@ -179,8 +179,9 @@ length has no UPL form (section 2, row 23). The output column `index` is `probe_
 
 `migrate` writes the steps in the 0.7.0 `STEP_ORDER`: requirements, then `avoid_clusters`,
 `spacing`, `pool_limit`, `cross_hybridization`, `take_evenly`, `take_uniform`, `order`,
-`isoform_coverage`. With `off_target_pool` and `sorts` together it also writes the `order` step
-before `pool_limit`, because 0.7.0 ranks the pool by the sort keys.
+`isoform_coverage`. With `off_target_pool` and `sorts` together it writes the sort keys as
+`rank:` of `pool_limit`, because 0.7.0 visits the pool in the order of the sort keys while the
+rows stay where they are (`rank_order`); the migration is exact.
 
 | YAML | UPL |
 |---|---|
@@ -197,7 +198,7 @@ before `pool_limit`, because 0.7.0 ranks the pool by the sort keys.
 | `encoding[target]['n']` (an integer) as a slice end, a negative slice start or a list index | `site[1 .. encoding.n]`, `site[encoding.tail .. -1]`, `cycle(encoding.RO, encoding.pick + 1)` |
 | `remove_overlap.location_interval` | `spacing(N nt)` |
 | `remove_overlap.prefer` | `spacing(N nt, prefer: m)` |
-| `off_target_pool.attribute`, `max_probes_per_gene` | `pool_limit(m, n, max_per_gene: N)` |
+| `off_target_pool.attribute`, `max_probes_per_gene` | `pool_limit(m, n, max_per_gene: N)`; with `sorts`: `rank: [key ascending, ...]` |
 | `cross_hybridization.perc_identity`, `coverage` | `identity: 80 %`, `coverage: 0 %` |
 | `cross_hybridization.min_alignment_length` | `min_length: 10 nt` |
 | `cross_hybridization.strategy: remove_by_degree \| remove_by_larger_region` | `strategy: by_degree \| by_larger_region` |
@@ -262,7 +263,7 @@ diagnostic (`M0001`-`M0099`, `diagnostics.md`, which lists the code of every row
 | 6 | Empty step stubs (`equal_space: {}`), `enabled:` flags and blank options switch steps off. | A step is present or absent. | syntax error on an empty argument where one is required |
 | 7 | `avoid_otp` in an RNA protocol is dropped silently. | | error: `avoid_clusters` needs a `genome` source |
 | 8 | Steps run in `STEP_ORDER` whatever the YAML order. | `select` runs top to bottom. | warning when `take_evenly` precedes `spacing`, or `order` is not last |
-| 9 | `off_target_pool` ranks by `sorts`, which runs later. | `pool_limit` uses the current order. | - (`migrate` writes `order` before it) |
+| 9 | `off_target_pool` ranks by `sorts`, which runs later. | `pool_limit` visits in the current order unless `rank:` is given. | - (`migrate` writes the sort keys as `rank:`) |
 | 10 | Sort keys that are not columns are dropped. | | error: unknown measurement |
 | 11 | A candidate whose expression fails (missing encoding key, index out of range) gets an empty probe; status `no_probes_constructed`. | Lookups, slices and list indexes are checked statically. | errors of checks 12, 13, 15 in `upl.md` |
 | 12 | `encoding` is free-form; values may be any YAML. | Typed tables. | error: cell type or count does not match the column |
@@ -320,7 +321,7 @@ translated (`M0099`).
 | Built-in columns | `target_start` and `target_end` read by a filter or sort become `measure target_start = start(site)` / `end(site)`. |
 | Requirements | One `require` per comparison; a lower and an upper bound on one column in one condition become `x in a .. b`. Numbers are written as in the YAML, with the unit of the measurement. A fractional bound on a count is rounded to the equivalent whole number. |
 | Pattern filters | `measure <filter> = matches(s, "p\|q")` and `require not <filter>`; the pattern `N` becomes `measure <filter>_definite = matches(s, "^N{1,}$")` and `require <filter>_definite`. |
-| `sorts` | The keys 0.7.0 really applies: missing columns are dropped and, as in `sort_table`, the directions then go to the remaining keys in list order (`ascending[:len(valid_keys)]`). The `order` step written before `pool_limit` follows `rank_order`, which keeps each key's own direction. |
+| `sorts` | The keys 0.7.0 really applies: missing columns are dropped and, as in `sort_table`, the directions then go to the remaining keys in list order (`ascending[:len(valid_keys)]`). The `rank:` of `pool_limit` follows `rank_order`, which keeps each key's own direction. |
 | Sample | `sample expressed(...)`, named in `expression:` of every `mapped_genes`. |
 | Generated blocks | Missing or empty `attributes`, `post_process`, `summary` are written out as 0.7.0 generates them, including the Tm filter window (`[T, T + 40] C` at the declared temperature, else 50-90 C). The aligner of the generated `target_mapped_genes` is resolved by `--genomes` only when the genome entry has no `bowtie` in `align_index` (then Bowtie2: `method: local, strand: both`); otherwise it also depends on the installed tools and the Bowtie 1 form is written with `M0005` and a `TODO(migrate)` comment. |
 | `meta` | `description` is the protocol description when the protocol has none, else a header comment; `technology` and `citations` are header comments; a `parameter_sources` entry becomes `from "<short source>"` on the value its `parameter` path names (the path tokens before the first parenthesis; `attributes.<a>.<option>` attaches to the measurement, `post_process.<step>.<option>` to the step, `extracts.target_region.transcripts`, `masked` and `mask` to the source), else a header comment. Quotes are not copied. YAML comments are not carried. |

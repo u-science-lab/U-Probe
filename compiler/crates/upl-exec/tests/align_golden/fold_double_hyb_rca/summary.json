@@ -1,0 +1,197 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "fold_double_hyb_rca",
+  "status": "ok",
+  "message": "97 probes designed for all 2 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:07:02-08:00",
+  "finished_at": "2026-12-14T21:07:03-08:00",
+  "duration_seconds": 0.263,
+  "inputs": {
+    "genome": "offt",
+    "extract_source": "CDS",
+    "transcripts": "mane",
+    "target_length": 40,
+    "step": 20,
+    "requested_targets": [
+      "PARA1",
+      "UNIQ1"
+    ],
+    "valid_targets": [
+      "PARA1",
+      "UNIQ1"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "formamide_pct": 10,
+      "probe_nM": 30,
+      "dntp_mM": 0
+    },
+    "hybridization_conditions": {
+      "fold_score": {
+        "temperature_c": 37.0
+      },
+      "tm1": {
+        "na_mM": 50.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 50.0,
+        "formamide_pct": 0.0
+      },
+      "tm2": {
+        "na_mM": 50.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 50.0,
+        "formamide_pct": 0.0
+      },
+      "tm3": {
+        "na_mM": 50.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 50.0,
+        "formamide_pct": 0.0
+      },
+      "circle_fold_score": {
+        "temperature_c": 37.0
+      },
+      "amp_fold_score": {
+        "temperature_c": 37.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 2,
+    "valid_targets": 2,
+    "candidate_windows": 97,
+    "probes_constructed": 97,
+    "final_probes": 97,
+    "targets_with_probes": 2
+  },
+  "stages": [
+    {
+      "stage": "Sort",
+      "before": 97,
+      "after": 97,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "PARA1": {
+      "candidate_windows": 56,
+      "probes_constructed": 56,
+      "after_stage": {
+        "Sort": 56
+      },
+      "final": 56,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "mane",
+        "chosen_by": "Ensembl_canonical",
+        "ids": [
+          "PARA1-201"
+        ]
+      }
+    },
+    "UNIQ1": {
+      "candidate_windows": 41,
+      "probes_constructed": 41,
+      "after_stage": {
+        "Sort": 41
+      },
+      "final": 41,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "mane",
+        "chosen_by": "Ensembl_canonical",
+        "ids": [
+          "UNIQ1-201"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "tm1": {
+      "count": 97,
+      "min": 18.1504,
+      "median": 35.4719,
+      "max": 48.0212
+    },
+    "tm2": {
+      "count": 97,
+      "min": 18.4162,
+      "median": 36.0091,
+      "max": 54.5607
+    },
+    "tm3": {
+      "count": 97,
+      "min": 20.0436,
+      "median": 35.0038,
+      "max": 51.7679
+    },
+    "target_gc_content": {
+      "count": 97,
+      "min": 0.25,
+      "median": 0.475,
+      "max": 0.675
+    },
+    "n_mapped_genes": {
+      "count": 97,
+      "min": 1.0,
+      "median": 4.0,
+      "max": 7.0
+    },
+    "arm_mapped_genes": {
+      "count": 97,
+      "min": 1.0,
+      "median": 5.0,
+      "max": 8.0
+    },
+    "circle_fold_score": {
+      "count": 97,
+      "min": -0.0,
+      "median": 1.05,
+      "max": 8.19
+    }
+  },
+  "off_targets": {
+    "gene_expression": null,
+    "attributes": {
+      "n_mapped_genes": {
+        "aligner": "bowtie2",
+        "max_mismatches": null,
+        "strand": "sense",
+        "off_target_genes": 10,
+        "final_off_target_genes": 10
+      },
+      "arm_mapped_genes": {
+        "aligner": "bowtie",
+        "max_mismatches": 2,
+        "strand": "sense",
+        "off_target_genes": 10,
+        "final_off_target_genes": 10
+      }
+    },
+    "pool": null
+  },
+  "output_files": {
+    "xlsx": "fold_double_hyb_rca_20261214_210702.xlsx",
+    "raw_xlsx": null,
+    "tsv": "fold_double_hyb_rca_20261214_210702_probes.tsv",
+    "raw_tsv": null,
+    "html": "fold_double_hyb_rca_report_20261214_210703.html",
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

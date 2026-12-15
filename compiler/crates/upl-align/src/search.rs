@@ -138,7 +138,7 @@ impl Clock {
     pub fn calls(&self) -> u64 {
         self.calls.get()
     }
-    fn add(&self, started: Instant) {
+    pub(crate) fn add(&self, started: Instant) {
         self.seconds
             .set(self.seconds.get() + started.elapsed().as_secs_f64());
         self.calls.set(self.calls.get() + 1);
@@ -168,7 +168,7 @@ pub trait KmerCounter {
 /// Runs a command, feeding `input` to its standard input from a second thread while its
 /// standard output is read line by line; a non-zero exit is an error with the end of its
 /// standard error.
-fn stream(
+pub(crate) fn stream(
     mut command: Command,
     what: &str,
     input: impl FnOnce(&mut dyn Write) -> std::io::Result<()> + Send,

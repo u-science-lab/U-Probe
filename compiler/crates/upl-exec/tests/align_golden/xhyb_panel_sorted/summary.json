@@ -1,0 +1,272 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "xhyb_panel_sorted",
+  "status": "ok",
+  "message": "30 probes designed for all 6 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:20:59-08:00",
+  "finished_at": "2026-12-14T21:21:02-08:00",
+  "duration_seconds": 2.562,
+  "inputs": {
+    "genome": "offt",
+    "extract_source": "mRNA",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 7,
+    "requested_targets": [
+      "PARA1",
+      "REP1",
+      "SHA1",
+      "UNIQ1",
+      "OVP",
+      "OVM"
+    ],
+    "valid_targets": [
+      "PARA1",
+      "REP1",
+      "SHA1",
+      "UNIQ1",
+      "OVP",
+      "OVM"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": null,
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 6,
+    "valid_targets": 6,
+    "candidate_windows": 797,
+    "probes_constructed": 797,
+    "final_probes": 30,
+    "targets_with_probes": 6
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 797,
+      "after": 797,
+      "removed": 0
+    },
+    {
+      "stage": "Remove overlap",
+      "before": 797,
+      "after": 164,
+      "removed": 633
+    },
+    {
+      "stage": "Cross-hybridization",
+      "before": 164,
+      "after": 133,
+      "removed": 31
+    },
+    {
+      "stage": "Equal spacing",
+      "before": 133,
+      "after": 30,
+      "removed": 103
+    },
+    {
+      "stage": "Sort",
+      "before": 30,
+      "after": 30,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "PARA1": {
+      "candidate_windows": 160,
+      "probes_constructed": 160,
+      "after_stage": {
+        "Filters": 160,
+        "Remove overlap": 33,
+        "Cross-hybridization": 29,
+        "Equal spacing": 5,
+        "Sort": 5
+      },
+      "final": 5,
+      "requested_probes": 5,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "PARA1-201"
+        ]
+      }
+    },
+    "REP1": {
+      "candidate_windows": 128,
+      "probes_constructed": 128,
+      "after_stage": {
+        "Filters": 128,
+        "Remove overlap": 26,
+        "Cross-hybridization": 19,
+        "Equal spacing": 5,
+        "Sort": 5
+      },
+      "final": 5,
+      "requested_probes": 5,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "REP1-201"
+        ]
+      }
+    },
+    "SHA1": {
+      "candidate_windows": 103,
+      "probes_constructed": 103,
+      "after_stage": {
+        "Filters": 103,
+        "Remove overlap": 21,
+        "Cross-hybridization": 19,
+        "Equal spacing": 5,
+        "Sort": 5
+      },
+      "final": 5,
+      "requested_probes": 5,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "SHA1-201"
+        ]
+      }
+    },
+    "UNIQ1": {
+      "candidate_windows": 121,
+      "probes_constructed": 121,
+      "after_stage": {
+        "Filters": 121,
+        "Remove overlap": 25,
+        "Cross-hybridization": 22,
+        "Equal spacing": 5,
+        "Sort": 5
+      },
+      "final": 5,
+      "requested_probes": 5,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "UNIQ1-201"
+        ]
+      }
+    },
+    "OVP": {
+      "candidate_windows": 150,
+      "probes_constructed": 150,
+      "after_stage": {
+        "Filters": 150,
+        "Remove overlap": 31,
+        "Cross-hybridization": 19,
+        "Equal spacing": 5,
+        "Sort": 5
+      },
+      "final": 5,
+      "requested_probes": 5,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "OVP-201"
+        ]
+      }
+    },
+    "OVM": {
+      "candidate_windows": 135,
+      "probes_constructed": 135,
+      "after_stage": {
+        "Filters": 135,
+        "Remove overlap": 28,
+        "Cross-hybridization": 25,
+        "Equal spacing": 5,
+        "Sort": 5
+      },
+      "final": 5,
+      "requested_probes": 5,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "OVM-201"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 30,
+      "min": 0.3,
+      "median": 0.45,
+      "max": 0.6667
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "xhyb_panel_sorted_20261214_212100.xlsx",
+    "raw_xlsx": null,
+    "tsv": "xhyb_panel_sorted_20261214_212100_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": [],
+  "optimizer": {
+    "cross_hybridization": {
+      "input_units": 164,
+      "output_units": 133,
+      "conflicts_before": 41,
+      "conflicts_after": 0,
+      "allowed_interaction_count": 0,
+      "removed_units": 31,
+      "per_target_counts": {
+        "OVM": {
+          "input_units": 28,
+          "output_units": 25
+        },
+        "OVP": {
+          "input_units": 31,
+          "output_units": 19
+        },
+        "PARA1": {
+          "input_units": 33,
+          "output_units": 29
+        },
+        "REP1": {
+          "input_units": 26,
+          "output_units": 19
+        },
+        "SHA1": {
+          "input_units": 21,
+          "output_units": 19
+        },
+        "UNIQ1": {
+          "input_units": 25,
+          "output_units": 22
+        }
+      }
+    }
+  }
+}

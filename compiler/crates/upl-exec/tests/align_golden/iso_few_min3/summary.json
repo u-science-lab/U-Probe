@@ -1,0 +1,197 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "iso_few_min3",
+  "status": "ok",
+  "message": "9 probes designed for all 3 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:21:02-08:00",
+  "finished_at": "2026-12-14T21:21:02-08:00",
+  "duration_seconds": 0.049,
+  "inputs": {
+    "genome": "offt",
+    "extract_source": "mRNA",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 7,
+    "requested_targets": [
+      "ISO1",
+      "ISO2",
+      "UNIQ1"
+    ],
+    "valid_targets": [
+      "ISO1",
+      "ISO2",
+      "UNIQ1"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": null,
+    "genome_source": null,
+    "isoform_coverage": {
+      "scope": "all_annotated_transcripts",
+      "sequence_source": "reference_fasta_and_gtf"
+    }
+  },
+  "counts": {
+    "requested_targets": 3,
+    "valid_targets": 3,
+    "candidate_windows": 355,
+    "probes_constructed": 355,
+    "final_probes": 9,
+    "targets_with_probes": 3
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 355,
+      "after": 355,
+      "removed": 0
+    },
+    {
+      "stage": "Remove overlap",
+      "before": 355,
+      "after": 73,
+      "removed": 282
+    },
+    {
+      "stage": "Equal spacing",
+      "before": 73,
+      "after": 9,
+      "removed": 64
+    }
+  ],
+  "targets": {
+    "ISO1": {
+      "candidate_windows": 117,
+      "probes_constructed": 117,
+      "after_stage": {
+        "Filters": 117,
+        "Remove overlap": 24,
+        "Equal spacing": 3
+      },
+      "final": 3,
+      "requested_probes": 3,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "ISO1-201",
+          "ISO1-202"
+        ]
+      }
+    },
+    "ISO2": {
+      "candidate_windows": 117,
+      "probes_constructed": 117,
+      "after_stage": {
+        "Filters": 117,
+        "Remove overlap": 24,
+        "Equal spacing": 3
+      },
+      "final": 3,
+      "requested_probes": 3,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "ISO2-201",
+          "ISO2-202"
+        ]
+      }
+    },
+    "UNIQ1": {
+      "candidate_windows": 121,
+      "probes_constructed": 121,
+      "after_stage": {
+        "Filters": 121,
+        "Remove overlap": 25,
+        "Equal spacing": 3
+      },
+      "final": 3,
+      "requested_probes": 3,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "UNIQ1-201"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 9,
+      "min": 0.2333,
+      "median": 0.4667,
+      "max": 0.5333
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "iso_few_min3_20261214_212102.xlsx",
+    "raw_xlsx": null,
+    "tsv": "iso_few_min3_20261214_212102_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": [],
+  "optimizer": {
+    "isoform_coverage": {
+      "ISO1": {
+        "status": "ok",
+        "isoform_coverage": 1.0,
+        "effective_isoform_coverage": 0.5,
+        "mean_probes_per_isoform": 2.5,
+        "min_probes_per_isoform": 2,
+        "isoform_probe_counts": {
+          "ISO1-201": 3,
+          "ISO1-202": 2
+        },
+        "total_isoforms": 2,
+        "covered_isoforms": 2
+      },
+      "ISO2": {
+        "status": "ok",
+        "isoform_coverage": 1.0,
+        "effective_isoform_coverage": 0.5,
+        "mean_probes_per_isoform": 2.5,
+        "min_probes_per_isoform": 2,
+        "isoform_probe_counts": {
+          "ISO2-201": 3,
+          "ISO2-202": 2
+        },
+        "total_isoforms": 2,
+        "covered_isoforms": 2
+      },
+      "UNIQ1": {
+        "status": "ok",
+        "isoform_coverage": 1.0,
+        "effective_isoform_coverage": 1.0,
+        "mean_probes_per_isoform": 3.0,
+        "min_probes_per_isoform": 3,
+        "isoform_probe_counts": {
+          "UNIQ1-201": 3
+        },
+        "total_isoforms": 1,
+        "covered_isoforms": 1
+      }
+    }
+  }
+}
