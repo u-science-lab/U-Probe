@@ -230,6 +230,8 @@ class UProbeAPI:
         valid_genome_targets = []
         invalid_list = []
         reasons = {}
+        if genome_targets and not self.genome:
+            raise ValueError(missing_genome_message(self.protocol, "No genome is configured"))
         if genome_targets and source == 'genome':
             lengths = fasta_lengths(fasta)
             reasons = {target: problem for target in genome_targets
