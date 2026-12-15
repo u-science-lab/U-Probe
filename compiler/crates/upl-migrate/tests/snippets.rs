@@ -660,26 +660,32 @@ fn gene_expression_is_named_on_every_mapped_genes() {
 }
 
 #[test]
-fn a_filter_on_an_undeclared_column_is_a_diagnostic() {
-    let m = run(&[("post_process", "post_process:\n  filters:\n    gc: {condition: gc >= 0.4}\n    typo: {condition: target_gcc <= 0.6}\n  sorts: {is_ascending: [nope], is_descending: [gc]}")]);
-    assert_has(&m, &["require gc >= 0.4", "order(gc ascending)"]);
-    assert!(!upl(&m).contains("target_gcc"));
+fn a_filter_on_an_undeclared_column_is_an_error_and_a_sort_key_is_dropped() {
+    // U-Probe stops the run on a filter that names no column: so does `migrate`.
+    let m = run(&[("post_process", "post_process:\n  filters:\n    gc: {condition: gc >= 0.4}\n    typo: {condition: target_gcc <= 0.6}")]);
+    let d = m
+        .diagnostics
+        .iter()
+        .find(|d| d.code == "M0002")
+        .expect("M0002");
+    assert_eq!(
+        (d.path.as_str(), d.severity),
+        ("post_process.filters.typo", Severity::Error)
+    );
+    assert!(m.output.is_none() && d.message.contains("no column `target_gcc`"));
+    // A sort key that is no column is dropped; the other keys keep their own direction.
+    let m = run(&[("post_process", "post_process:\n  filters:\n    gc: {condition: gc >= 0.4}\n  sorts: {is_ascending: [nope], is_descending: [gc]}")]);
+    assert_has(&m, &["require gc >= 0.4", "order(gc descending)"]);
     let d = m
         .diagnostics
         .iter()
         .find(|d| d.code == "M0011")
         .expect("M0011");
     assert_eq!(
-        (d.path.as_str(), d.line, d.severity),
-        ("post_process.filters.typo", 17, Severity::Warning)
+        (d.path.as_str(), d.severity),
+        ("post_process.sorts", Severity::Warning)
     );
-    assert!(d.message.contains("skips it silently"));
-    // The direction shift of the surviving key is reported too.
-    assert!(m
-        .diagnostics
-        .iter()
-        .any(|d| d.code == "M0011" && d.message.contains("directions")));
-    assert!(!m.exact);
+    assert!(d.message.contains("skips it silently") && !m.exact);
 }
 
 #[test]
@@ -788,7 +794,7 @@ fn an_index_dependent_attribute_cannot_be_filtered() {
 }
 
 #[test]
-fn conditions_are_read_as_0_7_0_reads_them() {
+fn conditions_are_read_as_u_probe_reads_them() {
     let m = run(&[
         ("attributes", "attributes:\n  gc: {target: target_region, type: gc_content}\n  g: {target: target_region, type: mapped_genes, aligner: bowtie2}"),
         ("post_process", "post_process:\n  filters:\n    a: {condition: [gc >= 0.25, 'gc<0.75']}\n    b: {condition: g <= 4.5}\n    c: {condition: gc >= 1e-5}\n    d: {condition: 'gc >= 0.6 & gc <= 0.4'}"),
@@ -799,22 +805,20 @@ fn conditions_are_read_as_0_7_0_reads_them() {
             "require gc >= 0.25",
             "require gc < 0.75",
             "require g <= 4",
-            "require gc >= 1",
+            "require gc >= 0.00001",
             "require gc >= 0.6",
             "require gc <= 0.4",
         ],
     );
-    let d = m
-        .diagnostics
-        .iter()
-        .find(|d| d.code == "M0029")
-        .expect("M0029");
-    assert_eq!(d.path, "post_process.filters.c");
-    let m = run(&[(
-        "post_process",
-        "post_process:\n  filters:\n    a: {condition: gc => 0.25}",
-    )]);
-    assert!(m.output.is_none() && has(&m, "M0002"));
+    assert!(!has(&m, "M0029"));
+    // Text around a comparison and an unknown operator stop U-Probe: `migrate` refuses both.
+    for condition in ["gc => 0.25", "gc >= 0.25 or gc <= 0.1", "gc >= 40%"] {
+        let m = run(&[(
+            "post_process",
+            &format!("post_process:\n  filters:\n    a: {{condition: '{condition}'}}"),
+        )]);
+        assert!(m.output.is_none() && has(&m, "M0002"), "{condition}");
+    }
 }
 
 #[test]

@@ -6,8 +6,8 @@
   "message": "No target region sequences were extracted.",
   "stopped_at": "extract_target_regions",
   "error": null,
-  "started_at": "2026-12-14T15:38:11-08:00",
-  "finished_at": "2026-12-14T15:38:11-08:00",
+  "started_at": "2026-12-14T21:53:44-08:00",
+  "finished_at": "2026-12-14T21:53:44-08:00",
   "duration_seconds": 0.001,
   "inputs": {
     "genome": "ref",
@@ -75,6 +75,16 @@
         "seq1"
       ],
       "message": "1 target(s) yielded no candidate windows (sequence missing or shorter than extracts.target_region.length)."
+    },
+    {
+      "code": "targets_without_probes",
+      "targets": [
+        "seq1"
+      ],
+      "eliminated_by": {
+        "seq1": null
+      },
+      "message": "1 target(s) have no final probes."
     }
   ]
 }

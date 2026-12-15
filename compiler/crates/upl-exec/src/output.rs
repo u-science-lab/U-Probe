@@ -333,6 +333,18 @@ pub(crate) fn summary(
             "message": format!("{} target(s) not found in the reference and {outcome}.", invalid.len()),
         }));
     }
+    if !bound.duplicate_gene_names.is_empty() {
+        let loci: Map<String, Json> = bound
+            .duplicate_gene_names
+            .iter()
+            .map(|(name, loci)| (name.clone(), json!(loci)))
+            .collect();
+        warnings.push(json!({
+            "code": "duplicate_gene_names",
+            "targets": loci.keys().collect::<Vec<_>>(), "loci": loci,
+            "message": format!("{} target(s) name several genes or loci of the annotation, which were extracted together as one target (targets are matched by gene name).", bound.duplicate_gene_names.len()),
+        }));
+    }
     if error.is_none() && windows.is_some() {
         let no_windows: Vec<&str> = valid
             .iter()
@@ -353,9 +365,8 @@ pub(crate) fn summary(
                 }));
             }
         }
-        // 0.7.0 stops before post-processing when no target gives a window: no final table,
-        // and only `no_candidate_windows` is reported.
-        if !without.is_empty() && total_windows > 0 {
+        // Also when no target gives a window and the run stops before post-processing.
+        if !without.is_empty() {
             warnings.push(json!({
                 "code": "targets_without_probes", "targets": without, "eliminated_by": eliminated,
                 "message": format!("{} target(s) have no final probes.", without.len()),
@@ -474,11 +485,6 @@ pub(crate) fn summary(
             .then(|| extract.map(crate::bind::selection_setting))
             .flatten()
     });
-    // 0.7.0 validates only gene targets: a run of regions that stops during extraction has
-    // no list of valid targets yet.
-    let unvalidated = windows.is_none()
-        && stopped_at.as_deref() == Some("extract_target_regions")
-        && extract.is_some_and(|x| x.source == "genome");
     let summary = json!({
         "schema_version": 1,
         "upl_summary_version": 2,
@@ -495,13 +501,13 @@ pub(crate) fn summary(
             "target_length": length,
             "step": extract.map(|x| x.step),
             "requested_targets": names,
-            "valid_targets": if unvalidated { Json::Null } else { json!(valid_names) },
+            "valid_targets": valid_names,
             "invalid_targets": invalid,
         },
         "reference": bound.reference.as_ref().map(|r| r.json()),
         "counts": {
             "requested_targets": n,
-            "valid_targets": if unvalidated { Json::Null } else { json!(valid.len()) },
+            "valid_targets": valid.len(),
             "candidate_windows": windows.map(|_| total_windows),
             "probes_constructed": windows.map(|_| total_windows),
             "final_probes": total,

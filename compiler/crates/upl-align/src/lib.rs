@@ -76,24 +76,33 @@ impl From<upl_ref::RefError> for AlignError {
     }
 }
 
-/// The reverse complement as 0.7.0 computes it for transcript sequences
-/// (`uprobe.core.utils.BASEMAP`): `ACGTN` in either case; any other byte becomes NUL
-/// (`python-behaviours.md` 28).
-pub fn reverse_complement_0_7_0(seq: &[u8]) -> Vec<u8> {
+/// The reverse complement U-Probe writes for transcript sequences (`uprobe.core.utils.BASEMAP`):
+/// IUPAC codes are complemented with their case kept, any other byte is left as it is.
+pub fn reverse_complement_iupac(seq: &[u8]) -> Vec<u8> {
     seq.iter()
         .rev()
-        .map(|b| match b {
-            b'A' => b'T',
-            b'T' => b'A',
-            b'C' => b'G',
-            b'G' => b'C',
-            b'a' => b't',
-            b't' => b'a',
-            b'c' => b'g',
-            b'g' => b'c',
-            b'N' => b'N',
-            b'n' => b'n',
-            _ => 0,
+        .map(|&b| {
+            let c = match b.to_ascii_uppercase() {
+                b'A' => b'T',
+                b'T' | b'U' => b'A',
+                b'C' => b'G',
+                b'G' => b'C',
+                b'R' => b'Y',
+                b'Y' => b'R',
+                b'K' => b'M',
+                b'M' => b'K',
+                b'B' => b'V',
+                b'V' => b'B',
+                b'D' => b'H',
+                b'H' => b'D',
+                b'S' | b'W' | b'N' => b.to_ascii_uppercase(),
+                _ => return b,
+            };
+            if b.is_ascii_lowercase() {
+                c.to_ascii_lowercase()
+            } else {
+                c
+            }
         })
         .collect()
 }

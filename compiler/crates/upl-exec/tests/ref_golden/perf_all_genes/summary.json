@@ -6,9 +6,9 @@
   "message": "95 probes designed; 1 of 12 requested target(s) have no probes; 3 target(s) have fewer probes than requested.",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T16:16:40-08:00",
-  "finished_at": "2026-12-14T16:16:42-08:00",
-  "duration_seconds": 1.689,
+  "started_at": "2026-12-14T21:53:12-08:00",
+  "finished_at": "2026-12-14T21:53:14-08:00",
+  "duration_seconds": 1.794,
   "inputs": {
     "genome": "synth",
     "extract_source": "mRNA",
@@ -375,9 +375,9 @@
   },
   "off_targets": null,
   "output_files": {
-    "xlsx": "perf_all_genes_20261214_161642.xlsx",
+    "xlsx": "perf_all_genes_20261214_215314.xlsx",
     "raw_xlsx": null,
-    "tsv": "perf_all_genes_20261214_161642_probes.tsv",
+    "tsv": "perf_all_genes_20261214_215314_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"
@@ -387,6 +387,19 @@
     "raw_file": null
   },
   "warnings": [
+    {
+      "code": "duplicate_gene_names",
+      "targets": [
+        "DUP"
+      ],
+      "loci": {
+        "DUP": [
+          "1:40001-40600(+) SYNG007A",
+          "2:20001-20500(-) SYNG007B"
+        ]
+      },
+      "message": "1 target(s) name several genes or loci of the GTF, which were extracted together as one target (targets are matched by gene_name)."
+    },
     {
       "code": "targets_without_probes",
       "targets": [

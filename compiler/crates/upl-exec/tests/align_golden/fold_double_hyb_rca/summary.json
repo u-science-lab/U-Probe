@@ -6,9 +6,9 @@
   "message": "97 probes designed for all 2 target(s).",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T21:07:02-08:00",
-  "finished_at": "2026-12-14T21:07:03-08:00",
-  "duration_seconds": 0.263,
+  "started_at": "2026-12-14T21:54:22-08:00",
+  "finished_at": "2026-12-14T21:54:23-08:00",
+  "duration_seconds": 0.288,
   "inputs": {
     "genome": "offt",
     "extract_source": "CDS",
@@ -182,11 +182,11 @@
     "pool": null
   },
   "output_files": {
-    "xlsx": "fold_double_hyb_rca_20261214_210702.xlsx",
+    "xlsx": "fold_double_hyb_rca_20261214_215423.xlsx",
     "raw_xlsx": null,
-    "tsv": "fold_double_hyb_rca_20261214_210702_probes.tsv",
+    "tsv": "fold_double_hyb_rca_20261214_215423_probes.tsv",
     "raw_tsv": null,
-    "html": "fold_double_hyb_rca_report_20261214_210703.html",
+    "html": "fold_double_hyb_rca_report_20261214_215423.html",
     "summary": "summary.json"
   },
   "flags": {

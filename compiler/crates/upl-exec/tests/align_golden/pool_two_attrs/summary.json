@@ -6,9 +6,9 @@
   "message": "380 probes designed for all 4 target(s).",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T20:31:07-08:00",
-  "finished_at": "2026-12-14T20:31:08-08:00",
-  "duration_seconds": 0.421,
+  "started_at": "2026-12-14T21:54:07-08:00",
+  "finished_at": "2026-12-14T21:54:07-08:00",
+  "duration_seconds": 0.405,
   "inputs": {
     "genome": "offt",
     "extract_source": "mRNA",
@@ -169,24 +169,24 @@
       "max_probes_per_gene": 1,
       "removed": 340,
       "genes_at_limit": {
-        "PARA2": 224,
         "PSEUDO1": 224,
+        "PARA2": 224,
         "PARA3": 172,
         "PCCOPY": 129,
         "ISO2": 36,
         "SHA2": 34,
-        "REP3": 26,
-        "UNDER1": 26,
         "REP4": 26,
+        "UNDER1": 26,
+        "REP3": 26,
         "DUPN(DUPNB)": 20,
         "DUPN(DUPNA)": 20
       }
     }
   },
   "output_files": {
-    "xlsx": "pool_two_attrs_20261214_203108.xlsx",
+    "xlsx": "pool_two_attrs_20261214_215407.xlsx",
     "raw_xlsx": null,
-    "tsv": "pool_two_attrs_20261214_203108_probes.tsv",
+    "tsv": "pool_two_attrs_20261214_215407_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

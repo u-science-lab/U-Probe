@@ -1,6 +1,6 @@
-//! Differential test against U-Probe 0.7.0 (Python).
+//! Differential test against U-Probe (Python).
 //!
-//! `tests/corpus/*.yaml` are 0.7.0 protocols with literal targets; `tests/golden/NAME/` holds
+//! `tests/corpus/*.yaml` are U-Probe protocols with literal targets; `tests/golden/NAME/` holds
 //! what the real `uprobe run` wrote for each (`compiler/tools/gen_run_golden.py`). Every
 //! protocol is migrated with `upl-migrate`, run by this crate with and without the
 //! optimisation passes, and compared with the golden table: the same rows in the same order,
@@ -13,10 +13,10 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-/// Largest absolute difference allowed between a float of 0.7.0 and ours.
+/// Largest absolute difference allowed between a float of U-Probe and ours.
 const TOLERANCE: f64 = 1e-6;
 
-/// Columns of the 0.7.0 table that UPL deliberately does not produce (bookkeeping of the
+/// Columns of the U-Probe table that UPL deliberately does not produce (bookkeeping of the
 /// extraction and of the multi-site report).
 const NOT_PRODUCED: &[&str] = &[
     "probe_id",
@@ -31,9 +31,10 @@ const NOT_PRODUCED: &[&str] = &[
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Class {
-    /// The protocol cannot be written in UPL: `migrate` or `check` refuses it.
+    /// The protocol cannot be written in UPL: `migrate` or `check` refuses it (also when
+    /// U-Probe itself stops the run on it: an error on both sides).
     Excluded,
-    /// UPL deliberately differs from 0.7.0 here; the difference named is asserted.
+    /// UPL deliberately differs from U-Probe here; the difference named is asserted.
     Documented,
 }
 
@@ -42,7 +43,7 @@ enum Class {
 /// `compiler/spec/python-behaviours.md`.
 const EXPECTED: &[(&str, Class, &str, &str)] = &[
     // `positions: [5, -5]` (a start from the 5' end, an end from the 3' end) is accepted
-    // unchecked by 0.7.0; a UPL range needs both ends on one side (PB-12).
+    // unchecked by U-Probe; a UPL range needs both ends on one side (PB-12).
     (
         "m_base_fraction_mixed_positions",
         Class::Excluded,
@@ -56,43 +57,51 @@ const EXPECTED: &[(&str, Class, &str, &str)] = &[
         "M0099/E0514",
         "E0514",
     ),
-    // Lower-case targets: 0.7.0 keeps the case and its `gc_content` counts upper-case letters
-    // only (GC 0 for a lower-case window); UPL sequences are upper-case (M0026, PB-6).
+    // Lower-case targets: U-Probe keeps the case in its output (its attributes ignore it);
+    // UPL sequences are upper-case (M0026, PB-6). Every number is equal.
     (
         "edge_lowercase",
         Class::Documented,
         "M0026",
-        "column `target_region`, row 1: 0.7.0 `ctgcgaatgtttgagacttcagtcaggaac`, UPL `CTGCGAATGTTTGAGACTTCAGTCAGGAAC`",
+        "column `target_region`, row 1: U-Probe `ctgcgaatgtttgagacttcagtcaggaac`, UPL `CTGCGAATGTTTGAGACTTCAGTCAGGAAC`",
     ),
     (
         "edge_mixed_case",
         Class::Documented,
         "M0026",
-        "summary counts.final_probes: 0.7.0 4, UPL 6",
+        "column `target_region`, row 2: U-Probe `GGCCTAAGCCCCCTGGGACGgttttcactt`, UPL `GGCCTAAGCCCCCTGGGACGGTTTTCACTT`",
     ),
     (
         "sp_case_insensitive",
         Class::Documented,
         "M0026",
-        "column `target_region`, row 1: 0.7.0 `aggtccagcagggactacgccaaatgcctt`, UPL `AGGTCCAGCAGGGACTACGCCAAATGCCTT`",
+        "column `target_region`, row 1: U-Probe `aggtccagcagggactacgccaaatgcctt`, UPL `AGGTCCAGCAGGGACTACGCCAAATGCCTT`",
     ),
-    // A `primer3` Tm of a window with `N` stops the whole 0.7.0 run (ValueError of
-    // primer3-py); in UPL the value is undefined and the candidate fails its requirement
-    // (kernels.md 6 #3, PB-8).
+    // A filter on a column that does not exist: U-Probe stops the run (exit 1, at
+    // post_process); in UPL the name is unknown, and `migrate` refuses the protocol (M0002).
     (
-        "edge_n_tm_primer3",
-        Class::Documented,
-        "PB-8",
-        "exit code: 0.7.0 1, UPL 0",
+        "f_unknown_column",
+        Class::Excluded,
+        "M0002",
+        "no column `no_such_column`",
     ),
-    // A filter and a sort key on an attribute of a part that reads `probe_index`: 0.7.0
-    // evaluates them under extraction-order numbering; UPL cannot read an index-dependent
-    // measurement before selection, and `migrate` leaves both out (M0014, PB-5).
+    // A filter and a sort key on an attribute of a part that reads `probe_index`: U-Probe
+    // evaluates them under extraction-order numbering and says so
+    // (`provisional_probe_index_values`); UPL cannot read an index-dependent measurement
+    // before selection, and `migrate` leaves both out (M0014, PB-5).
+    // The same for a sort key alone: U-Probe sorts by provisional values and reports it; the
+    // key is left out of the UPL order (M0014).
+    (
+        "pi_sort_on_indexed_part",
+        Class::Documented,
+        "M0014",
+        "summary warnings: U-Probe [\"provisional_probe_index_values\"], UPL []",
+    ),
     (
         "pi_attribute_on_indexed_part",
         Class::Documented,
         "M0014",
-        "column `target`, row 2: 0.7.0 `geneA`, UPL `geneB`",
+        "column `target`, row 2: U-Probe `geneA`, UPL `geneB`",
     ),
 ];
 
@@ -211,12 +220,12 @@ fn plans_differ(optimised: &Run, literal: &Run) -> Option<String> {
 /// What the comparison of one protocol found.
 #[derive(Default)]
 struct Report {
-    /// Differences from 0.7.0; empty: exact.
+    /// Differences from U-Probe; empty: exact.
     differences: Vec<String>,
     max_error: f64,
     rows: usize,
     compared: usize,
-    /// Columns of 0.7.0 with no counterpart, with the reason each is legitimate.
+    /// Columns of U-Probe with no counterpart, with the reason each is legitimate.
     not_compared: Vec<String>,
 }
 
@@ -237,7 +246,7 @@ fn compare_cells(name: &str, golden: &[&str], ours: &[&str], shift: i64, r: &mut
         };
         if !same {
             r.differences.push(format!(
-                "column `{name}`, row {}: 0.7.0 `{g}`, UPL `{o}`",
+                "column `{name}`, row {}: U-Probe `{g}`, UPL `{o}`",
                 row + 1
             ));
             return;
@@ -252,8 +261,10 @@ fn compare(golden_dir: &Path, upl: &str, renamed: &BTreeMap<String, String>, run
             .unwrap();
     let golden_exit = meta["exit_code"].as_u64().unwrap() as u8;
     if golden_exit != run.exit {
-        r.differences
-            .push(format!("exit code: 0.7.0 {golden_exit}, UPL {}", run.exit));
+        r.differences.push(format!(
+            "exit code: U-Probe {golden_exit}, UPL {}",
+            run.exit
+        ));
     }
     let golden_summary: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(golden_dir.join("summary.json")).unwrap())
@@ -262,7 +273,7 @@ fn compare(golden_dir: &Path, upl: &str, renamed: &BTreeMap<String, String>, run
         let (g, o) = (&golden_summary["counts"][key], &run.summary["counts"][key]);
         if g != o && !(g.is_null() && o.as_u64() == Some(0)) {
             r.differences
-                .push(format!("summary counts.{key}: 0.7.0 {g}, UPL {o}"));
+                .push(format!("summary counts.{key}: U-Probe {g}, UPL {o}"));
         }
     }
     let codes = |s: &serde_json::Value| -> Vec<String> {
@@ -279,7 +290,7 @@ fn compare(golden_dir: &Path, upl: &str, renamed: &BTreeMap<String, String>, run
     };
     if codes(&golden_summary) != codes(&run.summary) {
         r.differences.push(format!(
-            "summary warnings: 0.7.0 {:?}, UPL {:?}",
+            "summary warnings: U-Probe {:?}, UPL {:?}",
             codes(&golden_summary),
             codes(&run.summary)
         ));
@@ -290,7 +301,7 @@ fn compare(golden_dir: &Path, upl: &str, renamed: &BTreeMap<String, String>, run
             for key in ["candidate_windows", "final", "requested_probes"] {
                 if entry[key] != ours[key] {
                     r.differences.push(format!(
-                        "summary targets.{target}.{key}: 0.7.0 {}, UPL {}",
+                        "summary targets.{target}.{key}: U-Probe {}, UPL {}",
                         entry[key], ours[key]
                     ));
                 }
@@ -299,7 +310,7 @@ fn compare(golden_dir: &Path, upl: &str, renamed: &BTreeMap<String, String>, run
     }
     if golden_summary["status"] != run.summary["status"] {
         r.differences.push(format!(
-            "summary status: 0.7.0 {}, UPL {}",
+            "summary status: U-Probe {}, UPL {}",
             golden_summary["status"], run.summary["status"]
         ));
     }
@@ -309,7 +320,7 @@ fn compare(golden_dir: &Path, upl: &str, renamed: &BTreeMap<String, String>, run
         (Some(g), Some(o)) => (parse_tsv(g), parse_tsv(o)),
         (g, o) => {
             r.differences.push(format!(
-                "probes table: 0.7.0 {}, UPL {}",
+                "probes table: U-Probe {}, UPL {}",
                 if g.is_some() { "written" } else { "none" },
                 if o.is_some() { "written" } else { "none" }
             ));
@@ -319,7 +330,7 @@ fn compare(golden_dir: &Path, upl: &str, renamed: &BTreeMap<String, String>, run
     r.rows = golden.rows.len();
     if golden.rows.len() != ours.rows.len() {
         r.differences.push(format!(
-            "rows: 0.7.0 {}, UPL {}",
+            "rows: U-Probe {}, UPL {}",
             golden.rows.len(),
             ours.rows.len()
         ));
@@ -346,7 +357,7 @@ fn compare(golden_dir: &Path, upl: &str, renamed: &BTreeMap<String, String>, run
     let (gs, os) = (stages(&golden_summary), stages(&run.summary));
     if gs != os {
         r.differences
-            .push(format!("summary stages: 0.7.0 {gs:?}, UPL {os:?}"));
+            .push(format!("summary stages: U-Probe {gs:?}, UPL {os:?}"));
     }
     for name in &golden.header {
         let g = golden.column(name).unwrap();
@@ -403,7 +414,7 @@ fn compare(golden_dir: &Path, upl: &str, renamed: &BTreeMap<String, String>, run
 }
 
 #[test]
-fn every_protocol_matches_0_7_0_or_is_explained() {
+fn every_protocol_matches_u_probe_or_is_explained() {
     let dir = root();
     let mut names: Vec<String> = std::fs::read_dir(dir.join("corpus"))
         .unwrap()
@@ -445,7 +456,7 @@ fn every_protocol_matches_0_7_0_or_is_explained() {
             Some(upl) => run_upl(upl, true).and_then(|optimised| {
                 let literal = run_upl(upl, false)?;
                 let renamed = renames(&migration.diagnostics);
-                // Both plans against 0.7.0: the plan as lowered also computes the
+                // Both plans against U-Probe: the plan as lowered also computes the
                 // measurements nothing reads, which the optimised plan leaves out.
                 let mut report = compare(&golden, upl, &renamed, &literal);
                 let optimised_report = compare(&golden, upl, &renamed, &optimised);
@@ -506,7 +517,7 @@ fn every_protocol_matches_0_7_0_or_is_explained() {
         let extra = match &outcome {
             Ok(r) if !r.not_compared.is_empty() => {
                 format!(
-                    " | 0.7.0 columns without counterpart: {}",
+                    " | U-Probe columns without counterpart: {}",
                     r.not_compared.join("; ")
                 )
             }

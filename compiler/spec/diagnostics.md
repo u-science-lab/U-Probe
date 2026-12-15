@@ -287,8 +287,10 @@ target. `W0103` has no span (it concerns the plan as a whole).
 Reported after planning and before any window is enumerated. `E0600`-`E0602` mean the
 reference itself is not available: nothing runs and nothing is written (exit 1).
 `E0603`-`E0606` stop a run that has started: `summary.json` is written with status `error`
-and `stopped_at` `validate_targets` or `extract_target_regions` (the 0.7.0 step names), exit
-1. With `--continue-invalid`, `E0603` and `E0604` on targets become the warning `W0601`, the
+and `stopped_at` `validate_targets` (`E0603`-`E0605`: targets and the `transcripts` option
+are checked before anything is extracted, as U-Probe does since #58) or
+`extract_target_regions` (`E0606`, a read error), the U-Probe step names, exit 1. `E0605` is a
+protocol error: `--continue-invalid` does not skip it. With `--continue-invalid`, `E0603` and `E0604` on targets become the warning `W0601`, the
 targets are skipped and listed in `inputs.invalid_targets` and the warning `invalid_targets`.
 
 | Code | Meaning | Example message | Primary span |
@@ -297,12 +299,13 @@ targets are skipped and listed in `inputs.invalid_targets` and the warning `inva
 | `E0601` | the reference is not in the registry, or its entry lacks `fasta` / `gtf` | reference `hg19` is not in the registry genomes.yaml (it has: hg38, mm39) | - |
 | `E0602` | a reference file is missing, unreadable or malformed; a gzip FASTA, or a bgzip FASTA without fresh `.fai` and `.gzi` indexes (those of `samtools faidx`), is rejected | genome.fa.gz: a bgzip-compressed FASTA needs its indexes `.fai` and `.gzi`, and genome.fa.gz.gzi does not exist; run `samtools faidx genome.fa.gz` | - |
 | `E0603` | a `gene` target is not a gene name of the annotation; close names are suggested (a case-only difference first, then edit distance up to a third of the length) | gene `Gapdh` is not in the annotation of reference `hg38` (targets are matched against the GTF `gene_name`, case-sensitively); did you mean `GAPDH`? | the target |
-| `E0604` | a `region` names a sequence the FASTA does not have, or ends past it; a gene lies on a sequence the FASTA does not have | region `chr1:90001-120000` ends at 120000, but `chr1` has 100000 bases | the target |
+| `E0604` | a `region` names a sequence the FASTA does not have, or starts or ends past it (never clipped); a gene lies on a sequence the FASTA does not have, or its features end past it | region `chr1:90001-120000` ends at 120000, after the end of `chr1` (100000 bases) | the target |
 | `E0605` | `transcripts:` does not fit: no transcript with the tag, a listed id that is unknown, ambiguous without its version or of a gene that is not a target, a target without a listed transcript | no transcript of `LNC1` is tagged `Ensembl_canonical` in the annotation; list its transcript ids or use `transcripts: all` | the target, when one is concerned |
 | `E0606` | the `mask` file is missing or malformed | the mask cannot be read: mask.bed: line 3: expected a BED line `chrom start end` | - |
 | `W0600` | keys of the registry entry that are not read (`align_index`, `jellyfish`, `source`, ...) | | - |
 | `W0601` | an invalid target was skipped (`--continue-invalid`) | | the target |
 | `W0602` | `transcripts: mane` used the `Ensembl_canonical` transcript of a gene without `MANE_Select` | | the target |
+| `W0603` | the annotation gives the name of a gene target to several genes or loci, which are extracted together as one target; also `duplicate_gene_names` in `summary.json`, with the loci | | the target |
 
 ### Execution (`upl-exec`, `uprobe-upl run`, `E0740`-`E0799`, `W0740`-`W0799`)
 
@@ -361,7 +364,7 @@ behaviours that UPL does not reproduce") that the code covers.
 | `M0008` | note | a step that 0.7.0 does not run is dropped: an empty stub, blank options, `enabled: false`, `avoid_otp` without a `mapped_sites` attribute, an entry for a name that is not a target | 6 |
 | `M0009` | note | `avoid_otp` in an RNA protocol is dropped, as 0.7.0 drops it | 7 |
 | `M0010` | note | the YAML lists the steps in another order than the fixed 0.7.0 order, or `off_target_pool` is ranked by `sorts`: `select` lists the steps in the order 0.7.0 runs them, with the sort keys as `rank:` of `pool_limit` | 8, 9 |
-| `M0011` | warning | a filter, sort key or summary attribute names a column that does not exist: 0.7.0 skips it silently (and shifts the directions of the remaining sort keys); it is left out | 1, 10 |
+| `M0011` | warning | a sort key or summary attribute names a column that does not exist: U-Probe skips it silently, the other sort keys keep their own direction; it is left out. Also a filter comparison on `target_start` / `target_end` when every target is a literal sequence, which U-Probe leaves out with a warning. A filter on any other column that does not exist stops U-Probe: `M0002` | 1, 10 |
 | `M0012` | error | an expression fails at run time in 0.7.0, which then builds an empty probe: a missing `encoding` key or row, a list index out of range, a remainder by zero | 11 |
 | `M0013` | note / error | an `encoding` value that a typed table cannot hold (a label, a mapping, values of different types or list lengths, a key that some target lacks): dropped with a note when no expression reads it, an error when one does | 12 |
 | `M0014` | warning | a filter, sort key or `cross_hybridization` sequence depends on `probe_index`: 0.7.0 reads it under extraction-order numbering, UPL cannot read it before selection; it is left out | 13 |
@@ -379,7 +382,7 @@ behaviours that UPL does not reproduce") that the code covers.
 | `M0026` | warning / error | sequence text: lower case, `U` or surrounding spaces are converted to upper-case DNA (warning, 0.7.0 keeps them in the output); synthesis notation or other characters in a template or literal are an error | 24 |
 | `M0027` | warning | the legacy `blocks` attribute is dropped | 25 |
 | `M0028` | note | declared `parts.<p>.length` values are dropped: lengths are derived | 26 |
-| `M0029` | warning | a filter condition that 0.7.0 reads differently from how it is written (text after `column operator number` is ignored: exponents, `or`, units), or a comparison that can never hold | 27 |
+| `M0029` | warning | a filter comparison that can never hold (`==` a non-integer on a count); it is left out. Thresholds with exponents translate as numbers; text around `column operator number` (`or`, units) stops U-Probe and is `M0002` | 27 |
 | `M0030` | note / warning | a `summary` option without a UPL form: per-attribute `stats` that differ (warning, the union is written), `group_by_target`, `visualizations`, an unknown `report_name` (warning), `post_process.summary` | 28 |
 | `M0031` | note | output columns are renamed (`probe.part` -> `probe_part`, `<attr>_num` -> `attr`, `<attr>` -> `attr.sites`) | 29 |
 | `M0032` | warning / note | `barcode_generation` is dropped (warning); the HTTP task API keys `species`, `probe_type`, `probe_name`, `probetype` are dropped (note) | 30 |

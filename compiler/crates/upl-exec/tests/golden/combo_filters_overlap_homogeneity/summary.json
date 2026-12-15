@@ -6,9 +6,9 @@
   "message": "16 probes designed for all 2 target(s).",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T15:38:08-08:00",
-  "finished_at": "2026-12-14T15:38:09-08:00",
-  "duration_seconds": 0.368,
+  "started_at": "2026-12-14T21:53:41-08:00",
+  "finished_at": "2026-12-14T21:53:41-08:00",
+  "duration_seconds": 0.361,
   "inputs": {
     "genome": "ref",
     "extract_source": "exon",
@@ -128,9 +128,9 @@
   },
   "off_targets": null,
   "output_files": {
-    "xlsx": "combo_filters_overlap_homogeneity_20261214_153809.xlsx",
+    "xlsx": "combo_filters_overlap_homogeneity_20261214_215341.xlsx",
     "raw_xlsx": null,
-    "tsv": "combo_filters_overlap_homogeneity_20261214_153809_probes.tsv",
+    "tsv": "combo_filters_overlap_homogeneity_20261214_215341_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

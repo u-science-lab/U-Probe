@@ -24,7 +24,7 @@ use serde_json::{json, Map, Value as Json};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use upl_align::gtf::{gene_key, GeneTable};
+use upl_align::gtf::GeneTable;
 use upl_align::index::{self, FileId, Freshness, Kind, Reference};
 use upl_align::search::{Bowtie, Bowtie2, Jellyfish, KmerCounter, Mode, Params, Searcher, Strand};
 use upl_align::tools::Tools;
@@ -525,7 +525,7 @@ pub struct Context {
     record_ids: HashMap<String, u32>,
     transcript_sites: HashMap<(Kind, Mode, Strand), HashMap<Seq, Rc<Vec<Site>>>>,
     genome_sites: HashMap<Seq, Rc<Vec<GenomeSite>>>,
-    kmer_counts: HashMap<(u32, bool), HashMap<Vec<u8>, u64>>,
+    kmer_counts: HashMap<(u32, bool), HashMap<Vec<u8>, Option<u64>>>,
     samples: HashMap<String, Rc<Expression>>,
     copy_shares: HashMap<(usize, String, String), Option<f64>>,
     /// Per target: the sequence its candidate windows cover (`N` where none does).
@@ -837,6 +837,7 @@ impl Context {
             mode,
             strand,
             threads: self.threads,
+            names: upl_align::search::ReadNames::Sequence,
         };
         let path = self.reference.path(kind);
         let hits = match kind {
@@ -1032,6 +1033,7 @@ impl Context {
         plan: &Plan,
         candidates: &BTreeMap<usize, BTreeSet<String>>,
     ) -> Result<(), RunError> {
+        let gene_table = self.genes()?;
         let mut wanted: BTreeSet<String> = BTreeSet::new();
         let mut targets: Vec<(usize, HashSet<u64>, Vec<String>)> = Vec::new();
         for (&t, genes) in candidates {
@@ -1096,7 +1098,7 @@ impl Context {
             std::fs::File::open(&path)
                 .and_then(|f| {
                     let mut reader = std::io::BufReader::with_capacity(1 << 20, f);
-                    upl_align::gtf::read_transcripts(&mut reader, &wanted, |g, s| {
+                    upl_align::gtf::read_transcripts(&mut reader, &gene_table, &wanted, |g, s| {
                         scan(g, s, &mut shares)
                     })
                 })
@@ -1114,7 +1116,7 @@ impl Context {
                     .map_err(|e| RunError::new(BACKEND_FAILED, e.to_string()))?;
                 let mut buffer: Vec<u8> = Vec::new();
                 upl_align::gtf::write_transcripts(&gtf, &fasta, &mut buffer).map_err(backend)?;
-                upl_align::gtf::read_transcripts(&mut &buffer[..], &wanted, |g, s| {
+                upl_align::gtf::read_transcripts(&mut &buffer[..], &gene_table, &wanted, |g, s| {
                     scan(g, s, &mut shares)
                 })
                 .map_err(|e| RunError::new(BACKEND_FAILED, e.to_string()))
@@ -1256,7 +1258,7 @@ impl Context {
             .map(|records| {
                 let mut map: BTreeMap<String, Option<u8>> = BTreeMap::new();
                 for (record, mismatches) in records {
-                    let gene = gene_key(&self.records[*record as usize]).to_string();
+                    let gene = genes.gene_of(&self.records[*record as usize]).to_string();
                     let entry = map.entry(gene).or_insert(*mismatches);
                     if let (Some(a), Some(b)) = (*entry, *mismatches) {
                         *entry = Some(a.min(b));
@@ -1413,7 +1415,7 @@ impl Context {
                     let transcript = genes.transcript_id(record);
                     let value = e.transcript_value(&transcript);
                     hit_values
-                        .entry(gene_key(record).to_string())
+                        .entry(genes.gene_of(record).to_string())
                         .or_default()
                         .push((transcript, value));
                 }
@@ -1620,6 +1622,8 @@ impl Context {
                 mode: Mode::Local,
                 strand: Strand::Both,
                 threads: self.threads,
+                // The read names of U-Probe: the same alignments in the same order.
+                names: upl_align::search::ReadNames::Sha1,
             };
             let path = self.reference.path(Kind::Bowtie2Genome);
             let hits = self
@@ -1694,7 +1698,7 @@ impl Context {
                 known.insert(q.to_vec(), c);
             }
         }
-        let out: Vec<Option<i64>> = asked.iter().map(|q| Some(known[q] as i64)).collect();
+        let out: Vec<Option<i64>> = asked.iter().map(|q| known[q].map(|c| c as i64)).collect();
         table.cols[m.out] = Some(Cells::Int(out));
         Ok(())
     }

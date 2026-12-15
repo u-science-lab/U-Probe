@@ -6,8 +6,8 @@
   "message": "143 probes designed for all 2 target(s).",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T20:31:03-08:00",
-  "finished_at": "2026-12-14T20:31:03-08:00",
+  "started_at": "2026-12-14T21:54:02-08:00",
+  "finished_at": "2026-12-14T21:54:02-08:00",
   "duration_seconds": 0.094,
   "inputs": {
     "genome": "offt",
@@ -111,13 +111,13 @@
       "annotation_genes": 25,
       "annotation_genes_in_table": 22,
       "targets": {
-        "PARA1": {
-          "value": 100.0,
-          "threshold": 20.0
-        },
         "SHA1": {
           "value": 20.0,
           "threshold": 4.0
+        },
+        "PARA1": {
+          "value": 100.0,
+          "threshold": 20.0
         }
       },
       "targets_not_in_table": []
@@ -173,9 +173,9 @@
     "pool": null
   },
   "output_files": {
-    "xlsx": "expr_copies_20261214_203103.xlsx",
+    "xlsx": "expr_copies_20261214_215402.xlsx",
     "raw_xlsx": null,
-    "tsv": "expr_copies_20261214_203103_probes.tsv",
+    "tsv": "expr_copies_20261214_215402_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

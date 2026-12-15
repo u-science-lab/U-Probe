@@ -6,9 +6,9 @@
   "message": "20 probes designed for all 2 target(s).",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T20:31:06-08:00",
-  "finished_at": "2026-12-14T20:31:07-08:00",
-  "duration_seconds": 0.302,
+  "started_at": "2026-12-14T21:54:06-08:00",
+  "finished_at": "2026-12-14T21:54:06-08:00",
+  "duration_seconds": 0.381,
   "inputs": {
     "genome": "offt",
     "extract_source": "genome",
@@ -93,9 +93,9 @@
   },
   "off_targets": null,
   "output_files": {
-    "xlsx": "otp_two_attrs_20261214_203107.xlsx",
+    "xlsx": "otp_two_attrs_20261214_215406.xlsx",
     "raw_xlsx": null,
-    "tsv": "otp_two_attrs_20261214_203107_probes.tsv",
+    "tsv": "otp_two_attrs_20261214_215406_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Synthetic reference with off-target structure, and golden runs of U-Probe 0.7.0 for the
+"""Synthetic reference with off-target structure, and golden runs of U-Probe (main, see uprobe_ref.py) for the
 alignment-based attributes (mapped_genes, mapped_sites, kmer_count) and the steps that read them.
 
 Companion of gen_ref_golden.py. Written deterministically (seed below) under
@@ -39,6 +39,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import yaml
+
+import uprobe_ref
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_ref_golden import gene_lines, write_fasta  # noqa: E402
@@ -402,6 +404,20 @@ def build_cases():
          {'kmers': kmer(25, 'antisense')})
     case('kmer_k16_genome', 'kmer_count k 16 on genome regions', ['chrA:18301-19300', 'chrB:35901-36200'],
          extract('genome', 30, 9), {'kmers': kmer(16)})
+    # Fixed after 0.7.0 (#58): a k-mer with N has no line in the output of `jellyfish query`; a
+    # sequence with one gets NaN and the rows after it keep their own counts. The literal target is
+    # a stretch of chrA with N written over five bases, between a gene and a region of chrA.
+    genome = ''.join(line.strip() for line in (REF / 'offt.fa').read_text().split('>chrB')[0].splitlines()[1:])
+    piece = list(genome[18300:18700])
+    for at in (37, 38, 120, 251, 330):
+        piece[at] = 'N'
+    with_n = {'withN': ''.join(piece)}
+    case('kmer_n', 'kmer_count on windows with N: no count (NaN), sorted last; later rows are not shifted',
+         ['PARA1', with_n, 'REP1'], extract(length=30, step=7), {'kmers': kmer(18)},
+         {'filters': {'kmers': {'condition': 'gc >= 0.05'}}, 'sorts': {'is_ascending': ['kmers']}})
+    case('kmer_n_filtered', 'the same with a filter on the count: a window with N fails it',
+         ['PARA1', with_n, 'REP1'], extract(length=30, step=7), {'kmers': kmer(18), 'k12': kmer(12, 'sense')},
+         {'filters': {'k12': {'condition': 'k12 <= 1e3'}}})
     case('kmer_longer_than_window', 'k above the window length: 0', ['PARA1'], extract(length=30), {'kmers': kmer(35)})
     case('kmer_locus_only', 'kmer_count with locus_only (same counts, a temporary index)', kmer_targets, extract(),
          {'kmers': kmer(18, locus_only=True)})
@@ -738,7 +754,7 @@ def versions():
     import numpy
     import pandas
     import uprobe
-    return {'python': platform.python_version(), 'uprobe': uprobe.__version__, 'pandas': pandas.__version__,
+    return {'python': platform.python_version(), 'uprobe': uprobe.__version__, **uprobe_ref.fields(), 'pandas': pandas.__version__,
             'numpy': numpy.__version__, 'platform': platform.platform(), 'machine': platform.machine(),
             'seed': SEED, 'cases': len(CASES), 'tools': {tool: tool_version(tool) for tool in TOOLS},
             'command': 'uprobe run -p align_corpus/NAME.yaml -g TMP/genomes.yaml -o TMP/out/NAME --threads 1'}

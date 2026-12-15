@@ -255,7 +255,7 @@ diagnostic (`M0001`-`M0099`, `diagnostics.md`, which lists the code of every row
 
 | # | 0.7.0 behaviour | UPL | Diagnostic |
 |---|---|---|---|
-| 1 | A filter on a column that does not exist is skipped silently. | Names are resolved. | error: unknown measurement `x`; did you mean `y`? |
+| 1 | A filter on a column that does not exist stops the run at `post_process` (since #57; 0.7.0 skipped it silently). `migrate`: `M0002`. | Names are resolved at check time. | error: unknown measurement `x`; did you mean `y`? |
 | 2 | An unknown top-level key or step is ignored (warning). | Not in the grammar. | syntax error with the list of declarations |
 | 3 | `attributes`, `post_process`, `summary` missing or empty: generated from the probe structure, the genome entry and the tools on `PATH`. | No measurement, requirement or step is generated (`migrate` writes the generated blocks out); `summary` has constant defaults. | none at check; warning: protocol has no `require` |
 | 4 | Unset `hybridization` fields take legacy PCR values (50 mM Na+, 0.6 mM dNTP, 50 nM, fold at 37 C). | `sodium`, `probe`, `temperature` have no default; `dntp` defaults to 0 mM. | error: `tm` reads `sodium`, which conditions `hyb` does not declare |
@@ -264,7 +264,7 @@ diagnostic (`M0001`-`M0099`, `diagnostics.md`, which lists the code of every row
 | 7 | `avoid_otp` in an RNA protocol is dropped silently. | | error: `avoid_clusters` needs a `genome` source |
 | 8 | Steps run in `STEP_ORDER` whatever the YAML order. | `select` runs top to bottom. | warning when `take_evenly` precedes `spacing`, or `order` is not last |
 | 9 | `off_target_pool` ranks by `sorts`, which runs later. | `pool_limit` visits in the current order unless `rank:` is given. | - (`migrate` writes the sort keys as `rank:`) |
-| 10 | Sort keys that are not columns are dropped. | | error: unknown measurement |
+| 10 | Sort keys that are not columns are dropped (the other keys keep their direction; every sort is stable since #57). | | error: unknown measurement |
 | 11 | A candidate whose expression fails (missing encoding key, index out of range) gets an empty probe; status `no_probes_constructed`. | Lookups, slices and list indexes are checked statically. | errors of checks 12, 13, 15 in `upl.md` |
 | 12 | `encoding` is free-form; values may be any YAML. | Typed tables. | error: cell type or count does not match the column |
 | 13 | Attributes on parts that read `probe_index` are computed twice; filters and sorts see extraction-order numbering (warning). | Index-dependent names cannot be read before selection. | error: `m` depends on `index` and is read by `require` |
@@ -283,7 +283,7 @@ diagnostic (`M0001`-`M0099`, `diagnostics.md`, which lists the code of every row
 | 24 | Sequences may contain `U` or lower case; chemistry notation in templates is detected by a heuristic. | Upper-case IUPAC DNA only; chemistry in `modify`. | error: `U` in a sequence literal; write `T` |
 | 25 | `blocks` attribute (legacy). | Removed. | error: unknown function `blocks` |
 | 26 | Declared `parts.<p>.length` is checked by `validate` only. | Lengths are derived. | - (`uprobe explain` prints every static length) |
-| 27 | Conditions parse `\w+ op number`; `1e-5` and `or` are rejected; numbers carry no unit. | Full boolean expressions with typed quantities. | error: `tm >= 37` compares a temperature with a number; write `37 C` |
+| 27 | Conditions are `\w+ op number` joined by `&`; the number may have an exponent (`1e-5`, since #57); `or` and any other text are errors; numbers carry no unit. | Full boolean expressions with typed quantities. | error: `tm >= 37` compares a temperature with a number; write `37 C` |
 | 28 | Per-attribute `stats`, `group_by_target`, `visualizations` in `summary`. | One `stats` list. | - (`migrate` warns when per-attribute lists differ) |
 | 29 | Column names `probe.part`, `<attr>_num`, `<attr>_off_targets`. | `probe_part`, `attr`, `attr.off_targets`. | - (`summary.json` keeps schema 1 names through a compatibility map; see open questions) |
 | 30 | `barcode_generation`, HTTP API keys (`species`, `probe_type`, ...). | Not in the language. | syntax error |
@@ -297,7 +297,7 @@ diagnostic (`M0001`-`M0099`, `diagnostics.md`, which lists the code of every row
 | `sub_region` (`s_e` RNA, `s-e` genome) | RNA: `segment_start`, `segment_end`; genome: `start`, `end` |
 | `exon_name` `chr_start_end_strand` (every `chr` removed, `;`-joined when spliced) | `segment` `chrom:start-end(strand)` (GTF name kept) |
 | `utr_name` `gene_start_end` | `segment` |
-| `transcript_names` (JSON list, or `a, b` after `remove_overlap`; `[]` for UTR) | `transcripts` (sorted, `;`-joined; UTR rows name their transcript) |
+| `transcript_names` (sorted, `, `-joined since #58; UTR rows name the transcript of their GTF line) | `transcripts` (the same names in the same order, `;`-joined) |
 | `n_trans` | dropped: the number of ids in `transcripts` |
 | - | `chrom`, `strand`, `genome_start`, `genome_end` (derived; 0.7.0 has no genome coordinate per window) |
 | `probe_id`, `layout_id` | dropped (`target` + `index`) |

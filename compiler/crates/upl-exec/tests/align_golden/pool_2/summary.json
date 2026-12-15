@@ -6,9 +6,9 @@
   "message": "388 probes designed for all 4 target(s).",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T20:31:07-08:00",
-  "finished_at": "2026-12-14T20:31:07-08:00",
-  "duration_seconds": 0.15,
+  "started_at": "2026-12-14T21:54:07-08:00",
+  "finished_at": "2026-12-14T21:54:07-08:00",
+  "duration_seconds": 0.144,
   "inputs": {
     "genome": "offt",
     "extract_source": "mRNA",
@@ -174,9 +174,9 @@
     }
   },
   "output_files": {
-    "xlsx": "pool_2_20261214_203107.xlsx",
+    "xlsx": "pool_2_20261214_215407.xlsx",
     "raw_xlsx": null,
-    "tsv": "pool_2_20261214_203107_probes.tsv",
+    "tsv": "pool_2_20261214_215407_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

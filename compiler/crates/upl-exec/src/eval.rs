@@ -440,9 +440,8 @@ pub fn measure(plan: &Plan, table: &mut Table, m: &Measure) -> Result<(), RunErr
             Cells::Num(per_distinct(
                 seq_col(plan, table, s)?,
                 |q| match upl_seq::tm(q, method, &conditions) {
-                    Ok(v) if v == upl_seq::tm::PRIMER3_ERROR_TM => f64::NAN,
-                    Ok(v) => v,
-                    Err(_) => f64::NAN,
+                    v if v == upl_seq::tm::PRIMER3_ERROR_TM => f64::NAN,
+                    v => v,
                 },
             ))
         }

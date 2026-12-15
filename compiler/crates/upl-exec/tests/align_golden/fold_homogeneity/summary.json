@@ -6,9 +6,9 @@
   "message": "12 probes designed for all 2 target(s).",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T21:07:02-08:00",
-  "finished_at": "2026-12-14T21:07:02-08:00",
-  "duration_seconds": 0.061,
+  "started_at": "2026-12-14T21:54:12-08:00",
+  "finished_at": "2026-12-14T21:54:12-08:00",
+  "duration_seconds": 0.121,
   "inputs": {
     "genome": "offt",
     "extract_source": "mRNA",
@@ -117,9 +117,9 @@
   },
   "off_targets": null,
   "output_files": {
-    "xlsx": "fold_homogeneity_20261214_210702.xlsx",
+    "xlsx": "fold_homogeneity_20261214_215412.xlsx",
     "raw_xlsx": null,
-    "tsv": "fold_homogeneity_20261214_210702_probes.tsv",
+    "tsv": "fold_homogeneity_20261214_215412_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

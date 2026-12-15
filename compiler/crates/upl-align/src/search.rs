@@ -11,8 +11,9 @@
 //!   threads the programs write queries in any order);
 //! - Bowtie 1 hits of a query are sorted (reference name, position, strand);
 //! - Bowtie 2 seeds its pseudo-random choices from the read name, sequence and qualities, so
-//!   every read is named by its own sequence: the alignments of a sequence, and their order,
-//!   do not depend on the other queries, their order, or the thread count.
+//!   every read is named from its own sequence ([`ReadNames`]): the alignments of a
+//!   sequence, and their order, do not depend on the other queries, their order, or the
+//!   thread count.
 
 use crate::tools::Tools;
 use crate::{AlignError, ErrorKind};
@@ -70,11 +71,86 @@ pub enum Mode {
     Local,
 }
 
+/// How the reads given to Bowtie 2 are named. Bowtie 2 seeds its pseudo-random choices from
+/// the read name (with the sequence and qualities): the name decides the order of equally
+/// good alignments and, inside repeats, which ones are found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum ReadNames {
+    /// The sequence itself.
+    #[default]
+    Sequence,
+    /// `s` and the first 20 hex digits of the SHA-1 of the sequence: the names U-Probe gives
+    /// the reads of `mapped_sites` (`sequence_read_name`), so that the same alignments come
+    /// out in the same order.
+    Sha1,
+}
+
+impl ReadNames {
+    pub fn name(self, sequence: &[u8]) -> Vec<u8> {
+        match self {
+            ReadNames::Sequence => sequence.to_vec(),
+            ReadNames::Sha1 => {
+                let mut name = vec![b's'];
+                for byte in &sha1(sequence)[..10] {
+                    name.extend_from_slice(format!("{byte:02x}").as_bytes());
+                }
+                name
+            }
+        }
+    }
+}
+
+/// SHA-1 (FIPS 180-4) of `data`; used only to name reads as U-Probe does.
+fn sha1(data: &[u8]) -> [u8; 20] {
+    let mut h: [u32; 5] = [0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0];
+    let mut message = data.to_vec();
+    message.push(0x80);
+    while message.len() % 64 != 56 {
+        message.push(0);
+    }
+    message.extend_from_slice(&((data.len() as u64) * 8).to_be_bytes());
+    for block in message.chunks_exact(64) {
+        let mut w = [0u32; 80];
+        for (i, word) in block.chunks_exact(4).enumerate() {
+            w[i] = u32::from_be_bytes([word[0], word[1], word[2], word[3]]);
+        }
+        for i in 16..80 {
+            w[i] = (w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16]).rotate_left(1);
+        }
+        let [mut a, mut b, mut c, mut d, mut e] = h;
+        for (i, word) in w.iter().enumerate() {
+            let (f, k) = match i {
+                0..=19 => ((b & c) | (!b & d), 0x5A827999),
+                20..=39 => (b ^ c ^ d, 0x6ED9EBA1),
+                40..=59 => ((b & c) | (b & d) | (c & d), 0x8F1BBCDC),
+                _ => (b ^ c ^ d, 0xCA62C1D6u32),
+            };
+            let t = a
+                .rotate_left(5)
+                .wrapping_add(f)
+                .wrapping_add(e)
+                .wrapping_add(k)
+                .wrapping_add(*word);
+            (e, d, c, b, a) = (d, c, b.rotate_left(30), a, t);
+        }
+        for (state, value) in h.iter_mut().zip([a, b, c, d, e]) {
+            *state = state.wrapping_add(value);
+        }
+    }
+    let mut out = [0u8; 20];
+    for (chunk, word) in out.chunks_exact_mut(4).zip(h) {
+        chunk.copy_from_slice(&word.to_be_bytes());
+    }
+    out
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Params {
     pub mode: Mode,
     pub strand: Strand,
     pub threads: usize,
+    /// Read names of a Bowtie 2 search; not read by the other programs.
+    pub names: ReadNames,
 }
 
 /// One site of a query.
@@ -157,11 +233,16 @@ pub trait Searcher {
 /// A back end that counts the k-mers of sequences in a k-mer index.
 pub trait KmerCounter {
     fn program(&self) -> &str;
-    /// Per query, the highest count among its k-mers as the index holds them (0 when the
-    /// query has no k-mer of only `ACGT`). A canonical index counts a k-mer and its reverse
-    /// complement together.
-    fn max_counts(&self, index: &Path, k: usize, queries: &[&[u8]])
-        -> Result<Vec<u64>, AlignError>;
+    /// Per query, the highest count among its k-mers as the index holds them: 0 for a query
+    /// shorter than `k`, `None` when one of its k-mers holds a letter other than `ACGT` (`N`:
+    /// the count of that k-mer is unknown, as U-Probe writes NaN). A canonical index counts a
+    /// k-mer and its reverse complement together.
+    fn max_counts(
+        &self,
+        index: &Path,
+        k: usize,
+        queries: &[&[u8]],
+    ) -> Result<Vec<Option<u64>>, AlignError>;
     fn clock(&self) -> &Clock;
 }
 
@@ -385,7 +466,7 @@ impl Searcher for Bowtie2 {
             ));
         }
         let mut by_query: Vec<Vec<Hit>> = vec![Vec::new(); queries.len()];
-        // One read per distinct sequence, named by the sequence.
+        // One read per distinct sequence, named from the sequence.
         let mut first: HashMap<&[u8], usize> = HashMap::new();
         for (i, query) in queries.iter().enumerate() {
             if !query.is_empty() {
@@ -410,13 +491,19 @@ impl Searcher for Bowtie2 {
         let started = Instant::now();
         let mut order: Vec<(&[u8], usize)> = first.iter().map(|(q, i)| (*q, *i)).collect();
         order.sort_by_key(|(_, i)| *i);
+        let read_names: Vec<Vec<u8>> = order.iter().map(|(q, _)| params.names.name(q)).collect();
+        let by_name: HashMap<&[u8], usize> = read_names
+            .iter()
+            .zip(&order)
+            .map(|(name, (_, i))| (name.as_slice(), *i))
+            .collect();
         let result = stream(
             command,
             "bowtie2",
             |out| {
-                for (query, _) in &order {
+                for (query, name) in order.iter().map(|(q, _)| q).zip(&read_names) {
                     out.write_all(b"@")?;
-                    out.write_all(query)?;
+                    out.write_all(name)?;
                     out.write_all(b"\n")?;
                     out.write_all(query)?;
                     out.write_all(b"\n+\n")?;
@@ -439,7 +526,7 @@ impl Searcher for Bowtie2 {
                 if flag & 4 != 0 {
                     return Ok(());
                 }
-                let query = *first.get(fields[0]).ok_or_else(bad)?;
+                let query = *by_name.get(fields[0]).ok_or_else(bad)?;
                 let position: u64 = text(fields[3]).parse().map_err(|_| bad())?;
                 let start = position.saturating_sub(1);
                 by_query[query].push(Hit {
@@ -511,11 +598,23 @@ impl KmerCounter for Jellyfish {
         index: &Path,
         k: usize,
         queries: &[&[u8]],
-    ) -> Result<Vec<u64>, AlignError> {
+    ) -> Result<Vec<Option<u64>>, AlignError> {
+        // `jellyfish query -s` writes one line per k-mer of `ACGT` and none for another: each
+        // query owns as many lines as it has such k-mers.
         let expected: Vec<u64> = queries.iter().map(|q| valid_kmers(q, k)).collect();
         let mut counts = vec![0u64; queries.len()];
+        let finish = |counts: Vec<u64>| -> Vec<Option<u64>> {
+            counts
+                .into_iter()
+                .zip(queries.iter().zip(&expected))
+                .map(|(count, (q, valid))| {
+                    let all = (q.len() + 1).saturating_sub(k) as u64;
+                    (*valid == all).then_some(count)
+                })
+                .collect()
+        };
         if expected.iter().all(|n| *n == 0) {
-            return Ok(counts);
+            return Ok(finish(counts));
         }
         let mut command = self.tools.command(&self.path);
         command.arg("query").arg(index).args(["-s", "/dev/stdin"]);
@@ -572,13 +671,26 @@ impl KmerCounter for Jellyfish {
                 format!("jellyfish query wrote {lines} lines for {total} k-mers"),
             ));
         }
-        Ok(counts)
+        Ok(finish(counts))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn read_names_as_u_probe() {
+        // hashlib.sha1(b"abc").hexdigest()
+        let hex: String = sha1(b"abc").iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(hex, "a9993e364706816aba3e25717850c26c9cd0d89d");
+        assert_eq!(ReadNames::Sha1.name(b"abc"), b"sa9993e364706816aba3e");
+        assert_eq!(ReadNames::Sequence.name(b"ACGT"), b"ACGT");
+        // Two blocks.
+        let long = vec![b'A'; 70];
+        let hex: String = sha1(&long).iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(hex, "049dbd0c7c40ce1a9a322531c994778cae8f3f0f");
+    }
 
     #[test]
     fn cigar_lengths_count_reference_bases() {

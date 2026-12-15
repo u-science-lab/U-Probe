@@ -108,20 +108,24 @@ optimised; everything else, and the table, is the same for both.
 `inputs.hybridization*`, `inputs.transcripts`, `flags.raw_file`, and the `html`, `xlsx` and
 raw entries of `output_files` (those files are not written).
 
-## 4. What is checked against 0.7.0
+## 4. What is checked against U-Probe
 
-`crates/upl-exec/tests/differential.rs` migrates each of the 145 protocols of
+The reference is U-Probe main, the successor of 0.7.0 with the fixes of #57 and #58
+(`python-behaviours.md`); `parity.md` names the commit.
+
+`crates/upl-exec/tests/differential.rs` migrates each of the 150 protocols of
 `crates/upl-exec/tests/corpus/` with `upl-migrate`, runs it with and without the passes, and
-compares with what `uprobe run` 0.7.0 wrote (`tests/golden/NAME/`, made by
+compares with what `uprobe run` wrote (`tests/golden/NAME/`, made by
 `tools/gen_run_golden.py`; versions in `tests/golden/VERSIONS.json`): rows and their order,
 sequences, integers, floats within 1e-6, exit code, `status`, `counts`, `stages`, the warning
 codes and the per-target counts. It prints one line per protocol: exact, documented
 difference (with its code) or excluded (with the reason), and fails on anything else. The
 documented cases are the entries of `python-behaviours.md` that UPL does not reproduce.
 
-The golden data was made on macOS arm64 with the versions in `VERSIONS.json`. One 0.7.0
-behaviour depends on the platform (`python-behaviours.md` 7): regenerate on the same kind of
-machine.
+The golden data was made on macOS arm64 with the versions in `VERSIONS.json`, by U-Probe main
+at the commit recorded there (`uprobe_commit`; the successor of 0.7.0 with #57 and #58). Every
+sort is stable since #57, so no row order depends on the platform any more
+(`python-behaviours.md`, "What is platform-specific in the golden data").
 
 Minimum genome entry for running 0.7.0 on literal targets: the protocol needs
 `genome: NAME`, and `genomes.yaml` an entry `NAME: {fasta: PATH, gtf: PATH, align_index: []}`.
@@ -142,10 +146,13 @@ both indexes, is rejected (`E0602`, naming the missing file and the command). Th
 NAME --genomes FILE` prints what a reference holds and the parse and cache-load times.
 Outputs: the table, `summary.json` and `<protocol>.lock.json` (`lock.md`).
 
-The differential test `crates/upl-exec/tests/reference.rs` runs the 103 protocols of
-`tests/ref_corpus/` against the golden output of `uprobe run` 0.7.0
-(`tools/gen_ref_golden.py`): 87 exact, 16 documented differences
-(`python-behaviours.md` 19-21), none excluded; floats within 1e-6 (largest seen 5.7e-14).
+The differential test `crates/upl-exec/tests/reference.rs` runs the 113 protocols of
+`tests/ref_corpus/` against the golden output of `uprobe run` (U-Probe main,
+`tools/gen_ref_golden.py`): 113 exact, no documented difference, none excluded; floats within
+1e-6 (largest seen 5.7e-14). The differences with 0.7.0 on UTR transcript names, regions past
+their contig and targets on a missing sequence (`python-behaviours.md` 19-21) are fixed
+upstream: both sides name the transcript, and both stop at `validate_targets` with an invalid
+target (`E0604`).
 
 ## 4b. Alignment measurements
 
@@ -177,10 +184,12 @@ every candidate.
 `summary.json` gains `optimizer.cross_hybridization` and `optimizer.isoform_coverage` (the
 0.7.0 objects) and `inputs.isoform_coverage`. Not written: `optimizer.homogeneity`.
 
-The differential test `crates/upl-exec/tests/align.rs` runs the 144 protocols of
-`tests/align_corpus/` against `uprobe run` 0.7.0 (`tools/gen_align_golden.py`): 135 exact,
-9 documented differences (`python-behaviours.md` 30), none excluded. `spec/parity.md`
-(`tools/parity_report.py`) lists every suite per 0.7.0 feature.
+The differential test `crates/upl-exec/tests/align.rs` runs the 146 protocols of
+`tests/align_corpus/` against `uprobe run` (U-Probe main, `tools/gen_align_golden.py`): 146
+exact, none excluded. `mapped_sites` reads carry the names U-Probe gives them since #58
+(`s` + 20 hex digits of the SHA-1 of the sequence), so the lists of sites are equal in content
+and order (`python-behaviours.md` 30). `spec/parity.md` (`tools/parity_report.py`) lists every
+suite per U-Probe feature.
 
 ## 5. Not executable yet
 

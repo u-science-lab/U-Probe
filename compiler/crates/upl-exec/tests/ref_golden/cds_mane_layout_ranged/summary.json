@@ -6,9 +6,9 @@
   "message": "4103 probes designed for all 4 target(s).",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T16:16:25-08:00",
-  "finished_at": "2026-12-14T16:16:25-08:00",
-  "duration_seconds": 0.607,
+  "started_at": "2026-12-14T21:52:54-08:00",
+  "finished_at": "2026-12-14T21:52:55-08:00",
+  "duration_seconds": 0.705,
   "inputs": {
     "genome": "synth",
     "extract_source": "CDS",
@@ -165,9 +165,9 @@
   },
   "off_targets": null,
   "output_files": {
-    "xlsx": "cds_mane_layout_ranged_20261214_161625.xlsx",
+    "xlsx": "cds_mane_layout_ranged_20261214_215254.xlsx",
     "raw_xlsx": null,
-    "tsv": "cds_mane_layout_ranged_20261214_161625_probes.tsv",
+    "tsv": "cds_mane_layout_ranged_20261214_215254_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

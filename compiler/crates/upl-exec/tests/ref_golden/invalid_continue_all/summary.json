@@ -6,9 +6,9 @@
   "message": "No valid targets remained after validation against the genome annotation.",
   "stopped_at": "validate_targets",
   "error": null,
-  "started_at": "2026-12-14T16:16:34-08:00",
-  "finished_at": "2026-12-14T16:16:34-08:00",
-  "duration_seconds": 0.013,
+  "started_at": "2026-12-14T21:53:05-08:00",
+  "finished_at": "2026-12-14T21:53:06-08:00",
+  "duration_seconds": 0.147,
   "inputs": {
     "genome": "synth",
     "extract_source": "mRNA",

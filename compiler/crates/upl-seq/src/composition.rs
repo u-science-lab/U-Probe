@@ -5,7 +5,7 @@
 //! also on text that is not a UPL sequence (lower case, `U`); see `compiler/spec/kernels.md`.
 //! A [`crate::Seq`] is passed as `seq.as_bytes()`.
 
-use crate::seq::reverse_complement_0_7;
+use crate::seq::reverse_complement_text;
 use std::fmt;
 
 /// A non-empty set of the bases A, C, G, T (the `bases:` argument).
@@ -121,13 +121,16 @@ fn part(seq: &[u8], positions: Option<Positions>) -> Vec<u8> {
         .collect()
 }
 
-/// `gc(s)`: (number of `G` + number of `C`) / length. Upper-case letters only, as 0.7.0
-/// (`cal_gc_content`); NaN for an empty sequence (0.7.0 raises `ZeroDivisionError`).
+/// `gc(s)`: (number of `G` + number of `C`) / length, case ignored (`cal_gc_content`); NaN
+/// for an empty sequence (U-Probe raises `ZeroDivisionError`).
 pub fn gc(seq: &[u8]) -> f64 {
     if seq.is_empty() {
         return f64::NAN;
     }
-    let count = seq.iter().filter(|&&b| b == b'G' || b == b'C').count();
+    let count = seq
+        .iter()
+        .filter(|b| matches!(b.to_ascii_uppercase(), b'G' | b'C'))
+        .count();
     count as f64 / seq.len() as f64
 }
 
@@ -190,15 +193,16 @@ pub fn max_window_count(
 
 /// `self_match(s)`: the number of pairs (i, j) of equal 4-mers, one at offset `i` of `s`, one
 /// at offset `j` of its reverse complement, except the pairs with `i + j + 2 == length`
-/// (`_attributes.self_match` with `min_match = 4`). The reverse complement is that of 0.7.0:
-/// a 4-mer with a letter other than `ACGTNacgtn` pairs with nothing.
+/// (`_attributes.self_match` with `min_match = 4`). Case is ignored; IUPAC codes are
+/// complemented and compared as letters (`R` pairs with `Y`).
 pub fn self_match(seq: &[u8]) -> usize {
     const K: usize = 4;
     let n = seq.len();
     if n < K {
         return 0;
     }
-    let rc = reverse_complement_0_7(seq);
+    let seq = seq.to_ascii_uppercase();
+    let rc = reverse_complement_text(&seq);
     let mut pairs = 0;
     for i in 0..=n - K {
         for j in 0..=n - K {

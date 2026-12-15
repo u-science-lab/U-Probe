@@ -1,11 +1,9 @@
 {
-  "exit_code": 3,
-  "seconds": 0.781,
+  "exit_code": 1,
+  "seconds": 0.855,
   "probes_tsv": false,
   "args": [],
   "errors": [
-    "Failed to generate sequences for genome targets: 'chrQ not in /private/var/folders/tq/285915z105g568z0ss3ll7_w0000gn/T/uprobe-ref-golden-s8n36x33/refs/synth/synth.fa.'",
-    "No target sequences generated from any source.",
-    "No probes designed (status no_target_sequences): No target region sequences were extracted. See /private/var/folders/tq/285915z105g568z0ss3ll7_w0000gn/T/uprobe-ref-golden-s8n36x33/out/genome_unknown_contig/summary.json."
+    "Workflow failed: 1 invalid target(s): chrQ:1-200 (sequence 'chrQ' is not in the FASTA (its sequences: chr1, chr2, 3)). Fix them, or pass --continue-invalid (Python API: continue_on_invalid_targets=True) to skip them and design the other targets."
   ]
 }

@@ -6,9 +6,9 @@
   "message": "Run failed during validate_targets: 1 target(s) not found in the genome annotation: gplus. Targets are matched against the GTF gene_name, case-sensitively (uprobe validate --check-targets suggests the closest names). Fix them, or pass --continue-invalid (Python API: continue_on_invalid_targets=True) to skip them and design the other targets.",
   "stopped_at": "validate_targets",
   "error": "InvalidTargetsError: 1 target(s) not found in the genome annotation: gplus. Targets are matched against the GTF gene_name, case-sensitively (uprobe validate --check-targets suggests the closest names). Fix them, or pass --continue-invalid (Python API: continue_on_invalid_targets=True) to skip them and design the other targets.",
-  "started_at": "2026-12-14T16:16:34-08:00",
-  "finished_at": "2026-12-14T16:16:34-08:00",
-  "duration_seconds": 0.003,
+  "started_at": "2026-12-14T21:53:05-08:00",
+  "finished_at": "2026-12-14T21:53:05-08:00",
+  "duration_seconds": 0.004,
   "inputs": {
     "genome": "synth",
     "extract_source": "mRNA",

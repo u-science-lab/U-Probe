@@ -6,9 +6,9 @@
   "message": "187 probes designed; 5 of 24 requested target(s) have no probes; 1 target(s) have fewer probes than requested.",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T20:31:21-08:00",
-  "finished_at": "2026-12-14T20:31:30-08:00",
-  "duration_seconds": 8.873,
+  "started_at": "2026-12-14T21:54:46-08:00",
+  "finished_at": "2026-12-14T21:54:54-08:00",
+  "duration_seconds": 8.833,
   "inputs": {
     "genome": "offt",
     "extract_source": "mRNA",
@@ -599,9 +599,9 @@
     "pool": null
   },
   "output_files": {
-    "xlsx": "perf_all_20261214_203130.xlsx",
+    "xlsx": "perf_all_20261214_215454.xlsx",
     "raw_xlsx": null,
-    "tsv": "perf_all_20261214_203130_probes.tsv",
+    "tsv": "perf_all_20261214_215454_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"
@@ -611,6 +611,19 @@
     "raw_file": null
   },
   "warnings": [
+    {
+      "code": "duplicate_gene_names",
+      "targets": [
+        "DUPN"
+      ],
+      "loci": {
+        "DUPN": [
+          "A:42001-42520(+) DUPNA",
+          "B:33001-33520(-) DUPNB"
+        ]
+      },
+      "message": "1 target(s) name several genes or loci of the GTF, which were extracted together as one target (targets are matched by gene_name)."
+    },
     {
       "code": "targets_without_probes",
       "targets": [

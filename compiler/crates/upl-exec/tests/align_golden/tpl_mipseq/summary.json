@@ -3,12 +3,12 @@
   "uprobe_version": "0.7.0",
   "protocol_name": "tpl_mipseq",
   "status": "no_probes",
-  "message": "No candidate passed post-processing. Raw candidates: tpl_mipseq_20261214_203111_raw.xlsx.",
+  "message": "No candidate passed post-processing. Raw candidates: tpl_mipseq_20261214_215421_raw.xlsx.",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T20:31:10-08:00",
-  "finished_at": "2026-12-14T20:31:11-08:00",
-  "duration_seconds": 0.778,
+  "started_at": "2026-12-14T21:54:21-08:00",
+  "finished_at": "2026-12-14T21:54:21-08:00",
+  "duration_seconds": 0.728,
   "inputs": {
     "genome": "offt",
     "extract_source": "mRNA",
@@ -167,15 +167,15 @@
   },
   "output_files": {
     "xlsx": null,
-    "raw_xlsx": "tpl_mipseq_20261214_203111_raw.xlsx",
+    "raw_xlsx": "tpl_mipseq_20261214_215421_raw.xlsx",
     "tsv": null,
     "raw_tsv": null,
-    "html": "tpl_mipseq_report_20261214_203111.html",
+    "html": "tpl_mipseq_report_20261214_215421.html",
     "summary": "summary.json"
   },
   "flags": {
     "no_filtered_probes": true,
-    "raw_file": "tpl_mipseq_20261214_203111_raw.xlsx"
+    "raw_file": "tpl_mipseq_20261214_215421_raw.xlsx"
   },
   "warnings": [
     {

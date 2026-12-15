@@ -6,9 +6,9 @@
   "message": "25 probes designed for all 5 target(s).",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T15:38:08-08:00",
-  "finished_at": "2026-12-14T15:38:08-08:00",
-  "duration_seconds": 0.034,
+  "started_at": "2026-12-14T21:53:41-08:00",
+  "finished_at": "2026-12-14T21:53:41-08:00",
+  "duration_seconds": 0.042,
   "inputs": {
     "genome": "ref",
     "extract_source": "exon",
@@ -165,9 +165,9 @@
   },
   "off_targets": null,
   "output_files": {
-    "xlsx": "mt_five_targets_20261214_153808.xlsx",
+    "xlsx": "mt_five_targets_20261214_215341.xlsx",
     "raw_xlsx": null,
-    "tsv": "mt_five_targets_20261214_153808_probes.tsv",
+    "tsv": "mt_five_targets_20261214_215341_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

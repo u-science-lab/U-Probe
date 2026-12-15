@@ -6,9 +6,9 @@
   "message": "279 probes designed for all 4 target(s).",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T20:30:58-08:00",
-  "finished_at": "2026-12-14T20:30:59-08:00",
-  "duration_seconds": 0.164,
+  "started_at": "2026-12-14T21:53:58-08:00",
+  "finished_at": "2026-12-14T21:53:58-08:00",
+  "duration_seconds": 0.178,
   "inputs": {
     "genome": "offt",
     "extract_source": "mRNA",
@@ -147,9 +147,9 @@
     "pool": null
   },
   "output_files": {
-    "xlsx": "probe_bt2_antisense_20261214_203059.xlsx",
+    "xlsx": "probe_bt2_antisense_20261214_215358.xlsx",
     "raw_xlsx": null,
-    "tsv": "probe_bt2_antisense_20261214_203059_probes.tsv",
+    "tsv": "probe_bt2_antisense_20261214_215358_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

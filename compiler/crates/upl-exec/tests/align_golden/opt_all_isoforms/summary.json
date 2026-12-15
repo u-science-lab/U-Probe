@@ -6,9 +6,9 @@
   "message": "4 probes designed; 1 of 2 requested target(s) have no probes.",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T21:03:39-08:00",
-  "finished_at": "2026-12-14T21:03:39-08:00",
-  "duration_seconds": 0.092,
+  "started_at": "2026-12-14T21:54:20-08:00",
+  "finished_at": "2026-12-14T21:54:20-08:00",
+  "duration_seconds": 0.066,
   "inputs": {
     "genome": "optimizer",
     "extract_source": "mRNA",
@@ -141,9 +141,9 @@
   },
   "off_targets": null,
   "output_files": {
-    "xlsx": "opt_all_isoforms_20261214_210339.xlsx",
+    "xlsx": "opt_all_isoforms_20261214_215420.xlsx",
     "raw_xlsx": null,
-    "tsv": "opt_all_isoforms_20261214_210339_probes.tsv",
+    "tsv": "opt_all_isoforms_20261214_215420_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

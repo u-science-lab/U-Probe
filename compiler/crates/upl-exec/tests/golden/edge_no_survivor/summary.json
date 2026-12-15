@@ -3,11 +3,11 @@
   "uprobe_version": "0.7.0",
   "protocol_name": "edge_no_survivor",
   "status": "no_probes",
-  "message": "No candidate passed post-processing. Raw candidates: edge_no_survivor_20261214_153811_raw.xlsx.",
+  "message": "No candidate passed post-processing. Raw candidates: edge_no_survivor_20261214_215343_raw.xlsx.",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T15:38:11-08:00",
-  "finished_at": "2026-12-14T15:38:11-08:00",
+  "started_at": "2026-12-14T21:53:43-08:00",
+  "finished_at": "2026-12-14T21:53:43-08:00",
   "duration_seconds": 0.017,
   "inputs": {
     "genome": "ref",
@@ -93,7 +93,7 @@
   "off_targets": null,
   "output_files": {
     "xlsx": null,
-    "raw_xlsx": "edge_no_survivor_20261214_153811_raw.xlsx",
+    "raw_xlsx": "edge_no_survivor_20261214_215343_raw.xlsx",
     "tsv": null,
     "raw_tsv": null,
     "html": null,
@@ -101,7 +101,7 @@
   },
   "flags": {
     "no_filtered_probes": true,
-    "raw_file": "edge_no_survivor_20261214_153811_raw.xlsx"
+    "raw_file": "edge_no_survivor_20261214_215343_raw.xlsx"
   },
   "warnings": [
     {

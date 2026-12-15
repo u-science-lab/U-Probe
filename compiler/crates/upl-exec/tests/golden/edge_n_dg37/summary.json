@@ -6,9 +6,9 @@
   "message": "5 probes designed for all 1 target(s).",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T15:38:12-08:00",
-  "finished_at": "2026-12-14T15:38:12-08:00",
-  "duration_seconds": 0.013,
+  "started_at": "2026-12-14T21:53:45-08:00",
+  "finished_at": "2026-12-14T21:53:45-08:00",
+  "duration_seconds": 0.014,
   "inputs": {
     "genome": "ref",
     "extract_source": "exon",
@@ -63,17 +63,17 @@
       "max": 0.5667
     },
     "dg": {
-      "count": 5,
+      "count": 3,
       "min": -34.2785,
-      "median": -31.0785,
-      "max": -24.8785
+      "median": -34.0785,
+      "max": -31.0785
     }
   },
   "off_targets": null,
   "output_files": {
-    "xlsx": "edge_n_dg37_20261214_153812.xlsx",
+    "xlsx": "edge_n_dg37_20261214_215345.xlsx",
     "raw_xlsx": null,
-    "tsv": "edge_n_dg37_20261214_153812_probes.tsv",
+    "tsv": "edge_n_dg37_20261214_215345_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

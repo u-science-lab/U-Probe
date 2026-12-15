@@ -2,13 +2,13 @@
   "schema_version": 1,
   "uprobe_version": "0.7.0",
   "protocol_name": "genome_past_end",
-  "status": "ok",
-  "message": "26 probes designed for all 2 target(s).",
-  "stopped_at": null,
-  "error": null,
-  "started_at": "2026-12-14T16:16:28-08:00",
-  "finished_at": "2026-12-14T16:16:28-08:00",
-  "duration_seconds": 0.009,
+  "status": "error",
+  "message": "Run failed during validate_targets: 1 invalid target(s): chr1:99901-100100 (region 'chr1:99901-100100' ends at 100100, after the end of chr1 (100000 bp)). Fix them, or pass --continue-invalid (Python API: continue_on_invalid_targets=True) to skip them and design the other targets.",
+  "stopped_at": "validate_targets",
+  "error": "InvalidTargetsError: 1 invalid target(s): chr1:99901-100100 (region 'chr1:99901-100100' ends at 100100, after the end of chr1 (100000 bp)). Fix them, or pass --continue-invalid (Python API: continue_on_invalid_targets=True) to skip them and design the other targets.",
+  "started_at": "2026-12-14T21:52:58-08:00",
+  "finished_at": "2026-12-14T21:52:58-08:00",
+  "duration_seconds": 0.0,
   "inputs": {
     "genome": "synth",
     "extract_source": "genome",
@@ -20,10 +20,11 @@
       "chr1:1-200"
     ],
     "valid_targets": [
-      "chr1:99901-100100",
       "chr1:1-200"
     ],
-    "invalid_targets": [],
+    "invalid_targets": [
+      "chr1:99901-100100"
+    ],
     "hybridization": {
       "temperature_c": 37,
       "na_mM": 390,
@@ -45,69 +46,30 @@
   },
   "counts": {
     "requested_targets": 2,
-    "valid_targets": 2,
-    "candidate_windows": 26,
-    "probes_constructed": 26,
-    "final_probes": 26,
-    "targets_with_probes": 2
+    "valid_targets": 1,
+    "candidate_windows": null,
+    "probes_constructed": null,
+    "final_probes": 0,
+    "targets_with_probes": 0
   },
-  "stages": [
-    {
-      "stage": "Filters",
-      "before": 26,
-      "after": 26,
-      "removed": 0
-    }
-  ],
+  "stages": [],
   "targets": {
-    "chr1:99901-100100": {
-      "candidate_windows": 8,
-      "probes_constructed": 8,
-      "after_stage": {
-        "Filters": 8
-      },
-      "final": 8,
-      "requested_probes": null,
-      "top_removal_stage": null,
-      "transcripts": null
-    },
     "chr1:1-200": {
-      "candidate_windows": 18,
-      "probes_constructed": 18,
-      "after_stage": {
-        "Filters": 18
-      },
-      "final": 18,
+      "candidate_windows": null,
+      "probes_constructed": null,
+      "after_stage": {},
+      "final": 0,
       "requested_probes": null,
       "top_removal_stage": null,
       "transcripts": null
     }
   },
-  "attributes": {
-    "gc": {
-      "count": 26,
-      "min": 0.3667,
-      "median": 0.5333,
-      "max": 0.7333
-    },
-    "tm": {
-      "count": 26,
-      "min": 41.466,
-      "median": 51.7296,
-      "max": 61.1877
-    },
-    "hp": {
-      "count": 26,
-      "min": 2.0,
-      "median": 3.0,
-      "max": 5.0
-    }
-  },
+  "attributes": {},
   "off_targets": null,
   "output_files": {
-    "xlsx": "genome_past_end_20261214_161628.xlsx",
+    "xlsx": null,
     "raw_xlsx": null,
-    "tsv": "genome_past_end_20261214_161628_probes.tsv",
+    "tsv": null,
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"
@@ -116,5 +78,16 @@
     "no_filtered_probes": false,
     "raw_file": null
   },
-  "warnings": []
+  "warnings": [
+    {
+      "code": "invalid_targets",
+      "targets": [
+        "chr1:99901-100100"
+      ],
+      "reasons": {
+        "chr1:99901-100100": "region 'chr1:99901-100100' ends at 100100, after the end of chr1 (100000 bp)"
+      },
+      "message": "1 invalid target(s) stopped the run; fix them or pass --continue-invalid to skip them: chr1:99901-100100 (region 'chr1:99901-100100' ends at 100100, after the end of chr1 (100000 bp))."
+    }
+  ]
 }

@@ -6,9 +6,9 @@
   "message": "377 probes designed; 1 of 4 requested target(s) have no probes.",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T20:31:06-08:00",
-  "finished_at": "2026-12-14T20:31:06-08:00",
-  "duration_seconds": 0.15,
+  "started_at": "2026-12-14T21:54:07-08:00",
+  "finished_at": "2026-12-14T21:54:07-08:00",
+  "duration_seconds": 0.157,
   "inputs": {
     "genome": "offt",
     "extract_source": "mRNA",
@@ -180,9 +180,9 @@
     }
   },
   "output_files": {
-    "xlsx": "pool_0_20261214_203106.xlsx",
+    "xlsx": "pool_0_20261214_215407.xlsx",
     "raw_xlsx": null,
-    "tsv": "pool_0_20261214_203106_probes.tsv",
+    "tsv": "pool_0_20261214_215407_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

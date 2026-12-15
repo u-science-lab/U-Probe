@@ -6,9 +6,9 @@
   "message": "50 probes designed for all 1 target(s).",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T16:16:29-08:00",
-  "finished_at": "2026-12-14T16:16:29-08:00",
-  "duration_seconds": 0.016,
+  "started_at": "2026-12-14T21:52:59-08:00",
+  "finished_at": "2026-12-14T21:52:59-08:00",
+  "duration_seconds": 0.065,
   "inputs": {
     "genome": "synth",
     "extract_source": "mRNA",
@@ -98,9 +98,9 @@
   },
   "off_targets": null,
   "output_files": {
-    "xlsx": "mrna_all_edge_20261214_161629.xlsx",
+    "xlsx": "mrna_all_edge_20261214_215259.xlsx",
     "raw_xlsx": null,
-    "tsv": "mrna_all_edge_20261214_161629_probes.tsv",
+    "tsv": "mrna_all_edge_20261214_215259_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

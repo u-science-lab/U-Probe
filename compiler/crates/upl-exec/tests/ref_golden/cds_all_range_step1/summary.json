@@ -6,8 +6,8 @@
   "message": "1123 probes designed for all 1 target(s).",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T16:16:23-08:00",
-  "finished_at": "2026-12-14T16:16:23-08:00",
+  "started_at": "2026-12-14T21:52:53-08:00",
+  "finished_at": "2026-12-14T21:52:53-08:00",
   "duration_seconds": 0.076,
   "inputs": {
     "genome": "synth",
@@ -101,9 +101,9 @@
   },
   "off_targets": null,
   "output_files": {
-    "xlsx": "cds_all_range_step1_20261214_161623.xlsx",
+    "xlsx": "cds_all_range_step1_20261214_215253.xlsx",
     "raw_xlsx": null,
-    "tsv": "cds_all_range_step1_20261214_161623_probes.tsv",
+    "tsv": "cds_all_range_step1_20261214_215253_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

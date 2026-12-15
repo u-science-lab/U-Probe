@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Golden runs of U-Probe 0.7.0 for the differential tests of the UPL executor (crate upl-exec).
+"""Golden runs of U-Probe (main, see uprobe_ref.py) for the differential tests of the UPL executor (crate upl-exec).
 
 The script (re)writes a corpus of 0.7.0 protocol YAML files whose targets are all literal
 sequences, runs the real 0.7.0 command line on each of them and stores what it wrote:
@@ -39,8 +39,8 @@ The script writes genomes.yaml and two stub files into a temporary directory, so
 corpus names a path of this machine.
 
 The corpus is deterministic for the seed; the golden files for the seed and the package versions
-(VERSIONS.json). summary.json holds the start and end times of the run, and probes.tsv of a sort
-on a single key with ties follows numpy's unstable quicksort (see the `sort_ties_*` cases).
+(VERSIONS.json). summary.json holds the start and end times of the run. Every sort is stable, so
+the order of rows with equal keys does not depend on the platform (see the `sort_ties_*` cases).
 """
 import argparse
 import copy
@@ -59,6 +59,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import yaml
+
+import uprobe_ref
 
 import uprobe
 from uprobe.core import hybridization
@@ -498,6 +500,28 @@ def probe_index():
           'remove_overlap': {'location_interval': 1}, 'sorts': {'is_ascending': ['tm_r1', 'gc']}},
          probes=probes, encoding=enc(name, t))
 
+    # Fixed after 0.7.0 (#57): a difference over attributes of parts that read probe_index and the
+    # automatic tm_diff are recomputed from the final values; no filter or sort reads them here.
+    name = 'pi_difference_recomputed'
+    t = several(name, 2, 320)
+    case(name, 'a difference of attributes on probe_index-dependent parts and tm_diff, recomputed after numbering',
+         t, extract(30, step=2),
+         {'gc': GC, 'tm': TM, 'tm_r1': {'target': 'encoding_probe.r1', 'type': 'annealing_temperature'},
+          'gc_r2': {'target': 'encoding_probe:r2', 'type': 'gc_content'},
+          'tm_gap': {'type': 'difference', 'of': ['tm', 'tm_r1']},
+          'gc_gap': {'type': 'difference', 'of': ['gc', 'gc_r2']}},
+         {'filters': {'gc': cond('gc >= 0.35 & gc <= 0.65')}, 'remove_overlap': {'location_interval': 1},
+          'sorts': {'is_descending': ['tm']}},
+         probes=probes, encoding=enc(name, t))
+    # The warning provisional_probe_index_values of a sort key alone (no filter).
+    name = 'pi_sort_on_indexed_part'
+    t = several(name, 2, 320)
+    case(name, 'a sort key on an attribute of a probe_index-dependent part: provisional values, reported',
+         t, extract(30, step=2),
+         {'gc': GC, 'tm': TM, 'gc_r2': {'target': 'encoding_probe:r2', 'type': 'gc_content'}},
+         {'filters': {'gc': cond('gc >= 0.35 & gc <= 0.65')}, 'sorts': {'is_ascending': ['gc_r2', 'tm']}},
+         probes=probes, encoding=enc(name, t))
+
     name = 'pi_other_offsets'
     t = one(name, 260)
     case(name, 'probe_index % 4, (probe_index + 3) % 4 and a constant list index', t, extract(30, step=5), attributes,
@@ -528,11 +552,16 @@ def filters():
              {'gc': ['gc >= 0.4', 'gc <= 0.6'], 'tm': ['tm >= 55 & tm <= 72', 'hp <= 4']}),
             ('f_cross_column', 'filter entries whose conditions name other columns than their key',
              {'gc': 'hp <= 3 & sm <= 5', 'tm': 'len >= 29 & gc > 0.3'}),
-            ('f_unknown_column', 'edge: a condition on a column that does not exist is skipped by 0.7.0',
+            ('f_unknown_column', 'edge: a condition on a column that does not exist stops the run (exit 1)',
              {'gc': 'no_such_column >= 5 & gc > 0.45', 'other': 'missing <= 1'}),
-            ('f_exponent_threshold', 'edge: 0.7.0 reads the threshold 3e-1 as 3 and 45e-2 as 45 (its number pattern '
-             'stops at the exponent), so the first condition passes every row and the second none (exit 3)',
-             {'a_frac': 'a_frac <= 3e-1', 'gc': 'gc >= 45e-2'})):
+            ('f_exponent_threshold', 'edge: thresholds in scientific notation (3e-1 is 0.3, 45e-2 is 0.45)',
+             {'a_frac': 'a_frac <= 3e-1', 'gc': 'gc >= 45e-2'}),
+            ('f_number_forms', 'edge: thresholds written 5., .45, +4, 6E1, 2.5e-1',
+             {'gc': 'gc >= .45 & gc <= 6E-1', 'hp': 'hp <= +4', 'tm': 'tm >= 5.e1 & tm <= 75.',
+              'a_frac': 'a_frac >= 2.5e-2'}),
+            ('f_position_literal', 'edge: a condition on target_start, which literal targets do not have, is '
+             'left out with a warning; the rest of the condition applies',
+             {'gc': 'target_start >= 40 & gc > 0.45', 'place': 'target_end <= 100'})):
         post = {'filters': {key: cond(value) for key, value in checks.items()}}
         case(name, note, one(name), extract([29, 31], step=2), attributes, post, summary=summary)
 
@@ -669,13 +698,13 @@ def sorts():
             ('sort_mixed', 'is_ascending and is_descending together', {'is_ascending': ['hp'], 'is_descending': ['gc', 'tm']}),
             ('sort_multi_ties', 'three keys, all with ties (the remaining order is that of the stable lexsort)',
              {'is_ascending': ['hp', 'sm'], 'is_descending': ['gc']}),
-            ('sort_unknown_key', 'edge: a sort key that is no column is dropped by 0.7.0, and the directions then '
-             'shift: tm is sorted ascending although it is listed under is_descending',
+            ('sort_unknown_key', 'edge: a sort key that is no column is dropped; the other keys keep their own direction '
+             '(tm descending)',
              {'is_ascending': ['no_such_column'], 'is_descending': ['tm']})):
         case(name, note, one(name, 120), extract(30), attributes, {'sorts': keys})
     for rows, descending in ((16, False), (17, False), (40, False), (150, False), (300, False), (300, True), (1000, False)):
         name = f'sort_ties_{rows}' + ('_desc' if descending else '')
-        case(name, f'one sort key with many ties (gc) on {rows} rows: numpy quicksort, unstable above 16 rows',
+        case(name, f'one sort key with many ties (gc) on {rows} rows: a stable sort, ties keep the incoming order',
              one(name, rows + 29), extract(30), attributes,
              {'sorts': {'is_descending' if descending else 'is_ascending': ['gc']}})
     name = 'sort_ties_int_300'
@@ -824,6 +853,11 @@ def edges():
          {'gc': GC, 'hp': HP, 'sm': SM, 'len': {'target': 'target_region', 'type': 'length'},
           'c6': {'target': 'target_region', 'type': 'max_window_count', 'bases': 'C', 'window': 6}},
          {'filters': {'gc': cond('gc >= 0.3')}, 'remove_overlap': {'location_interval': 0}})
+    iupac = {'seq1': base[:40] + 'RYKM' + base[44:90] + 'SWBDHV' + base[96:200]}
+    case('edge_iupac_rc', 'a target with IUPAC codes: the reverse complement complements them (R <-> Y, K <-> M, '
+         'B <-> V, D <-> H); composition counts letters, the primer3 Tm of a window with a code is undefined',
+         iupac, extract(30, step=3), {'gc': GC, 'hp': HP, 'sm': SM, 'tm': TM},
+         {'filters': {'gc': cond('gc >= 0.2')}})
     case('edge_n_tm_primer3', 'a target containing N with a primer3 Tm attribute', with_n, extract(30),
          {'gc': GC, 'tm': TM}, {'remove_overlap': {'location_interval': 0}})
     case('edge_n_tm_formulas', 'a target containing N with the three formula Tm methods and rna_dna_dg37', with_n,
@@ -1036,7 +1070,7 @@ def migrate(name):
 
 def versions():
     return {
-        'python': platform.python_version(), 'uprobe': uprobe.__version__,
+        'python': platform.python_version(), 'uprobe': uprobe.__version__, **uprobe_ref.fields(),
         **{package: importlib.metadata.version(package) for package in ('pandas', 'numpy', 'primer3-py', 'PyYAML')},
         'platform': platform.platform(), 'machine': platform.machine(), 'seed': SEED,
         'command': 'uprobe run -p corpus/NAME.yaml -g TMP/genomes.yaml -o TMP/out/NAME --threads 1',

@@ -6,8 +6,8 @@
   "message": "3 probes designed; 1 target(s) have fewer probes than requested.",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T16:16:32-08:00",
-  "finished_at": "2026-12-14T16:16:32-08:00",
+  "started_at": "2026-12-14T21:53:01-08:00",
+  "finished_at": "2026-12-14T21:53:01-08:00",
   "duration_seconds": 0.02,
   "inputs": {
     "genome": "synth",
@@ -105,9 +105,9 @@
   },
   "off_targets": null,
   "output_files": {
-    "xlsx": "mrna_canonical_repeat_20261214_161632.xlsx",
+    "xlsx": "mrna_canonical_repeat_20261214_215301.xlsx",
     "raw_xlsx": null,
-    "tsv": "mrna_canonical_repeat_20261214_161632_probes.tsv",
+    "tsv": "mrna_canonical_repeat_20261214_215301_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

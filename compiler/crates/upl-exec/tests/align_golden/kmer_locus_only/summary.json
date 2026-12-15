@@ -6,9 +6,9 @@
   "message": "290 probes designed for all 4 target(s).",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T20:31:04-08:00",
-  "finished_at": "2026-12-14T20:31:04-08:00",
-  "duration_seconds": 0.108,
+  "started_at": "2026-12-14T21:54:04-08:00",
+  "finished_at": "2026-12-14T21:54:04-08:00",
+  "duration_seconds": 0.118,
   "inputs": {
     "genome": "offt",
     "extract_source": "mRNA",
@@ -135,9 +135,9 @@
   },
   "off_targets": null,
   "output_files": {
-    "xlsx": "kmer_locus_only_20261214_203104.xlsx",
+    "xlsx": "kmer_locus_only_20261214_215404.xlsx",
     "raw_xlsx": null,
-    "tsv": "kmer_locus_only_20261214_203104_probes.tsv",
+    "tsv": "kmer_locus_only_20261214_215404_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

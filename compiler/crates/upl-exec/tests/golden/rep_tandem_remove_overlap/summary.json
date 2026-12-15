@@ -6,9 +6,9 @@
   "message": "7 probes designed for all 1 target(s).",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T15:38:10-08:00",
-  "finished_at": "2026-12-14T15:38:10-08:00",
-  "duration_seconds": 0.014,
+  "started_at": "2026-12-14T21:53:43-08:00",
+  "finished_at": "2026-12-14T21:53:43-08:00",
+  "duration_seconds": 0.016,
   "inputs": {
     "genome": "ref",
     "extract_source": "exon",
@@ -79,9 +79,9 @@
   },
   "off_targets": null,
   "output_files": {
-    "xlsx": "rep_tandem_remove_overlap_20261214_153810.xlsx",
+    "xlsx": "rep_tandem_remove_overlap_20261214_215343.xlsx",
     "raw_xlsx": null,
-    "tsv": "rep_tandem_remove_overlap_20261214_153810_probes.tsv",
+    "tsv": "rep_tandem_remove_overlap_20261214_215343_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

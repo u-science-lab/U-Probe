@@ -6,9 +6,9 @@
   "message": "1 probes designed; 1 target(s) have fewer probes than requested.",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T20:31:11-08:00",
-  "finished_at": "2026-12-14T20:31:12-08:00",
-  "duration_seconds": 0.13,
+  "started_at": "2026-12-14T21:54:22-08:00",
+  "finished_at": "2026-12-14T21:54:22-08:00",
+  "duration_seconds": 0.199,
   "inputs": {
     "genome": "offt",
     "extract_source": "mRNA",
@@ -159,11 +159,11 @@
     "pool": null
   },
   "output_files": {
-    "xlsx": "tpl_smfish_stellaris_20261214_203111.xlsx",
+    "xlsx": "tpl_smfish_stellaris_20261214_215422.xlsx",
     "raw_xlsx": null,
-    "tsv": "tpl_smfish_stellaris_20261214_203111_probes.tsv",
+    "tsv": "tpl_smfish_stellaris_20261214_215422_probes.tsv",
     "raw_tsv": null,
-    "html": "tpl_smfish_stellaris_report_20261214_203112.html",
+    "html": "tpl_smfish_stellaris_report_20261214_215422.html",
     "summary": "summary.json"
   },
   "flags": {

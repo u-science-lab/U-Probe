@@ -78,10 +78,10 @@ place from the one the golden files were made on.
 | `s[a .. b]` | 1-based, both ends included; a negative position `p` is `n + p + 1`; error if a position is 0, lies outside `1 .. n`, or the start is after the end | Python slices (0-based, clipped) |
 | `a + b` | concatenation | `+` |
 
-`reverse_complement_0_7` is the 0.7.0 function, kept because `self_match` is defined on it:
-it complements `ACGTN` and `acgtn` and turns **every other character into NUL** (the table is a
-256-entry byte table filled with `\0`). The golden test checks it on all sequences and checks
-that `Seq::rc` agrees wherever 0.7.0 has an answer.
+`reverse_complement_text` is the U-Probe function on raw text (`utils.reverse_complement`
+since #58): IUPAC codes and `U` are complemented with their case kept, every other character
+is left as it is (0.7.0 turned everything outside `ACGTNacgtn` into NUL). The golden test
+checks it on all sequences and checks that `Seq::rc` gives the same sequence.
 
 ## 3. Composition and comparison
 
@@ -104,9 +104,8 @@ clipped. `bases` is read as `composition._bases` does (`composition.py:21-34`): 
 
 Surprises:
 
-- `gc` counts upper-case `G` and `C` only: a lower-case (soft-masked) sequence has GC 0. An `N`
-  counts in the length. The empty sequence raises `ZeroDivisionError` in 0.7.0; the kernel gives
-  NaN.
+- `gc` ignores case (since #57; 0.7.0 counted upper-case `G` and `C` only). An `N` counts in
+  the length. The empty sequence raises `ZeroDivisionError` in U-Probe; the kernel gives NaN.
 - `base_fraction`, unlike `gc`, is case-insensitive and reads `U` as `T`, so
   `base_fraction(s, "GC")` and `gc(s)` differ on lower case.
 - `base_fraction` is NaN when the positions select nothing: an empty sequence, a start beyond
@@ -119,10 +118,9 @@ Surprises:
 - `self_match` leaves out the pairs with `i + j + 2 == length`. The pair of a 4-mer with its own
   site is `i + j + 4 == length`, so a self-complementary 4-mer (`ACGT`, `GATC`) **is** counted
   against itself, and the pairs left out are those two positions further on. This looks like an
-  off-by-two in 0.7.0; it is reproduced.
-- `self_match` works on the text as given: lower case pairs only with lower case, and a 4-mer
-  with a letter other than `ACGTNacgtn` pairs with nothing (its complement is NUL). `N` pairs
-  with `N`. The value is an integer; 0.7.0 then calls `.round(2)`, which changes nothing.
+  off-by-two; U-Probe documents and keeps it (#57), and it is reproduced.
+- `self_match` ignores case (since #57) and compares letters: an IUPAC code pairs with its
+  complement code (`R` with `Y`), `N` with `N`. The value is an integer; 0.7.0 then calls `.round(2)`, which changes nothing.
 - `spread`: `difference` is plain IEEE (`inf - 1 = inf`), `tm_diff` first reads infinite values
   as missing. The kernel follows `difference` for two values and `tm_diff` for more; they agree
   on finite values, and no Tm method returns an infinite value for valid conditions.
@@ -200,10 +198,9 @@ Surprises:
   padlock arms,
   MERFISH encoding probes with flanks and any `tm` of a whole oligo above 60 nt are on the GC%
   formula.
-- **A letter other than A, C, G, T raises `ValueError`** in primer3-py 2.4.0 (lower case is
-  accepted and upper-cased; `U`, `N` and ambiguity codes are refused). 0.7.0 does not catch it:
-  one such sequence stops the run. The kernel returns `Err(TmError)`. (libprimer3 itself has
-  table entries for `N`; the Python binding never lets them be reached.)
+- **A letter other than A, C, G, T/U gives NaN** (since #57: `cal_temp` upper-cases, reads `U`
+  as `T` and returns NaN before primer3-py, which raises `ValueError` on such a letter and
+  stopped the whole 0.7.0 run). The kernel returns NaN, as the formula methods do.
 - **Fewer than 2 nt gives -999999.9999** (`OLIGOTM_ERROR`) as an ordinary number, which passes
   any upper Tm bound. Negative magnesium or dNTP give the same. The kernel returns the same
   number (`PRIMER3_ERROR_TM`); the executor should read it as undefined.
@@ -288,8 +285,8 @@ dinucleotides of `s` (read as the DNA probe 5'->3') of the Oligostan table (`OLI
 0.7.0 `sequence: target` reverse-complements first; in UPL that is `rna_dna_dg37(rc(s))`, and
 the golden test checks both forms.
 
-Surprises: a dinucleotide with a letter other than A, C, G, T/U adds **0**: a probe with `N`
-is not undefined, it looks less stable. Fewer than 2 nt: NaN. There is no initiation or
+A sequence with a letter other than A, C, G, T/U has no value (NaN, since #57; 0.7.0 added 0
+for such a dinucleotide, which made a probe with `N` look less stable). Fewer than 2 nt: NaN. There is no initiation or
 terminal term and no dependence on any condition.
 
 ### 5.6 Summation
@@ -315,13 +312,13 @@ rounds to 2 decimals.
 
 | # | `upl.md` | 0.7.0 | Kernel |
 |---|---|---|---|
-| 1 | `rc` is IUPAC-aware (section 7). | Letters other than `ACGTN` become NUL. | `Seq::rc` as specified; `reverse_complement_0_7` for parity. Equal on `ACGTN`. |
+| 1 | `rc` is IUPAC-aware (section 7). | IUPAC-aware since #58 (0.7.0: letters other than `ACGTN` became NUL). | `Seq::rc` as specified; `reverse_complement_text` is the U-Probe function on raw text (case kept). Equal. |
 | 2 | `tm` `primer3` reads sodium, magnesium, dntp, probe, formamide (section 9). | Above 60 nt the probe concentration is not read and the formula changes. | As 0.7.0. The specification should say so, or `check` should warn when the static length exceeds 60 nt. |
-| 3 | A measurement may be undefined; nothing is said for `tm`. | `primer3` on `N`/ambiguity codes stops the run; under 2 nt it gives -999999.9999; the formula methods give NaN. | `Err`, the sentinel, NaN respectively. The executor has to map all three to "undefined". |
+| 3 | A measurement may be undefined; nothing is said for `tm`. | NaN on `N`/ambiguity codes with every method (since #57; 0.7.0 `primer3` stopped the run); under 2 nt `primer3` gives -999999.9999. | NaN and the sentinel. The executor maps both to "undefined". |
 | 4 | `formamide` is a `float` 0-1; concentrations are quantities (mol/l in the checker). | Percent, mmol/l, nmol/l. | 0.7.0 units. Converting `0.07 * 100` in binary gives 7.000000000000001: the executor must convert from the literal's decimal text to reproduce 0.7.0. Done: the plan carries the text (`plan.md` 7, exact decimals) and `upl-exec` converts from it. |
 | 5 | `dntp` defaults to 0 mM (section 12). | 0.6 mM. | No default in the kernel; `Conditions::LEGACY_0_7` holds the 0.7.0 values. The two agree whenever magnesium is 0. |
-| 6 | `self_match`: `float`, "4-mer pairs between `s` and its reverse complement". | An integer count that leaves out the diagonal `i + j + 2 == length` and uses the NUL reverse complement. | As 0.7.0, returned as an integer. |
-| 7 | `gc`: `float` 0-1. | Upper case only; error on the empty sequence. | As 0.7.0; NaN for empty (a 0-nt site part can reach it). |
+| 6 | `self_match`: `float`, "4-mer pairs between `s` and its reverse complement". | An integer count that leaves out the diagonal `i + j + 2 == length`; case ignored. | As U-Probe, returned as an integer. |
+| 7 | `gc`: `float` 0-1. | Case ignored (since #57); error on the empty sequence. | As U-Probe; NaN for empty (a 0-nt site part can reach it). |
 | 8 | `base_fraction`: `float` 0-1; `positions` clipped. | NaN when nothing is selected. | As 0.7.0. |
 | 9 | `bases`: distinct letters from `ACGT`. | Any case, `U`, repeats. | `Bases::parse` as 0.7.0; the checker is stricter. |
 | 10 | `matches`: base patterns; ambiguous sequence bases match nothing. | Regular expressions, case-insensitive; empty sequences always fail the filter. | As specified; equal to 0.7.0 on the equivalent regular expression for non-empty sequences. |

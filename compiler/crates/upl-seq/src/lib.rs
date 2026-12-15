@@ -20,10 +20,10 @@ pub use composition::{
     Bases, BasesError, Positions,
 };
 pub use pattern::{matches, Pattern, PatternError};
-pub use seq::{complement, resolve_slice, reverse_complement_0_7, Seq, SeqError, SliceError};
+pub use seq::{complement, resolve_slice, reverse_complement_text, Seq, SeqError, SliceError};
 pub use tm::{
     rna_dna_dg37, tm, tm_merfish_design, tm_multi_padlock_design, tm_oligominer, tm_primer3,
-    Conditions, TmError, TmMethod,
+    Conditions, TmMethod,
 };
 
 /// Where a measurement of the specification (section 9) is computed.

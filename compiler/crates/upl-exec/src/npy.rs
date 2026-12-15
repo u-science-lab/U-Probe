@@ -1,6 +1,6 @@
-//! The pieces of NumPy 1.26 that U-Probe 0.7.0's selection steps depend on, reproduced bit
-//! for bit: the `default_rng(seed)` stream (SeedSequence, PCG64) and `Generator.permutation`,
-//! pairwise summation, the unstable `argsort(kind="quicksort")` and `linspace(..., dtype=int)`.
+//! The pieces of NumPy 1.26 that U-Probe's selection steps depend on, reproduced bit for
+//! bit: the `default_rng(seed)` stream (SeedSequence, PCG64) and `Generator.permutation`,
+//! pairwise summation and `linspace(..., dtype=int)`.
 
 /// `numpy.random.SeedSequence(seed).generate_state(8)` (32-bit words).
 fn seed_sequence(seed: u64) -> [u32; 8] {
@@ -162,139 +162,6 @@ pub fn pairwise_sum(a: &[f64]) -> f64 {
     }
 }
 
-/// `numpy.argsort(v, kind="quicksort")` for doubles without NaN on a build without a
-/// vectorised argsort (every platform but x86 with AVX2/AVX-512): introsort with a median of
-/// three, insertion sort for partitions of at most 16 elements and heapsort beyond depth
-/// `2 * floor(log2(n))`. Not stable: equal keys come out in an order that depends on `n`.
-pub fn argsort_quick(v: &[f64]) -> Vec<usize> {
-    const SMALL: isize = 16;
-    let n = v.len();
-    let mut t: Vec<usize> = (0..n).collect();
-    if n < 2 {
-        return t;
-    }
-    let lt = |a: f64, b: f64| a < b;
-    let mut stack: Vec<(isize, isize, i32)> = Vec::new();
-    let (mut pl, mut pr) = (0isize, n as isize - 1);
-    let mut cdepth = 2 * (usize::BITS - 1 - n.leading_zeros()) as i32;
-    loop {
-        if cdepth < 0 {
-            heap_argsort(v, &mut t[pl as usize..=pr as usize]);
-        } else {
-            // Verified against NumPy 1.26.4: 17 elements are still partitioned.
-            while pr - pl >= SMALL {
-                let pm = pl + ((pr - pl) >> 1);
-                if lt(v[t[pm as usize]], v[t[pl as usize]]) {
-                    t.swap(pm as usize, pl as usize);
-                }
-                if lt(v[t[pr as usize]], v[t[pm as usize]]) {
-                    t.swap(pr as usize, pm as usize);
-                }
-                if lt(v[t[pm as usize]], v[t[pl as usize]]) {
-                    t.swap(pm as usize, pl as usize);
-                }
-                let vp = v[t[pm as usize]];
-                let mut pi = pl;
-                let mut pj = pr - 1;
-                t.swap(pm as usize, pj as usize);
-                loop {
-                    loop {
-                        pi += 1;
-                        if !lt(v[t[pi as usize]], vp) {
-                            break;
-                        }
-                    }
-                    loop {
-                        pj -= 1;
-                        if !lt(vp, v[t[pj as usize]]) {
-                            break;
-                        }
-                    }
-                    if pi >= pj {
-                        break;
-                    }
-                    t.swap(pi as usize, pj as usize);
-                }
-                t.swap(pi as usize, (pr - 1) as usize);
-                // The larger partition waits on the stack.
-                cdepth -= 1;
-                if pi - pl < pr - pi {
-                    stack.push((pi + 1, pr, cdepth));
-                    pr = pi - 1;
-                } else {
-                    stack.push((pl, pi - 1, cdepth));
-                    pl = pi + 1;
-                }
-            }
-            for pi in (pl + 1)..=pr {
-                let vi = t[pi as usize];
-                let vp = v[vi];
-                let mut pj = pi;
-                while pj > pl && lt(vp, v[t[(pj - 1) as usize]]) {
-                    t[pj as usize] = t[(pj - 1) as usize];
-                    pj -= 1;
-                }
-                t[pj as usize] = vi;
-            }
-        }
-        match stack.pop() {
-            Some((l, r, d)) => {
-                pl = l;
-                pr = r;
-                cdepth = d;
-            }
-            None => break,
-        }
-    }
-    t
-}
-
-/// NumPy's `aheapsort` on a slice of indexes.
-fn heap_argsort(v: &[f64], t: &mut [usize]) {
-    let n = t.len();
-    // 1-based heap as in the C source.
-    let at = |t: &[usize], i: usize| t[i - 1];
-    let mut l = n >> 1;
-    while l > 0 {
-        let tmp = at(t, l);
-        let (mut i, mut j) = (l, l << 1);
-        while j <= n {
-            if j < n && v[at(t, j)] < v[at(t, j + 1)] {
-                j += 1;
-            }
-            if v[tmp] < v[at(t, j)] {
-                t[i - 1] = at(t, j);
-                i = j;
-                j += j;
-            } else {
-                break;
-            }
-        }
-        t[i - 1] = tmp;
-        l -= 1;
-    }
-    let mut m = n;
-    while m > 1 {
-        let tmp = at(t, m);
-        t[m - 1] = at(t, 1);
-        m -= 1;
-        let (mut i, mut j) = (1, 2);
-        while j <= m {
-            if j < m && v[at(t, j)] < v[at(t, j + 1)] {
-                j += 1;
-            }
-            if v[tmp] < v[at(t, j)] {
-                t[i - 1] = at(t, j);
-                i = j;
-                j += j;
-            } else {
-                break;
-            }
-        }
-        t[i - 1] = tmp;
-    }
-}
-
 /// `numpy.linspace(0, n - 1, count, dtype=int)`: evenly spaced ranks, both ends included.
 pub fn linspace_ranks(n: usize, count: usize) -> Vec<usize> {
     if count == 0 || n == 0 {
@@ -332,34 +199,6 @@ mod tests {
             [8, 0, 7, 1, 3, 6, 2, 4, 5, 9]
         );
         assert_eq!(Pcg64::new(0).permutation(5), [2, 4, 3, 0, 1]);
-    }
-
-    #[test]
-    fn quicksort_ties_as_numpy() {
-        // v = [1.0] * 40; v[::3] = 0.5; np.argsort(v, kind="quicksort")
-        let mut v = vec![1.0; 40];
-        for i in (0..40).step_by(3) {
-            v[i] = 0.5;
-        }
-        assert_eq!(
-            argsort_quick(&v),
-            [
-                0, 36, 33, 30, 27, 24, 21, 18, 15, 12, 39, 9, 3, 6, 11, 37, 1, 35, 34, 2, 32, 31,
-                29, 28, 4, 26, 25, 5, 23, 22, 20, 38, 7, 17, 16, 8, 14, 13, 10, 19
-            ]
-        );
-    }
-
-    #[test]
-    fn quicksort_partitions_seventeen() {
-        // np.argsort([1,1,1,2,2,2,3,3,3,4,4,4,4,5,5,4,4], kind="quicksort")
-        let v = [
-            1., 1., 1., 2., 2., 2., 3., 3., 3., 4., 4., 4., 4., 5., 5., 4., 4.,
-        ];
-        assert_eq!(
-            argsort_quick(&v),
-            [0, 1, 2, 3, 4, 5, 7, 8, 6, 15, 9, 10, 11, 12, 16, 13, 14]
-        );
     }
 
     #[test]

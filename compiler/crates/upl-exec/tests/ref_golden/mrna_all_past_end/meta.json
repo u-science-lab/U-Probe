@@ -1,0 +1,9 @@
+{
+  "exit_code": 1,
+  "seconds": 0.682,
+  "probes_tsv": false,
+  "args": [],
+  "errors": [
+    "Workflow failed: 1 invalid target(s): GPAST (its features end at 60100, after the end of chr2 (60000 bp)). Fix them, or pass --continue-invalid (Python API: continue_on_invalid_targets=True) to skip them and design the other targets."
+  ]
+}

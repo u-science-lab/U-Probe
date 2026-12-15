@@ -57,8 +57,10 @@ Results do not depend on `--threads`, on the other sequences of the call, or on 
 * hits are keyed by read name, never by output position (Bowtie writes in completion order);
 * Bowtie (`-a -v`) is exhaustive; its hits are sorted (record, offset, strand);
 * Bowtie 2 is not exhaustive and seeds its pseudo-random choices from read name, sequence
-  and qualities, not from the thread or the position of the read: each read is named by its
-  own sequence, so a sequence has one answer per index;
+  and qualities, not from the thread or the position of the read: each read is named from its
+  own sequence, so a sequence has one answer per index (`mapped_genes`: the sequence itself;
+  `mapped_sites`: `s` and the first 20 hex digits of its SHA-1, the names U-Probe gives since
+  #58, so that both report the same alignments in the same order);
 * Jellyfish queries are exact look-ups.
 
 Tests: tables with 1 and 4 threads are byte-equal for 11 protocols; the hits of each

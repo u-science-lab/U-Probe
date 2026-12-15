@@ -6,9 +6,9 @@
   "message": "18 probes designed for all 3 target(s).",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T15:38:09-08:00",
-  "finished_at": "2026-12-14T15:38:10-08:00",
-  "duration_seconds": 0.972,
+  "started_at": "2026-12-14T21:53:41-08:00",
+  "finished_at": "2026-12-14T21:53:42-08:00",
+  "duration_seconds": 1.028,
   "inputs": {
     "genome": "ref",
     "extract_source": "exon",
@@ -148,9 +148,9 @@
   },
   "off_targets": null,
   "output_files": {
-    "xlsx": "combo_layout_index_all_20261214_153810.xlsx",
+    "xlsx": "combo_layout_index_all_20261214_215342.xlsx",
     "raw_xlsx": null,
-    "tsv": "combo_layout_index_all_20261214_153810_probes.tsv",
+    "tsv": "combo_layout_index_all_20261214_215342_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

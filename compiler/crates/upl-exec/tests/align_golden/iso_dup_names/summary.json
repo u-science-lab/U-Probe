@@ -6,9 +6,9 @@
   "message": "44 probes designed for all 2 target(s).",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T21:21:03-08:00",
-  "finished_at": "2026-12-14T21:21:03-08:00",
-  "duration_seconds": 0.075,
+  "started_at": "2026-12-14T21:54:17-08:00",
+  "finished_at": "2026-12-14T21:54:17-08:00",
+  "duration_seconds": 0.043,
   "inputs": {
     "genome": "offt",
     "extract_source": "mRNA",
@@ -109,9 +109,9 @@
   },
   "off_targets": null,
   "output_files": {
-    "xlsx": "iso_dup_names_20261214_212103.xlsx",
+    "xlsx": "iso_dup_names_20261214_215417.xlsx",
     "raw_xlsx": null,
-    "tsv": "iso_dup_names_20261214_212103_probes.tsv",
+    "tsv": "iso_dup_names_20261214_215417_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"
@@ -120,7 +120,21 @@
     "no_filtered_probes": false,
     "raw_file": null
   },
-  "warnings": [],
+  "warnings": [
+    {
+      "code": "duplicate_gene_names",
+      "targets": [
+        "DUPN"
+      ],
+      "loci": {
+        "DUPN": [
+          "A:42001-42520(+) DUPNA",
+          "B:33001-33520(-) DUPNB"
+        ]
+      },
+      "message": "1 target(s) name several genes or loci of the GTF, which were extracted together as one target (targets are matched by gene_name)."
+    }
+  ],
   "optimizer": {
     "isoform_coverage": {
       "DUPN": {

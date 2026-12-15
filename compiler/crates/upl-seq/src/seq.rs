@@ -210,19 +210,25 @@ impl Add<&Seq> for Seq {
     }
 }
 
-/// The reverse complement as U-Probe 0.7.0 computes it (`uprobe/core/utils.py`
-/// `reverse_complement`): `ACGTN` and `acgtn` are complemented, **every other character
-/// becomes NUL** (0). [`Seq::rc`] is the UPL operation; this one exists because `self_match`
-/// and 0.7.0 parity are defined on it.
-pub fn reverse_complement_0_7(seq: &[u8]) -> Vec<u8> {
+/// The reverse complement as U-Probe computes it on raw text (`uprobe/core/utils.py`
+/// `reverse_complement`): IUPAC codes and `U` (-> `A`) are complemented with their case kept,
+/// every other character is left as it is. [`Seq::rc`] is the UPL operation and agrees with it
+/// on every sequence UPL accepts (upper-case IUPAC).
+pub fn reverse_complement_text(seq: &[u8]) -> Vec<u8> {
     seq.iter()
         .rev()
-        .map(|&b| match b {
-            b'A' | b'C' | b'G' | b'T' | b'N' => complement(b),
-            b'a' | b'c' | b'g' | b't' | b'n' => {
-                complement(b.to_ascii_uppercase()).to_ascii_lowercase()
+        .map(|&b| {
+            let upper = b.to_ascii_uppercase();
+            let c = if upper == b'U' {
+                b'A'
+            } else {
+                complement(upper)
+            };
+            match c {
+                0 => b,
+                c if b.is_ascii_lowercase() => c.to_ascii_lowercase(),
+                c => c,
             }
-            _ => 0,
         })
         .collect()
 }
@@ -273,8 +279,8 @@ mod tests {
     }
 
     #[test]
-    fn legacy_reverse_complement() {
-        assert_eq!(reverse_complement_0_7(b"ACGTNacgtn"), b"nacgtNACGT");
-        assert_eq!(reverse_complement_0_7(b"ARU"), [0, 0, b'T']);
+    fn text_reverse_complement() {
+        assert_eq!(reverse_complement_text(b"ACGTNacgtn"), b"nacgtNACGT");
+        assert_eq!(reverse_complement_text(b"ARU-y"), b"r-AYT");
     }
 }

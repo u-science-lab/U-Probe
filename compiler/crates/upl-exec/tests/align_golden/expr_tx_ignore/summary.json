@@ -6,9 +6,9 @@
   "message": "279 probes designed for all 4 target(s).",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T20:31:03-08:00",
-  "finished_at": "2026-12-14T20:31:03-08:00",
-  "duration_seconds": 0.106,
+  "started_at": "2026-12-14T21:54:02-08:00",
+  "finished_at": "2026-12-14T21:54:02-08:00",
+  "duration_seconds": 0.123,
   "inputs": {
     "genome": "offt",
     "extract_source": "mRNA",
@@ -149,9 +149,9 @@
       "annotation_genes": 25,
       "annotation_genes_in_table": 17,
       "targets": {
-        "SHA1": {
-          "value": 20.0,
-          "threshold": 1.0
+        "REP1": {
+          "value": 40.0,
+          "threshold": 2.0
         },
         "UNIQ1": {
           "value": 60.0,
@@ -161,9 +161,9 @@
           "value": 100.0,
           "threshold": 5.0
         },
-        "REP1": {
-          "value": 40.0,
-          "threshold": 2.0
+        "SHA1": {
+          "value": 20.0,
+          "threshold": 1.0
         }
       },
       "targets_not_in_table": []
@@ -199,9 +199,9 @@
     "pool": null
   },
   "output_files": {
-    "xlsx": "expr_tx_ignore_20261214_203103.xlsx",
+    "xlsx": "expr_tx_ignore_20261214_215402.xlsx",
     "raw_xlsx": null,
-    "tsv": "expr_tx_ignore_20261214_203103_probes.tsv",
+    "tsv": "expr_tx_ignore_20261214_215402_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

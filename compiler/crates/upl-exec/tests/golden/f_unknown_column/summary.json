@@ -2,13 +2,13 @@
   "schema_version": 1,
   "uprobe_version": "0.7.0",
   "protocol_name": "f_unknown_column",
-  "status": "ok",
-  "message": "180 probes designed for all 1 target(s).",
-  "stopped_at": null,
-  "error": null,
-  "started_at": "2026-12-14T15:38:01-08:00",
-  "finished_at": "2026-12-14T15:38:01-08:00",
-  "duration_seconds": 0.041,
+  "status": "error",
+  "message": "Run failed during post_process: post_process.filters.gc: no column 'no_such_column' to compare with >= 5 (filters read attributes and other columns of the candidate table)",
+  "stopped_at": "post_process",
+  "error": "ValueError: post_process.filters.gc: no column 'no_such_column' to compare with >= 5 (filters read attributes and other columns of the candidate table)",
+  "started_at": "2026-12-14T21:53:33-08:00",
+  "finished_at": "2026-12-14T21:53:33-08:00",
+  "duration_seconds": 0.023,
   "inputs": {
     "genome": "ref",
     "extract_source": "exon",
@@ -42,55 +42,27 @@
     "valid_targets": 1,
     "candidate_windows": 407,
     "probes_constructed": 407,
-    "final_probes": 180,
-    "targets_with_probes": 1
+    "final_probes": 0,
+    "targets_with_probes": 0
   },
-  "stages": [
-    {
-      "stage": "Filters",
-      "before": 407,
-      "after": 180,
-      "removed": 227
-    }
-  ],
+  "stages": [],
   "targets": {
     "seq1": {
       "candidate_windows": 407,
       "probes_constructed": 407,
-      "after_stage": {
-        "Filters": 180
-      },
-      "final": 180,
+      "after_stage": {},
+      "final": 0,
       "requested_probes": null,
-      "top_removal_stage": "Filters",
+      "top_removal_stage": null,
       "transcripts": null
     }
   },
-  "attributes": {
-    "gc": {
-      "count": 180,
-      "min": 0.4516,
-      "median": 0.5172,
-      "max": 0.7667
-    },
-    "tm": {
-      "count": 180,
-      "min": 58.0882,
-      "median": 62.8836,
-      "max": 75.349
-    },
-    "dg": {
-      "count": 180,
-      "min": -41.1785,
-      "median": -34.7285,
-      "max": -28.3785
-    }
-  },
+  "attributes": {},
   "off_targets": null,
   "output_files": {
-    "xlsx": "f_unknown_column_20261214_153801.xlsx",
+    "xlsx": null,
     "raw_xlsx": null,
-    "tsv": "f_unknown_column_20261214_153801_probes.tsv",
+    "tsv": null,
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

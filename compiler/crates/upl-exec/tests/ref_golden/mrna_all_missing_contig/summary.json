@@ -2,13 +2,13 @@
   "schema_version": 1,
   "uprobe_version": "0.7.0",
   "protocol_name": "mrna_all_missing_contig",
-  "status": "no_target_sequences",
-  "message": "No target region sequences were extracted.",
-  "stopped_at": "extract_target_regions",
-  "error": null,
-  "started_at": "2026-12-14T16:16:33-08:00",
-  "finished_at": "2026-12-14T16:16:33-08:00",
-  "duration_seconds": 0.008,
+  "status": "error",
+  "message": "Run failed during validate_targets: 1 invalid target(s): GHOST (sequence 'Z' is not in the FASTA (also tried chrZ; its sequences: chr1, chr2, 3)). Fix them, or pass --continue-invalid (Python API: continue_on_invalid_targets=True) to skip them and design the other targets.",
+  "stopped_at": "validate_targets",
+  "error": "InvalidTargetsError: 1 invalid target(s): GHOST (sequence 'Z' is not in the FASTA (also tried chrZ; its sequences: chr1, chr2, 3)). Fix them, or pass --continue-invalid (Python API: continue_on_invalid_targets=True) to skip them and design the other targets.",
+  "started_at": "2026-12-14T21:53:03-08:00",
+  "finished_at": "2026-12-14T21:53:03-08:00",
+  "duration_seconds": 0.004,
   "inputs": {
     "genome": "synth",
     "extract_source": "mRNA",
@@ -20,10 +20,11 @@
       "GHOST"
     ],
     "valid_targets": [
-      "GPLUS",
+      "GPLUS"
+    ],
+    "invalid_targets": [
       "GHOST"
     ],
-    "invalid_targets": [],
     "hybridization": {
       "temperature_c": 37,
       "na_mM": 390,
@@ -45,8 +46,8 @@
   },
   "counts": {
     "requested_targets": 2,
-    "valid_targets": 2,
-    "candidate_windows": 0,
+    "valid_targets": 1,
+    "candidate_windows": null,
     "probes_constructed": null,
     "final_probes": 0,
     "targets_with_probes": 0
@@ -54,16 +55,7 @@
   "stages": [],
   "targets": {
     "GPLUS": {
-      "candidate_windows": 0,
-      "probes_constructed": null,
-      "after_stage": {},
-      "final": 0,
-      "requested_probes": null,
-      "top_removal_stage": null,
-      "transcripts": null
-    },
-    "GHOST": {
-      "candidate_windows": 0,
+      "candidate_windows": null,
       "probes_constructed": null,
       "after_stage": {},
       "final": 0,
@@ -88,12 +80,14 @@
   },
   "warnings": [
     {
-      "code": "no_candidate_windows",
+      "code": "invalid_targets",
       "targets": [
-        "GPLUS",
         "GHOST"
       ],
-      "message": "2 target(s) yielded no candidate windows (sequence missing or shorter than extracts.target_region.length)."
+      "reasons": {
+        "GHOST": "sequence 'Z' is not in the FASTA (also tried chrZ; its sequences: chr1, chr2, 3)"
+      },
+      "message": "1 invalid target(s) stopped the run; fix them or pass --continue-invalid to skip them: GHOST (sequence 'Z' is not in the FASTA (also tried chrZ; its sequences: chr1, chr2, 3))."
     }
   ]
 }

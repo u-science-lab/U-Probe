@@ -36,7 +36,7 @@ YAML (`...` elisions), four elide parts that their templates name, one reads an 
 | Set | Files | Exact | With warnings | Fail | Files per warning or error code |
 |---|---|---|---|---|---|
 | as written | 32 | 5 | 3 | 24 | M0001 x2, M0002 x22, M0003 x2, M0021 x1 |
-| fragments, completed | 21 | 3 | 12 | 6 | M0002 x6, M0003 x9, M0005 x2, M0011 x3 |
+| fragments, completed | 21 | 3 | 11 | 7 | M0002 x7, M0003 x9, M0005 x2, M0011 x2 |
 
 | Protocol | As written | Fragment completed with stand-ins |
 |---|---|---|
@@ -67,7 +67,7 @@ YAML (`...` elisions), four elide parts that their templates name, one reads an 
 | `uprobe/skills/u-probe/references/techniques/prism.md#1` | fails: M0002 (the protocol is missing required keys: genome, targets) | warnings: M0011 |
 | `uprobe/skills/u-probe/references/techniques/raefish.md#1` | exact | - |
 | `uprobe/skills/u-probe/references/techniques/seqfish-plus.md#1` | fails: M0002 (the protocol is missing required keys: genome, targets) | fails: M0002 (the template names '{primer_fwd}', which is not in 'parts') |
-| `uprobe/skills/u-probe/references/techniques/smfish.md#1` | fails: M0002 (the protocol is missing required keys: genome, targets, encoding) | warnings: M0011 |
+| `uprobe/skills/u-probe/references/techniques/smfish.md#1` | fails: M0002 (the protocol is missing required keys: genome, targets, encoding) | fails: M0002 (U-Probe fails the run on this filter: no column 'target_gc' to compare with >= 0.40 (fil...) |
 | `uprobe/skills/u-probe/references/techniques/smifish.md#1` | exact | - |
 | `uprobe/skills/u-probe/references/techniques/starmap.md#1` | fails: M0001 (the YAML cannot be read: unexpected end of plain scalar) | - |
 | `uprobe/skills/u-probe/references/techniques/tddn-fish.md#1` | fails: M0002 (the protocol is missing required keys: genome) | exact |

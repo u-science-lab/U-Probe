@@ -6,9 +6,9 @@
   "message": "28 probes designed for all 2 target(s).",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T21:20:59-08:00",
-  "finished_at": "2026-12-14T21:21:00-08:00",
-  "duration_seconds": 0.379,
+  "started_at": "2026-12-14T21:54:14-08:00",
+  "finished_at": "2026-12-14T21:54:15-08:00",
+  "duration_seconds": 0.378,
   "inputs": {
     "genome": "offt",
     "extract_source": "mRNA",
@@ -113,9 +113,9 @@
   },
   "off_targets": null,
   "output_files": {
-    "xlsx": "xhyb_hcr_parts_20261214_212100.xlsx",
+    "xlsx": "xhyb_hcr_parts_20261214_215414.xlsx",
     "raw_xlsx": null,
-    "tsv": "xhyb_hcr_parts_20261214_212100_probes.tsv",
+    "tsv": "xhyb_hcr_parts_20261214_215414_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

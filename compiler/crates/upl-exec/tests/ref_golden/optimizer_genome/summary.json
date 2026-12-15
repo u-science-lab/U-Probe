@@ -6,9 +6,9 @@
   "message": "73 probes designed for all 1 target(s).",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T21:03:14-08:00",
-  "finished_at": "2026-12-14T21:03:14-08:00",
-  "duration_seconds": 0.011,
+  "started_at": "2026-12-14T21:53:12-08:00",
+  "finished_at": "2026-12-14T21:53:12-08:00",
+  "duration_seconds": 0.013,
   "inputs": {
     "genome": "optimizer",
     "extract_source": "genome",
@@ -92,9 +92,9 @@
   },
   "off_targets": null,
   "output_files": {
-    "xlsx": "optimizer_genome_20261214_210314.xlsx",
+    "xlsx": "optimizer_genome_20261214_215312.xlsx",
     "raw_xlsx": null,
-    "tsv": "optimizer_genome_20261214_210314_probes.tsv",
+    "tsv": "optimizer_genome_20261214_215312_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

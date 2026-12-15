@@ -263,9 +263,9 @@ Where `upl.md` leaves a choice, the plan implements these readings.
    `not t >= 60 C` holds for an undefined `t`.
 7. **`start`/`end`** exist as position columns of every row and as measurements when declared;
    the output names of the position columns are `start`, `end`, `index`.
-8. **Order of the selection steps is that of 0.7.0** (`python-behaviours.md` 7, 10, 11):
-   `spacing` leaves the targets in alphabetical order of their names; `order` on one key is
-   NumPy's unstable quicksort, on several keys stable; `index` numbers the units of a target
+8. **Order of the selection steps is that of U-Probe** (`python-behaviours.md` 7, 10, 11):
+   `spacing` leaves the targets in alphabetical order of their names; `order` is a stable
+   sort on its keys (rows with equal keys keep their order); `index` numbers the units of a target
    along the target (by `start`), whatever the row order is.
 
 ## 9. For the executor

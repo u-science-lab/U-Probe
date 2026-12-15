@@ -1,12 +1,12 @@
 {
   "exit_code": 3,
-  "seconds": 9.887,
+  "seconds": 10.849,
   "probes_tsv": false,
   "args": [],
   "errors": [
-    "No probes designed (status no_probes): No candidate passed post-processing. Raw candidates: tpl_starmap_20261214_203114_raw.xlsx. See /private/var/folders/tq/285915z105g568z0ss3ll7_w0000gn/T/uprobe-align-golden-70seh_y4/out/tpl_starmap/summary.json."
+    "No probes designed (status no_probes): No candidate passed post-processing. Raw candidates: tpl_starmap_20261214_215425_raw.xlsx. See /private/var/folders/tq/285915z105g568z0ss3ll7_w0000gn/T/uprobe-align-golden-gspj9y1t/out/tpl_starmap/summary.json."
   ],
   "log_warnings": [
-    "@ 12/14/26 20:31:14: No probes passed post-processing. Raw candidates are available for inspection only."
+    "@ 12/14/26 21:54:25: No probes passed post-processing. Raw candidates are available for inspection only."
   ]
 }

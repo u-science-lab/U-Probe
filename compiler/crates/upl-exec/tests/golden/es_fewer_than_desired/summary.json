@@ -6,9 +6,9 @@
   "message": "19 probes designed; 1 target(s) have fewer probes than requested.",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T15:38:04-08:00",
-  "finished_at": "2026-12-14T15:38:04-08:00",
-  "duration_seconds": 0.022,
+  "started_at": "2026-12-14T21:53:36-08:00",
+  "finished_at": "2026-12-14T21:53:36-08:00",
+  "duration_seconds": 0.028,
   "inputs": {
     "genome": "ref",
     "extract_source": "exon",
@@ -98,9 +98,9 @@
   },
   "off_targets": null,
   "output_files": {
-    "xlsx": "es_fewer_than_desired_20261214_153804.xlsx",
+    "xlsx": "es_fewer_than_desired_20261214_215336.xlsx",
     "raw_xlsx": null,
-    "tsv": "es_fewer_than_desired_20261214_153804_probes.tsv",
+    "tsv": "es_fewer_than_desired_20261214_215336_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

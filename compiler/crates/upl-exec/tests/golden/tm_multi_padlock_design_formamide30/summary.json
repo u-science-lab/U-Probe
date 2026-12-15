@@ -6,9 +6,9 @@
   "message": "155 probes designed for all 1 target(s).",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T15:37:55-08:00",
-  "finished_at": "2026-12-14T15:37:55-08:00",
-  "duration_seconds": 0.02,
+  "started_at": "2026-12-14T21:53:27-08:00",
+  "finished_at": "2026-12-14T21:53:27-08:00",
+  "duration_seconds": 0.024,
   "inputs": {
     "genome": "ref",
     "extract_source": "exon",
@@ -100,9 +100,9 @@
   },
   "off_targets": null,
   "output_files": {
-    "xlsx": "tm_multi_padlock_design_formamide30_20261214_153755.xlsx",
+    "xlsx": "tm_multi_padlock_design_formamide30_20261214_215327.xlsx",
     "raw_xlsx": null,
-    "tsv": "tm_multi_padlock_design_formamide30_20261214_153755_probes.tsv",
+    "tsv": "tm_multi_padlock_design_formamide30_20261214_215327_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

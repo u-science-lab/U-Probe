@@ -6,9 +6,9 @@
   "message": "216 probes designed for all 2 target(s).",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T16:16:30-08:00",
-  "finished_at": "2026-12-14T16:16:30-08:00",
-  "duration_seconds": 0.034,
+  "started_at": "2026-12-14T21:53:00-08:00",
+  "finished_at": "2026-12-14T21:53:00-08:00",
+  "duration_seconds": 0.031,
   "inputs": {
     "genome": "synth",
     "extract_source": "mRNA",
@@ -117,9 +117,9 @@
   },
   "off_targets": null,
   "output_files": {
-    "xlsx": "mrna_canonical_dup_20261214_161630.xlsx",
+    "xlsx": "mrna_canonical_dup_20261214_215300.xlsx",
     "raw_xlsx": null,
-    "tsv": "mrna_canonical_dup_20261214_161630_probes.tsv",
+    "tsv": "mrna_canonical_dup_20261214_215300_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"
@@ -128,5 +128,19 @@
     "no_filtered_probes": false,
     "raw_file": null
   },
-  "warnings": []
+  "warnings": [
+    {
+      "code": "duplicate_gene_names",
+      "targets": [
+        "DUP"
+      ],
+      "loci": {
+        "DUP": [
+          "1:40001-40600(+) SYNG007A",
+          "2:20001-20500(-) SYNG007B"
+        ]
+      },
+      "message": "1 target(s) name several genes or loci of the GTF, which were extracted together as one target (targets are matched by gene_name)."
+    }
+  ]
 }

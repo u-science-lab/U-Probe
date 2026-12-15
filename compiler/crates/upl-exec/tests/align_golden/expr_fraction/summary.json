@@ -6,9 +6,9 @@
   "message": "279 probes designed for all 4 target(s).",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T20:31:02-08:00",
-  "finished_at": "2026-12-14T20:31:02-08:00",
-  "duration_seconds": 0.094,
+  "started_at": "2026-12-14T21:54:01-08:00",
+  "finished_at": "2026-12-14T21:54:01-08:00",
+  "duration_seconds": 0.106,
   "inputs": {
     "genome": "offt",
     "extract_source": "mRNA",
@@ -149,6 +149,10 @@
       "annotation_genes": 25,
       "annotation_genes_in_table": 22,
       "targets": {
+        "PARA1": {
+          "value": 100.0,
+          "threshold": 10.0
+        },
         "SHA1": {
           "value": 20.0,
           "threshold": 2.0
@@ -160,10 +164,6 @@
         "UNIQ1": {
           "value": 60.0,
           "threshold": 6.0
-        },
-        "PARA1": {
-          "value": 100.0,
-          "threshold": 10.0
         }
       },
       "targets_not_in_table": []
@@ -192,9 +192,9 @@
     "pool": null
   },
   "output_files": {
-    "xlsx": "expr_fraction_20261214_203102.xlsx",
+    "xlsx": "expr_fraction_20261214_215401.xlsx",
     "raw_xlsx": null,
-    "tsv": "expr_fraction_20261214_203102_probes.tsv",
+    "tsv": "expr_fraction_20261214_215401_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

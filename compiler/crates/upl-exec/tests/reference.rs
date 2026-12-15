@@ -1,51 +1,29 @@
-//! Differential test of reference-backed protocols against U-Probe 0.7.0 (Python).
+//! Differential test of reference-backed protocols against U-Probe (Python).
 //!
 //! `tests/refs/` holds small references (a synthetic genome built to hit the corners of the
-//! 0.7.0 extraction, and the references of `tests/examples`), `tests/ref_corpus/*.yaml` 0.7.0
+//! U-Probe extraction, and the references of `tests/examples`), `tests/ref_corpus/*.yaml` U-Probe
 //! protocols over them, `tests/ref_golden/NAME/` what the real `uprobe run` wrote
 //! (`compiler/tools/gen_ref_golden.py`). Every protocol is migrated, bound to the registry
 //! `tests/refs/genomes.yaml`, run with and without the optimisation passes, and compared:
 //! rows and their order, sequences, positions on the target, the provenance columns
-//! (`upl.md` 11) against the 0.7.0 columns they come from, floats within [`TOLERANCE`], exit
+//! (`upl.md` 11) against the U-Probe columns they come from, floats within [`TOLERANCE`], exit
 //! code, status, counts, stages, warning codes, per-target transcripts. The test prints one
 //! line per protocol (exact / documented difference / excluded) and fails on anything
 //! [`EXPECTED`] does not explain.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use upl_exec::bind;
 
 const TOLERANCE: f64 = 1e-6;
 
-/// Columns of the 0.7.0 table without a UPL column: bookkeeping of the extraction.
+/// Columns of the U-Probe table without a UPL column: bookkeeping of the extraction.
 const BOOKKEEPING: &[&str] = &["probe_id", "layout_id", "n_sites", "oligo_sites"];
-
-/// 0.7.0 writes no transcript on UTR windows (`transcript_names` is `[]`, `n_trans` 1); UPL
-/// names the transcript of the UTR line. `python-behaviours.md` 19.
-const UTR_TRANSCRIPTS: &str = "PB-19";
 
 /// Protocols that are not reproduced exactly: (name, code, what differs). The difference
 /// named must be found; a protocol listed here that matches is a failure too.
-const EXPECTED: &[(&str, &str, &str)] = &[
-    // A region that ends past its contig: 0.7.0 clips it silently (pyfaidx slicing); at
-    // binding it is an invalid target (E0604). PB-20.
-    ("genome_past_end", "PB-20", "exit code: 0.7.0 0, UPL 1"),
-    // A region on a sequence the FASTA lacks: 0.7.0 swallows the KeyError, loses every
-    // region target and ends with `no_target_sequences`; UPL: invalid target. PB-21.
-    (
-        "genome_unknown_contig",
-        "PB-21",
-        "exit code: 0.7.0 3, UPL 1",
-    ),
-    // A gene on a contig the FASTA lacks: the same swallowed exception takes the windows of
-    // every gene target; UPL stops with E0604. PB-21.
-    (
-        "mrna_all_missing_contig",
-        "PB-21",
-        "exit code: 0.7.0 3, UPL 1",
-    ),
-];
+const EXPECTED: &[(&str, &str, &str)] = &[];
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests")
@@ -173,7 +151,7 @@ fn compare_cells(name: &str, golden: &[&str], ours: &[&str], shift: i64, r: &mut
         };
         if !same {
             r.differences.push(format!(
-                "column `{name}`, row {}: 0.7.0 `{g}`, UPL `{o}`",
+                "column `{name}`, row {}: U-Probe `{g}`, UPL `{o}`",
                 row + 1
             ));
             return;
@@ -181,11 +159,10 @@ fn compare_cells(name: &str, golden: &[&str], ours: &[&str], shift: i64, r: &mut
     }
 }
 
-/// The names of a 0.7.0 `transcript_names` cell: a JSON list, or names joined by `, `.
-fn names(cell: &str) -> BTreeSet<String> {
-    cell.trim_matches(['[', ']'])
-        .split(',')
-        .map(|n| n.trim().trim_matches('"').to_string())
+/// The names of a U-Probe `transcript_names` cell, in order: sorted names joined by `, `.
+fn names(cell: &str) -> Vec<String> {
+    cell.split(',')
+        .map(|n| n.trim().to_string())
         .filter(|n| !n.is_empty())
         .collect()
 }
@@ -210,7 +187,7 @@ fn pieces(segment: &str) -> Vec<(String, i64, i64, char)> {
 }
 
 /// Smallest and largest genome coordinate of positions `start..=end` (1-based) on pieces
-/// joined 5'->3': an independent derivation of `genome_start` / `genome_end` from the 0.7.0
+/// joined 5'->3': an independent derivation of `genome_start` / `genome_end` from the U-Probe
 /// columns `exon_name`, `start`, `end`.
 fn genome_span(pieces: &[(String, i64, i64, char)], start: i64, end: i64) -> (i64, i64) {
     let at = |position: i64| -> i64 {
@@ -228,13 +205,13 @@ fn genome_span(pieces: &[(String, i64, i64, char)], start: i64, end: i64) -> (i6
     (a.min(b), a.max(b))
 }
 
-/// The provenance columns of UPL against the 0.7.0 columns (`yaml-mapping.md`, "Provenance").
+/// The provenance columns of UPL against the U-Probe columns (`yaml-mapping.md`, "Provenance").
 fn compare_provenance(golden: &Tsv, ours: &Tsv, source: &str, r: &mut Report) {
     let our = |name: &str| ours.column(name);
     let rows = golden.rows.len();
     let targets = golden.column("target").unwrap();
     if source == "genome" {
-        // 0.7.0: only `sub_region` `s-e` along the region.
+        // U-Probe: only `sub_region` `s-e` along the region.
         let (Some(sub), Some(start), Some(end)) =
             (golden.column("sub_region"), our("start"), our("end"))
         else {
@@ -257,7 +234,7 @@ fn compare_provenance(golden: &Tsv, ours: &Tsv, source: &str, r: &mut Report) {
             if sub[row] != expect || chrom[row] != region_chrom || strand[row] != "+" || want != got
             {
                 r.differences.push(format!(
-                    "provenance, row {}: 0.7.0 sub_region `{}` of `{}`, UPL start-end `{expect}`, \
+                    "provenance, row {}: U-Probe sub_region `{}` of `{}`, UPL start-end `{expect}`, \
                      {}:{}-{}({})",
                     row + 1,
                     sub[row],
@@ -280,7 +257,7 @@ fn compare_provenance(golden: &Tsv, ours: &Tsv, source: &str, r: &mut Report) {
     };
     let Some(golden_names) = golden.column(name_column) else {
         r.differences
-            .push(format!("0.7.0 table has no `{name_column}`"));
+            .push(format!("U-Probe table has no `{name_column}`"));
         return;
     };
     let golden_transcripts = golden.column("transcript_names").unwrap();
@@ -301,16 +278,15 @@ fn compare_provenance(golden: &Tsv, ours: &Tsv, source: &str, r: &mut Report) {
         our("genome_end").unwrap(),
     );
     let (o_start, o_end) = (our("start").unwrap(), our("end").unwrap());
-    let mut utr_documented = 0usize;
     for row in 0..rows {
         let fail = |what: &str, g: &str, o: &str| {
             format!(
-                "provenance `{what}`, row {}: 0.7.0 `{g}`, UPL `{o}`",
+                "provenance `{what}`, row {}: U-Probe `{g}`, UPL `{o}`",
                 row + 1
             )
         };
         if segment[row].is_empty() {
-            // A literal sequence next to gene targets: 0.7.0 placeholders, positions equal.
+            // A literal sequence next to gene targets: U-Probe placeholders, positions equal.
             let same = golden_names[row] == "."
                 && golden_transcripts[row] == "custom"
                 && g_start[row] == o_start[row]
@@ -356,42 +332,26 @@ fn compare_provenance(golden: &Tsv, ours: &Tsv, source: &str, r: &mut Report) {
                 .push(fail("sub_region", sub[row], seg_start[row]));
             return;
         }
-        let ours_names: BTreeSet<String> = transcripts[row]
+        // The same names in the same (sorted) order; UPL joins them with `;`.
+        let ours_names: Vec<String> = transcripts[row]
             .split(';')
             .filter(|n| !n.is_empty())
             .map(String::from)
             .collect();
-        if source == "utr" {
-            if golden_transcripts[row].trim() != "[]" && !golden_transcripts[row].is_empty() {
-                r.differences.push(fail(
-                    "transcript_names (utr)",
-                    golden_transcripts[row],
-                    transcripts[row],
-                ));
-                return;
-            }
-            if ours_names.is_empty() {
-                r.differences
-                    .push(fail("transcripts (utr)", "a transcript", ""));
-                return;
-            }
-            utr_documented += 1;
-        } else {
-            if names(golden_transcripts[row]) != ours_names {
-                r.differences.push(fail(
-                    "transcript_names",
-                    golden_transcripts[row],
-                    transcripts[row],
-                ));
-                return;
-            }
-            if golden_n[row].parse::<usize>().ok() != Some(ours_names.len()) {
-                r.differences
-                    .push(fail("n_trans", golden_n[row], transcripts[row]));
-                return;
-            }
+        if names(golden_transcripts[row]) != ours_names {
+            r.differences.push(fail(
+                "transcript_names",
+                golden_transcripts[row],
+                transcripts[row],
+            ));
+            return;
         }
-        // chrom / strand / genome_start / genome_end, re-derived from the 0.7.0 columns.
+        if golden_n[row].parse::<usize>().ok() != Some(ours_names.len()) {
+            r.differences
+                .push(fail("n_trans", golden_n[row], transcripts[row]));
+            return;
+        }
+        // chrom / strand / genome_start / genome_end, re-derived from the U-Probe columns.
         let (s, e): (i64, i64) = (g_start[row].parse().unwrap(), g_end[row].parse().unwrap());
         let want = genome_span(&ps, s, e);
         let got: (i64, i64) = (gs[row].parse().unwrap(), ge[row].parse().unwrap());
@@ -408,14 +368,6 @@ fn compare_provenance(golden: &Tsv, ours: &Tsv, source: &str, r: &mut Report) {
         }
     }
     r.compared += 10;
-    if utr_documented > 0 {
-        r.documented.push((
-            UTR_TRANSCRIPTS,
-            format!(
-                "transcript_names is `[]` on all {utr_documented} UTR rows of 0.7.0; UPL names the transcript"
-            ),
-        ));
-    }
 }
 
 fn compare(
@@ -430,8 +382,10 @@ fn compare(
     let meta: serde_json::Value = serde_json::from_str(&read("meta.json").unwrap()).unwrap();
     let golden_exit = meta["exit_code"].as_u64().unwrap() as u8;
     if golden_exit != run.exit {
-        r.differences
-            .push(format!("exit code: 0.7.0 {golden_exit}, UPL {}", run.exit));
+        r.differences.push(format!(
+            "exit code: U-Probe {golden_exit}, UPL {}",
+            run.exit
+        ));
     }
     let gsum: serde_json::Value = serde_json::from_str(&read("summary.json").unwrap()).unwrap();
     let osum = &run.summary;
@@ -445,7 +399,7 @@ fn compare(
         let (g, o) = (&gsum["counts"][key], &osum["counts"][key]);
         if g != o {
             r.differences
-                .push(format!("summary counts.{key}: 0.7.0 {g}, UPL {o}"));
+                .push(format!("summary counts.{key}: U-Probe {g}, UPL {o}"));
         }
     }
     for key in [
@@ -457,7 +411,7 @@ fn compare(
         let (g, o) = (&gsum["inputs"][key], &osum["inputs"][key]);
         if g != o {
             r.differences
-                .push(format!("summary inputs.{key}: 0.7.0 {g}, UPL {o}"));
+                .push(format!("summary inputs.{key}: U-Probe {g}, UPL {o}"));
         }
     }
     let codes = |s: &serde_json::Value| -> Vec<String> {
@@ -474,7 +428,7 @@ fn compare(
     };
     if codes(&gsum) != codes(osum) {
         r.differences.push(format!(
-            "summary warnings: 0.7.0 {:?}, UPL {:?}",
+            "summary warnings: U-Probe {:?}, UPL {:?}",
             codes(&gsum),
             codes(osum)
         ));
@@ -482,7 +436,7 @@ fn compare(
     for key in ["status", "stopped_at"] {
         if gsum[key] != osum[key] {
             r.differences.push(format!(
-                "summary {key}: 0.7.0 {}, UPL {}",
+                "summary {key}: U-Probe {}, UPL {}",
                 gsum[key], osum[key]
             ));
         }
@@ -493,7 +447,7 @@ fn compare(
     );
     if gt.keys().collect::<Vec<_>>() != ot.keys().collect::<Vec<_>>() {
         r.differences.push(format!(
-            "summary targets: 0.7.0 {:?}, UPL {:?}",
+            "summary targets: U-Probe {:?}, UPL {:?}",
             gt.keys().collect::<Vec<_>>(),
             ot.keys().collect::<Vec<_>>()
         ));
@@ -508,7 +462,7 @@ fn compare(
         ] {
             if entry[key] != ours[key] {
                 r.differences.push(format!(
-                    "summary targets.{target}.{key}: 0.7.0 {}, UPL {}",
+                    "summary targets.{target}.{key}: U-Probe {}, UPL {}",
                     entry[key], ours[key]
                 ));
             }
@@ -533,7 +487,7 @@ fn compare(
     };
     if stages(&gsum) != stages(osum) {
         r.differences.push(format!(
-            "summary stages: 0.7.0 {:?}, UPL {:?}",
+            "summary stages: U-Probe {:?}, UPL {:?}",
             stages(&gsum),
             stages(osum)
         ));
@@ -544,7 +498,7 @@ fn compare(
         (Some(g), Some(o)) => (parse_tsv(g), parse_tsv(o)),
         (g, o) => {
             r.differences.push(format!(
-                "probes table: 0.7.0 {}, UPL {}",
+                "probes table: U-Probe {}, UPL {}",
                 if g.is_some() { "written" } else { "none" },
                 if o.is_some() { "written" } else { "none" }
             ));
@@ -554,7 +508,7 @@ fn compare(
     r.rows = golden.rows.len();
     if golden.rows.len() != ours.rows.len() {
         r.differences.push(format!(
-            "rows: 0.7.0 {}, UPL {}",
+            "rows: U-Probe {}, UPL {}",
             golden.rows.len(),
             ours.rows.len()
         ));
@@ -644,7 +598,7 @@ fn plans_differ(optimised: &Run, literal: &Run) -> Option<String> {
 }
 
 #[test]
-fn reference_protocols_match_0_7_0_or_are_explained() {
+fn reference_protocols_match_u_probe_or_are_explained() {
     let dir = root();
     let mut names: Vec<String> = std::fs::read_dir(dir.join("ref_corpus"))
         .unwrap()
@@ -758,7 +712,7 @@ fn reference_protocols_match_0_7_0_or_are_explained() {
         let extra = match &outcome {
             Ok(r) if !r.not_compared.is_empty() => {
                 format!(
-                    " | 0.7.0 columns without counterpart: {}",
+                    " | U-Probe columns without counterpart: {}",
                     r.not_compared.join("; ")
                 )
             }
@@ -874,7 +828,7 @@ fn binding_validates_targets_with_spans_and_suggestions() {
         "region \"chr1:99901-100100\""
     );
     assert!(
-        d.message.contains("`chr1` has 100000 bases"),
+        d.message.contains("after the end of `chr1` (100000 bases)"),
         "{}",
         d.message
     );

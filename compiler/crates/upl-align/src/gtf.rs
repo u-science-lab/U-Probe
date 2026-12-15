@@ -1,13 +1,14 @@
-//! The exon lines of a GTF as U-Probe 0.7.0 reads them for the transcriptome.
+//! The exon lines of a GTF as U-Probe reads them for the transcriptome.
 //!
-//! 0.7.0 names the records of `transcript.fa` `{gene_id}_{transcript_id}` and reads the gene
-//! of an alignment back from the record name **up to its first underscore**
-//! (`attributes.transcript_gene`). Gene names, biotypes and transcripts are keyed the same way
+//! U-Probe names the records of `transcript.fa` `{gene_id}_{transcript_id}` and reads the gene
+//! of an alignment back from the record name: the gene id of the annotation that the name
+//! starts with (`offtarget.GeneAnnotation.gene_of`; a gene id may hold underscores). Gene
+//! names, biotypes and transcripts are keyed by the whole gene id
 //! (`offtarget._read_genes`). This module reproduces both readers; it does not go through
 //! `upl_ref::Annotation`, which is keyed by gene *name* and leaves out genes without one,
 //! while the transcriptome holds every gene that has an id.
 
-use crate::{reverse_complement_0_7_0, AlignError};
+use crate::{reverse_complement_iupac, AlignError};
 use std::collections::{BTreeSet, HashMap};
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
@@ -78,9 +79,18 @@ pub fn gene_id(info: &str) -> Option<&str> {
         .or_else(|| nonempty(info, "gene"))
 }
 
-/// The gene key of a `transcript.fa` record or of a gene id: the text before the first `_`.
-pub fn gene_key(name: &str) -> &str {
-    name.split('_').next().unwrap_or(name)
+/// The gene of a `transcript.fa` record `{gene_id}_{transcript_id}` given the gene ids
+/// (U-Probe `gene_of_record`): the longest known gene id that the record starts with, followed
+/// by `_`; a record of no known gene reads up to its first underscore.
+pub fn gene_of_record(record: &str, known: impl Fn(&str) -> bool) -> &str {
+    let mut cut = record.rfind('_');
+    while let Some(at) = cut.filter(|at| *at > 0) {
+        if known(&record[..at]) {
+            return &record[..at];
+        }
+        cut = record[..at].rfind('_');
+    }
+    record.split('_').next().unwrap_or(record)
 }
 
 /// One exon line.
@@ -163,6 +173,8 @@ pub struct GeneTable {
     pub biotypes: HashMap<String, String>,
     /// Gene key -> (`transcript.fa` record, transcript id), in order of first appearance.
     pub records: HashMap<String, Vec<(String, String)>>,
+    /// `transcript.fa` record -> gene key, as the GTF pairs them.
+    record_gene: HashMap<String, String>,
     keys_by_name: HashMap<String, BTreeSet<String>>,
 }
 
@@ -174,7 +186,7 @@ impl GeneTable {
             let Some(id) = gene_id(info) else {
                 return Ok(());
             };
-            let key = gene_key(id);
+            let key = id;
             let named = t.names.get(key).is_some_and(Option::is_some);
             if !named {
                 let name = nonempty(info, "gene_name").or_else(|| nonempty(info, "gene"));
@@ -191,6 +203,9 @@ impl GeneTable {
                 let record = format!("{id}_{transcript}");
                 let list = t.records.entry(key.to_string()).or_default();
                 if !list.iter().any(|(r, _)| *r == record) {
+                    t.record_gene
+                        .entry(record.clone())
+                        .or_insert_with(|| key.to_string());
                     list.push((record, transcript.to_string()));
                 }
             }
@@ -225,17 +240,28 @@ impl GeneTable {
         keys
     }
 
+    /// The gene key of a `transcript.fa` record: the gene the GTF pairs with it, else
+    /// [`gene_of_record`] over the gene ids.
+    pub fn gene_of<'a>(&'a self, record: &'a str) -> &'a str {
+        match self.record_gene.get(record) {
+            Some(key) => key,
+            None => gene_of_record(record, |id| self.names.contains_key(id)),
+        }
+    }
+
     /// The transcript id of a `transcript.fa` record.
     pub fn transcript_id(&self, record: &str) -> String {
+        let key = self.gene_of(record);
         self.records
-            .get(gene_key(record))
+            .get(key)
             .and_then(|list| list.iter().find(|(r, _)| r == record))
             .map(|(_, t)| t.clone())
             .unwrap_or_else(|| {
-                record
-                    .split_once('_')
-                    .map_or(record, |(_, t)| t)
-                    .to_string()
+                match record.strip_prefix(key).and_then(|r| r.strip_prefix('_')) {
+                    Some(transcript) => transcript,
+                    None => record.split_once('_').map_or(record, |(_, t)| t),
+                }
+                .to_string()
             })
     }
 
@@ -347,7 +373,7 @@ pub fn write_transcripts(
         for &(start, end) in &model.exons {
             let bases = fasta.fetch(contig, start, end)?;
             pieces.push(if model.minus {
-                reverse_complement_0_7_0(&bases)
+                reverse_complement_iupac(&bases)
             } else {
                 bases
             });
@@ -374,10 +400,11 @@ pub fn write_transcripts(
     Ok(stats)
 }
 
-/// The sequences of the `transcript.fa` records whose gene key is in `genes`, in file order
-/// (0.7.0 `copies.read_transcripts`).
+/// The sequences of the `transcript.fa` records whose gene (`table.gene_of`) is in `genes`,
+/// in file order (U-Probe `copies.read_transcripts`).
 pub fn read_transcripts(
     reader: &mut dyn BufRead,
+    table: &GeneTable,
     genes: &BTreeSet<String>,
     mut f: impl FnMut(&str, &[u8]),
 ) -> std::io::Result<()> {
@@ -397,7 +424,7 @@ pub fn read_transcripts(
             }
             let header = String::from_utf8_lossy(&line[1..]);
             let name = header.split_whitespace().next().unwrap_or("");
-            gene = gene_key(name).to_string();
+            gene = table.gene_of(name).to_string();
             keep = genes.contains(&gene);
             seq.clear();
         } else if keep {
@@ -436,7 +463,14 @@ mod tests {
         assert_eq!(gene_id(r#"gene_id ""; gene_name "N";"#), Some("N"));
         assert_eq!(gene_id(r#"gene "R";"#), Some("R"));
         assert_eq!(gene_id(r#"note "x";"#), None);
-        assert_eq!(gene_key("UND_X1_T-201"), "UND");
-        assert_eq!(gene_key("ENSG01"), "ENSG01");
+        let known = |id: &str| ["UND_X1", "UND", "PF3D7_0100100"].contains(&id);
+        assert_eq!(gene_of_record("UND_X1_T-201", known), "UND_X1");
+        assert_eq!(gene_of_record("UND_T_1", known), "UND");
+        assert_eq!(
+            gene_of_record("PF3D7_0100100_PF3D7_0100100.1", known),
+            "PF3D7_0100100"
+        );
+        assert_eq!(gene_of_record("OTHER_T1_x", known), "OTHER");
+        assert_eq!(gene_of_record("ENSG01", known), "ENSG01");
     }
 }

@@ -6,9 +6,9 @@
   "message": "13 probes designed; 1 of 2 requested target(s) have no probes; 1 target(s) have fewer probes than requested.",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T20:31:10-08:00",
-  "finished_at": "2026-12-14T20:31:10-08:00",
-  "duration_seconds": 0.382,
+  "started_at": "2026-12-14T21:54:21-08:00",
+  "finished_at": "2026-12-14T21:54:21-08:00",
+  "duration_seconds": 0.348,
   "inputs": {
     "genome": "offt",
     "extract_source": "mRNA",
@@ -180,11 +180,11 @@
     "pool": null
   },
   "output_files": {
-    "xlsx": "tpl_hcr_v3_20261214_203110.xlsx",
+    "xlsx": "tpl_hcr_v3_20261214_215421.xlsx",
     "raw_xlsx": null,
-    "tsv": "tpl_hcr_v3_20261214_203110_probes.tsv",
+    "tsv": "tpl_hcr_v3_20261214_215421_probes.tsv",
     "raw_tsv": null,
-    "html": "tpl_hcr_v3_report_20261214_203110.html",
+    "html": "tpl_hcr_v3_report_20261214_215421.html",
     "summary": "summary.json"
   },
   "flags": {

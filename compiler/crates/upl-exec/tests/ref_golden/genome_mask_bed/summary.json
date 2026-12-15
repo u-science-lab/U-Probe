@@ -6,9 +6,9 @@
   "message": "122 probes designed for all 2 target(s).",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T16:16:27-08:00",
-  "finished_at": "2026-12-14T16:16:27-08:00",
-  "duration_seconds": 0.014,
+  "started_at": "2026-12-14T21:52:57-08:00",
+  "finished_at": "2026-12-14T21:52:57-08:00",
+  "duration_seconds": 0.263,
   "inputs": {
     "genome": "synth",
     "extract_source": "genome",
@@ -105,9 +105,9 @@
   },
   "off_targets": null,
   "output_files": {
-    "xlsx": "genome_mask_bed_20261214_161627.xlsx",
+    "xlsx": "genome_mask_bed_20261214_215257.xlsx",
     "raw_xlsx": null,
-    "tsv": "genome_mask_bed_20261214_161627_probes.tsv",
+    "tsv": "genome_mask_bed_20261214_215257_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

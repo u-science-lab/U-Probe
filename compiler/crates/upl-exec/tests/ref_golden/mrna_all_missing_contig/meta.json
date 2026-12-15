@@ -1,11 +1,9 @@
 {
-  "exit_code": 3,
-  "seconds": 0.855,
+  "exit_code": 1,
+  "seconds": 0.695,
   "probes_tsv": false,
   "args": [],
   "errors": [
-    "Cannot read Z:101-400 from FASTA (first keys: ['chr1', 'chr2', '3'])",
-    "Failed to generate sequences for genome targets: 'Z not in /private/var/folders/tq/285915z105g568z0ss3ll7_w0000gn/T/uprobe-ref-golden-s8n36x33/refs/synth/synth.fa.'",
-    "No target sequences generated from any source."
+    "Workflow failed: 1 invalid target(s): GHOST (sequence 'Z' is not in the FASTA (also tried chrZ; its sequences: chr1, chr2, 3)). Fix them, or pass --continue-invalid (Python API: continue_on_invalid_targets=True) to skip them and design the other targets."
   ]
 }

@@ -1,12 +1,14 @@
 {
   "python": "3.12.13",
   "uprobe": "0.7.0",
+  "uprobe_commit": "1c0e89c6488bc913084fba005b46a9fa7f2b208e",
+  "uprobe_ref": "main, 0.7.0 with #57 and #58",
   "pandas": "3.0.6",
   "numpy": "1.26.4",
   "pyfaidx": "0.5.9.5",
   "platform": "macOS-27.2.1-arm64-arm-64bit",
   "machine": "arm64",
   "seed": 20261214,
-  "cases": 103,
+  "cases": 113,
   "command": "uprobe run -p ref_corpus/NAME.yaml -g TMP/genomes.yaml -o TMP/out/NAME --threads 1 [args of meta.json]"
 }

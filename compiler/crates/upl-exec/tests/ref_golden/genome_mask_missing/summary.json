@@ -6,8 +6,8 @@
   "message": "Run failed during extract_target_regions: [Errno 2] No such file or directory: 'refs/synth/no_such_mask.bed'",
   "stopped_at": "extract_target_regions",
   "error": "FileNotFoundError: [Errno 2] No such file or directory: 'refs/synth/no_such_mask.bed'",
-  "started_at": "2026-12-14T16:16:28-08:00",
-  "finished_at": "2026-12-14T16:16:28-08:00",
+  "started_at": "2026-12-14T21:52:58-08:00",
+  "finished_at": "2026-12-14T21:52:58-08:00",
   "duration_seconds": 0.0,
   "inputs": {
     "genome": "synth",
@@ -18,7 +18,9 @@
     "requested_targets": [
       "chr1:20001-20600"
     ],
-    "valid_targets": null,
+    "valid_targets": [
+      "chr1:20001-20600"
+    ],
     "invalid_targets": [],
     "hybridization": {
       "temperature_c": 37,
@@ -41,7 +43,7 @@
   },
   "counts": {
     "requested_targets": 1,
-    "valid_targets": null,
+    "valid_targets": 1,
     "candidate_windows": null,
     "probes_constructed": null,
     "final_probes": 0,

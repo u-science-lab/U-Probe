@@ -6,9 +6,9 @@
   "message": "31 probes designed for all 2 target(s).",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T16:16:35-08:00",
-  "finished_at": "2026-12-14T16:16:35-08:00",
-  "duration_seconds": 0.026,
+  "started_at": "2026-12-14T21:53:06-08:00",
+  "finished_at": "2026-12-14T21:53:06-08:00",
+  "duration_seconds": 0.024,
   "inputs": {
     "genome": "synth",
     "extract_source": "mRNA",
@@ -111,9 +111,9 @@
   },
   "off_targets": null,
   "output_files": {
-    "xlsx": "mixed_gene_literal_20261214_161635.xlsx",
+    "xlsx": "mixed_gene_literal_20261214_215306.xlsx",
     "raw_xlsx": null,
-    "tsv": "mixed_gene_literal_20261214_161635_probes.tsv",
+    "tsv": "mixed_gene_literal_20261214_215306_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

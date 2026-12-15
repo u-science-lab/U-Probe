@@ -3,12 +3,12 @@
   "uprobe_version": "0.7.0",
   "protocol_name": "tpl_padlock_iss",
   "status": "no_probes",
-  "message": "No candidate passed post-processing. Raw candidates: tpl_padlock_iss_20261214_203111_raw.xlsx.",
+  "message": "No candidate passed post-processing. Raw candidates: tpl_padlock_iss_20261214_215422_raw.xlsx.",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T20:31:11-08:00",
-  "finished_at": "2026-12-14T20:31:12-08:00",
-  "duration_seconds": 0.379,
+  "started_at": "2026-12-14T21:54:21-08:00",
+  "finished_at": "2026-12-14T21:54:22-08:00",
+  "duration_seconds": 0.52,
   "inputs": {
     "genome": "offt",
     "extract_source": "mRNA",
@@ -171,15 +171,15 @@
   },
   "output_files": {
     "xlsx": null,
-    "raw_xlsx": "tpl_padlock_iss_20261214_203111_raw.xlsx",
+    "raw_xlsx": "tpl_padlock_iss_20261214_215422_raw.xlsx",
     "tsv": null,
     "raw_tsv": null,
-    "html": "tpl_padlock_iss_report_20261214_203112.html",
+    "html": "tpl_padlock_iss_report_20261214_215422.html",
     "summary": "summary.json"
   },
   "flags": {
     "no_filtered_probes": true,
-    "raw_file": "tpl_padlock_iss_20261214_203111_raw.xlsx"
+    "raw_file": "tpl_padlock_iss_20261214_215422_raw.xlsx"
   },
   "warnings": [
     {

@@ -6,9 +6,9 @@
   "message": "75 probes designed; 1 of 11 requested target(s) have no probes; 1 target(s) have fewer probes than requested.",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T20:31:08-08:00",
-  "finished_at": "2026-12-14T20:31:10-08:00",
-  "duration_seconds": 1.347,
+  "started_at": "2026-12-14T21:54:08-08:00",
+  "finished_at": "2026-12-14T21:54:09-08:00",
+  "duration_seconds": 1.225,
   "inputs": {
     "genome": "offt",
     "extract_source": "mRNA",
@@ -335,9 +335,9 @@
     "pool": null
   },
   "output_files": {
-    "xlsx": "pipe_kmer_genes_20261214_203110.xlsx",
+    "xlsx": "pipe_kmer_genes_20261214_215409.xlsx",
     "raw_xlsx": null,
-    "tsv": "pipe_kmer_genes_20261214_203110_probes.tsv",
+    "tsv": "pipe_kmer_genes_20261214_215409_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

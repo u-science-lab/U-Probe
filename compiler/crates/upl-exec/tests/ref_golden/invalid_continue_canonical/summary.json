@@ -6,9 +6,9 @@
   "message": "79 probes designed; 1 of 2 requested target(s) have no probes.",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T16:16:34-08:00",
-  "finished_at": "2026-12-14T16:16:34-08:00",
-  "duration_seconds": 0.03,
+  "started_at": "2026-12-14T21:53:06-08:00",
+  "finished_at": "2026-12-14T21:53:06-08:00",
+  "duration_seconds": 0.02,
   "inputs": {
     "genome": "synth",
     "extract_source": "CDS",
@@ -101,9 +101,9 @@
   },
   "off_targets": null,
   "output_files": {
-    "xlsx": "invalid_continue_canonical_20261214_161634.xlsx",
+    "xlsx": "invalid_continue_canonical_20261214_215306.xlsx",
     "raw_xlsx": null,
-    "tsv": "invalid_continue_canonical_20261214_161634_probes.tsv",
+    "tsv": "invalid_continue_canonical_20261214_215306_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

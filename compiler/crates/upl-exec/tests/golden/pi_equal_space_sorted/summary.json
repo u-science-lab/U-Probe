@@ -6,9 +6,9 @@
   "message": "12 probes designed for all 2 target(s).",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T15:37:59-08:00",
-  "finished_at": "2026-12-14T15:37:59-08:00",
-  "duration_seconds": 0.022,
+  "started_at": "2026-12-14T21:53:31-08:00",
+  "finished_at": "2026-12-14T21:53:31-08:00",
+  "duration_seconds": 0.029,
   "inputs": {
     "genome": "ref",
     "extract_source": "exon",
@@ -108,9 +108,9 @@
   },
   "off_targets": null,
   "output_files": {
-    "xlsx": "pi_equal_space_sorted_20261214_153759.xlsx",
+    "xlsx": "pi_equal_space_sorted_20261214_215331.xlsx",
     "raw_xlsx": null,
-    "tsv": "pi_equal_space_sorted_20261214_153759_probes.tsv",
+    "tsv": "pi_equal_space_sorted_20261214_215331_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

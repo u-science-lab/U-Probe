@@ -1,6 +1,6 @@
 {
   "exit_code": 0,
-  "seconds": 0.852,
+  "seconds": 0.973,
   "probes_tsv": true,
   "args": [
     "--continue-invalid"

@@ -1,5 +1,5 @@
 {
-  "exit_code": 0,
-  "seconds": 1.016,
-  "probes_tsv": true
+  "exit_code": 1,
+  "seconds": 0.846,
+  "probes_tsv": false
 }

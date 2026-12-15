@@ -155,7 +155,7 @@ pub const CODES: &[(&str, &str)] = &[
     ("M0026", "sequence text normalised or not a sequence"),
     ("M0027", "`blocks` attribute dropped"),
     ("M0028", "declared part `length` dropped"),
-    ("M0029", "filter condition read differently by 0.7.0"),
+    ("M0029", "filter comparison that can never hold for a count"),
     ("M0030", "summary option without a UPL form"),
     ("M0031", "output column renamed"),
     ("M0032", "`barcode_generation` and HTTP API keys dropped"),

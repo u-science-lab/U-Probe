@@ -6,9 +6,9 @@
   "message": "15 probes designed for all 2 target(s).",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T15:37:59-08:00",
-  "finished_at": "2026-12-14T15:37:59-08:00",
-  "duration_seconds": 0.031,
+  "started_at": "2026-12-14T21:53:31-08:00",
+  "finished_at": "2026-12-14T21:53:31-08:00",
+  "duration_seconds": 0.027,
   "inputs": {
     "genome": "ref",
     "extract_source": "exon",
@@ -127,9 +127,9 @@
   },
   "off_targets": null,
   "output_files": {
-    "xlsx": "pi_attribute_on_indexed_part_20261214_153759.xlsx",
+    "xlsx": "pi_attribute_on_indexed_part_20261214_215331.xlsx",
     "raw_xlsx": null,
-    "tsv": "pi_attribute_on_indexed_part_20261214_153759_probes.tsv",
+    "tsv": "pi_attribute_on_indexed_part_20261214_215331_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"
@@ -138,5 +138,18 @@
     "no_filtered_probes": false,
     "raw_file": null
   },
-  "warnings": []
+  "warnings": [
+    {
+      "code": "provisional_probe_index_values",
+      "filters": {
+        "tm_r1": [
+          "tm_r1"
+        ]
+      },
+      "sorts": [
+        "tm_r1"
+      ],
+      "message": "Filter(s) tm_r1 (tm_r1) and sort key(s) tm_r1 read attributes that depend on probe_index: they were applied to provisional values (each candidate numbered in extraction order within its target); the final table holds the values recomputed with the final probe numbers, which the filters did not check."
+    }
+  ]
 }

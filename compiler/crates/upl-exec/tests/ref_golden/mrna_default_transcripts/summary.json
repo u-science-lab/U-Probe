@@ -6,9 +6,9 @@
   "message": "423 probes designed for all 4 target(s).",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T16:16:23-08:00",
-  "finished_at": "2026-12-14T16:16:23-08:00",
-  "duration_seconds": 0.045,
+  "started_at": "2026-12-14T21:52:53-08:00",
+  "finished_at": "2026-12-14T21:52:53-08:00",
+  "duration_seconds": 0.047,
   "inputs": {
     "genome": "synth",
     "extract_source": "mRNA",
@@ -158,9 +158,9 @@
   },
   "off_targets": null,
   "output_files": {
-    "xlsx": "mrna_default_transcripts_20261214_161623.xlsx",
+    "xlsx": "mrna_default_transcripts_20261214_215253.xlsx",
     "raw_xlsx": null,
-    "tsv": "mrna_default_transcripts_20261214_161623_probes.tsv",
+    "tsv": "mrna_default_transcripts_20261214_215253_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

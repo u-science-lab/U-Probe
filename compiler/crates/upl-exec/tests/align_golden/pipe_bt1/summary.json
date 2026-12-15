@@ -6,9 +6,9 @@
   "message": "73 probes designed; 1 of 11 requested target(s) have no probes; 1 target(s) have fewer probes than requested.",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T20:31:08-08:00",
-  "finished_at": "2026-12-14T20:31:08-08:00",
-  "duration_seconds": 0.607,
+  "started_at": "2026-12-14T21:54:08-08:00",
+  "finished_at": "2026-12-14T21:54:08-08:00",
+  "duration_seconds": 0.295,
   "inputs": {
     "genome": "offt",
     "extract_source": "mRNA",
@@ -332,9 +332,9 @@
     "pool": null
   },
   "output_files": {
-    "xlsx": "pipe_bt1_20261214_203108.xlsx",
+    "xlsx": "pipe_bt1_20261214_215408.xlsx",
     "raw_xlsx": null,
-    "tsv": "pipe_bt1_20261214_203108_probes.tsv",
+    "tsv": "pipe_bt1_20261214_215408_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

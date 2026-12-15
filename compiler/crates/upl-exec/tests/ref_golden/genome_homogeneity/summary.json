@@ -6,9 +6,9 @@
   "message": "5 probes designed for all 1 target(s).",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T16:17:26-08:00",
-  "finished_at": "2026-12-14T16:17:26-08:00",
-  "duration_seconds": 0.013,
+  "started_at": "2026-12-14T21:52:59-08:00",
+  "finished_at": "2026-12-14T21:52:59-08:00",
+  "duration_seconds": 0.016,
   "inputs": {
     "genome": "synth",
     "extract_source": "genome",
@@ -93,9 +93,9 @@
   },
   "off_targets": null,
   "output_files": {
-    "xlsx": "genome_homogeneity_20261214_161726.xlsx",
+    "xlsx": "genome_homogeneity_20261214_215259.xlsx",
     "raw_xlsx": null,
-    "tsv": "genome_homogeneity_20261214_161726_probes.tsv",
+    "tsv": "genome_homogeneity_20261214_215259_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

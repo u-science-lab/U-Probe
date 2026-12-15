@@ -124,3 +124,11 @@ chr3	synthetic	UTR	1901	2000	.	+	.	gene_id "SYNG012"; gene_name "GCTG"; gene_bio
 chrZ	synthetic	gene	101	400	.	+	.	gene_id "SYNG013"; gene_name "GHOST"; gene_biotype "lncRNA";
 chrZ	synthetic	transcript	101	400	.	+	.	gene_id "SYNG013"; gene_name "GHOST"; gene_biotype "lncRNA"; transcript_id "GHOST-201"; transcript_biotype "lncRNA"; tag "Ensembl_canonical";
 chrZ	synthetic	exon	101	400	.	+	.	gene_id "SYNG013"; gene_name "GHOST"; gene_biotype "lncRNA"; transcript_id "GHOST-201"; transcript_biotype "lncRNA"; tag "Ensembl_canonical"; exon_number "1";
+chr2	synthetic	gene	40001	40560	.	-	.	gene_id "SYNG014"; gene_name "GIUPAC"; gene_biotype "lncRNA";
+chr2	synthetic	transcript	40001	40560	.	-	.	gene_id "SYNG014"; gene_name "GIUPAC"; gene_biotype "lncRNA"; transcript_id "GIUPAC-201"; transcript_biotype "lncRNA"; tag "Ensembl_canonical";
+chr2	synthetic	exon	40401	40560	.	-	.	gene_id "SYNG014"; gene_name "GIUPAC"; gene_biotype "lncRNA"; transcript_id "GIUPAC-201"; transcript_biotype "lncRNA"; tag "Ensembl_canonical"; exon_number "1";
+chr2	synthetic	exon	40001	40200	.	-	.	gene_id "SYNG014"; gene_name "GIUPAC"; gene_biotype "lncRNA"; transcript_id "GIUPAC-201"; transcript_biotype "lncRNA"; tag "Ensembl_canonical"; exon_number "2";
+chr2	synthetic	gene	59600	60100	.	+	.	gene_id "SYNG015"; gene_name "GPAST"; gene_biotype "lncRNA";
+chr2	synthetic	transcript	59600	60100	.	+	.	gene_id "SYNG015"; gene_name "GPAST"; gene_biotype "lncRNA"; transcript_id "GPAST-201"; transcript_biotype "lncRNA"; tag "Ensembl_canonical";
+chr2	synthetic	exon	59600	59799	.	+	.	gene_id "SYNG015"; gene_name "GPAST"; gene_biotype "lncRNA"; transcript_id "GPAST-201"; transcript_biotype "lncRNA"; tag "Ensembl_canonical"; exon_number "1";
+chr2	synthetic	exon	59901	60100	.	+	.	gene_id "SYNG015"; gene_name "GPAST"; gene_biotype "lncRNA"; transcript_id "GPAST-201"; transcript_biotype "lncRNA"; tag "Ensembl_canonical"; exon_number "2";

@@ -6,9 +6,9 @@
   "message": "53 probes designed for all 1 target(s).",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T20:31:10-08:00",
-  "finished_at": "2026-12-14T20:31:10-08:00",
-  "duration_seconds": 0.079,
+  "started_at": "2026-12-14T21:54:09-08:00",
+  "finished_at": "2026-12-14T21:54:09-08:00",
+  "duration_seconds": 0.077,
   "inputs": {
     "genome": "offt",
     "extract_source": "genome",
@@ -84,9 +84,9 @@
     "pool": null
   },
   "output_files": {
-    "xlsx": "id_region_20261214_203110.xlsx",
+    "xlsx": "id_region_20261214_215409.xlsx",
     "raw_xlsx": null,
-    "tsv": "id_region_20261214_203110_probes.tsv",
+    "tsv": "id_region_20261214_215409_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

@@ -6,9 +6,9 @@
   "message": "16 probes designed for all 4 target(s).",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T16:16:37-08:00",
-  "finished_at": "2026-12-14T16:16:38-08:00",
-  "duration_seconds": 0.862,
+  "started_at": "2026-12-14T21:53:10-08:00",
+  "finished_at": "2026-12-14T21:53:11-08:00",
+  "duration_seconds": 1.001,
   "inputs": {
     "genome": "synth",
     "extract_source": "mRNA",
@@ -175,9 +175,9 @@
   },
   "off_targets": null,
   "output_files": {
-    "xlsx": "sel_layout_steps_20261214_161638.xlsx",
+    "xlsx": "sel_layout_steps_20261214_215310.xlsx",
     "raw_xlsx": null,
-    "tsv": "sel_layout_steps_20261214_161638_probes.tsv",
+    "tsv": "sel_layout_steps_20261214_215310_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

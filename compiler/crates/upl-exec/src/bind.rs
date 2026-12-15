@@ -51,6 +51,8 @@ pub const NOTE_IGNORED_KEYS: &str = "W0600";
 pub const NOTE_SKIPPED_TARGET: &str = "W0601";
 /// `transcripts: mane` fell back to the `Ensembl_canonical` transcript.
 pub const NOTE_MANE_FALLBACK: &str = "W0602";
+/// A gene target whose name the annotation gives to several genes or loci.
+pub const NOTE_DUPLICATE_GENE_NAME: &str = "W0603";
 
 pub const CODES: &[(&str, &str)] = &[
     (NO_REGISTRY, "no reference registry"),
@@ -264,7 +266,10 @@ pub struct Bound {
     /// annotated transcript as spliced 5'->3' RNA (0.7.0 `load_evaluation_transcripts`), or
     /// why the gene cannot be evaluated.
     pub isoforms: Vec<Option<Isoforms>>,
-    /// Warnings of the binding (`W0600`-`W0602`).
+    /// Gene targets whose name the annotation gives to several genes or loci, with the loci
+    /// (`chrom:start-end(strand) gene_id`), in target order.
+    pub duplicate_gene_names: Vec<(String, Vec<String>)>,
+    /// Warnings of the binding (`W0600`-`W0603`).
     pub notes: Vec<Diagnostic>,
 }
 
@@ -442,7 +447,7 @@ impl Binder<'_> {
                 self.span(target),
                 format!(
                     "gene `{}` lies on `{written}`, which the FASTA {} does not have (its \
-                     sequences: {}); 0.7.0 would silently design no probe for any gene target",
+                     sequences: {})",
                     self.plan.targets[target].name,
                     fasta.path().display(),
                     preview(fasta.contigs().iter().map(|c| c.name.as_str()))
@@ -833,7 +838,39 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
     for &ti in &genes {
         let annotation = annotation.as_ref().expect("loaded for gene targets");
         let target = &plan.targets[ti].name;
-        if annotation.gene(target).is_some() {
+        if let Some(gene) = annotation.gene(target) {
+            // The sequences of the gene must be in the FASTA and its features within them
+            // (U-Probe `gene_target_problems`): an annotation of another assembly.
+            let mut features = gene.features();
+            features.sort_by_key(|(_, f)| f.line);
+            let mut ends: Vec<(u32, u64)> = Vec::new();
+            for (_, f) in features {
+                match ends.iter_mut().find(|(c, _)| *c == f.contig) {
+                    Some((_, end)) => *end = (*end).max(u64::from(f.end)),
+                    None => ends.push((f.contig, u64::from(f.end))),
+                }
+            }
+            let problem = ends.into_iter().find_map(|(c, end)| {
+                let written = &annotation.contigs[c as usize];
+                match fasta.resolve(&python_chromosome(written)) {
+                    None => Some(format!(
+                        "gene `{target}` lies on `{written}`, which the FASTA {} does not have \
+                         (its sequences: {})",
+                        fasta.path().display(),
+                        preview(fasta.contigs().iter().map(|c| c.name.as_str()))
+                    )),
+                    Some(contig) if end > contig.len => Some(format!(
+                        "the features of gene `{target}` end at {end}, after the end of `{}` \
+                         ({} bases): the annotation and the FASTA are not of one assembly",
+                        contig.name, contig.len
+                    )),
+                    Some(_) => None,
+                }
+            });
+            if let Some(message) = problem {
+                b.bound.invalid[ti] = true;
+                problems.push(Diagnostic::error(OUT_OF_CONTIG, b.span(ti), message));
+            }
             continue;
         }
         b.bound.invalid[ti] = true;
@@ -878,9 +915,13 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
                         preview(fasta.contigs().iter().map(|c| c.name.as_str()))
                     ))
                 }
+                Some(contig) if start > contig.len => Some(format!(
+                    "region `{text}` starts at {start}, after the end of `{chrom}` ({} bases)",
+                    contig.len
+                )),
                 Some(contig) if end > contig.len => Some(format!(
-                    "region `{text}` ends at {end}, but `{chrom}` has {} bases (0.7.0 would \
-                     clip the region silently)",
+                    "region `{text}` ends at {end}, after the end of `{chrom}` ({} bases); a \
+                     region is never clipped",
                     contig.len
                 )),
                 Some(_) => {
@@ -982,6 +1023,52 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
         .filter(|t| !b.bound.invalid[*t])
         .collect();
     if let (Some(annotation), false) = (annotation.as_ref(), valid.is_empty()) {
+        // A gene name the GTF gives to several genes or loci is one target (U-Probe
+        // `duplicate_gene_loci`): reported, with the loci.
+        for &ti in &valid {
+            let gene = annotation.gene(&plan.targets[ti].name).expect("valid");
+            let mut features = gene.features();
+            features.sort_by_key(|(_, f)| f.line);
+            let mut loci: Vec<(&str, u32, u8, u32, u32)> = Vec::new();
+            for (t, f) in features {
+                match loci
+                    .iter_mut()
+                    .find(|l| l.0 == t.gene_id && l.1 == f.contig && l.2 == f.strand)
+                {
+                    Some(l) => (l.3, l.4) = (l.3.min(f.start), l.4.max(f.end)),
+                    None => loci.push((&t.gene_id, f.contig, f.strand, f.start, f.end)),
+                }
+            }
+            if loci.len() > 1
+                && !b
+                    .bound
+                    .duplicate_gene_names
+                    .iter()
+                    .any(|d| d.0 == gene.name)
+            {
+                let loci: Vec<String> = loci
+                    .iter()
+                    .map(|(id, contig, strand, start, end)| {
+                        let chrom = python_chromosome(&annotation.contigs[*contig as usize]);
+                        format!("{chrom}:{start}-{end}({}) {id}", *strand as char)
+                            .trim()
+                            .to_string()
+                    })
+                    .collect();
+                b.bound.notes.push(Diagnostic::warning(
+                    NOTE_DUPLICATE_GENE_NAME,
+                    b.span(ti),
+                    format!(
+                        "the annotation gives the name `{}` to {} genes or loci, which are \
+                         extracted together as one target: {}",
+                        gene.name,
+                        loci.len(),
+                        loci.join("; ")
+                    ),
+                ));
+                b.bound.duplicate_gene_names.push((gene.name.clone(), loci));
+            }
+        }
         let setting = arg(&x.source_args, "transcripts");
         b.bound.selection = Some(selection_setting(x));
         let mut problems: Vec<Diagnostic> = Vec::new();
@@ -1157,7 +1244,9 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
             _ => {}
         }
         if !problems.is_empty() {
-            return Err(stopped("extract_target_regions", problems, b.bound));
+            // A protocol error, found before anything is extracted (U-Probe checks the
+            // selection in `validate_targets`); `--continue-invalid` does not skip it.
+            return Err(stopped("validate_targets", problems, b.bound));
         }
         let lower = shortest_window(x);
         let wants_isoforms = plan.nodes.iter().any(|n| {

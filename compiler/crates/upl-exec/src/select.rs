@@ -4,7 +4,7 @@
 //! order of the table.
 
 use crate::eval::arg;
-use crate::npy::{argsort_quick, linspace_ranks, pairwise_sum, Pcg64};
+use crate::npy::{linspace_ranks, pairwise_sum, Pcg64};
 use crate::table::{Cells, Sites, Table};
 use crate::{RunError, STEP_FAILED};
 use std::collections::{HashMap, HashSet};
@@ -561,11 +561,9 @@ pub fn take_uniform(plan: &Plan, table: &Table, step: &Step) -> Result<Kept, Run
     })
 }
 
-/// `order(key ascending | descending, ...)`, 0.7.0 `sort_table` (`DataFrame.sort_values`).
-///
-/// Several keys: a stable sort, undefined values last. **One key**: pandas sorts with
-/// NumPy's unstable quicksort (for `descending`: on the reversed column, the result reversed
-/// again), so rows with equal keys do not keep their order; reproduced exactly.
+/// `order(key ascending | descending, ...)`, U-Probe `sort_table` (`DataFrame.sort_values`
+/// with `kind="stable"`): a stable sort on the keys in turn, each in its own direction,
+/// undefined values last; rows with equal keys keep the incoming order.
 pub fn order(table: &Table, step: &Step) -> Result<Kept, RunError> {
     let mut keys: Vec<(Vec<f64>, bool)> = Vec::new();
     for (_, v) in &step.args {
@@ -579,48 +577,27 @@ pub fn order(table: &Table, step: &Step) -> Result<Kept, RunError> {
             ));
         }
     }
-    let n = table.rows();
-    let rows: Vec<usize> = match keys.as_slice() {
-        [] => (0..n).collect(),
-        [(values, descending)] => {
-            let mut defined: Vec<usize> = (0..n).filter(|r| !values[*r].is_nan()).collect();
-            let undefined: Vec<usize> = (0..n).filter(|r| values[*r].is_nan()).collect();
-            if *descending {
-                defined.reverse();
-            }
-            let v: Vec<f64> = defined.iter().map(|r| values[*r]).collect();
-            let mut out: Vec<usize> = argsort_quick(&v).into_iter().map(|i| defined[i]).collect();
-            if *descending {
-                out.reverse();
-            }
-            out.extend(undefined);
-            out
-        }
-        many => {
-            let mut out: Vec<usize> = (0..n).collect();
-            out.sort_by(|a, b| {
-                for (values, descending) in many {
-                    let (x, y) = (values[*a], values[*b]);
-                    let o = match (x.is_nan(), y.is_nan()) {
-                        (false, false) => {
-                            let o = x.partial_cmp(&y).expect("no NaN");
-                            if *descending {
-                                o.reverse()
-                            } else {
-                                o
-                            }
-                        }
-                        (x_nan, y_nan) => x_nan.cmp(&y_nan),
-                    };
-                    if o != std::cmp::Ordering::Equal {
-                        return o;
+    let mut rows: Vec<usize> = (0..table.rows()).collect();
+    rows.sort_by(|a, b| {
+        for (values, descending) in &keys {
+            let (x, y) = (values[*a], values[*b]);
+            let o = match (x.is_nan(), y.is_nan()) {
+                (false, false) => {
+                    let o = x.partial_cmp(&y).expect("no NaN");
+                    if *descending {
+                        o.reverse()
+                    } else {
+                        o
                     }
                 }
-                std::cmp::Ordering::Equal
-            });
-            out
+                (x_nan, y_nan) => x_nan.cmp(&y_nan),
+            };
+            if o != std::cmp::Ordering::Equal {
+                return o;
+            }
         }
-    };
+        std::cmp::Ordering::Equal
+    });
     Ok(Kept { rows, sites: None })
 }
 

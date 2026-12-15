@@ -6,9 +6,9 @@
   "message": "53 probes designed for all 1 target(s).",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T15:37:54-08:00",
-  "finished_at": "2026-12-14T15:37:54-08:00",
-  "duration_seconds": 0.015,
+  "started_at": "2026-12-14T21:53:25-08:00",
+  "finished_at": "2026-12-14T21:53:25-08:00",
+  "duration_seconds": 0.017,
   "inputs": {
     "genome": "ref",
     "extract_source": "exon",
@@ -83,9 +83,9 @@
   },
   "off_targets": null,
   "output_files": {
-    "xlsx": "m_rna_dna_dg37_20261214_153754.xlsx",
+    "xlsx": "m_rna_dna_dg37_20261214_215325.xlsx",
     "raw_xlsx": null,
-    "tsv": "m_rna_dna_dg37_20261214_153754_probes.tsv",
+    "tsv": "m_rna_dna_dg37_20261214_215325_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

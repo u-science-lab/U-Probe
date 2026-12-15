@@ -1,9 +1,9 @@
-//! Differential test of the alignment-based measurements against U-Probe 0.7.0 (Python).
+//! Differential test of the alignment-based measurements against U-Probe (Python).
 //!
 //! `tests/refs/offt/` is a synthetic reference with off-target structure by construction
 //! (paralogs at 85-98 % identity, a processed pseudogene, a repeated element in several
 //! genes, overlapping genes on opposite strands, a shared exon, tandem repeats, expression
-//! tables); `tests/align_corpus/*.yaml` are 0.7.0 protocols over it, and
+//! tables); `tests/align_corpus/*.yaml` are U-Probe protocols over it, and
 //! `tests/align_golden/NAME/` what the real `uprobe run` wrote with Bowtie 1.3.1, Bowtie 2
 //! 2.5.5 and Jellyfish 2.3.1 (`compiler/tools/gen_align_golden.py`).
 //!
@@ -36,7 +36,7 @@ const PROGRAMS: &[&str] = &[
     "blastn",
 ];
 
-/// Columns of the 0.7.0 table without a UPL column of their own: bookkeeping of the
+/// Columns of the U-Probe table without a UPL column of their own: bookkeeping of the
 /// extraction, and the provenance columns that `tests/reference.rs` compares.
 const SKIPPED: &[&str] = &[
     "probe_id",
@@ -50,24 +50,11 @@ const SKIPPED: &[&str] = &[
     "n_trans",
 ];
 
-/// 0.7.0 names every Bowtie 2 read after its row (`probe_id`), and Bowtie 2 seeds its
-/// tie-breaking from the read name: the order of equally good alignments in a `mapped_sites`
-/// list follows the row number. UPL names a read by its sequence. `python-behaviours.md` 30.
-const SITE_ORDER: &str = "PB-30";
-
 /// Protocols that are not reproduced exactly: (name, entry of `python-behaviours.md`, what
 /// the first difference found must contain). A protocol listed here that matches is a
-/// failure too.
-const EXPECTED: &[(&str, &str, &str)] = &[
-    // A 50-nt window inside a tandem repeat has more local alignments than Bowtie 2 reports
-    // for one read; which of them it finds follows the read name (18 with the name 0.7.0
-    // gives the row, 19 with the sequence as the name).
-    (
-        "sites_50",
-        SITE_ORDER,
-        "column `sites_num`, row 40: 0.7.0 `18`, UPL `19`",
-    ),
-];
+/// failure too. Empty: `mapped_sites` reads carry the names U-Probe gives them
+/// (`upl_align::ReadNames::Sha1`), so the alignments and their order are equal.
+const EXPECTED: &[(&str, &str, &str)] = &[];
 
 /// Why a protocol cannot run here, from the diagnostics of `upl_exec::run`; `None`: the
 /// failure is not an accepted exclusion.
@@ -283,7 +270,7 @@ struct Report {
 
 const DETAILS: &[&str] = &["off_targets", "unexpressed", "copies", "hit_transcripts"];
 
-/// The UPL column of a 0.7.0 column.
+/// The UPL column of a U-Probe column.
 fn counterpart(name: &str, renamed: &BTreeMap<String, String>) -> (String, i64) {
     let plain = |n: &str| {
         renamed
@@ -313,17 +300,7 @@ fn counterpart(name: &str, renamed: &BTreeMap<String, String>) -> (String, i64) 
     }
 }
 
-fn sorted_sites(cell: &str) -> Option<Vec<String>> {
-    let serde_json::Value::Array(items) = serde_json::from_str(cell).ok()? else {
-        return None;
-    };
-    let mut out: Vec<String> = items.iter().map(|i| i.to_string()).collect();
-    out.sort();
-    Some(out)
-}
-
 fn compare_cells(name: &str, golden: &[&str], ours: &[&str], shift: i64, r: &mut Report) {
-    let mut reordered = 0usize;
     for (row, (g, o)) in golden.iter().zip(ours).enumerate() {
         let same = if let (Ok(a), Ok(b)) = (g.parse::<i64>(), o.parse::<i64>()) {
             a + shift == b
@@ -331,32 +308,19 @@ fn compare_cells(name: &str, golden: &[&str], ours: &[&str], shift: i64, r: &mut
             g.is_empty() && o.is_empty()
         } else if let (Ok(a), Ok(b)) = (g.parse::<f64>(), o.parse::<f64>()) {
             (a + shift as f64 - b).abs() <= TOLERANCE
-        } else if g == o {
-            true
-        } else if g.starts_with("[[")
-            && sorted_sites(g).is_some()
-            && sorted_sites(g) == sorted_sites(o)
-        {
-            reordered += 1;
-            true
         } else {
-            false
+            // Text, and the list of sites of `mapped_sites`: the same alignments in the same order.
+            g == o
         };
         if !same {
             r.differences.push(format!(
-                "column `{name}`, row {}: 0.7.0 `{g}`, UPL `{o}`",
+                "column `{name}`, row {}: U-Probe `{g}`, UPL `{o}`",
                 row + 1
             ));
             return;
         }
     }
     r.cells += golden.len();
-    if reordered > 0 {
-        r.documented.push((
-            SITE_ORDER,
-            format!("`{name}`: the same alignments in another order on {reordered} row(s)"),
-        ));
-    }
 }
 
 /// The codes of the summary warnings; `stable`: without those that describe the candidates a
@@ -378,7 +342,7 @@ fn warning_codes(summary: &serde_json::Value, stable: bool) -> Vec<String> {
     out
 }
 
-/// The off-target statistics of `summary.json` (0.7.0 `off_targets`): per attribute the
+/// The off-target statistics of `summary.json` (U-Probe `off_targets`): per attribute the
 /// number of off-target genes, the copies with their shares, the expression counts.
 fn compare_statistics(
     golden: &serde_json::Value,
@@ -432,7 +396,7 @@ fn compare_statistics(
             }
             if stats.get(key).is_some() && !close(&stats[key], &mine[key]) {
                 r.differences.push(format!(
-                    "off_targets.attributes.{name}.{key}: 0.7.0 {}, UPL {}",
+                    "off_targets.attributes.{name}.{key}: U-Probe {}, UPL {}",
                     stats[key], mine[key]
                 ));
             }
@@ -450,7 +414,7 @@ fn compare_statistics(
         for (key, value) in expression {
             if !close(value, &o[key]) {
                 r.differences.push(format!(
-                    "off_targets.gene_expression.{key}: 0.7.0 {value}, UPL {}",
+                    "off_targets.gene_expression.{key}: U-Probe {value}, UPL {}",
                     o[key]
                 ));
             }
@@ -483,8 +447,10 @@ fn compare(
     let meta: serde_json::Value = serde_json::from_str(&read("meta.json").unwrap()).unwrap();
     let golden_exit = meta["exit_code"].as_u64().unwrap() as u8;
     if golden_exit != run.exit {
-        r.differences
-            .push(format!("exit code: 0.7.0 {golden_exit}, UPL {}", run.exit));
+        r.differences.push(format!(
+            "exit code: U-Probe {golden_exit}, UPL {}",
+            run.exit
+        ));
     }
     let gsum: serde_json::Value = serde_json::from_str(&read("summary.json").unwrap()).unwrap();
     let osum = &run.summary;
@@ -498,12 +464,12 @@ fn compare(
         let (g, o) = (&gsum["counts"][key], &osum["counts"][key]);
         if g != o {
             r.differences
-                .push(format!("summary counts.{key}: 0.7.0 {g}, UPL {o}"));
+                .push(format!("summary counts.{key}: U-Probe {g}, UPL {o}"));
         }
     }
     if warning_codes(&gsum, !full) != warning_codes(osum, !full) {
         r.differences.push(format!(
-            "summary warnings: 0.7.0 {:?}, UPL {:?}",
+            "summary warnings: U-Probe {:?}, UPL {:?}",
             warning_codes(&gsum, !full),
             warning_codes(osum, !full)
         ));
@@ -511,7 +477,7 @@ fn compare(
     for key in ["status", "stopped_at"] {
         if gsum[key] != osum[key] {
             r.differences.push(format!(
-                "summary {key}: 0.7.0 {}, UPL {}",
+                "summary {key}: U-Probe {}, UPL {}",
                 gsum[key], osum[key]
             ));
         }
@@ -525,7 +491,7 @@ fn compare(
                         .map_or(serde_json::Value::Null, |t| t[key].clone())
                 {
                     r.differences.push(format!(
-                        "summary targets.{target}.{key}: 0.7.0 {}, UPL {}",
+                        "summary targets.{target}.{key}: U-Probe {}, UPL {}",
                         entry[key], osum["targets"][target][key]
                     ));
                 }
@@ -551,13 +517,13 @@ fn compare(
     };
     if stages(&gsum) != stages(osum) {
         r.differences.push(format!(
-            "summary stages: 0.7.0 {:?}, UPL {:?}",
+            "summary stages: U-Probe {:?}, UPL {:?}",
             stages(&gsum),
             stages(osum)
         ));
     }
     // Statistics describe the candidates that reached the measurement (`summary.md` 4b):
-    // all of them in the plan as lowered, where the numbers are those of 0.7.0. An optimised
+    // all of them in the plan as lowered, where the numbers are those of U-Probe. An optimised
     // plan measures after the cheap filters; its statistics are compared when it measured
     // every candidate too, and its settings always.
     compare_statistics(&gsum, osum, renamed, full, &mut r);
@@ -565,13 +531,14 @@ fn compare(
     for optimiser in ["cross_hybridization", "isoform_coverage"] {
         let (g, o) = (&gsum["optimizer"][optimiser], &osum["optimizer"][optimiser]);
         if !close(g, o) {
-            r.differences
-                .push(format!("summary optimizer.{optimiser}: 0.7.0 {g}, UPL {o}"));
+            r.differences.push(format!(
+                "summary optimizer.{optimiser}: U-Probe {g}, UPL {o}"
+            ));
         }
     }
     if gsum["inputs"]["isoform_coverage"] != osum["inputs"]["isoform_coverage"] {
         r.differences.push(format!(
-            "summary inputs.isoform_coverage: 0.7.0 {}, UPL {}",
+            "summary inputs.isoform_coverage: U-Probe {}, UPL {}",
             gsum["inputs"]["isoform_coverage"], osum["inputs"]["isoform_coverage"]
         ));
     }
@@ -581,7 +548,7 @@ fn compare(
         (Some(g), Some(o)) => (parse_tsv(g), parse_tsv(o)),
         (g, o) => {
             r.differences.push(format!(
-                "probes table: 0.7.0 {}, UPL {}",
+                "probes table: U-Probe {}, UPL {}",
                 if g.is_some() { "written" } else { "none" },
                 if o.is_some() { "written" } else { "none" }
             ));
@@ -591,7 +558,7 @@ fn compare(
     r.rows = golden.rows.len();
     if golden.rows.len() != ours.rows.len() {
         r.differences.push(format!(
-            "rows: 0.7.0 {}, UPL {}",
+            "rows: U-Probe {}, UPL {}",
             golden.rows.len(),
             ours.rows.len()
         ));
@@ -729,7 +696,7 @@ fn judge(setup: &Setup, name: &str) -> Verdict {
 }
 
 #[test]
-fn alignment_protocols_match_0_7_0_or_are_explained() {
+fn alignment_protocols_match_u_probe_or_are_explained() {
     let Some(setup) = setup() else { return };
     let names = corpus();
     assert!(
@@ -885,6 +852,7 @@ fn hits_of_a_sequence_do_not_depend_on_the_batch() {
         mode: Mode::Local,
         strand: Strand::Both,
         threads,
+        names: Default::default(),
     };
     let genome = idx.join("bowtie2_genome/offt");
     let a = bowtie2.search(&genome, &forward, &local(1)).unwrap();
@@ -908,6 +876,7 @@ fn hits_of_a_sequence_do_not_depend_on_the_batch() {
         mode: Mode::EndToEnd { mismatches: 3 },
         strand: Strand::Both,
         threads,
+        names: Default::default(),
     };
     let transcripts = idx.join("bowtie_transcript/offt");
     let a = bowtie
@@ -992,7 +961,7 @@ fn indexes_are_checked_and_recorded() {
         error.contains("E0752") && error.contains("another gtf"),
         "{error}"
     );
-    // Without the record (an index built by 0.7.0) it is used as it is.
+    // Without the record (an index built by U-Probe) it is used as it is.
     std::fs::remove_file(&stamp).unwrap();
     let run = run_upl(&elsewhere, &upl, true, 1).unwrap();
     assert_eq!(run.lock["backends"][0]["index_verified"], false);

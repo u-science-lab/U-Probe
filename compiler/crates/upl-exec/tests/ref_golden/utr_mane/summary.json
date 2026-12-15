@@ -6,9 +6,9 @@
   "message": "178 probes designed for all 4 target(s).",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T16:16:22-08:00",
-  "finished_at": "2026-12-14T16:16:22-08:00",
-  "duration_seconds": 0.033,
+  "started_at": "2026-12-14T21:52:52-08:00",
+  "finished_at": "2026-12-14T21:52:52-08:00",
+  "duration_seconds": 0.038,
   "inputs": {
     "genome": "synth",
     "extract_source": "UTR",
@@ -155,9 +155,9 @@
   },
   "off_targets": null,
   "output_files": {
-    "xlsx": "utr_mane_20261214_161622.xlsx",
+    "xlsx": "utr_mane_20261214_215252.xlsx",
     "raw_xlsx": null,
-    "tsv": "utr_mane_20261214_161622_probes.tsv",
+    "tsv": "utr_mane_20261214_215252_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

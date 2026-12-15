@@ -3,12 +3,12 @@
   "uprobe_version": "0.7.0",
   "protocol_name": "iso_no_probes",
   "status": "no_probes",
-  "message": "No candidate passed post-processing. Raw candidates: iso_no_probes_20261214_212104_raw.xlsx.",
+  "message": "No candidate passed post-processing. Raw candidates: iso_no_probes_20261214_215418_raw.xlsx.",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T21:21:04-08:00",
-  "finished_at": "2026-12-14T21:21:04-08:00",
-  "duration_seconds": 0.051,
+  "started_at": "2026-12-14T21:54:18-08:00",
+  "finished_at": "2026-12-14T21:54:18-08:00",
+  "duration_seconds": 0.315,
   "inputs": {
     "genome": "offt",
     "extract_source": "mRNA",
@@ -91,7 +91,7 @@
   "off_targets": null,
   "output_files": {
     "xlsx": null,
-    "raw_xlsx": "iso_no_probes_20261214_212104_raw.xlsx",
+    "raw_xlsx": "iso_no_probes_20261214_215418_raw.xlsx",
     "tsv": null,
     "raw_tsv": null,
     "html": null,
@@ -99,7 +99,7 @@
   },
   "flags": {
     "no_filtered_probes": true,
-    "raw_file": "iso_no_probes_20261214_212104_raw.xlsx"
+    "raw_file": "iso_no_probes_20261214_215418_raw.xlsx"
   },
   "warnings": [
     {

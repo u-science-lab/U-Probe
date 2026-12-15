@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Synthetic references and golden runs of U-Probe 0.7.0 for reference-backed protocols.
+"""Synthetic references and golden runs of U-Probe (main, see uprobe_ref.py) for reference-backed protocols.
 
 Companion of gen_run_golden.py (literal targets). This script writes, deterministically
 (seed below), under compiler/crates/upl-exec/tests/:
@@ -38,6 +38,8 @@ from pathlib import Path
 
 import yaml
 
+import uprobe_ref
+
 SEED = 20261214
 COMPILER = Path(__file__).resolve().parent.parent
 REPO = COMPILER.parent
@@ -61,6 +63,8 @@ N_STRETCH = ('chr1', 8001, 8100)
 REPEAT = ('chr1', 30001, 30120, 30501)  # the first interval is copied to the second start
 MASK_BED = [('chr1', 20100, 20160), ('chr1', 20300, 20420), ('chr2', 100, 200), ('chrQ', 5, 50)]
 MASK_LOCUS = ('chr1', 20001, 20600, [(20051, 20090), (20401, 20440)])
+IUPAC_BASES = [(40040, 'R'), (40041, 'Y'), (40090, 'K'), (40091, 'M'), (40120, 'S'), (40121, 'W'), (40150, 'B'),
+               (40151, 'D'), (40152, 'H'), (40153, 'V'), (40470, 'N'), (40500, 'r')]
 
 
 def write_fasta(path, records, width=60):
@@ -125,6 +129,8 @@ def build_synth(directory):
     GNC      lncRNA with two transcripts and no tag at all
     GCTG     on FASTA sequence `3`, which the GTF calls chr3
     GHOST    on chrZ, which the FASTA does not have
+    GIUPAC   - strand, with IUPAC ambiguity codes in its exons (reverse complement of R, Y, K, ...)
+    GPAST    its last exon runs past the end of chr2 (an annotation of another assembly)
     """
     rng = random.Random(SEED)
     seqs = {name: [rng.choice('ACGT') for _ in range(length)] for name, length in CONTIGS.items()}
@@ -136,6 +142,10 @@ def build_synth(directory):
     seqs[chrom][copy_start - 1:copy_start - 1 + end - start + 1] = seqs[chrom][start - 1:end]
     # A few soft-masked bases at the very end of chr1 (a region target ends there).
     seqs['chr1'][99_940:99_960] = [base.lower() for base in seqs['chr1'][99_940:99_960]]
+    # IUPAC ambiguity codes in the first exon of GIUPAC (minus strand): written over the bases
+    # that are there, so the rest of the genome is what it was.
+    for position, code in IUPAC_BASES:
+        seqs['chr2'][position - 1] = code
     directory.mkdir(parents=True, exist_ok=True)
     write_fasta(directory / 'synth.fa', [(name, ''.join(seq)) for name, seq in seqs.items()])
 
@@ -177,6 +187,11 @@ def build_synth(directory):
         ('GCTG-201', both, [(1001, 1400), (1701, 2000)], (1101, 1900))], 'gencode')
     lines += gene_lines('chrZ', '+', 'GHOST', 'SYNG013', 'lncRNA', [
         ('GHOST-201', canonical, [(101, 400)], None)], None)
+    lines += gene_lines(c2, '-', 'GIUPAC', 'SYNG014', 'lncRNA', [
+        ('GIUPAC-201', canonical, [(40001, 40200), (40401, 40560)], None)], None)
+    end = CONTIGS['chr2']
+    lines += gene_lines(c2, '+', 'GPAST', 'SYNG015', 'lncRNA', [
+        ('GPAST-201', canonical, [(end - 400, end - 201), (end - 99, end + 100)], None)], None)
     (directory / 'synth.gtf').write_text('\n'.join(lines) + '\n')
 
     bed = ['# BED mask for masked: drop (0-based, end exclusive)', 'track name=synthetic_repeats']
@@ -352,11 +367,11 @@ def build_cases():
          extract('genome', 30, step=3, masked='drop', mask='refs/synth/mask.bed'))
     case('genome_mask_loci', 'masked: drop with a soft-masked FASTA of loci as mask', 'synth', locus,
          extract('genome', 30, step=3, masked='drop', mask='refs/synth/mask_loci.fa'))
-    case('genome_mask_keep', 'a mask with masked: keep has no effect in 0.7.0', 'synth', locus[:1],
+    case('genome_mask_keep', 'a mask without masked: drop is not read (a warning in the log)', 'synth', locus[:1],
          extract('genome', 30, step=3, masked='keep', mask='refs/synth/mask.bed'))
     case('genome_mask_missing', 'a mask file that does not exist', 'synth', locus[:1],
          extract('genome', 30, step=3, masked='drop', mask='refs/synth/no_such_mask.bed'))
-    case('genome_past_end', 'a region that ends past its contig: 0.7.0 clips it', 'synth',
+    case('genome_past_end', 'a region that ends past its contig is an invalid target (never clipped)', 'synth',
          ['chr1:99901-100100', 'chr1:1-200'], extract('genome', 30, step=10))
     case('genome_unknown_contig', 'a region on a sequence the FASTA does not have', 'synth',
          ['chrQ:1-200', 'chr1:1-200'], extract('genome', 30, step=10))
@@ -411,8 +426,33 @@ def build_cases():
          extract('mRNA', 30, step=6, transcripts=['GPLUS-201', 'GMM-201']))
     case('mrna_list_target_without', 'a target without a listed transcript', 'synth', ['GPLUS', 'GMM'],
          extract('mRNA', 30, step=6, transcripts=['GPLUS-201']))
-    case('mrna_all_missing_contig', 'a gene on a contig the FASTA lacks: 0.7.0 loses every gene target', 'synth',
+    case('mrna_all_missing_contig', 'a gene on a contig the FASTA lacks is an invalid target', 'synth',
          ['GPLUS', 'GHOST'], extract('mRNA', 30, step=6))
+
+    # Behaviours fixed after 0.7.0 (#57, #58).
+    case('mrna_all_iupac_minus', 'IUPAC codes in a minus-strand exon are complemented (R <-> Y, ...)', 'synth',
+         ['GIUPAC'], extract('mRNA', 30, step=5), NO_TM)
+    case('mrna_canonical_iupac_minus', 'the same, spliced (one transcript), with a primer3 Tm (NaN on a code)',
+         'synth', ['GIUPAC', 'GMINUS'], extract('mRNA', 30, step=5, transcripts='canonical'))
+    case('mrna_all_past_end', 'a gene whose exon runs past the end of its contig is an invalid target', 'synth',
+         ['GPLUS', 'GPAST'], extract('mRNA', 30, step=6))
+    case('invalid_continue_past_end', 'such a gene is skipped with --continue-invalid', 'synth',
+         ['GPLUS', 'GPAST', 'GMM'], extract('mRNA', 30, step=6), args=['--continue-invalid'])
+    case('invalid_continue_missing_contig', 'a gene on a contig the FASTA lacks, skipped', 'synth',
+         ['GHOST', 'GPLUS'], extract('mRNA', 30, step=6), args=['--continue-invalid'])
+    case('invalid_continue_selection', 'a transcripts option that does not fit stops the run at validate_targets, '
+         'with --continue-invalid too', 'synth', ['NOPE', 'GNC', 'GPLUS'],
+         extract('mRNA', 30, step=6, transcripts='canonical'), args=['--continue-invalid'])
+    case('genome_start_past_end', 'a region that starts past the end of its contig', 'synth',
+         ['chr2:60001-60100', 'chr1:1-200'], extract('genome', 30, step=10))
+    case('genome_invalid_continue', 'regions past the end and on an unknown sequence, skipped', 'synth',
+         ['chr1:99901-100100', 'chrQ:1-200', 'chr1:1-200', 'chr2:70000-70100'], extract('genome', 30, step=10),
+         args=['--continue-invalid'])
+    case('genome_invalid_continue_all', 'every region invalid, with --continue-invalid', 'synth',
+         ['chrQ:1-200', 'chr2:59990-60010'], extract('genome', 30, step=10), args=['--continue-invalid'])
+    case('utr_dup_shared', 'UTR windows name the transcript of their GTF line; a name shared by two genes warns',
+         'synth', ['DUP', 'GMM'], extract('UTR', 30, step=4), None,
+         {'remove_overlap': {'location_interval': 0}})
 
     # Invalid targets.
     case('invalid_stop', 'an unknown gene stops the run', 'synth', ['GPLUS', 'NOPE'], extract('mRNA', 30, step=6))
@@ -427,7 +467,7 @@ def build_cases():
     # Gene targets next to literal sequences.
     case('mixed_gene_literal', 'a gene and a literal sequence', 'synth', ['GPLUS', ('reporter', LITERAL)],
          extract('mRNA', 30, step=5), None, {'remove_overlap': {'location_interval': 3}})
-    case('mixed_literal_first', 'a literal sequence listed before a gene: 0.7.0 extracts genes first', 'synth',
+    case('mixed_literal_first', 'a literal sequence listed before a gene: genes are extracted first', 'synth',
          [('reporter', LITERAL), 'GMINUS'], extract('CDS', 30, step=5, transcripts='canonical'))
 
     # Measurements and selection on top.
@@ -541,7 +581,7 @@ def versions():
     import pandas
     import pyfaidx
     import uprobe
-    return {'python': platform.python_version(), 'uprobe': uprobe.__version__, 'pandas': pandas.__version__,
+    return {'python': platform.python_version(), 'uprobe': uprobe.__version__, **uprobe_ref.fields(), 'pandas': pandas.__version__,
             'numpy': numpy.__version__, 'pyfaidx': pyfaidx.__version__, 'platform': platform.platform(),
             'machine': platform.machine(), 'seed': SEED, 'cases': len(CASES),
             'command': 'uprobe run -p ref_corpus/NAME.yaml -g TMP/genomes.yaml -o TMP/out/NAME --threads 1 [args of meta.json]'}

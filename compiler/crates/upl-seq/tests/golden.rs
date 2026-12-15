@@ -8,7 +8,7 @@
 use std::path::PathBuf;
 use upl_seq::tm::PRIMER3_ERROR_TM;
 use upl_seq::{
-    base_fraction, gc, length, max_homopolymer, max_window_count, reverse_complement_0_7,
+    base_fraction, gc, length, max_homopolymer, max_window_count, reverse_complement_text,
     rna_dna_dg37, self_match, spread, tm, Bases, Conditions, Pattern, Positions, Seq, TmMethod,
 };
 
@@ -155,24 +155,18 @@ fn scalars() {
         let bytes = seq.as_bytes();
         let context = || format!("{kind} {seq}");
 
-        // 0.7.0's reverse complement, NUL for what it does not know.
-        let legacy: String = reverse_complement_0_7(bytes)
-            .iter()
-            .map(|&b| if b == 0 { '?' } else { b as char })
-            .collect();
-        assert_eq!(legacy, row[c_rc], "{}", context());
-        // The UPL reverse complement agrees wherever 0.7.0 has an answer.
+        // U-Probe's reverse complement of the raw text (case kept, IUPAC complemented).
+        let text = String::from_utf8(reverse_complement_text(bytes)).unwrap();
+        assert_eq!(text, row[c_rc], "{}", context());
+        // The UPL reverse complement is the same sequence.
         if let Ok(upl) = Seq::new(seq) {
             let rc = upl.rc();
-            assert_eq!(rc.len(), row[c_rc].len());
-            for (ours, theirs) in rc.as_bytes().iter().zip(row[c_rc].bytes()) {
-                if theirs == b'?' {
-                    assert!(!b"ACGTN".contains(ours), "{}", context());
-                    iupac_rc += 1;
-                } else {
-                    assert_eq!(*ours, theirs, "{}", context());
-                }
-            }
+            assert!(
+                rc.as_bytes().eq_ignore_ascii_case(row[c_rc].as_bytes()),
+                "{}",
+                context()
+            );
+            iupac_rc += usize::from(rc.as_bytes().iter().any(|b| !b"ACGTN".contains(b)));
         }
 
         if row[c_gc] == "ERR:ZeroDivisionError" {
@@ -194,7 +188,7 @@ fn scalars() {
             .collect();
         let target = float(&row[c_target]);
         dg_errors.check(
-            rna_dna_dg37(&reverse_complement_0_7(&as_dna)),
+            rna_dna_dg37(&reverse_complement_text(&as_dna)),
             target,
             &context,
         );
@@ -206,7 +200,7 @@ fn scalars() {
         iupac_rc > 0,
         "no sequence with an ambiguity code other than N"
     );
-    exact("rc (0.7.0 and UPL)", table.rows.len());
+    exact("rc (U-Probe and UPL)", table.rows.len());
     exact("length", table.rows.len());
     exact("self_match", table.rows.len());
 }
@@ -275,7 +269,7 @@ fn melting_temperature() {
         Errors::new("tm merfish_design", TM_FORMULA_BOUND),
         Errors::new("tm oligominer", TM_FORMULA_BOUND),
     ];
-    let (mut refused, mut sentinel, mut long, mut undefined) = (0, 0, 0, 0);
+    let (mut sentinel, mut long, mut undefined) = (0, 0, 0);
     for row in &table.rows {
         let [id, method, _temperature, na, mg, dntp, probe, formamide, value] = row.as_slice()
         else {
@@ -291,14 +285,7 @@ fn melting_temperature() {
             formamide_pct: float(formamide),
         };
         let got = tm(seq, method, &conditions);
-        if value == "ERR:ValueError" {
-            assert_eq!(method, TmMethod::Primer3);
-            assert!(got.is_err(), "{row:?}");
-            refused += 1;
-            continue;
-        }
         let want = float(value);
-        let got = got.unwrap_or_else(|e| panic!("{row:?}: {e}"));
         if want == PRIMER3_ERROR_TM {
             assert!(method == TmMethod::Primer3 && seq.len() < 2);
             sentinel += 1;
@@ -309,7 +296,7 @@ fn melting_temperature() {
         errors[slot].check(got, want, &|| format!("{row:?}"));
     }
     // The special cases are all in the data.
-    assert!(refused > 100 && sentinel > 10 && long > 1000 && undefined > 100);
+    assert!(sentinel > 10 && long > 1000 && undefined > 200);
     for e in &errors {
         assert!(e.cases > 9000, "{}: {} cases", e.kernel, e.cases);
     }

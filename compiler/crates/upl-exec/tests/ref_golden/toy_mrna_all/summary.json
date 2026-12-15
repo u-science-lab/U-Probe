@@ -6,9 +6,9 @@
   "message": "762 probes designed for all 3 target(s).",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T16:16:38-08:00",
-  "finished_at": "2026-12-14T16:16:38-08:00",
-  "duration_seconds": 0.064,
+  "started_at": "2026-12-14T21:53:10-08:00",
+  "finished_at": "2026-12-14T21:53:10-08:00",
+  "duration_seconds": 0.071,
   "inputs": {
     "genome": "toy",
     "extract_source": "mRNA",
@@ -136,9 +136,9 @@
   },
   "off_targets": null,
   "output_files": {
-    "xlsx": "toy_mrna_all_20261214_161638.xlsx",
+    "xlsx": "toy_mrna_all_20261214_215310.xlsx",
     "raw_xlsx": null,
-    "tsv": "toy_mrna_all_20261214_161638_probes.tsv",
+    "tsv": "toy_mrna_all_20261214_215310_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

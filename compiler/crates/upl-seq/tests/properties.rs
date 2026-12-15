@@ -139,13 +139,12 @@ fn composition_bounds() {
         // counts them.
         let definite = bytes.iter().filter(|b| DNA.contains(b)).count();
         assert_eq!(max_window_count(bytes, Bases::ALL, n, None), definite);
-        // self_match counts the same pairs from either strand (definite bases: 0.7.0 has
-        // no complement for an ambiguity code other than N).
+        // self_match counts the same pairs from either strand.
         let d = rng.seq(DNA, 0, 80);
         assert_eq!(self_match(d.as_bytes()), self_match(d.rc().as_bytes()));
         assert_eq!(
             d.rc().as_bytes(),
-            upl_seq::reverse_complement_0_7(d.as_bytes())
+            upl_seq::reverse_complement_text(d.as_bytes())
         );
     }
     assert!(gc(b"").is_nan());
@@ -174,15 +173,12 @@ fn thermodynamics() {
             ..conditions
         };
         for method in TmMethod::ALL {
-            let value = tm(bytes, method, &conditions).unwrap();
+            let value = tm(bytes, method, &conditions);
             assert!(value.is_finite(), "{s} {method:?}");
             // Case does not matter; more salt and less formamide raise Tm.
-            assert_eq!(tm(lower.as_bytes(), method, &conditions).unwrap(), value);
-            assert!(
-                tm(bytes, method, &saltier).unwrap() > value,
-                "{s} {method:?}"
-            );
-            let without = tm(bytes, method, &no_formamide).unwrap();
+            assert_eq!(tm(lower.as_bytes(), method, &conditions), value);
+            assert!(tm(bytes, method, &saltier) > value, "{s} {method:?}");
+            let without = tm(bytes, method, &no_formamide);
             if method == TmMethod::MerfishDesign {
                 assert_eq!(without, value);
             } else {

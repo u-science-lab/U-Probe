@@ -118,8 +118,7 @@ fn decimals_reach_the_kernels_exactly() {
             probe_nm: 2.6,
             formamide_pct: 7.0,
         },
-    )
-    .unwrap();
+    );
     assert_eq!(cell("t").parse::<f64>().unwrap(), expected);
 }
 

@@ -6,9 +6,9 @@
   "message": "669 probes designed for all 4 target(s).",
   "stopped_at": null,
   "error": null,
-  "started_at": "2026-12-14T16:16:35-08:00",
-  "finished_at": "2026-12-14T16:16:35-08:00",
-  "duration_seconds": 0.203,
+  "started_at": "2026-12-14T21:53:06-08:00",
+  "finished_at": "2026-12-14T21:53:07-08:00",
+  "duration_seconds": 0.486,
   "inputs": {
     "genome": "synth",
     "extract_source": "mRNA",
@@ -164,9 +164,9 @@
   },
   "off_targets": null,
   "output_files": {
-    "xlsx": "sel_filters_20261214_161635.xlsx",
+    "xlsx": "sel_filters_20261214_215307.xlsx",
     "raw_xlsx": null,
-    "tsv": "sel_filters_20261214_161635_probes.tsv",
+    "tsv": "sel_filters_20261214_215307_probes.tsv",
     "raw_tsv": null,
     "html": null,
     "summary": "summary.json"

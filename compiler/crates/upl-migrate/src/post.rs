@@ -142,59 +142,84 @@ struct Cmp {
 }
 
 /// `parse_condition`: `\w+ op number` at the start of each `&` operand; the rest is ignored.
-fn parse_condition(cond: &str) -> Result<(Vec<Cmp>, bool), String> {
+fn parse_condition(cond: &str) -> Result<Vec<Cmp>, String> {
     let mut out = Vec::new();
-    let mut trailing = false;
     for part in cond.split('&') {
         let part = part.trim();
+        let invalid = || {
+            format!("Invalid condition format: cannot read '{part}'; expected '<column> <operator> <number>'")
+        };
         let chars: Vec<char> = part.chars().collect();
         let mut i = 0;
-        while i < chars.len() && (chars[i].is_alphanumeric() || chars[i] == '_') {
-            i += 1;
-        }
-        let col: String = chars[..i].iter().collect();
-        while i < chars.len() && chars[i].is_whitespace() {
-            i += 1;
-        }
-        let start = i;
-        while i < chars.len() && "<>=".contains(chars[i]) {
-            i += 1;
-        }
-        let op: String = chars[start..i].iter().collect();
-        while i < chars.len() && chars[i].is_whitespace() {
-            i += 1;
-        }
-        let start = i;
-        if i < chars.len() && "+-".contains(chars[i]) {
-            i += 1;
-        }
-        let digits = i;
-        while i < chars.len() && chars[i].is_ascii_digit() {
-            i += 1;
-        }
-        if col.is_empty() || op.is_empty() || i == digits {
-            return Err(format!("Invalid condition format: {part}"));
-        }
-        if i + 1 < chars.len() && chars[i] == '.' && chars[i + 1].is_ascii_digit() {
-            i += 1;
-            while i < chars.len() && chars[i].is_ascii_digit() {
-                i += 1;
+        let take = |i: &mut usize, keep: &dyn Fn(char) -> bool| -> String {
+            let start = *i;
+            while *i < chars.len() && keep(chars[*i]) {
+                *i += 1;
+            }
+            chars[start..*i].iter().collect()
+        };
+        let col = take(&mut i, &|c| c.is_alphanumeric() || c == '_');
+        take(&mut i, &|c| c.is_whitespace());
+        let op = take(&mut i, &|c| "<>=".contains(c));
+        take(&mut i, &|c| c.is_whitespace());
+        // [+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?
+        let sign = take(&mut i, &|c| "+-".contains(c));
+        let whole = take(&mut i, &|c| c.is_ascii_digit());
+        let dot = i < chars.len() && chars[i] == '.';
+        i += usize::from(dot);
+        let fraction = if dot {
+            take(&mut i, &|c| c.is_ascii_digit())
+        } else {
+            String::new()
+        };
+        let mut exponent = String::new();
+        if i < chars.len() && (chars[i] == 'e' || chars[i] == 'E') {
+            let mut j = i + 1;
+            let exp_sign = if j < chars.len() && "+-".contains(chars[j]) {
+                j += 1;
+                chars[j - 1].to_string()
+            } else {
+                String::new()
+            };
+            let digits = take(&mut j, &|c| c.is_ascii_digit());
+            if !digits.is_empty() {
+                exponent = format!("{exp_sign}{digits}");
+                i = j;
             }
         }
-        let value: String = chars[start..i].iter().collect();
+        if col.is_empty()
+            || op.is_empty()
+            || sign.len() > 1
+            || (whole.is_empty() && fraction.is_empty())
+            || i != chars.len()
+        {
+            return Err(invalid());
+        }
         if !["<=", ">=", "<", ">", "=="].contains(&op.as_str()) {
             return Err(format!("Unsupported operator: {op}"));
         }
-        if !chars[i..].iter().collect::<String>().trim().is_empty() {
-            trailing = true;
-        }
-        out.push(Cmp {
-            col,
-            op,
-            value: value.trim_start_matches('+').to_string(),
-        });
+        // An integer when written as one, else a float (`3e-1` is 0.3), in UPL number syntax.
+        let minus = if sign == "-" { "-" } else { "" };
+        let value = if !dot && exponent.is_empty() {
+            format!("{minus}{whole}")
+        } else if exponent.is_empty() && !whole.is_empty() && !fraction.is_empty() {
+            // A plain decimal is kept as written (`0.40`).
+            format!("{minus}{whole}.{fraction}")
+        } else {
+            let text = format!(
+                "{minus}{whole}.{fraction}0e{}",
+                if exponent.is_empty() { "0" } else { &exponent }
+            );
+            let x: f64 = text.parse().map_err(|_| invalid())?;
+            if x.fract() == 0.0 && x.abs() < 1e15 {
+                format!("{x:.1}")
+            } else {
+                format!("{x}")
+            }
+        };
+        out.push(Cmp { col, op, value });
     }
-    Ok((out, trailing))
+    Ok(out)
 }
 
 impl Mig<'_> {
@@ -1047,7 +1072,7 @@ impl Mig<'_> {
             }
             Some(i) => Some(self.measures[i].upl.clone()),
             None => {
-                self.warn("M0011", path, line, format!("{what} `{name}` is not a column of the candidate table (no such attribute): 0.7.0 skips it silently; it is left out"));
+                self.warn("M0011", path, line, format!("{what} `{name}` is not a column of the candidate table (no such attribute): U-Probe skips it silently; it is left out"));
                 None
             }
         }
@@ -1087,23 +1112,37 @@ impl Mig<'_> {
                     }
                 };
             for (cond, cline) in conditions {
-                let (cmps, trailing) = match parse_condition(&cond) {
+                let cmps = match parse_condition(&cond) {
                     Ok(x) => x,
                     Err(why) => {
                         return self.fatal(
                             "M0002",
                             &path,
                             cline,
-                            format!("0.7.0 fails on the condition `{cond}`: {why}"),
+                            format!("U-Probe fails on the condition `{cond}`: {why}"),
                         )
                     }
                 };
-                if trailing {
-                    self.warn("M0029", &path, cline, format!("0.7.0 reads `{cond}` as `column operator number` joined by `&` and ignores the rest of each part (`or`, exponents, units); only what it reads is translated"));
-                }
                 // Translate every comparison, then join a lower and an upper bound into a range.
                 let mut done: Vec<(String, String, String)> = Vec::new();
                 for c in &cmps {
+                    if self.column(&c.col).is_none() {
+                        return self.fatal(
+                            "M0002",
+                            &path,
+                            cline,
+                            format!("U-Probe fails the run on this filter: no column `{}` to compare with {} {} (filters read attributes and other columns of the candidate table)", c.col, c.op, c.value),
+                        );
+                    }
+                    if matches!(c.col.as_str(), "target_start" | "target_end")
+                        && self
+                            .targets
+                            .iter()
+                            .all(|t| matches!(t.kind, crate::migrate::TargetKind::Literal(_)))
+                    {
+                        self.warn("M0011", &path, cline, format!("`{}` exists only for gene and region targets: with literal sequences only, U-Probe leaves the comparison out with a warning; it is left out", c.col));
+                        continue;
+                    }
                     let Some(upl) = self.numeric(&c.col, &path, cline, "the filter column") else {
                         continue;
                     };
@@ -1277,8 +1316,8 @@ impl Mig<'_> {
         Ok(())
     }
 
-    /// The sort keys 0.7.0 really applies: columns that exist, with the directions of the
-    /// first keys (`sort_table` keeps `ascending[:len(valid_keys)]`).
+    /// The sort keys U-Probe applies: the keys that are columns, each in its own direction
+    /// (`sort_table`); a key that is no column is dropped (`M0011`).
     fn sort_keys(&mut self, sorts: &Node, for_pool: bool) -> Vec<String> {
         let path = "post_process.sorts";
         let mut listed: Vec<(String, bool, usize)> = Vec::new();
@@ -1287,10 +1326,7 @@ impl Mig<'_> {
                 listed.push((key.key_text(), ascending, key.line));
             }
         }
-        let directions: Vec<bool> = listed.iter().map(|(_, a, _)| *a).collect();
         let mut keys: Vec<String> = Vec::new();
-        let mut shifted = false;
-        let mut valid = 0;
         for (name, own_direction, line) in &listed {
             let upl = if for_pool {
                 self.column(name)
@@ -1300,14 +1336,7 @@ impl Mig<'_> {
                 self.numeric(name, path, *line, "the sort key")
             };
             let Some(upl) = upl else { continue };
-            // rank_order (off_target_pool) keeps each key's own direction; sort_table does not.
-            let ascending = if for_pool {
-                *own_direction
-            } else {
-                directions[valid]
-            };
-            valid += 1;
-            shifted |= ascending != *own_direction;
+            let ascending = *own_direction;
             if keys.iter().any(|k| k.starts_with(&format!("{upl} "))) {
                 continue;
             }
@@ -1315,9 +1344,6 @@ impl Mig<'_> {
                 "{upl} {}",
                 if ascending { "ascending" } else { "descending" }
             ));
-        }
-        if shifted && !for_pool {
-            self.warn("M0011", path, sorts.line, "a sort key that is not a column is dropped by 0.7.0 and the directions then shift to the remaining keys (`ascending[:len(valid_keys)]`); the order written is the one 0.7.0 applies");
         }
         keys
     }

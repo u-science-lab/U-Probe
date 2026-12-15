@@ -3,8 +3,6 @@
 //! and, for `primer3`, of libprimer3 `oligotm.c` as primer3-py 2.4.0 calls it.
 //! Formulas, constants and tolerances: `compiler/spec/kernels.md`.
 
-use std::fmt;
-
 /// Hybridization conditions in the units of the 0.7.0 formulas. The executor converts from
 /// the UPL quantities (`concentration` in mol/l, `formamide` as a fraction).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -63,27 +61,6 @@ impl TmMethod {
         TmMethod::ALL.into_iter().find(|m| m.name() == name)
     }
 }
-
-/// primer3-py refuses the sequence (it raises `ValueError`; 0.7.0 does not catch it and the
-/// run stops): a character other than `ACGT`, in either case.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TmError {
-    /// 0-based offset of the first such character.
-    pub offset: usize,
-    pub byte: u8,
-}
-
-impl fmt::Display for TmError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "sequence contains non-ACGT base {:?} at position {}",
-            self.byte as char, self.offset
-        )
-    }
-}
-
-impl std::error::Error for TmError {}
 
 /// What libprimer3 returns as Tm when it cannot compute one (`OLIGOTM_ERROR`): a sequence
 /// shorter than 2 nt, or a negative divalent or dNTP concentration. 0.7.0 passes it on as a
@@ -193,19 +170,16 @@ fn p3_divalent_to_monovalent(divalent: f64, dntp: f64) -> Option<f64> {
 /// returns for 0.7.0's `cal_temp`, with `formamide_conc = formamide_pct *`
 /// [`FORMAMIDE_MOLAR_PER_PCT`].
 ///
-/// - A letter other than A, C, G, T (either case): `Err` (primer3-py raises).
-/// - Fewer than 2 nt: `Ok(`[`PRIMER3_ERROR_TM`]`)`.
+/// - Case is ignored and `U` reads as `T`; any other letter (`N`): NaN, as the formula methods
+///   give (`cal_temp` checks before primer3-py, which would raise).
+/// - Fewer than 2 nt: [`PRIMER3_ERROR_TM`].
 /// - More than [`PRIMER3_MAX_NN_LENGTH`] nt: `81.5 + 16.6 log10[Na+] + 41 GC - 600 / N` plus
 ///   the formamide term, without the probe concentration.
 /// - Otherwise SantaLucia 1998 nearest neighbours with the SantaLucia salt correction.
-pub fn tm_primer3(seq: &[u8], conditions: &Conditions) -> Result<f64, TmError> {
-    let mut upper = Vec::with_capacity(seq.len());
-    for (offset, &byte) in seq.iter().enumerate() {
-        match byte.to_ascii_uppercase() {
-            b @ (b'A' | b'C' | b'G' | b'T') => upper.push(b),
-            _ => return Err(TmError { offset, byte }),
-        }
-    }
+pub fn tm_primer3(seq: &[u8], conditions: &Conditions) -> f64 {
+    let Some(upper) = clean_dna(seq) else {
+        return f64::NAN;
+    };
     let seq = upper.as_slice();
     let n = seq.len();
     // primer3-py keeps formamide_conc in a C `float`: the molarity is rounded to single
@@ -214,7 +188,7 @@ pub fn tm_primer3(seq: &[u8], conditions: &Conditions) -> Result<f64, TmError> {
     let Some(divalent_as_mono) =
         p3_divalent_to_monovalent(conditions.magnesium_mm, conditions.dntp_mm)
     else {
-        return Ok(PRIMER3_ERROR_TM);
+        return PRIMER3_ERROR_TM;
     };
     let salt = conditions.sodium_mm + divalent_as_mono;
     let gc_count = seq.iter().filter(|&&b| b == b'G' || b == b'C').count() as f64;
@@ -222,14 +196,14 @@ pub fn tm_primer3(seq: &[u8], conditions: &Conditions) -> Result<f64, TmError> {
 
     if n > PRIMER3_MAX_NN_LENGTH {
         // long_seq_tm; dmso_conc * dmso_fact is 0.
-        return Ok(81.5
+        return 81.5
             + (0.453 * gc_count / len - 2.88) * formamide
             + 16.6 * (salt / 1000.0).log10()
             + 41.0 * (gc_count / len)
-            - 600.0 / len);
+            - 600.0 / len;
     }
     if n < 2 {
-        return Ok(PRIMER3_ERROR_TM);
+        return PRIMER3_ERROR_TM;
     }
 
     let symmetric = p3_symmetry(seq);
@@ -263,7 +237,7 @@ pub fn tm_primer3(seq: &[u8], conditions: &Conditions) -> Result<f64, TmError> {
     // GC is counted only when there is formamide; without, the term is 0 either way.
     let gc_count = if formamide != 0.0 { gc_count } else { 0.0 };
     tm += (0.453 * gc_count / len - 2.88) * formamide;
-    Ok(tm)
+    tm
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -363,12 +337,12 @@ pub fn tm_merfish_design(seq: &[u8], conditions: &Conditions) -> f64 {
 
 /// `tm(s, at:, method:)`. Only `primer3` can fail; the other methods give NaN (undefined)
 /// where they have no value.
-pub fn tm(seq: &[u8], method: TmMethod, conditions: &Conditions) -> Result<f64, TmError> {
+pub fn tm(seq: &[u8], method: TmMethod, conditions: &Conditions) -> f64 {
     match method {
         TmMethod::Primer3 => tm_primer3(seq, conditions),
-        TmMethod::MultiPadlockDesign => Ok(tm_multi_padlock_design(seq, conditions)),
-        TmMethod::MerfishDesign => Ok(tm_merfish_design(seq, conditions)),
-        TmMethod::Oligominer => Ok(tm_oligominer(seq, conditions)),
+        TmMethod::MultiPadlockDesign => tm_multi_padlock_design(seq, conditions),
+        TmMethod::MerfishDesign => tm_merfish_design(seq, conditions),
+        TmMethod::Oligominer => tm_oligominer(seq, conditions),
     }
 }
 
@@ -399,25 +373,21 @@ pub const OLIGOSTAN_SALT_M: f64 = 0.115;
 
 /// `rna_dna_dg37(s)` (`cal_rna_dna_dg37` with `sequence_of='probe'`): the sum of the Oligostan
 /// values of the dinucleotides of `s`, read as the DNA probe 5'->3', minus
-/// `ln(0.115) * -0.175 - 0.2`. Case-insensitive, `U` read as `T`; a dinucleotide with any
-/// other letter adds 0. NaN for fewer than 2 nt. For a sense target pass its reverse
+/// `ln(0.115) * -0.175 - 0.2`. Case-insensitive, `U` read as `T`. NaN for fewer than 2 nt and
+/// for a sequence with any other letter (`N`). For a sense target pass its reverse
 /// complement (0.7.0 `sequence: target`).
 pub fn rna_dna_dg37(seq: &[u8]) -> f64 {
     if seq.len() < 2 {
         return f64::NAN;
     }
-    let index = |b: u8| match b.to_ascii_uppercase() {
-        b'U' => 3,
-        upper => base_index(upper),
+    let Some(probe) = clean_dna(seq) else {
+        return f64::NAN;
     };
-    let total = py_sum(seq.windows(2).map(|pair| {
-        let (i, j) = (index(pair[0]), index(pair[1]));
-        if i < 4 && j < 4 {
-            OLIGOSTAN_DG37[i][j]
-        } else {
-            0.0
-        }
-    }));
+    let total = py_sum(
+        probe
+            .windows(2)
+            .map(|pair| OLIGOSTAN_DG37[base_index(pair[0])][base_index(pair[1])]),
+    );
     total - (OLIGOSTAN_SALT_M.ln() * -0.175 - 0.2)
 }
 
@@ -437,14 +407,12 @@ mod tests {
     #[test]
     fn primer3_special_cases() {
         let c = Conditions::LEGACY_0_7;
-        assert_eq!(tm_primer3(b"", &c), Ok(PRIMER3_ERROR_TM));
-        assert_eq!(tm_primer3(b"A", &c), Ok(PRIMER3_ERROR_TM));
+        assert_eq!(tm_primer3(b"", &c), PRIMER3_ERROR_TM);
+        assert_eq!(tm_primer3(b"A", &c), PRIMER3_ERROR_TM);
+        assert!(tm_primer3(b"ACGNTACGTACGT", &c).is_nan());
         assert_eq!(
-            tm_primer3(b"ACGNT", &c),
-            Err(TmError {
-                offset: 3,
-                byte: b'N'
-            })
+            tm_primer3(b"ACGUACGUACGU", &c),
+            tm_primer3(b"ACGTACGTACGT", &c)
         );
         assert_eq!(
             tm_primer3(b"acgtacgtacgt", &c),
@@ -454,7 +422,7 @@ mod tests {
             magnesium_mm: -1.0,
             ..c
         };
-        assert_eq!(tm_primer3(b"ACGTACGTACGT", &negative), Ok(PRIMER3_ERROR_TM));
+        assert_eq!(tm_primer3(b"ACGTACGTACGT", &negative), PRIMER3_ERROR_TM);
     }
 
     #[test]
