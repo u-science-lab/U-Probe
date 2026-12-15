@@ -43,8 +43,8 @@ def test_target_orientation_and_alphabet():
     target = reverse_complement(probe)  # the RNA in sense orientation
     assert cal_rna_dna_dg37(target, 'target') == pytest.approx(cal_rna_dna_dg37(probe))
     assert cal_rna_dna_dg37(probe.lower().replace('t', 'u')) == pytest.approx(cal_rna_dna_dg37(probe))
-    # As in the script, a dinucleotide with an unknown base counts 0.
-    assert cal_rna_dna_dg37('AANCC') == pytest.approx(-0.2 - 2.2 - 0.178494, abs=1e-6)
+    # Unlike the script, which counts 0 for a dinucleotide with an unknown base, such a sequence has no value.
+    assert math.isnan(cal_rna_dna_dg37('AANCC'))
     assert math.isnan(cal_rna_dna_dg37('A')) and math.isnan(cal_rna_dna_dg37(None))
 
 

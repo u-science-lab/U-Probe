@@ -69,16 +69,20 @@ def add_attributes(
         genome: dict,
         report: dict = None,
         threads: int = 10,
+        only=None,
 ) -> pd.DataFrame:
     """Compute protocol['attributes']; ``report`` (a dict) receives off-target statistics.
 
     ``threads`` (``uprobe run --threads``) is used by every aligner and Jellyfish
-    step of an attribute that sets no ``threads`` of its own.
+    step of an attribute that sets no ``threads`` of its own. With ``only`` (attribute
+    names), the other attributes keep the values the table already holds; the automatic
+    ``tm_diff`` is always computed from all the Tm attributes of the protocol, so it is
+    the same column whichever attributes a call recomputes.
     """
     # A private scratch directory per call: concurrent workflows sharing a
     # working directory must not share (and delete) each other's alignment files.
     with tempfile.TemporaryDirectory(prefix=".uprobe-tmp-", dir=".") as tmp_root:
-        return _add_attributes(df_probes, protocol, genome, Path(tmp_root), report, threads)
+        return _add_attributes(df_probes, protocol, genome, Path(tmp_root), report, threads, only)
 
 
 def _add_attributes(
@@ -88,6 +92,7 @@ def _add_attributes(
         tmp_root: Path,
         report: dict = None,
         threads: int = 10,
+        only=None,
 ) -> pd.DataFrame:
     attributes: dict = protocol['attributes']
     off_targets = None  # created by the first mapped_genes attribute
@@ -96,6 +101,8 @@ def _add_attributes(
         return series.map(values)
     task_id = secrets.token_hex(6)  
     for attr_name, attr in attributes.items():
+        if only is not None and attr_name not in only:
+            continue
         if str(attr.get('type', '')).lower() == "difference":
             # |a - b| of two attributes computed before it, e.g. the Tm of two probe halves.
             first, second = attr['of']

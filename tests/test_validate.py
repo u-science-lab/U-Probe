@@ -291,13 +291,18 @@ def test_attribute_types_match_add_attributes():
     ('probe1_part2_kmerCnt <= 100', 'unknown column'),
     ('probe1_part2_kmerCount => 100', "operator '=>'"),
     ('probe1_part2_kmerCount <= 100 | probe1_part2_tm >= 40', 'cannot read'),
-    ('probe1_part2_kmerCount <= 1e5', 'read as'),
+    ('probe1_part2_kmerCount <= 1e5x', 'cannot read'),
     ('probe1_part2_kmerCount >= --5', 'Invalid condition'),
 ])
 def test_filter_conditions(dna, condition, message):
     dna['post_process']['filters']['probe1_part2_kmerCount']['condition'] = condition
     finding = find(validate_protocol(dna), 'post_process.filters.probe1_part2_kmerCount.condition')
     assert message in finding.message and finding.suggestion
+
+
+def test_filter_condition_accepts_scientific_notation(dna):
+    dna['post_process']['filters']['probe1_part2_kmerCount']['condition'] = 'probe1_part2_kmerCount <= 1e5'
+    assert not [f for f in validate_protocol(dna) if 'filters' in f.path]
 
 
 def test_post_process_checks(dna):

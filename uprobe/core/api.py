@@ -22,6 +22,7 @@ from .gen.probe import construct_probes
 from .process import OPTIMIZER_STEPS, STEP_ORDER, post_process, step_enabled, validate_optimizer_settings
 from .process.equal_space import positions_along_target
 from .process.isoform_coverage import isoform_coverage
+from .process.provisional import probe_index_attributes, provisional_value_message, provisional_value_uses
 from .report import generate_plot_report
 from .report.html import save_html_report
 from .report.formatting import prepare_result_table
@@ -29,6 +30,7 @@ from .report.excel import EXCEL_MAX_CELL_CHARS, EXCEL_MAX_ROWS, exceeds_excel_ro
 from .report.run_summary import SUMMARY_FILENAME, build_run_summary, save_tsv, write_run_summary
 
 from .tools import build_genome, indexes_used
+from .genome_paths import genome_requirements, missing_genome_message
 from .utils import RepeatMask, get_logger
 
 log = get_logger(__name__)
@@ -142,12 +144,20 @@ class UProbeAPI:
 
     def _validate_and_get_genome(self) -> dict:
         genome_name = self.protocol.get('genome')
-        if not genome_name or genome_name not in self.genomes:
-            raise ValueError(f"Genome '{genome_name}' not found in genomes configuration.")
-        genome = self.genomes[genome_name]
+        genomes = self.genomes if isinstance(self.genomes, dict) else {}
+        if not genome_requirements(self.protocol):
+            # Literal sequences and attributes computed from the sequences alone: nothing reads the
+            # genome, so its entry may be missing or incomplete.
+            entry = genomes.get(genome_name) if isinstance(genome_name, str) else None
+            return entry if isinstance(entry, dict) else {}
+        if not genome_name or genome_name not in genomes:
+            raise ValueError(missing_genome_message(
+                self.protocol, f"Genome '{genome_name}' not found in genomes configuration"))
+        genome = genomes[genome_name]
         for key in ['fasta', 'gtf']:
             if key not in genome:
-                raise ValueError(f"'{key}' not specified for genome '{genome_name}'.")
+                raise ValueError(missing_genome_message(
+                    self.protocol, f"'{key}' not specified for genome '{genome_name}'"))
             path = Path(genome[key])
             if not path.exists():
                 raise IOError(f"Genome file not found: {path}")
@@ -159,6 +169,11 @@ class UProbeAPI:
 
         ``all_indexes`` builds every index of align_index instead (``uprobe build-index --all``).
         """
+        if not all_indexes and not genome_requirements(self.protocol):
+            log.info("No genome index needed: the targets are literal sequences and no attribute searches the genome.")
+            return
+        if not self.genome:
+            raise ValueError(missing_genome_message(self.protocol, "No genome is configured"))
         log.info("Building genome index...")
         if all_indexes:
             build_genome(self.genome, threads=threads)
@@ -368,7 +383,9 @@ class UProbeAPI:
             log.warning(message)
         # Off-target statistics of mapped_genes attributes, for summary.json.
         self.off_target_report = {}
-        df_final = add_attributes(df_probes, self.protocol, self.genome, self.off_target_report, threads)
+        if not self.genome and any('attributes.' in reason for reason in genome_requirements(self.protocol)):
+            raise ValueError(missing_genome_message(self.protocol, "No genome is configured"))
+        df_final = add_attributes(df_probes, self.protocol, self.genome or {}, self.off_target_report, threads)
         self._report_raw_data = df_final.copy(deep=True)
         time_str = time.strftime("%Y%m%d_%H%M%S")
         name = _file_stem(self.protocol.get("name", "probes"))
@@ -383,6 +400,9 @@ class UProbeAPI:
             self.output_files.update(raw_xlsx=raw_xlsx, raw_tsv=raw_tsv)
 
         post_process_config = self.protocol.get('post_process') or {}
+        provisional = provisional_value_uses(self.protocol)
+        if provisional:
+            log.warning(provisional_value_message(provisional))
         has_post_processing = any(step_enabled(post_process_config, name)
                                   for name in STEP_ORDER if name != 'isoform_coverage')
         
@@ -449,8 +469,10 @@ class UProbeAPI:
         ``probe_index`` column, and every probe or part whose expression
         depends on it is rebuilt, so e.g. readouts rotated by
         ``probe_index % 4`` are balanced over the final set. Attributes of
-        those probes and parts are recomputed; filters and sorts saw the
-        candidates' provisional numbers.
+        those probes and parts are recomputed, and with them the ``difference``
+        attributes that read them and the automatic ``tm_diff``, which is
+        computed from the final values of all the Tm attributes; filters and
+        sorts saw the candidates' provisional numbers (process.provisional).
         """
         nodes = probe_index_nodes(self.protocol.get('probes'))
         if not nodes or df.empty:
@@ -460,21 +482,20 @@ class UProbeAPI:
                              'row': np.arange(len(df))})
         work = work.sort_values(['target', 'position', 'row'], kind='stable')
         work['rank'] = work.groupby('target', sort=False).cumcount()
-        ranks = work.sort_values('row')['rank'].to_numpy()
+        ranks = work.sort_values('row', kind='stable')['rank'].to_numpy()
         probes = construct_probes(self.protocol, self._probe_contexts(df, ranks))
         df = df.copy()
         df[PROBE_INDEX] = ranks
         rebuilt = [name for name in probes.columns if name in nodes]
         for name in rebuilt:
             df[name] = probes[name].to_numpy()
-        affected = {name: attr for name, attr in (self.protocol.get('attributes') or {}).items()
-                    if isinstance(attr, dict) and str(attr.get('target', '')).replace(':', '.') in nodes}
+        affected = [name for name in probe_index_attributes(self.protocol) if name != 'tm_diff']
         log.info(f"Numbered the final probes of each target along the target ({PROBE_INDEX} 0, 1, ...) and rebuilt "
                  f"{', '.join(rebuilt)}" + (f"; recomputed {', '.join(affected)}" if affected else ""))
         df = self._annotate_modifications(df)
         if affected:
             attrs = dict(df.attrs)
-            df = add_attributes(df, {**self.protocol, 'attributes': affected}, self.genome, {}, threads)
+            df = add_attributes(df, self.protocol, self.genome, {}, threads, only=set(affected))
             df.attrs.update(attrs)
         return df
 

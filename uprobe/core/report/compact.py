@@ -101,12 +101,22 @@ def build_report_data(df, protocol, raw_df=None, csv_filename=None):
     counts = df[target_col].astype(str).value_counts().to_dict() if target_col else {}
     raw_counts = raw_df[raw_target].astype(str).value_counts().to_dict() if raw_target else {}
     filters = protocol.get("post_process", {}).get("filters", {}) or {}
-    filtered = filter_table(raw_df.copy(), filters) if raw_df is not None else None
+    def passing(conditions):
+        # A report never fails on its diagnostics: a table without a filter's column gives no count.
+        if raw_df is None:
+            return None
+        try:
+            return filter_table(raw_df.copy(), conditions)
+        except ValueError:
+            return None
+
+    filtered = passing(filters)
     diagnostics = []
     for key, config in filters.items():
         if not isinstance(config, dict) or ("condition" not in config and config.get("type") != "sequence_pattern"):
             continue
-        passed = len(filter_table(raw_df.copy(), {key: config})) if raw_df is not None else None
+        passed = passing({key: config})
+        passed = len(passed) if passed is not None else None
         condition = sequence_filter_description(config) if config.get("type") == "sequence_pattern" else config["condition"]
         diagnostics.append({"metric": key, "condition": condition, "passed": passed,
                             "rejected": len(raw_df) - passed if passed is not None else None})

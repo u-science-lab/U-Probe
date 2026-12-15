@@ -288,7 +288,7 @@ def test_template_validates_and_builds_probes(name, tmp_path, monkeypatch):
         if 'condition' in spec:
             columns = set(re.findall(r'([A-Za-z_]\w*)\s*[<>=]', spec['condition']))
             # Attributes, or a position column of the extracted windows (direct sequences have none,
-            # and a condition on a missing column is skipped).
+            # and a condition on a missing position column is left out with a warning).
             assert columns <= columns_of_attributes | {'target_start', 'target_end', 'start', 'end'}, spec
         else:
             assert spec['target'] in combined, spec
@@ -299,8 +299,13 @@ def test_template_validates_and_builds_probes(name, tmp_path, monkeypatch):
     offline = {k: v for k, v in attributes.items() if v['type'] in OFFLINE_TYPES}
     result = add_attributes(combined, {**protocol, 'attributes': offline}, {})
     assert result[list(offline)].notna().all().all()
-    # Post-processing runs on the offline attributes (genome-only filters skip missing columns).
+    # Post-processing runs on the offline attributes: a filter on a column that the table lacks is an
+    # error, so the filters on the genome-only attributes are left out here.
     offline_pp = {k: v for k, v in pp.items() if k not in ('avoid_otp', 'off_target_pool')}
+    missing = (set(attributes) | columns_of_attributes) - set(result.columns)
+    offline_pp['filters'] = {
+        key: spec for key, spec in pp.get('filters', {}).items()
+        if 'condition' not in spec or not set(re.findall(r'([A-Za-z_]\w*)\s*[<>=]', spec['condition'])) & missing}
     processed = post_process(result, {**protocol, 'post_process': offline_pp})
     if 'equal_space' in pp:
         assert len(processed) <= pp['equal_space']['number_desired']
@@ -458,7 +463,9 @@ def test_mipseq_keeps_two_sites_near_the_5_prime_end():
     windows = api.generate_target_seqs()
     windows['target_start'], windows['target_end'] = windows['start'], windows['end']
     assert windows['target_start'].max() > 1000  # the filter has something to remove
-    kept = post_process(windows, {'post_process': {k: pp[k] for k in ('filters', 'remove_overlap', 'equal_space')}})
+    # Only the position filter: the windows carry no attribute, and a filter on a missing column is an error.
+    steps = {'filters': {'near_5p': pp['filters']['near_5p']}, **{k: pp[k] for k in ('remove_overlap', 'equal_space')}}
+    kept = post_process(windows, {'post_process': steps})
     assert len(kept) == 2 and kept['target_start'].max() <= 1000
 
 

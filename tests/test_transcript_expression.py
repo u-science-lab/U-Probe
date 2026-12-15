@@ -490,7 +490,10 @@ def test_reference_mouse_gapdh_probes_by_gene_and_by_transcript(tmp_path):
                                                                 'gtf': str(tmp_path / 'genome.gtf')}, report)
         counter.annotate(df, 'target_mapped_genes', 'target_region',
                          {s: gene_hits_of(r) for s, r in transcript_hits.items()}, settings, transcript_hits)
-        final = post_process(df, {'post_process': template['post_process']})
+        # Only the mapped_genes attribute is computed here: a filter on a column the table lacks is an error.
+        steps = {**template['post_process'], 'filters': {
+            'target_mapped_genes': template['post_process']['filters']['target_mapped_genes']}}
+        final = post_process(df, {'post_process': steps})
         results[level] = (int((df.target_mapped_genes <= 1).sum()), len(final), df, report)
     (gene_windows, gene_probes, by_gene, _), (tx_windows, tx_probes, by_tx, report) = results.values()
     freed = pd.Series([label for a, b in zip(by_gene.target_mapped_genes_off_targets,

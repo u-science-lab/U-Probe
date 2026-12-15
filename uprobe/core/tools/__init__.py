@@ -194,7 +194,8 @@ def build_genome(genome: dict,
     prefix = fasta_path.stem
     # Where the derived folders live: the entry's index_dir, else next to the FASTA (genome_paths.index_root).
     root = Path(str(genome['index_dir'])) if genome.get('index_dir') else fasta_path.parent
-    aligner_index: list = genome['align_index']
+    # No align_index: nothing to build; an attribute that searches an index names what it needs.
+    aligner_index: list = genome.get('align_index') or []
     for aligner in aligner_index:
         if aligner in _TRANSCRIPT_ONLY:
             continue

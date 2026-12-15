@@ -39,7 +39,7 @@ from .layout import compile_layout, validate_layout_references
 from .modifications import ModificationError, has_chemical_notation, normalize_modifications
 from .offtarget import (BOWTIE2_INCOMPLETE_MAX_LENGTH, BOWTIE2_LOCAL_MIN_LENGTH, MAPPED_GENES_ALIGNERS,
                         MAX_MISMATCHES_LIMIT, STRANDS, check_oligo_parts, mapped_genes_settings)
-from .process import parse_condition
+from .process import POSITION_COLUMNS, parse_condition
 from .sampling import normalize_sampling
 from .utils import MASKED_OPTIONS, REGION_PATTERN
 
@@ -139,7 +139,7 @@ LAYOUT_HINT = ('layout needs a template naming each part once and part lengths t
 EXPR_HINT = ('write one Python expression, e.g. rc(target_region[0:20]) or encoding[target][\'BC1\']; '
              'quote fixed sequences: expr: "\'ACGT\'"')
 CONDITION_HINT = ('write "<attribute> <op> <number>" comparisons joined by &, e.g. "tm >= 50 & tm <= 60" '
-                  '(ops: <=, >=, <, >, ==; plain decimal numbers)')
+                  '(ops: <=, >=, <, >, ==; numbers such as 50, 0.4 or 1e-5); there is no "or": use separate filters')
 GENOME_SNIPPET = ('hg38:\n'
                   '  fasta: /path/to/hg38.fa\n'
                   '  gtf: /path/to/hg38.gtf\n'
@@ -601,7 +601,12 @@ class _Validator:
             if key not in REQUIRED_KEYS + OPTIONAL_KEYS:
                 self.warning((key,), f'unknown top-level key {key!r} is ignored',
                              _did_you_mean(key, REQUIRED_KEYS + OPTIONAL_KEYS, 'known sections'))
+        from .genome_paths import genome_requirements
+        # A genome is needed only by named targets and by attributes that search it.
+        self.genome_needed = genome_requirements(p) if isinstance(p, dict) else ['?']
         for key in REQUIRED_KEYS:
+            if key == 'genome' and not self.genome_needed and p.get('genome') in (None, '', [], {}):
+                continue
             if key not in p:
                 self.error((key,), f'missing required section `{key}`', 'add it, e.g.\n' + SNIPPETS[key])
             elif key != 'encoding' and p[key] in (None, '', [], {}):
@@ -1250,6 +1255,20 @@ class _Validator:
             if name not in earlier:
                 self.error(path + ('of',), f'{name!r} is not an attribute defined before this one',
                            _did_you_mean(name, earlier, 'attributes defined before it'))
+        kinds = [self._quantity(name) for name in of]
+        if all(name in earlier for name in of) and None not in kinds and kinds[0] != kinds[1]:
+            self.warning(path + ('of',), f'{of[0]!r} is a {kinds[0]} and {of[1]!r} a {kinds[1]}: their difference '
+                         'subtracts quantities of different kinds and units',
+                         'take the difference of two attributes of the same type, e.g. the Tm of two probe halves')
+
+    def _quantity(self, name, depth=0):
+        """The attribute type whose unit the values of attribute ``name`` have (a difference: that of its operands)."""
+        kind = self._attribute_type(name)
+        attr = self.attributes.get(name)
+        if kind == 'difference' and isinstance(attr, dict) and depth < 20:
+            of = attr.get('of')
+            return self._quantity(of[0], depth + 1) if isinstance(of, list) and of and isinstance(of[0], str) else None
+        return kind
 
     def _check_mapped_genes(self, path, attr):
         hints = {'strand': 'strand: sense   # both, sense (for target_region) or antisense (for a probe binding part)',
@@ -1419,19 +1438,13 @@ class _Validator:
                 self.error(path, f'unsupported operator {operator!r} in {text!r}',
                            f"use '{fix}'" if fix else 'use one of ' + ', '.join(OPERATORS))
                 continue
-            rest = re.sub(r'\s+', '', text)[len(column) + len(operator):]
-            try:
-                number = float(rest)
-            except ValueError:
-                self.error(path, f'cannot read {text!r}: only "<column> <op> <number>" is understood and the rest '
-                           'is ignored', CONDITION_HINT + '; there is no "or": use separate filters')
-            else:
-                if number != value:
-                    self.error(path, f'{text!r} is read as {column} {operator} {value}',
-                               'write the number in plain decimal notation, e.g. 0.00001')
             if column not in columns:
-                self.error(path, f'condition uses unknown column {column!r}; this comparison is silently skipped',
+                self.error(path, f'condition uses unknown column {column!r}; `uprobe run` stops at the filters with an error',
                            _did_you_mean(column, columns, 'attributes'))
+            elif column in POSITION_COLUMNS and self.direct_targets and not self.genome_targets:
+                self.warning(path, f'every target is a literal sequence, whose windows have no {column} column: '
+                             f'{text!r} is not applied (the run logs a warning)',
+                             'remove the comparison, or use gene or region targets')
 
     def _check_sequence_filter(self, path, config):
         import pandas as pd
@@ -1679,6 +1692,9 @@ class _Validator:
     # -- genome config ---------------------------------------------------
     def check_genome(self, protocol, auto):
         genomes, doc = self.genomes, 'genomes'
+        from .genome_paths import genome_requirements
+        if not genome_requirements(protocol):
+            return  # literal sequences and sequence-only attributes: the run reads no genome entry
         if not isinstance(genomes, dict) or not genomes:
             self.error((), 'the genome config must map genome names to {fasta, gtf, align_index}',
                        'e.g.\n' + GENOME_SNIPPET, doc)

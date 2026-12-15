@@ -14,31 +14,56 @@ from uprobe.core.utils import get_logger
 logger = get_logger(__name__)
 
 
+# Window positions that exist only for some kinds of targets (see apply_condition).
+POSITION_COLUMNS = ('target_start', 'target_end', 'start', 'end')
+
+# "<column> <operator> <number>"; the number may be written in scientific notation (1e-5, 2.5E3).
+_CONDITION = re.compile(r'(\w+)\s*([<>=]+)\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)')
+_INTEGER = re.compile(r'[+-]?\d+')
+
+
 def parse_condition(condition: str) -> list:
-    """Parse a condition string into list of (column, operator, value) tuples
+    """Parse a condition string into list of (column, operator, value) tuples.
+
+    Comparisons are joined with ``&``; each must be exactly ``<column> <operator> <number>``.
+    The number is an int when written as one, else a float (``3e-1`` is 0.3). Text
+    before or after a comparison is an error: nothing is read as a prefix.
     """
     conditions = [c.strip() for c in condition.split('&')]
     result = []
-    # Match patterns like "column <= 80" or "column >= 35"
-    pattern = r'(\w+)\s*([<>=]+)\s*([+-]?\d+(?:\.\d+)?)'
     for cond in conditions:
-        match = re.match(pattern, cond)
+        match = _CONDITION.fullmatch(cond)
         if not match:
-            raise ValueError(f"Invalid condition format: {cond}")
+            raise ValueError(f"Invalid condition format: cannot read {cond!r}; expected '<column> <operator> <number>' "
+                             "with <=, >=, <, > or ==, e.g. 'tm >= 50' or 'kmer_freq <= 1e-5' (join comparisons "
+                             "with &)")
         column, operator, value = match.groups()
-        try:
-            value = int(value)
-        except ValueError:
-            value = float(value)
+        value = int(value) if _INTEGER.fullmatch(value) else float(value)
         result.append((column, operator, value))
     return result
 
 def apply_condition(df: pd.DataFrame,
-                    conditions: list
+                    conditions: list,
+                    where: str = 'post_process.filters',
                     ) -> pd.DataFrame:
+    """Keep the rows that satisfy every (column, operator, value); a missing value (NaN) satisfies none.
+
+    A column that the table does not have is an error, not a comparison to skip, except
+    the POSITION_COLUMNS, which only gene or region targets have: a comparison on one
+    of them is left out with a warning when the table has none (mipseq template on
+    literal sequences).
+    """
     for column, operator, value in conditions:
-        if column not in df.columns:
+        if column not in df.columns and column in POSITION_COLUMNS:
+            logger.warning(f"{where}: the candidates have no {column} column (a run whose targets are all literal "
+                           f"sequences has none), so '{column} {operator} {value}' is not applied")
             continue
+        if column not in df.columns:
+            import difflib
+            close = difflib.get_close_matches(column, [str(c) for c in df.columns], n=1)
+            raise ValueError(f"{where}: no column {column!r} to compare with {operator} {value}"
+                             + (f"; did you mean {close[0]!r}?" if close else "")
+                             + " (filters read attributes and other columns of the candidate table)")
         if operator == '<=':
             df = df[df[column] <= value]
         elif operator == '>=':
@@ -64,22 +89,27 @@ def filter_table(df: pd.DataFrame,
             condition = filter_config['condition']
             if isinstance(condition, str):
                 conditions = parse_condition(condition)
-                df = apply_condition(df, conditions)
+                df = apply_condition(df, conditions, f'post_process.filters.{filter_name}')
             elif isinstance(condition, list):
                 for cond in condition:
                     conditions = parse_condition(cond)
-                    df = apply_condition(df, conditions)
+                    df = apply_condition(df, conditions, f'post_process.filters.{filter_name}')
     return df
 
 def sort_table(df: pd.DataFrame, 
                keys: list, 
                ascending: list
                ) -> pd.DataFrame:
-    valid_keys = [key for key in keys if key in df.columns]
-    valid_ascending = ascending[:len(valid_keys)]
-    if not valid_keys:
+    """Sort by the ``keys`` that are columns, each in its own direction; ties keep the incoming order.
+
+    The sort is stable (pandas' default quicksort is not, for a single key), so the order
+    of equal rows does not depend on the platform or the table size.
+    """
+    valid = [(key, direction) for key, direction in zip(keys, ascending) if key in df.columns]
+    if not valid:
         return df  
-    return df.sort_values(by=valid_keys, ascending=valid_ascending)
+    return df.sort_values(by=[key for key, _ in valid], ascending=[direction for _, direction in valid],
+                          kind='stable')
 
 def _split_names(value) -> list:
     """Transcript names of a 'T1, T2' cell."""
@@ -191,7 +221,11 @@ def remove_overlap(df: pd.DataFrame,
                    prefer: str = None,
                    ) -> pd.DataFrame:
     """Keep windows that do not overlap, along each target; ``prefer`` (a column, lower is
-    better) picks among the candidates of one start, which keep the shortest otherwise."""
+    better) picks among the candidates of one start, which keep the shortest otherwise.
+
+    The result is ordered by target name (alphabetically, not in the order of the
+    protocol's targets) and by position within a target; a later ``sorts`` step reorders it.
+    """
     if prefer and prefer not in df.columns:
         raise ValueError(f"post_process.remove_overlap.prefer: no column {prefer!r}")
     df = df.reset_index(drop=True)

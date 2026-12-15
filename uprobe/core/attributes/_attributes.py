@@ -398,6 +398,18 @@ def bowtie_unit_hits(
     return result
 
 def self_match(probe: str, min_match = 4):
+    """Number of ``min_match``-mers of ``probe`` that equal a ``min_match``-mer of its reverse complement.
+
+    Every ordered pair (i, k) of start positions with ``probe[i:i+m] == rc(probe[k:k+m])`` counts 1,
+    so two different sites that can pair count 2 (once from each side), and a self-complementary
+    m-mer (e.g. ACGT, GATC) counts 1 for pairing with itself, on another copy of the oligo.
+    The one pair left out is k == i - 2, a remnant of the original script's diagonal test
+    (``i + j + m - 2 != length``): it only matters for a 6-mer palindrome's two inner 4-mers
+    (AACGTT counts 2, not 3). The code names no published tool as the source of this definition;
+    it is kept as it is so that existing filters (self_match <= N) select the same probes.
+    Case is ignored; lower is better.
+    """
+    probe = probe.upper()
     length = len(probe)
     probe_re = reverse_complement(probe)
     match_pairs = 0
@@ -414,8 +426,17 @@ def cal_temp(seq: str, mv_conc=50, dv_conc=0, dntp_conc=0.6, dna_conc=50,
     """Defaults are the legacy reaction conditions: 50 mM Na+, no Mg2+, 0.6 mM dNTP, 50 nM oligo, no formamide.
 
     Protocol ``hybridization`` conditions override them (mM, mM, mM, nM and
-    mol/l formamide); see uprobe.core.hybridization.
+    mol/l formamide); see uprobe.core.hybridization.  Case is ignored and U reads as T.
+    NaN for a sequence with a base other than A, C, G, T/U (primer3 raises on one), as the
+    formula methods return, so that one candidate fails its Tm filter instead of the run.
+    Primer3 computes sequences longer than 60 nt with its GC% formula
+    (81.5 + 16.6 log10[Na+] + 0.41 %GC - 600/N, with Mg2+ counted in the salt term) instead
+    of the nearest-neighbor model: there ``dna_conc`` has no effect, so a 61-nt sequence has
+    the same Tm at any probe concentration.
     """
+    seq = seq.upper().replace('U', 'T')
+    if set(seq) - set('ACGT'):
+        return float('nan')
     return primer3.calc_tm(
         seq, mv_conc=mv_conc, dv_conc=dv_conc, dntp_conc=dntp_conc,
         dna_conc=dna_conc, formamide_conc=formamide_conc, dmso_conc=0,
@@ -561,21 +582,26 @@ def cal_rna_dna_dg37(seq: str, sequence_of='probe', salt_M=OLIGOSTAN_SALT_M):
     The sum of the nearest-neighbor values of the probe's dinucleotides (probe read 5'->3', so
     ``sequence_of='target'`` first reverse-complements an RNA target given in sense
     orientation, as the script does) plus the salt term ``-(ln[Na+] * -0.175 - 0.2)``, a constant
-    of 0.1785 kcal/mol at its 0.115 M. There is no initiation or terminal term, and a
-    dinucleotide with a base other than A, C, G, T/U contributes 0, as in the script.
+    of 0.1785 kcal/mol at its 0.115 M. There is no initiation or terminal term. NaN for a
+    sequence with a base other than A, C, G, T/U (the script adds 0 for such a dinucleotide,
+    which makes the window look less stable than any real one; U-Probe does not rank it).
     """
     if not isinstance(seq, str) or len(seq) < 2:
         return float('nan')
     probe = seq.upper().replace('U', 'T')
     if sequence_of == 'target':
         probe = reverse_complement(probe)
-    total = sum(OLIGOSTAN_DG37.get(probe[i:i + 2], 0.0) for i in range(len(probe) - 1))
+    if set(probe) - set('ACGT'):
+        return float('nan')
+    total = sum(OLIGOSTAN_DG37[probe[i:i + 2]] for i in range(len(probe) - 1))
     return total - (math.log(salt_M) * -0.175 - 0.2)
 
 def cal_fold(seq: str): # RNA fold
     return -RNA.fold_compound(seq).mfe()[1]
 
 def cal_gc_content(seq: str):
+    """Fraction of G + C among all bases of ``seq``; case is ignored (soft-masked sequences)."""
+    seq = seq.upper()
     return (seq.count('G') + seq.count('C')) / len(seq)
 
 def cal_target_fold_score(seq: str, temperature_c=None):

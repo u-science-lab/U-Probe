@@ -20,6 +20,7 @@ from ..offtarget import COPIES_SUFFIX, OFF_TARGETS_SUFFIX, UNEXPRESSED_SUFFIX, p
 from ..process import step_enabled
 from ..process.equal_space import number_desired
 from ..process.oligo_sites import report_from_table
+from ..process.provisional import WARNING_CODE as PROVISIONAL_VALUES, provisional_value_message, provisional_value_uses
 
 SUMMARY_FILENAME = "summary.json"
 SUMMARY_SCHEMA_VERSION = 1
@@ -292,7 +293,9 @@ def build_run_summary(protocol: dict, run: dict, output_dir=None) -> dict:
         if stage.get("before", 0) > 0 and stage.get("after") == 0:
             warnings.append({"code": "stage_removed_all", "stage": stage["stage"], "removed": stage["before"],
                              "message": f"Post-process stage '{stage['stage']}' removed all {stage['before']} remaining candidates."})
-    if final is not None and without_probes:
+    # Also when the run stopped before post-processing because no target gave a window or a probe.
+    ended_without_probes = error is None and run.get("status") in ("no_target_sequences", "no_probes_constructed")
+    if (final is not None or ended_without_probes) and without_probes:
         warnings.append({"code": "targets_without_probes", "targets": without_probes,
                          "eliminated_by": {name: eliminated.get(name) for name in without_probes},
                          "message": f"{len(without_probes)} target(s) have no final probes."})
@@ -302,6 +305,10 @@ def build_run_summary(protocol: dict, run: dict, output_dir=None) -> dict:
         warnings.append({"code": "fewer_probes_than_requested", "targets": list(short), "counts": short,
                          "message": f"{len(short)} target(s) have fewer probes than requested "
                                     f"(post_process.{selector}.number_desired); all their passing probes were kept."})
+    provisional = provisional_value_uses(protocol) if final is not None else {}
+    if provisional:
+        text = provisional_value_message(provisional)
+        warnings.append({"code": PROVISIONAL_VALUES, **provisional, "message": text[0].upper() + text[1:]})
     # From the final table's own rows (n_sites, oligo_sites): each kept oligo once, none that a later step left out.
     multi_site = report_from_table(final) if final is not None else []
     if multi_site:

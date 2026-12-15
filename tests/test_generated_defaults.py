@@ -64,5 +64,6 @@ def test_dna_defaults_filter_repeats_of_the_genomic_window():
     assert 'target_kmer_count' in _generate_default_summary(config, attributes)['attributes']
     table = pd.DataFrame({'target': ['chr1:1-200'] * 2, 'target_region': ['A' * 30, 'C' * 30],
                           'target_kmer_count': [3, 5000]})
-    config['post_process'] = {'filters': config['post_process']['filters']}
+    # Only this filter: the table has no column for the other generated filters, which is an error.
+    config['post_process'] = {'filters': {'target_kmer_count': config['post_process']['filters']['target_kmer_count']}}
     assert post_process(table, config)['target_kmer_count'].tolist() == [3]
