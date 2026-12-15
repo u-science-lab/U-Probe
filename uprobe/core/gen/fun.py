@@ -166,6 +166,21 @@ class TranscriptSelectionError(ValueError):
         super().__init__('extracts.target_region.transcripts: ' + '; '.join(self.problems))
 
 
+class TargetExtractionError(ValueError):
+    """Targets whose sequence could not be read from the reference: ``failures`` is {target: reason}."""
+
+    def __init__(self, failures):
+        self.failures = dict(failures)
+        super().__init__(f"{len(self.failures)} target(s) could not be extracted from the genome: "
+                         + '; '.join(f'{target}: {reason}' for target, reason in self.failures.items()))
+
+
+def _failure_reason(error: Exception) -> str:
+    """The message of an extraction error (a KeyError's is its quoted key)."""
+    text = str(error.args[0]) if isinstance(error, KeyError) and error.args else str(error)
+    return text or type(error).__name__
+
+
 def transcripts_setting(value):
     """'all', 'canonical', 'mane' or a list of transcript ids; ValueError for anything else."""
     if value is None:
@@ -334,18 +349,67 @@ def _read_segment(fa: Fasta, chrom: str, start: int, end: int, strand: str) -> s
     The GTF chromosome is looked up in the FASTA as written, else without or
     with a 'chr' prefix.
     """
-    chrom = str(chrom)
-    if chrom not in fa.keys():
-        for alias in (chrom.replace('chr', ''), 'chr' + chrom):
-            if alias in fa.keys():
-                chrom = alias
-                break
-    try:
-        seq = fa[chrom][start - 1:end].seq.upper()
-    except Exception:
-        log.error(f"Cannot read {chrom}:{start}-{end} from FASTA (first keys: {list(fa.keys())[:5]})")
-        raise
+    name = fasta_name(fa.keys(), chrom)
+    if name is None:
+        raise ValueError(_missing_sequence(chrom, fa.keys()))
+    if end > len(fa[name]):
+        # pyfaidx would return the part that exists: an annotation of another assembly.
+        raise ValueError(f"{name}:{start}-{end} ends after the end of {name} ({len(fa[name])} bp)")
+    seq = fa[name][start - 1:end].seq.upper()
     return reverse_complement(seq) if strand == '-' else seq
+
+
+def fasta_name(names, chrom) -> t.Optional[str]:
+    """The FASTA sequence of a GTF chromosome: as written, else without or with a 'chr' prefix; None if absent."""
+    chrom = str(chrom)
+    return next((name for name in (chrom, chrom.replace('chr', ''), 'chr' + chrom) if name in names), None)
+
+
+def _missing_sequence(chrom, names) -> str:
+    names = list(names)
+    shown = ', '.join(names[:5]) + (', ...' if len(names) > 5 else '')
+    return f"sequence {str(chrom)!r} is not in the FASTA (also tried chr{chrom}; its sequences: {shown})"
+
+
+def gene_target_problems(df_gtf: pd.DataFrame, targets, fasta_path) -> t.Dict[str, str]:
+    """{gene target: why its features cannot be read from the FASTA}, for target validation.
+
+    A gene on a sequence the FASTA lacks, or with features past the end of its sequence (the
+    GTF and the FASTA are not of one assembly). Genes that are not in the GTF are left out.
+    """
+    rows = df_gtf[df_gtf.gene_name.isin(list(targets))]
+    problems = {}
+    with Fasta(str(fasta_path)) as fa:
+        names = set(fa.keys())
+        ends = rows.groupby(['gene_name', 'chr'], sort=False)['end'].max()
+        for (gene, chrom), end in ends.items():
+            if gene in problems:
+                continue
+            name = fasta_name(names, chrom)
+            if name is None:
+                problems[gene] = _missing_sequence(chrom, fa.keys())
+            elif end > len(fa[name]):
+                problems[gene] = f"its features end at {end}, after the end of {name} ({len(fa[name])} bp)"
+    return {target: problems[target] for target in targets if target in problems}
+
+
+def duplicate_gene_loci(df_gtf: pd.DataFrame, targets) -> t.Dict[str, t.List[str]]:
+    """{gene target: its loci} for the targets whose gene_name the GTF gives to several genes.
+
+    Targets are matched by gene_name alone, so two genes with one name (different gene_id,
+    chromosome or strand: e.g. the X and Y copies of a pseudoautosomal gene) are extracted
+    together as one target. A locus reads chrom:start-end(strand) gene_id.
+    """
+    rows = df_gtf[df_gtf.gene_name.isin(list(targets))]
+    if rows.empty:
+        return {}
+    gene_id = rows['info'].str.extract(r'(?:^|;)\s*gene_id\s+"([^"]*)"', expand=False).fillna('')
+    spans = rows.assign(_gene_id=gene_id).groupby(['gene_name', '_gene_id', 'chr', 'strand'], sort=False).agg(
+        start=('start', 'min'), end=('end', 'max'))
+    loci = {}
+    for (gene, gene_id, chrom, strand), span in spans.iterrows():
+        loci.setdefault(gene, []).append(f"{chrom}:{span['start']}-{span['end']}({strand}) {gene_id}".strip())
+    return {target: loci[target] for target in dict.fromkeys(targets) if len(loci.get(target, [])) > 1}
 
 
 SplicedTranscript = t.Tuple[str, t.List[t.Tuple[str, str]]]  # (transcript id, [(segment name, sequence)] 5' to 3')
@@ -451,17 +515,7 @@ def extract_gene_features(df_gtf: pd.DataFrame, fa: Fasta,
             chr_, start, end, strand = str(row['chr']), row['start'], row['end'], row['strand']
             name = f"{gene}_{start}_{end}"
             n_trans = row['count']
-            if chr_ not in fa.keys():
-                chr_fixed = chr_.replace('chr', '')
-                if chr_fixed in fa.keys():
-                    chr_ = chr_fixed
-                else:
-                    chr_fixed = 'chr' + chr_
-                    if chr_fixed in fa.keys():
-                        chr_ = chr_fixed
-            seq = fa[chr_][start - 1:end].seq.upper()
-            if strand == '-':
-                seq = reverse_complement(seq)
+            seq = _read_segment(fa, chr_, start, end, strand)
             gene_features[gene].append(("exon", name, seq, n_trans, (str(row['chr']), start, end, strand)))
         # extract utr (GENCODE: UTR; Ensembl: five_prime_utr, three_prime_utr)
         df_utrs = gene_segments(df_gene, 'UTR').copy()
@@ -477,17 +531,7 @@ def extract_gene_features(df_gtf: pd.DataFrame, fa: Fasta,
                 chr_, start, end, strand = str(row['chr']), row['start'], row['end'], row['strand']
                 name = f"{gene}_{start}_{end}"
                 n_trans = 1
-                if chr_ not in fa.keys():
-                    chr_fixed = chr_.replace('chr', '')
-                    if chr_fixed in fa.keys():
-                        chr_ = chr_fixed
-                    else:
-                        chr_fixed = 'chr' + chr_
-                        if chr_fixed in fa.keys():
-                            chr_ = chr_fixed
-                seq = fa[chr_][start - 1:end].seq.upper()
-                if strand == '-':
-                    seq = reverse_complement(seq) 
+                seq = _read_segment(fa, chr_, start, end, strand)
                 if idx == 0:
                     utr_type = "5'UTR" if strand == '+' else "3'UTR"
                 elif idx == df_utrs.shape[0] - 1:
@@ -599,6 +643,7 @@ def generate_target_seqs(
                         masked='keep',
                         mask=None,
                         df_gtf: t.Optional[pd.DataFrame] = None,
+                        failures: t.Optional[dict] = None,
                          ):
     """Candidate windows of the targets; RNA_SOURCES describes what each RNA source extracts.
 
@@ -610,7 +655,13 @@ def generate_target_seqs(
     For source genome, ``masked`` ('keep' or 'drop') and ``mask`` (a RepeatMask) are passed to extract_fasta.
     ``df_gtf`` is the GTF as read_gtf parses it with gene_name and transcript_id,
     if the caller has it already; it is not modified.
+
+    A target whose sequence cannot be read (a sequence the FASTA lacks, coordinates past
+    its end, ...) raises TargetExtractionError naming every such target and its reason. With
+    ``failures`` (a dict), these targets are recorded there as {target: reason} and left out
+    instead, and the others are extracted.
     """
+    failed = {}
     lower, _, step = normalize_sampling(min_length, step, overlap)
     if source in RNA_SOURCES:
         if df_gtf is None:
@@ -618,13 +669,21 @@ def generate_target_seqs(
         selection = select_transcripts(df_gtf, targets, transcripts)
         df_gtf = restrict_to_transcripts(df_gtf, selection)
         single = [target for target, entry in selection.items() if tiles_spliced(source, entry)]
-        genelist = pd.DataFrame([target for target in targets if target not in single], columns=['geneID'])
+        info, spliced = {}, {}
         with Fasta(fasta_path) as fa:
-            if source == 'UTR':
-                info = extract_gene_features(df_gtf, fa, genelist, lower)
-            else:
-                info = extract_exons_rca(df_gtf, fa, genelist, lower, source)
-            spliced = {target: extract_spliced(df_gtf, fa, target, source) for target in single}
+            # One target at a time: a target that cannot be read is reported, not the whole list.
+            for target in dict.fromkeys(targets):
+                genelist = pd.DataFrame([target], columns=['geneID'])
+                try:
+                    if target in single:
+                        spliced[target] = extract_spliced(df_gtf, fa, target, source)
+                    elif source == 'UTR':
+                        info.update(extract_gene_features(df_gtf, fa, genelist, lower))
+                    else:
+                        info.update(extract_exons_rca(df_gtf, fa, genelist, lower, source))
+                except Exception as exc:
+                    failed[target] = _failure_reason(exc)
+        _report_failures(failed, failures)
         data = _rna_windows(source, info, min_length, step, spliced, order=targets)
         for target, entry in selection.items():
             if entry['ids'] is None:
@@ -635,10 +694,26 @@ def generate_target_seqs(
     elif source == 'genome':
         data_list = []
         for target in targets:
-            seq_list = extract_fasta(fasta_path, target, min_length, step=step, masked=masked, mask=mask)
+            try:
+                seq_list = extract_fasta(fasta_path, target, min_length, step=step, masked=masked, mask=mask)
+            except Exception as exc:
+                failed[target] = _failure_reason(exc)
+                continue
             data_list.extend(seq_list)
+        _report_failures(failed, failures)
         data = pd.DataFrame(data_list, columns=['probe_id', 'target', 'sub_region', 'target_region'])
         return data
+
+
+def _report_failures(failed: dict, failures: t.Optional[dict]) -> None:
+    """Raise TargetExtractionError for the failed targets, or record them in ``failures`` when given."""
+    if not failed:
+        return
+    if failures is None:
+        raise TargetExtractionError(failed)
+    for target, reason in failed.items():
+        log.warning(f"Skipping target {target}: {reason}")
+    failures.update(failed)
 
 
 def _spliced_windows(gene_name: str, transcript: SplicedTranscript, min_length, step) -> list:

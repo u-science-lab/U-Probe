@@ -1,3 +1,4 @@
+import logging
 import re
 import time
 import typing as T
@@ -15,8 +16,8 @@ from .layout import compile_layout, expand_layout_candidates, validate_layout_re
 from .attributes import add_attributes
 from .hybridization import describe_conditions, legacy_formula_warnings
 from .gen.barcodes import quick_generate
-from .gen.fun import (GTF_RUN_FIELDS, RNA_SOURCES, TranscriptSelectionError, generate_target_seqs, read_gtf,
-                      validate_targets)
+from .gen.fun import (GTF_RUN_FIELDS, RNA_SOURCES, duplicate_gene_loci, gene_target_problems,
+                      generate_target_seqs, read_gtf, select_transcripts, validate_targets)
 from .gen.expression import PROBE_INDEX, probe_index_nodes
 from .gen.probe import construct_probes
 from .process import OPTIMIZER_STEPS, STEP_ORDER, post_process, step_enabled, validate_optimizer_settings
@@ -31,7 +32,7 @@ from .report.run_summary import SUMMARY_FILENAME, build_run_summary, save_tsv, w
 
 from .tools import build_genome, indexes_used
 from .genome_paths import genome_requirements, missing_genome_message
-from .utils import RepeatMask, get_logger
+from .utils import RepeatMask, fasta_lengths, get_logger, region_problem
 
 log = get_logger(__name__)
 
@@ -42,16 +43,30 @@ def _file_stem(name) -> str:
     return re.sub(r"[^\w.-]", "_", str(name)).lstrip(".") or "probes"
 
 
-class InvalidTargetsError(ValueError):
-    """Gene targets missing from the genome annotation, in a run that does not skip them."""
+NOT_IN_GTF = 'not a gene_name in the GTF'
 
-    def __init__(self, targets):
+
+class InvalidTargetsError(ValueError):
+    """Targets that cannot be extracted from the genome, in a run that does not skip them.
+
+    Gene targets missing from the annotation and, with ``reasons`` ({target: reason}), genes
+    and regions the FASTA cannot give: a sequence it lacks, coordinates past its end, a
+    region that is not chrom:start-end.
+    """
+
+    def __init__(self, targets, reasons=None):
         self.targets = list(targets)
-        super().__init__(
-            f"{len(self.targets)} target(s) not found in the genome annotation: {', '.join(self.targets)}. "
-            "Targets are matched against the GTF gene_name, case-sensitively (uprobe validate --check-targets "
-            "suggests the closest names). Fix them, or pass --continue-invalid (Python API: "
-            "continue_on_invalid_targets=True) to skip them and design the other targets.")
+        self.reasons = dict(reasons or {})
+        remedy = ("Fix them, or pass --continue-invalid (Python API: continue_on_invalid_targets=True) to skip "
+                  "them and design the other targets.")
+        if not self.reasons:
+            super().__init__(
+                f"{len(self.targets)} target(s) not found in the genome annotation: {', '.join(self.targets)}. "
+                "Targets are matched against the GTF gene_name, case-sensitively (uprobe validate --check-targets "
+                f"suggests the closest names). {remedy}")
+        else:
+            listed = '; '.join(f"{target} ({self.reasons.get(target, NOT_IN_GTF)})" for target in self.targets)
+            super().__init__(f"{len(self.targets)} invalid target(s): {listed}. {remedy}")
 
 
 class UProbeAPI:
@@ -188,11 +203,17 @@ class UProbeAPI:
         return barcodes
 
     def validate_targets(self, continue_on_invalid: bool = False) -> bool:
-        """Look the gene targets up in the GTF; keep only the valid ones in the protocol.
+        """Check the targets against the reference; keep only the valid ones in the protocol.
 
-        A target that is not a GTF gene_name stops the run with InvalidTargetsError,
-        unless ``continue_on_invalid`` (``uprobe run --continue-invalid``): then
-        invalid targets are skipped and recorded in ``target_validation``.
+        Gene targets (source mRNA, exon, CDS, UTR) are looked up in the GTF by gene_name; their
+        sequences must be in the FASTA and their features within them. Region targets
+        (source genome) must read chrom:start-end, on a sequence of the FASTA and within it.
+        An invalid target stops the run with InvalidTargetsError, unless
+        ``continue_on_invalid`` (``uprobe run --continue-invalid``): then invalid targets are
+        skipped and recorded in ``target_validation`` ({'valid', 'invalid', 'reasons'}).
+        ``extracts.target_region.transcripts`` is checked against the valid gene targets
+        (TranscriptSelectionError: a protocol error, which stops the run either way), and a
+        gene_name that the GTF gives to several genes is reported (``duplicate_gene_names``).
         Returns False when no target remains.
         """
         genome_targets, direct_targets = self._parse_targets()
@@ -201,20 +222,39 @@ class UProbeAPI:
             raise ValueError("No targets specified in the protocol.")
 
         log.info("Validating targets...")
-
+        self._skip_failed_targets = continue_on_invalid
+        self.duplicate_gene_names = {}
+        region = (self.protocol.get('extracts') or {}).get('target_region') or {}
+        source = region.get('source', 'genome')
+        fasta = (self.genome or {}).get('fasta')
         valid_genome_targets = []
         invalid_list = []
-        if genome_targets:
+        reasons = {}
+        if genome_targets and source == 'genome':
+            lengths = fasta_lengths(fasta)
+            reasons = {target: problem for target in genome_targets
+                       for problem in [region_problem(target, lengths)] if problem}
+            valid_genome_targets = [target for target in genome_targets if target not in reasons]
+            invalid_list = [target for target in genome_targets if target in reasons]
+        elif genome_targets:
             gtf_path = Path(self.genome['gtf'])
             _, valid_list, invalid_list = validate_targets(genome_targets, gtf_path, DTF_NAME_FIX=True,
                                                            df_gtf=self._gtf_table())
-            valid_genome_targets = valid_list
-        self.target_validation = {'valid': valid_genome_targets + list(direct_targets), 'invalid': invalid_list}
+            if fasta and source in RNA_SOURCES:
+                reasons = gene_target_problems(self._gtf_table(), valid_list, fasta)
+            valid_genome_targets = [target for target in valid_list if target not in reasons]
+            invalid_list = [target for target in genome_targets if target in invalid_list or target in reasons]
+        self.target_validation = {'valid': valid_genome_targets + list(direct_targets), 'invalid': invalid_list,
+                                  'reasons': reasons}
         if invalid_list and not continue_on_invalid:
-            raise InvalidTargetsError(invalid_list)
+            raise InvalidTargetsError(invalid_list, reasons)
         if invalid_list:
-            log.warning(f"Skipping {len(invalid_list)} target(s) not found in the genome annotation "
-                        f"(--continue-invalid): {', '.join(invalid_list)}")
+            listed = ', '.join(f"{target} ({reasons[target]})" if target in reasons else target
+                               for target in invalid_list)
+            what = "invalid target(s)" if reasons else "target(s) not found in the genome annotation"
+            log.warning(f"Skipping {len(invalid_list)} {what} (--continue-invalid): {listed}")
+        if valid_genome_targets and source in RNA_SOURCES:
+            self._check_gene_targets(valid_genome_targets, region.get('transcripts', 'all'))
 
         # Reconstruct targets for protocol
         new_targets = []
@@ -227,6 +267,35 @@ class UProbeAPI:
             return False
         log.info(f"Target validation successful. Valid: {len(valid_genome_targets)} genome targets, {len(direct_targets)} custom sequences.")
         return True
+
+    def _check_gene_targets(self, targets, transcripts) -> None:
+        """Warn about gene names shared by several genes; raise TranscriptSelectionError for
+        a transcripts option that does not fit the targets, before any index is built."""
+        gtf = self._gtf_table()
+        self.duplicate_gene_names = duplicate_gene_loci(gtf, targets)
+        for target, loci in self.duplicate_gene_names.items():
+            log.warning(f"{target}: the GTF gives this gene_name to {len(loci)} genes or loci, which are "
+                        f"extracted together as one target: {'; '.join(loci)}")
+        if transcripts != 'all' and 'transcript_id' in gtf.columns:
+            selection_log = logging.getLogger('uprobe.core.gen.fun')
+            level = selection_log.level
+            selection_log.setLevel(logging.WARNING)  # the choices are logged when the windows are extracted
+            try:
+                select_transcripts(gtf, targets, transcripts)
+            finally:
+                selection_log.setLevel(level)
+
+    def _skip_failed(self, failures: dict) -> None:
+        """Record targets that could not be extracted as invalid (--continue-invalid) and drop them."""
+        genome_targets, direct_targets = self._parse_targets()
+        validation = getattr(self, 'target_validation', None) or {
+            'valid': genome_targets + list(direct_targets), 'invalid': [], 'reasons': {}}
+        validation['valid'] = [target for target in validation['valid'] if target not in failures]
+        validation['invalid'] = list(validation['invalid']) + [t for t in failures if t not in validation['invalid']]
+        validation['reasons'] = {**validation.get('reasons', {}), **failures}
+        self.target_validation = validation
+        self.protocol['targets'] = ([target for target in genome_targets if target not in failures]
+                                    + [{name: seq} for name, seq in direct_targets.items()])
 
     def generate_target_seqs(self) -> pd.DataFrame:
         log.info("Generating target region sequences...")
@@ -245,28 +314,32 @@ class UProbeAPI:
             # A missing or malformed mask file is a protocol error: it fails the run with its message.
             mask = (RepeatMask(extract_params['mask'])
                     if extract_params.get('mask') and extract_params['source'] == 'genome' else None)
-            try:
-                df_genome = generate_target_seqs(
-                    source=extract_params['source'],
-                    targets=genome_targets,
-                    fasta_path=self.genome['fasta'],
-                    gtf_path=self.genome['gtf'],
-                    min_length=extraction_length,
-                    step=step,
-                    transcripts=extract_params.get('transcripts', 'all'),
-                    masked=extract_params.get('masked', 'keep'),
-                    mask=mask,
-                    df_gtf=self._gtf_table() if extract_params['source'] in RNA_SOURCES else None,
-                )
-                self.transcripts_used = df_genome.attrs.get('transcripts') or {}
-                if not df_genome.empty:
-                    dfs.append(df_genome)
-                else:
-                    log.warning("No sequences generated for genome targets.")
-            except TranscriptSelectionError:
-                raise  # a protocol error: the run fails with its message
-            except Exception as e:
-                log.error(f"Failed to generate sequences for genome targets: {e}")  
+            # A target that cannot be read fails the run with its name and reason
+            # (TargetExtractionError); with --continue-invalid it is skipped as an invalid target.
+            # Errors used to be logged and swallowed here, which dropped every gene / region target.
+            failures = {} if getattr(self, '_skip_failed_targets', False) else None
+            df_genome = generate_target_seqs(
+                source=extract_params['source'],
+                targets=genome_targets,
+                fasta_path=self.genome['fasta'],
+                gtf_path=self.genome['gtf'],
+                min_length=extraction_length,
+                step=step,
+                transcripts=extract_params.get('transcripts', 'all'),
+                masked=extract_params.get('masked', 'keep'),
+                mask=mask,
+                df_gtf=self._gtf_table() if extract_params['source'] in RNA_SOURCES else None,
+                failures=failures,
+            )
+            if failures:
+                self._skip_failed(failures)
+            self.transcripts_used = {target: entry for target, entry in
+                                     (df_genome.attrs.get('transcripts') or {}).items()
+                                     if target not in (failures or {})}
+            if not df_genome.empty:
+                dfs.append(df_genome)
+            else:
+                log.warning("No sequences generated for genome targets.")
         # 2. Process Direct Targets
         if direct_targets:
             log.info(f"Processing {len(direct_targets)} custom sequence targets...")
@@ -540,6 +613,8 @@ class UProbeAPI:
         run = {'started': datetime.now().astimezone(), 'step': 'normalize_protocol'}
         self.summary = None
         self.target_validation = None
+        self.duplicate_gene_names = {}
+        self._skip_failed_targets = continue_on_invalid_targets
         try:
             result = self._run_workflow(run, raw_csv, continue_on_invalid_targets, threads, skip_target_validation)
         except Exception as error:
@@ -561,11 +636,10 @@ class UProbeAPI:
         from uprobe.core.cli import _validate_and_normalize_protocol
         self.protocol = _validate_and_normalize_protocol(self.protocol, self.genome)
     
-        # 1. Validate Targets (RNA), before the indexes are built: a misspelled
+        # 1. Validate Targets (genes and regions), before the indexes are built: a misspelled
         # target stops the run at once, unless continue_on_invalid_targets skips it.
         run['step'] = 'validate_targets'
-        source = self.protocol['extracts']['target_region']['source']
-        if source != 'genome' and not skip_target_validation:
+        if not skip_target_validation:
             if not self.validate_targets(continue_on_invalid=continue_on_invalid_targets):
                 log.error("Workflow halted due to target validation failure.")
                 run['status'] = 'no_valid_targets'
@@ -634,6 +708,7 @@ class UProbeAPI:
         """Write summary.json; failing to summarize never fails the run itself."""
         run['finished'] = datetime.now().astimezone()
         run['target_validation'] = getattr(self, 'target_validation', None)
+        run['duplicate_gene_names'] = getattr(self, 'duplicate_gene_names', None)
         genome = getattr(self, 'genome', None)
         run['genome_source'] = genome.get('source') if isinstance(genome, dict) else None
         try:

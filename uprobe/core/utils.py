@@ -107,6 +107,32 @@ def parse_region(region: str) -> t.Tuple[str, int, int]:
     return chrom, start, end
 
 
+def region_problem(region: str, lengths: t.Mapping[str, int]) -> t.Optional[str]:
+    """Why a region target cannot be extracted, or None: ``lengths`` maps the FASTA's sequences to their lengths.
+
+    Not chrom:start-end, a start below 1 or after the end, a sequence the FASTA lacks, or a
+    start or end past the end of its sequence (pyfaidx would clip such a region without a word).
+    """
+    try:
+        chrom, start, end = parse_region(region)
+    except ValueError as exc:
+        return str(exc)
+    if chrom not in lengths:
+        shown = ', '.join(list(lengths)[:5]) + (', ...' if len(lengths) > 5 else '')
+        return f"sequence {chrom!r} is not in the FASTA (its sequences: {shown})"
+    if start > lengths[chrom]:
+        return f"region {region!r} starts at {start}, after the end of {chrom} ({lengths[chrom]} bp)"
+    if end > lengths[chrom]:
+        return f"region {region!r} ends at {end}, after the end of {chrom} ({lengths[chrom]} bp)"
+    return None
+
+
+def fasta_lengths(fasta_path) -> t.Dict[str, int]:
+    """{sequence name: length} of a FASTA, from its index."""
+    with Fasta(str(fasta_path)) as fa:
+        return {name: len(fa[name]) for name in fa.keys()}
+
+
 # extracts.target_region.masked: what source: genome does with repeat-masked windows.
 MASKED_OPTIONS = ('keep', 'drop')
 
@@ -195,11 +221,17 @@ def extract_fasta(fasta_path, target, min_length, overlap=None, step=None, maske
     OligoMiner mines a repeat-masked genome; the others keep the probe_id
     they have with ``masked='keep'``. ``mask`` (a RepeatMask) adds the bases it
     marks to the masked ones, for ``masked='drop'``, so an unmasked genome can be used.
+    A region on a sequence the FASTA lacks, or past the end of its sequence, raises
+    ValueError (region_problem): it is never clipped.
     """
     if masked not in MASKED_OPTIONS:
         raise ValueError(f"masked must be one of {', '.join(MASKED_OPTIONS)}, got {masked!r}")
     chrom, start, end = parse_region(target)
     with Fasta(str(fasta_path)) as fa:
+        names = list(fa.keys())
+        problem = region_problem(target, {name: len(fa[name]) if name == chrom else 0 for name in names})
+        if problem:
+            raise ValueError(problem)
         raw = fa[chrom][start - 1:end].seq
     seq = raw.upper()
     prefix = masked_prefix(raw) if masked == 'drop' else None
