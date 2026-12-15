@@ -26,6 +26,8 @@ the comparison `tools/real_genome_compare.py`.
 | double_hyb_rca | GAPDH | no probe on either side (exit 3) | 64 s | 6.2 s |
 | smfish_stellaris, 20 genes | see script | byte-identical, 697 rows | 133 s, 3.1 GB | 18.9 s, 0.95 GB |
 | oligopaint | chr19:10000001-10050000 | byte-identical, 650 rows | 158 s, 3.8 GB | 73.8 s, 3.6 GB |
+| seqfish_plus | LMNB1, TOP2A, MKI67, EGFR | byte-identical, 96 rows | 67 s, 3.1 GB | 5.6 s, 0.57 GB |
+| double_hyb_rca | LMNB1, TOP2A, MKI67, EGFR | byte-identical, 75 rows | 65 s, 3.0 GB | 7.2 s, 0.82 GB |
 
 Times are wall-clock for the whole process, indexes already built.
 
@@ -40,9 +42,12 @@ What this run found (an earlier run of the same day, compiler commit c0bca1c):
   differed from Python by one ulp on x86-64; with plain arithmetic the table is
   byte-identical. The kernel now selects by architecture (`UPL_TM_FMA` overrides).
 
-Not covered: seqfish_plus and double_hyb_rca give no probe for GAPDH on either side
-(their off-target filters remove every candidate of a gene with pseudogene copies), so
-their tables are compared on the synthetic reference only (`work_seqfish_plus`,
-`work_double_hyb_rca`); the fold column was therefore not compared with the two
-different ViennaRNA versions of this environment; mouse genome; `--raw` tables;
-genome-wide Jellyfish tables; the UPL profile.
+The last two rows are a second job (`tools/real_genome_parity2.sbatch`): the two templates
+give no probe for GAPDH on either side (their off-target filters remove every candidate of
+a gene with pseudogene copies), so they were run on four genes without such copies, with
+generated readouts and barcodes in place of the `N` placeholders. The `fold_score` column
+of double_hyb_rca is identical although Python used ViennaRNA 2.7.0 and the compiler
+RNAfold 2.5.1.
+
+Not covered: the mouse genome; `--raw` tables; genome-wide Jellyfish tables; the UPL
+profile; other target sets.
