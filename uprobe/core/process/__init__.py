@@ -111,6 +111,31 @@ def sort_table(df: pd.DataFrame,
     return df.sort_values(by=[key for key, _ in valid], ascending=[direction for _, direction in valid],
                           kind='stable')
 
+def normalize_transcript_names(df: pd.DataFrame) -> pd.DataFrame:
+    """transcript_names (or transcript_name) in its one format: a list of names sorted as text.
+
+    The windows carry lists; remove_overlap joins them as 'T1, T2' to compare and merge them.
+    Every table that is written holds sorted lists again (a JSON list in the TSV, 'T1; T2' in
+    the .xlsx), ['custom'] for a literal sequence. A missing cell stays missing.
+    """
+    column = next((c for c in ('transcript_name', 'transcript_names') if c in df.columns), None)
+    if column is None or df.empty:
+        return df
+
+    def names(value):
+        if isinstance(value, str):
+            return sorted(set(_split_names(value)))
+        if isinstance(value, (list, tuple, set)):
+            return sorted(set(str(name) for name in value))
+        return value
+
+    attrs = dict(df.attrs)
+    df = df.copy()
+    df[column] = pd.Series([names(value) for value in df[column]], index=df.index, dtype=object)
+    df.attrs.update(attrs)
+    return df
+
+
 def _split_names(value) -> list:
     """Transcript names of a 'T1, T2' cell."""
     if not isinstance(value, str):
@@ -443,7 +468,7 @@ def post_process(df: pd.DataFrame,
     if 'summary' in processes and processes['summary']:
         logger.info("Summary configuration found - will be processed during report generation")
     # Identical oligos that bind several sites of a target (oligo_sites.py): those of the final table, once each.
-    df = oligo_sites.settle(df)
+    df = normalize_transcript_names(oligo_sites.settle(df))
     df.attrs['post_process_stages'] = stages
     df.attrs['post_process_target_counts'] = target_counts
     if pool_report is not None:

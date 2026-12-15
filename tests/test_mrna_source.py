@@ -429,7 +429,7 @@ def test_summary_reports_the_transcripts_of_each_target(annotation, tmp_path):
         'P': {'selection': 'mane', 'chosen_by': 'MANE_Select', 'ids': ['ENSTP1']},
         'M': {'selection': 'mane', 'chosen_by': 'Ensembl_canonical', 'ids': ['ENSTM3']}}
     table = pd.read_csv(tmp_path / 'out' / summary['output_files']['tsv'], sep='\t')
-    assert set(table.transcript_names) == {'ENSTP1', 'ENSTM3'}
+    assert set(table.transcript_names) == {'["ENSTP1"]', '["ENSTM3"]'}
 
 
 def test_a_run_parses_the_gtf_once(annotation, tmp_path, monkeypatch):

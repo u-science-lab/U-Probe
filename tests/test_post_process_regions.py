@@ -206,10 +206,10 @@ def test_remove_overlap_compares_alternative_exon_entries(tmp_path, location_int
     assert sorted(result.loc[result['target'] == 'G', 'target_start'])[:3] == \
         ([1, 41, 81] if location_interval == 0 else [1, 51, 101])
     # A site in two entries is kept once and lists the transcripts of both.
-    for target, transcripts in (('G', 'T1, T2'), ('H', 'T3, T4')):
+    for target, transcripts in (('G', ['T1', 'T2']), ('H', ['T3', 'T4'])):
         first = result[(result['target'] == target) & (result['target_start'] == 1)]
         assert first['transcript_names'].tolist() == [transcripts] and first['n_trans'].tolist() == [2]
     # Model positions 151-200 lie only in T1's exon 101-300.
     only_t1 = result[(result['target'] == 'G') & (result['target_start'] > 150) & (result['target_end'] <= 200)]
-    assert len(only_t1) == 1 and only_t1['transcript_names'].tolist() == ['T1']
+    assert len(only_t1) == 1 and only_t1['transcript_names'].tolist() == [['T1']]
     assert only_t1['n_trans'].tolist() == [1]

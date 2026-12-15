@@ -169,7 +169,7 @@ def isoform_coverage(
     report = {}
     for target in dict.fromkeys([*groups, *(protocol.get('targets') or []), *universe]):
         rows = df.iloc[groups.get(target, [])]
-        if raw_source or (len(rows) and transcript_column and rows[transcript_column].eq('custom').all()):
+        if raw_source or (len(rows) and transcript_column and rows[transcript_column].map(lambda names: names in ('custom', ['custom'])).all()):
             report[str(target)] = {'status': 'not_applicable', 'reason': 'no transcript definition'}
             continue
         transcripts = universe.get(target)

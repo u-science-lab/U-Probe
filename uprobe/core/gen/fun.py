@@ -120,6 +120,8 @@ UTR_TYPES = ('UTR', 'five_prime_utr', 'three_prime_utr')
 #   start/end         the window on these segments joined, so on its segment
 #                     for a window within one, as for the other windows
 #   transcript_names  the transcript; n_trans 1
+# transcript_names is a list of transcript ids sorted as text in every table
+# (process.normalize_transcript_names), written as a JSON list in the TSV.
 # transcripts: all (the merged exon model), several transcripts of a target,
 # and source UTR keep one window per segment.
 SPLICED_SOURCES = ('exon', 'CDS', 'mRNA')
@@ -302,7 +304,7 @@ def extract_exons_rca(df_gtf: pd.DataFrame, fa: Fasta,
             as_index=False
         ).agg(
             count=('transcript_name', 'count'),  
-            transcript_name=('transcript_name', lambda x: list(set(x))) 
+            transcript_name=('transcript_name', lambda x: sorted(set(x)))
         )
         for idx, row in exon_cnts.iterrows():
             chr_, start, end, strand, trans_name = str(row['chr']), row['start'], row['end'], row['strand'], row['transcript_name']
@@ -386,7 +388,7 @@ def change_chrom_name(chrom):
     
 Interval = t.Tuple[str, int, int, str]  # (chrom, start, end, strand), 1-based inclusive
 Exon = t.Tuple[str, str, str, int, Interval]  # (type, name, seq, n_trans, interval)
-Utr = t.Tuple[str, str, str, int, Interval]  # (type, name, seq, n_trans, interval)
+Utr = t.Tuple[str, str, str, int, Interval, t.List[str]]  # (type, name, seq, n_trans, interval, transcripts)
 
 
 def segment_offsets(intervals: t.Iterable[Interval]) -> t.Dict[Interval, int]:
@@ -443,7 +445,7 @@ def extract_gene_features(df_gtf: pd.DataFrame, fa: Fasta,
             as_index=False
         ).agg(
             count=('transcript_name', 'count'),  
-            transcript_name=('transcript_name', lambda x: list(set(x))) 
+            transcript_name=('transcript_name', lambda x: sorted(set(x)))
         ) if df_exons.shape[0] else df_exons
         for idx, row in df_exons.iterrows():
             chr_, start, end, strand = str(row['chr']), row['start'], row['end'], row['strand']
@@ -468,6 +470,9 @@ def extract_gene_features(df_gtf: pd.DataFrame, fa: Fasta,
         if df_utrs.shape[0] == 0:
             log.warning(_no_segment_message(gene, 'UTR', segments, min_length))
         if df_utrs.shape[0] > 0:
+            # One entry per UTR line of the GTF, in file order: a UTR that several transcripts
+            # share is tiled once per transcript, each tile naming the transcript of its line.
+            utr_transcripts = df_utrs['info'].str.extract(r'transcript_id\s+"([^"]+)"')[0]
             for idx, row in df_utrs.iterrows():
                 chr_, start, end, strand = str(row['chr']), row['start'], row['end'], row['strand']
                 name = f"{gene}_{start}_{end}"
@@ -489,7 +494,9 @@ def extract_gene_features(df_gtf: pd.DataFrame, fa: Fasta,
                     utr_type = "3'UTR" if strand == '+' else "5'UTR"
                 else:
                     utr_type = "unknown_UTR"
-                gene_features[gene].append((utr_type, name, seq, n_trans, (str(row['chr']), start, end, strand)))
+                transcript = utr_transcripts.loc[idx]
+                gene_features[gene].append((utr_type, name, seq, n_trans, (str(row['chr']), start, end, strand),
+                                            [transcript] if isinstance(transcript, str) else []))
     return gene_features
 
 def extract_trans_seqs(gtf_path, fa_path, output_fa_path):
@@ -691,8 +698,7 @@ def _rna_windows(source, info, min_length, step, spliced=None, order=None) -> pd
             offsets = segment_offsets(utr[4] for utr in utr_list)
             n = 1
             for j, utr_data in enumerate(utr_list, start=1):
-                utr_type, utr_name, seq, n_trans, interval = utr_data
-                trans_name = []
+                utr_type, utr_name, seq, n_trans, interval, trans_name = utr_data
                 # extract target region seqs
                 for i, window_end, tem in iter_target_windows(seq, min_length, step):
                     start = i + 1

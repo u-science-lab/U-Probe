@@ -286,7 +286,7 @@ class UProbeAPI:
                  df_direct['start'] = df_direct['sub_region'].apply(lambda x: int(x.split('-')[0]))
                  df_direct['end'] = df_direct['sub_region'].apply(lambda x: int(x.split('-')[1]))
                  # Add placeholders for genome-specific columns
-                 df_direct['transcript_names'] = 'custom'
+                 df_direct['transcript_names'] = [['custom'] for _ in range(len(df_direct))]
                  df_direct['n_trans'] = 1
                  df_direct['exon_name'] = '.' 
             if not df_direct.empty:
