@@ -23,6 +23,24 @@ to reproduce to replace each program.
 | `mapped_genes(method: local)` | `bowtie2 -x INDEX -U - --no-hd -k 100 --very-sensitive-local [--norc\|--nofw] -p T` | `bowtie2_transcript/<stem>` |
 | `mapped_sites` | the same, both strands | `bowtie2_genome/<stem>` |
 | `kmer_count(k:, strand:)` | `jellyfish query INDEX -s /dev/stdin` | `jf_genome/<stem>.k<K>.jf` (canonical, `strand: both`) or `.k<K>.stranded.jf` |
+| `kmer_count(k:, strand:, scope: locus)` | `jellyfish count -m K -s SIZE -t T [-C] --if locus_kmers.fa -o locus_kmers.jf FASTA`, then the query above on `locus_kmers.jf` | none (temporary) |
+
+`scope: locus` is 0.7.0 `locus_only: true` (`attributes/__init__.py`, `locus_kmer_index`):
+`locus_kmers.fa` lists every distinct candidate sequence of at least K bases and its reverse
+complement (records `>i` and `>ir`, in table order; both strands because a stranded index holds
+a k-mer as written on the forward strand); `SIZE` is max(1000000, 2 x the k-mers listed);
+`-C` for `strand: both`. Jellyfish reads the listed k-mers first and counts only those over
+the whole FASTA, so a listed k-mer has the count of the genome-wide index (0 when the genome
+lacks it) and the two scopes give the same column; they share the cache of counts within a
+run. One pass over the FASTA per evaluation of the measurement (once for a protocol whose
+candidates are all measured before the first filter; the second pass of `--raw` counts again).
+The files are written to `.upl-locus-kmers-<pid>-<n>/` under the output directory of the run
+(the system's temporary directory when the library is called without one) and removed after
+the query, also when it fails. The counts do not depend on `--threads` (`-t` only). A per-attribute
+`size` of the YAML is not carried (0.7.0 passes it as `-s`; the counts do not depend on it).
+The lock file lists the search under `backends` with `program: jellyfish`, its `version`,
+`index: {index: "jellyfish:<K>[:stranded]:locus", scope: "locus", command, path: null,
+built_from: {fasta}}`.
 
 `strand: sense` is `--norc`, `antisense` `--nofw`; for `kmer_count`, `antisense` asks the
 stranded index for the reverse complement. `-p` comes from `--threads`.
@@ -34,7 +52,22 @@ Root: `index_dir` of the registry entry, else the directory of the FASTA; an ent
 `uprobe-upl reference build NAME --genomes FILE [--index bowtie,bowtie2,bowtie2-genome,
 jellyfish[:K[:stranded]]] [--protocol FILE.upl]` writes `transcript.fa` and runs
 `bowtie-build` / `bowtie2-build` / `jellyfish count -m K [-C]`. A complete index is left
-alone. Checked on the synthetic reference: `transcript.fa` and the Bowtie / Bowtie 2 index
+alone.
+
+Building during `run`. A YAML protocol run with the `uprobe` profile (the default for YAML)
+builds a missing index the plan needs before the first measurement, as `uprobe run` does: the
+same command, the same place and layout (so that 0.7.0 finds and reuses it), one log line
+before (`building the bowtie2 index of the genome of reference ... (missing): PATH`) and one
+after. `run --build-missing` asks for the same in UPL mode or with `--profile upl`; without
+it a missing index is `E0751`, which names the `reference build` command. An index under
+`indexes:` is never built. Every build (here and in `reference build`) holds
+`.<name>.build.lock` next to the index (created exclusively, holding the process id; a lock
+whose process no longer runs on the machine is taken over) and writes under the temporary
+name `.<name>.<pid>.tmp*`, renamed when the builder succeeds: a second run that needs the same
+index waits and then uses it, and an interrupted build leaves nothing a later run would read
+as an index. 0.7.0 guards neither (PB-37). Not as 0.7.0: `align_index` and `jellyfish` of
+the registry entry are not consulted (0.7.0 refuses an attribute whose aligner the entry
+does not enable; here the index is built). Checked on the synthetic reference: `transcript.fa` and the Bowtie / Bowtie 2 index
 files are byte-identical to those 0.7.0 builds; 0.7.0 runs all 97 protocols on indexes built
 here without rebuilding or adding a file, and gives its golden tables; this compiler gives
 identical tables on indexes built by 0.7.0.

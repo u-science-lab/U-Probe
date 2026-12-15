@@ -167,6 +167,8 @@ fn uprobe_table(path: &Path, env: &Env, raw: bool) -> Result<Option<String>, Str
         target_spans: &spans,
         threads: env.threads,
         raw,
+        // As the command line sets it for the `uprobe` profile.
+        build_missing: true,
         ..upl_exec::Options::default()
     };
     let outcome = upl_exec::run(&plan, &options).map_err(|d| {

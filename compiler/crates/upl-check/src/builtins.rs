@@ -574,6 +574,9 @@ pub static BUILTINS: &[Sig] = &[
             S,
             def("k", LEN, "35 nt").within(1.0, INF),
             def("strand", Ty::Enum(&["both", "sense", "antisense"]), "both"),
+            // `genome` (when absent): the genome-wide index. `locus`: only the k-mers of the
+            // candidates are counted, in one pass over the FASTA (0.7.0 `locus_only: true`).
+            opt("scope", Ty::Enum(&["genome", "locus"])),
         ],
     ),
     sig(

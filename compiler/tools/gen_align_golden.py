@@ -512,6 +512,7 @@ def build_cases():
     optimiser_cases()
     template_cases()
     template_variants()
+    working_template_variants()
 
 
 def fold(target='target_region', temperature=None):
@@ -653,6 +654,41 @@ def template_variants():
     filters = protocol['post_process'].get('filters') or {}
     protocol['post_process'] = {'filters': {name: rule for name, rule in filters.items() if 'fold' in name}}
     CASES['fold_double_hyb_rca'] = (protocol, 'template double_hyb_rca.yaml with its fold filters only')
+
+
+# Sequences for the placeholders of two templates: made for this corpus by a seeded search (GC
+# 45-56 %, no run of three bases, no 4-nt self-complement, Hamming distance of at least half the
+# length to every other one and its reverse complement); not published readouts.
+READOUTS = ['ATCCAGCAACCAACG', 'TACCTCCACAGGATG', 'GGAGGAGGCATTATG', 'TCCTGAGTGCGTTCA', 'TTCCAAGAATGGCTG',
+            'TGCTATGCCGTTCAA', 'TGACTTACTCCGCAA', 'CCGCCTAATAGACGA', 'ACTACACCGATGATG', 'AGACAAGCACGCCAA',
+            'GGCAATGAGATGGTC', 'GCACTGCTAAGGCTA', 'TTGGCTTCAGGTATC', 'CCGTTCCGTGTTATG', 'GTTGTTATGTGTCGG',
+            'TGGATGTCGCAGATG', 'AAGTCGTAAGGAAGG', 'TCTGTGTTCAGGAGT', 'TCCTCATACCTTGTG', 'CAAGTGGTTAGTAGC',
+            'GCCTGCTGAATCGTA', 'GAAGCCAGTCTTGCT', 'GGTCCTTGCTATGAG', 'CGGACTAACGCTAAG']
+BARCODES = ['CGTCGTTCATTGCCTTG', 'GTTGCCGTCTCAGTTGT', 'ATAACTGGTCTCCGTTG', 'CGTGAGTTACTAAGGTC', 'ACTGGTGCTGACTGAAG',
+            'CGTAATGAAGTGCGAAC', 'CTAACACCGCCACCATT', 'TACCTGTCTACCTGTTG', 'TAAGCGGCGGTCTAAGT', 'TAGTCCAAGTCGTGTCC']
+
+
+def working_template_variants():
+    """seqfish_plus and double_hyb_rca with readouts / barcodes instead of the N placeholders and
+    targets that keep probes: as shipped, their off-target filters (target_mapped_genes <= 1;
+    n_mapped_genes and arm_mapped_genes without exempt_copies) leave one probe or none for a gene
+    with paralogs and pseudogenes (PARA1 here, GAPDH on GRCh38), so their tables were not compared.
+    No filter is changed."""
+    protocol, _ = copy.deepcopy(CASES['tpl_seqfish_plus'])
+    protocol['name'] = 'work_seqfish_plus'
+    protocol['targets'] = ['PARA1', 'UNIQ1', 'REP1', 'SHA1', 'ISO1', 'UNIQ2']
+    protocol['encoding'] = {gene: {'readouts': READOUTS[4 * i:4 * i + 4]}
+                            for i, gene in enumerate(protocol['targets'])}
+    CASES['work_seqfish_plus'] = (protocol, 'template seqfish_plus.yaml with readout sequences, six targets')
+
+    protocol, _ = copy.deepcopy(CASES['tpl_double_hyb_rca'])
+    protocol['name'] = 'work_double_hyb_rca'
+    protocol['targets'] = ['UNIQ1', 'REP1', 'SHA1', 'ISO1', 'UNIQ2']
+    protocol['encoding'] = {gene: {'barcode1': BARCODES[2 * i], 'barcode2': BARCODES[2 * i + 1]}
+                            for i, gene in enumerate(protocol['targets'])}
+    protocol['probes']['circle_probe']['parts']['part2']['template'] = '{barcode1}A{barcode2}'
+    protocol['probes']['amp_probe']['template'] = '{part2}A{part1}'
+    CASES['work_double_hyb_rca'] = (protocol, 'template double_hyb_rca.yaml with barcodes, five targets')
 
 
 def write_corpus():

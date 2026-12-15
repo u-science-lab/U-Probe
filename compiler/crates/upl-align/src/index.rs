@@ -444,6 +444,179 @@ fn run_quiet(mut command: std::process::Command, what: &str) -> Result<(), Align
     )))
 }
 
+/// Renames the files `<from>.*` of `dir` to `<to>.*` (`discard`: removes them instead).
+fn move_index(dir: &Path, from: &str, to: &str, discard: bool) -> Result<(), AlignError> {
+    let entries = std::fs::read_dir(dir).map_err(|e| AlignError::io(dir, e))?;
+    let mut names: Vec<String> = entries
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.starts_with(from))
+        .collect();
+    names.sort();
+    for name in names {
+        let old = dir.join(&name);
+        if discard {
+            let _ = std::fs::remove_file(&old);
+        } else {
+            let new = dir.join(format!("{to}{}", &name[from.len()..]));
+            std::fs::rename(&old, &new).map_err(|e| AlignError::io(&new, e))?;
+        }
+    }
+    Ok(())
+}
+
+/// The lock of an index being built: `.<name>.build.lock` next to it, holding the builder's
+/// process id; removed when the build ends, whatever its result.
+struct BuildLock(PathBuf);
+
+impl Drop for BuildLock {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+impl BuildLock {
+    /// `Ok(None)`: another process built the index while this one waited (`complete`).
+    /// The lock of a process that no longer runs on this machine is taken over.
+    fn acquire(index: &Path, complete: impl Fn() -> bool) -> Result<Option<BuildLock>, AlignError> {
+        use std::io::Write;
+        let name = index
+            .file_name()
+            .map_or(String::new(), |n| n.to_string_lossy().into_owned());
+        let lock = index.with_file_name(format!(".{name}.build.lock"));
+        let mut announced = false;
+        loop {
+            match std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&lock)
+            {
+                Ok(mut file) => {
+                    let _ = writeln!(file, "{}", std::process::id());
+                    if complete() {
+                        // Finished by another process between the caller's check and the lock.
+                        drop(BuildLock(lock));
+                        return Ok(None);
+                    }
+                    return Ok(Some(BuildLock(lock)));
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                    if complete() && !lock.exists() {
+                        return Ok(None);
+                    }
+                    let holder = std::fs::read_to_string(&lock)
+                        .ok()
+                        .and_then(|t| t.trim().parse::<u32>().ok());
+                    if holder.is_some_and(|pid| !process_runs(pid)) {
+                        let _ = std::fs::remove_file(&lock);
+                        continue;
+                    }
+                    if !announced {
+                        eprintln!(
+                            "waiting for another process to finish building {} (lock {})",
+                            index.display(),
+                            lock.display()
+                        );
+                        announced = true;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(500));
+                }
+                Err(e) => return Err(AlignError::io(&lock, e)),
+            }
+        }
+    }
+}
+
+/// Whether a process of this machine still runs (`kill -0`); `true` when that cannot be told.
+fn process_runs(pid: u32) -> bool {
+    if pid == std::process::id() {
+        return true;
+    }
+    if !cfg!(unix) {
+        return true;
+    }
+    std::process::Command::new("kill")
+        .args(["-0", &pid.to_string()])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map_or(true, |s| s.success())
+}
+
+/// A temporary Jellyfish index of only the k-mers of `sequences`, counted over the whole
+/// FASTA in one pass, as 0.7.0 `locus_kmer_index` builds it for `locus_only: true`:
+/// `dir/locus_kmers.fa` lists every distinct sequence of at least `k` bases and its reverse
+/// complement (`>i`, `>ir`), then `jellyfish count -m K -s SIZE -t N [-C] --if
+/// locus_kmers.fa -o locus_kmers.jf FASTA` with `SIZE` = max(1000000, 2 x listed k-mers).
+/// A listed k-mer the FASTA lacks has count 0. The counts do not depend on `threads`.
+pub fn locus_index(
+    fasta: &Path,
+    sequences: &[&[u8]],
+    k: u32,
+    canonical: bool,
+    tools: &Tools,
+    threads: usize,
+    dir: &Path,
+) -> Result<PathBuf, AlignError> {
+    use std::io::Write;
+    let program = tools.require("jellyfish", "`kmer_count(scope: locus)`")?;
+    std::fs::create_dir_all(dir).map_err(|e| AlignError::io(dir, e))?;
+    let listed = dir.join("locus_kmers.fa");
+    let index = dir.join("locus_kmers.jf");
+    let mut kmers = 0u64;
+    {
+        let file = std::fs::File::create(&listed).map_err(|e| AlignError::io(&listed, e))?;
+        let mut out = std::io::BufWriter::with_capacity(1 << 20, file);
+        let mut seen: std::collections::HashSet<&[u8]> = std::collections::HashSet::new();
+        let mut i = 0usize;
+        let mut write = |seq: &[u8]| -> std::io::Result<()> {
+            writeln!(out, ">{i}")?;
+            out.write_all(seq)?;
+            writeln!(out, "\n>{i}r")?;
+            out.write_all(&crate::reverse_complement(seq))?;
+            out.write_all(b"\n")?;
+            i += 1;
+            Ok(())
+        };
+        for seq in sequences {
+            if seq.len() >= k as usize && seen.insert(seq) {
+                kmers += 2 * (seq.len() - k as usize + 1) as u64;
+                write(seq).map_err(|e| AlignError::io(&listed, e))?;
+            }
+        }
+        out.flush().map_err(|e| AlignError::io(&listed, e))?;
+    }
+    let size = kmers.saturating_mul(2).max(1_000_000).to_string();
+    let mut command = tools.command(&program);
+    command.args([
+        "count",
+        "-m",
+        &k.to_string(),
+        "-s",
+        &size,
+        "-t",
+        &threads.max(1).to_string(),
+    ]);
+    if canonical {
+        command.arg("-C");
+    }
+    command
+        .arg("--if")
+        .arg(&listed)
+        .arg("-o")
+        .arg(&index)
+        .arg(fasta);
+    run_quiet(command, "jellyfish count --if")?;
+    if !nonempty(&index) {
+        return Err(AlignError::failed(format!(
+            "jellyfish count --if left no index at {}",
+            index.display()
+        )));
+    }
+    Ok(index)
+}
+
 /// Writes `transcript.fa` under a temporary name and renames it: a failed extraction leaves
 /// no file behind.
 pub fn ensure_transcript_fasta(
@@ -525,10 +698,28 @@ pub fn build(
     let version = tools.version(builder).unwrap_or_default();
     let dir = path.parent().unwrap_or(Path::new(".")).to_path_buf();
     std::fs::create_dir_all(&dir).map_err(|e| AlignError::io(&dir, e))?;
+    // One builder per index: a second process waits, then finds the index complete.
+    let Some(_lock) = BuildLock::acquire(&path, || files(kind, &path).is_some())? else {
+        return Ok(done(false, None));
+    };
     let threads = threads.max(1).to_string();
     let mut transcripts = None;
     let fasta_id = FileId::of(&reference.fasta)?;
     let mut gtf_id = None;
+    // The record is written before the index gets its name: a run that finds the index
+    // complete finds the record too.
+    let write_stamp = |gtf_id: &Option<FileId>| -> Result<(), AlignError> {
+        let stamp = serde_json::json!({
+            "built_by": format!("uprobe-upl {}", env!("CARGO_PKG_VERSION")),
+            "program": builder,
+            "version": version,
+            "fasta": fasta_id.json(),
+            "gtf": gtf_id.as_ref().map(FileId::json),
+        });
+        let stamp_file = stamp_path(&path);
+        std::fs::write(&stamp_file, format!("{stamp:#}\n"))
+            .map_err(|e| AlignError::io(&stamp_file, e))
+    };
     match kind {
         Kind::BowtieTranscript | Kind::Bowtie2Transcript | Kind::Bowtie2Genome => {
             let source = if kind == Kind::Bowtie2Genome {
@@ -541,13 +732,27 @@ pub fn build(
                 }
                 source
             };
+            // Built under a temporary prefix and renamed: an interrupted build leaves no
+            // file that a later run (or a concurrent one) would read as an index.
+            let name = path
+                .file_name()
+                .map_or(String::new(), |n| n.to_string_lossy().into_owned());
+            let temporary_name = format!(".{name}.{}.tmp", std::process::id());
+            let temporary = dir.join(&temporary_name);
             let mut command = tools.command(&program);
             command
                 .arg("--threads")
                 .arg(&threads)
                 .arg(&source)
-                .arg(&path);
-            run_quiet(command, builder)?;
+                .arg(&temporary);
+            let result = run_quiet(command, builder)
+                .and_then(|()| write_stamp(&gtf_id))
+                .and_then(|()| move_index(&dir, &temporary_name, &name, false));
+            if result.is_err() {
+                let _ = move_index(&dir, &temporary_name, &name, true);
+                let _ = std::fs::remove_file(stamp_path(&path));
+            }
+            result?;
         }
         Kind::Jellyfish { k, canonical } => {
             let name = path
@@ -561,11 +766,14 @@ pub fn build(
                 command.arg("-C");
             }
             command.arg("-o").arg(&temporary).arg(&reference.fasta);
-            let result = run_quiet(command, "jellyfish count").and_then(|()| {
-                std::fs::rename(&temporary, &path).map_err(|e| AlignError::io(&path, e))
-            });
+            let result = run_quiet(command, "jellyfish count")
+                .and_then(|()| write_stamp(&gtf_id))
+                .and_then(|()| {
+                    std::fs::rename(&temporary, &path).map_err(|e| AlignError::io(&path, e))
+                });
             if result.is_err() {
                 let _ = std::fs::remove_file(&temporary);
+                let _ = std::fs::remove_file(stamp_path(&path));
             }
             result?;
         }
@@ -576,16 +784,6 @@ pub fn build(
             path.display()
         )));
     }
-    let stamp = serde_json::json!({
-        "built_by": format!("uprobe-upl {}", env!("CARGO_PKG_VERSION")),
-        "program": builder,
-        "version": version,
-        "fasta": fasta_id.json(),
-        "gtf": gtf_id.as_ref().map(FileId::json),
-    });
-    let stamp_file = stamp_path(&path);
-    std::fs::write(&stamp_file, format!("{stamp:#}\n"))
-        .map_err(|e| AlignError::io(&stamp_file, e))?;
     Ok(done(true, transcripts))
 }
 

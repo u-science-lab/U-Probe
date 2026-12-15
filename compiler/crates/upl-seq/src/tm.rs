@@ -165,6 +165,52 @@ fn p3_divalent_to_monovalent(divalent: f64, dntp: f64) -> Option<f64> {
     Some(120.0 * (divalent - dntp).sqrt())
 }
 
+/// Whether the reference build of `oligotm.c` for this target architecture contracts
+/// `a + b * c` into one fused multiply-add (one rounding instead of two).
+///
+/// - `aarch64`: fused. FMA is in the base instruction set and both clang (`-ffp-contract=on`)
+///   and GCC (`-ffp-contract=fast`) contract; verified bit for bit against the macOS arm64
+///   wheel of primer3-py 2.4.0.
+/// - `x86_64`, `x86`: not fused. The manylinux wheel is built by GCC for baseline x86-64
+///   (SSE2, no `-march`), which has no FMA instruction to contract into, and SSE2 doubles
+///   carry no excess precision: every multiply and add rounds on its own, in source order.
+///   Derived by reasoning about that build; see `compiler/spec/kernels.md`, section 1.1.
+/// - Any other architecture: fused, as the ones with FMA in their base instruction set
+///   (ppc64le, s390x, riscv64gc, loongarch64) are compiled by GCC. Unverified.
+pub const PRIMER3_FMA_DEFAULT: bool = !cfg!(any(target_arch = "x86_64", target_arch = "x86"));
+
+/// The environment variable that overrides [`PRIMER3_FMA_DEFAULT`]: `1` fused, `0` not.
+pub const PRIMER3_FMA_ENV: &str = "UPL_TM_FMA";
+
+/// `UPL_TM_FMA` as a choice: `0` or `1` (surrounding blanks ignored); anything else, or no
+/// value, leaves the architecture's default.
+fn fma_choice(value: Option<&str>) -> bool {
+    match value.map(str::trim) {
+        Some("1") => true,
+        Some("0") => false,
+        _ => PRIMER3_FMA_DEFAULT,
+    }
+}
+
+/// Whether [`tm_primer3`] evaluates the contracted expressions fused: [`PRIMER3_FMA_DEFAULT`]
+/// unless the environment variable `UPL_TM_FMA` is `0` or `1`. Read once per process.
+pub fn primer3_fma() -> bool {
+    static FUSED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *FUSED.get_or_init(|| fma_choice(std::env::var(PRIMER3_FMA_ENV).ok().as_deref()))
+}
+
+/// `a * b + c`: one correctly rounded fused operation if `fused` (`f64::mul_add`, in software
+/// where the hardware has none), else a rounded product and a rounded sum (Rust never
+/// contracts the plain expression).
+#[inline(always)]
+fn mul_add(a: f64, b: f64, c: f64, fused: bool) -> f64 {
+    if fused {
+        a.mul_add(b, c)
+    } else {
+        a * b + c
+    }
+}
+
 /// `tm(s, method: primer3)`: what `primer3.calc_tm(seq, mv_conc, dv_conc, dntp_conc, dna_conc,
 /// formamide_conc, dmso_conc=0, tm_method="santalucia", salt_corrections_method="santalucia")`
 /// returns for 0.7.0's `cal_temp`, with `formamide_conc = formamide_pct *`
@@ -180,7 +226,18 @@ fn p3_divalent_to_monovalent(divalent: f64, dntp: f64) -> Option<f64> {
 /// Bit-identical to primer3-py 2.4.0 on arm64 (macOS and Linux wheels built by clang/gcc with
 /// floating-point contraction): the same IEEE operations in the same order, including the
 /// fused multiply-adds. `ln` and `log10` come from the platform libm, as in Python.
+///
+/// Whether the six `a + b * c` of the formula are fused follows [`primer3_fma`]: the
+/// architecture's reference build, or `UPL_TM_FMA`. [`tm_primer3_with`] takes the choice as
+/// an argument.
 pub fn tm_primer3(seq: &[u8], conditions: &Conditions) -> f64 {
+    tm_primer3_with(seq, conditions, primer3_fma())
+}
+
+/// [`tm_primer3`] with the evaluation of the contracted expressions given: `fused` as the
+/// arm64 builds of `oligotm.c` compute them, not `fused` as a build without FMA instructions
+/// (baseline x86-64) does, with every product and sum rounded, in the order of the C source.
+pub fn tm_primer3_with(seq: &[u8], conditions: &Conditions, fused: bool) -> f64 {
     let Some(upper) = clean_dna(seq) else {
         return f64::NAN;
     };
@@ -199,11 +256,13 @@ pub fn tm_primer3(seq: &[u8], conditions: &Conditions) -> f64 {
     let len = n as f64;
 
     if n > PRIMER3_MAX_NN_LENGTH {
-        // long_seq_tm; dmso_conc * dmso_fact is 0. Every `a + b * c` is one fused
-        // multiply-add, as in the reference build (see `tm_primer3`).
-        let tm = (0.453 * gc_count / len - 2.88).mul_add(formamide, 81.5);
-        let tm = 16.6_f64.mul_add((salt / 1000.0).log10(), tm);
-        let tm = 41.0_f64.mul_add(gc_count / len, tm);
+        // long_seq_tm: `81.5 - dmso_conc * dmso_fact + (0.453 * GC / len - 2.88) * formamide
+        // + (16.6 * log10(salt / 1000.0)) + (41.0 * (GC / len)) - (600.0 / len)`, summed left
+        // to right; dmso_conc * dmso_fact is 0. Each `a + b * c` is one fused multiply-add
+        // in the arm64 build (see `PRIMER3_FMA_DEFAULT`).
+        let tm = mul_add(0.453 * gc_count / len - 2.88, formamide, 81.5, fused);
+        let tm = mul_add(16.6, (salt / 1000.0).log10(), tm, fused);
+        let tm = mul_add(41.0, gc_count / len, tm, fused);
         return tm - 600.0 / len;
     }
     if n < 2 {
@@ -230,20 +289,25 @@ pub fn tm_primer3(seq: &[u8], conditions: &Conditions) -> f64 {
     }
     let delta_h = f64::from(dh) * -100.0;
     let mut delta_s = f64::from(ds) * -0.1;
-    // The three `a + b * c` below are fused multiply-adds (one rounding instead of two):
-    // primer3-py's arm64 build of `oligotm.c` is compiled with C's default
-    // `-ffp-contract=on`, which contracts exactly these expressions.
-    delta_s = (0.368 * (len - 1.0)).mul_add((salt / 1000.0).ln(), delta_s);
+    // The three `a + b * c` below are fused multiply-adds (one rounding instead of two) in
+    // primer3-py's arm64 build of `oligotm.c`, compiled with C's default
+    // `-ffp-contract=on`, which contracts exactly these expressions:
+    //   delta_S = delta_S + 0.368 * (len - 1) * log(K_mM / 1000.0);
+    //   ret.Tm = delta_H / (delta_S + 1.987 * log(DNA_nM / 4000000000.0)) - T_KELVIN;
+    //   ret.Tm += (0.453 * ((double) GC_count) / len - 2.88) * formamide_conc;
+    // (`ret.Tm -= dmso_conc * dmso_fact` between the last two subtracts 0 either way.)
+    delta_s = mul_add(0.368 * (len - 1.0), (salt / 1000.0).ln(), delta_s, fused);
     // Equation A for a self-complementary oligo, B otherwise.
     let divisor = if symmetric {
         1_000_000_000.0
     } else {
         4_000_000_000.0
     };
-    let tm = delta_h / 1.987_f64.mul_add((conditions.probe_nm / divisor).ln(), delta_s) - T_KELVIN;
+    let tm =
+        delta_h / mul_add(1.987, (conditions.probe_nm / divisor).ln(), delta_s, fused) - T_KELVIN;
     // GC is counted only when there is formamide; without, the term is 0 either way.
     let gc_count = if formamide != 0.0 { gc_count } else { 0.0 };
-    (0.453 * gc_count / len - 2.88).mul_add(formamide, tm)
+    mul_add(0.453 * gc_count / len - 2.88, formamide, tm, fused)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -429,6 +493,177 @@ mod tests {
             ..c
         };
         assert_eq!(tm_primer3(b"ACGTACGTACGT", &negative), PRIMER3_ERROR_TM);
+    }
+
+    #[test]
+    fn fma_selection() {
+        // The arm64 reference build contracts; baseline x86-64 cannot.
+        #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
+        assert_eq!(fma_choice(None), cfg!(target_arch = "aarch64"));
+        assert!(fma_choice(Some("1")));
+        assert!(!fma_choice(Some("0")));
+        assert!(fma_choice(Some(" 1\n")));
+        for unset in [None, Some(""), Some("yes"), Some("2")] {
+            assert_eq!(fma_choice(unset), PRIMER3_FMA_DEFAULT);
+        }
+        // The public function is the selected path (UPL_TM_FMA may be set for this run).
+        let selected = fma_choice(std::env::var(PRIMER3_FMA_ENV).ok().as_deref());
+        assert_eq!(primer3_fma(), selected);
+        let c = Conditions::LEGACY_0_7;
+        for seq in [&b"ACGTACGTACGT"[..], b"GGAAATGGGAGGGGCCCGGT", &[b'G'; 70]] {
+            assert_eq!(
+                tm_primer3(seq, &c).to_bits(),
+                tm_primer3_with(seq, &c, selected).to_bits()
+            );
+        }
+    }
+
+    const FISH: Conditions = Conditions {
+        sodium_mm: 390.0,
+        magnesium_mm: 0.0,
+        dntp_mm: 0.0,
+        probe_nm: 5.0,
+        formamide_pct: 30.0,
+    };
+
+    /// Both evaluations on fixed inputs: (sequence, conditions, fused bits, non-fused bits).
+    ///
+    /// The fused bits are what the kernel returned before the switch existed (primer3-py
+    /// 2.4.0, macOS arm64 wheel). The non-fused bits are what libprimer3 `oligotm.c` `seqtm`
+    /// returns when compiled on macOS arm64 with `cc -O2 -ffp-contract=off` (Apple clang 21);
+    /// that build and this kernel agreed on all 8,900 cases of `sweep`. They are NOT checked
+    /// against an x86-64 primer3-py wheel: that the manylinux build (GCC, baseline SSE2)
+    /// evaluates like `-ffp-contract=off` is derived by reasoning, unverified locally, and
+    /// needs the remote x86 check; glibc's `log`/`log10` may also differ from macOS libm.
+    /// Exact bits hold on the reference platform only (libm), as for the golden files.
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    #[test]
+    fn primer3_fused_and_plain_bits() {
+        let legacy = Conditions::LEGACY_0_7;
+        let cases: [(&[u8], Conditions, u64, u64); 4] = [
+            // Nearest neighbours, 1 ulp apart.
+            (
+                b"GGAAATGGGAGGGGCCCGGT",
+                FISH,
+                0x4048_358d_901f_7191,
+                0x4048_358d_901f_7190,
+            ),
+            // Nearest neighbours, equal.
+            (
+                b"AACCCCGCTTCCTTCTTTCT",
+                legacy,
+                0x404a_a47a_6674_77d0,
+                0x404a_a47a_6674_77d0,
+            ),
+            // GC% formula (70 nt), 1 ulp apart.
+            (
+                b"GTGAATCTAAAAGTCGAGTTTTCATTGTTGGCTTCAATAGTGTCAGCACCTGCTTCCACCTGGTGTTTTC",
+                legacy,
+                0x4051_39c9_25c5_a8b1,
+                0x4051_39c9_25c5_a8b0,
+            ),
+            // GC% formula (70 nt), equal.
+            (
+                b"TACAGCATCTCATCTATCGTTTAGCCAGTTGGCGGCGTCCTGGTTGCTTCCGAGCAGAATTCAAGGTGTA",
+                legacy,
+                0x4051_f536_dca1_1667,
+                0x4051_f536_dca1_1667,
+            ),
+        ];
+        for (seq, conditions, fused, plain) in cases {
+            let name = String::from_utf8_lossy(seq);
+            let got_fused = tm_primer3_with(seq, &conditions, true);
+            let got_plain = tm_primer3_with(seq, &conditions, false);
+            assert_eq!(got_fused.to_bits(), fused, "fused {name}");
+            assert_eq!(got_plain.to_bits(), plain, "non-fused {name}");
+            assert_eq!(ulps(got_fused, got_plain), u64::from(fused != plain));
+            // aarch64: the public function is the fused path unless UPL_TM_FMA says otherwise.
+            if primer3_fma() {
+                assert_eq!(tm_primer3(seq, &conditions).to_bits(), fused);
+            }
+        }
+    }
+
+    /// The two evaluations differ only in the rounding of at most three sums. Up to the
+    /// subtraction of 273.15 that is within 2 units in the last place of the temperature in
+    /// kelvin (2^-44 K, 5.7e-14); in units of the Celsius value it is more where that value is
+    /// small (a Tm near 0 C has lost its leading bits to the subtraction). On macOS arm64:
+    /// 1,859 of the 8,900 cases differ (1,001 of 5,900 up to 60 nt, 858 of 3,000 above),
+    /// 1,149 of them by one unit of the Celsius value, at most 1.14e-13 C.
+    #[test]
+    fn primer3_fused_and_plain_stay_close() {
+        let kelvin_ulp = f64::EPSILON * 256.0;
+        let (mut same, mut one_ulp, mut max_abs) = (0_u32, 0_u32, 0.0_f64);
+        for (seq, conditions) in sweep() {
+            let fused = tm_primer3_with(&seq, &conditions, true);
+            let plain = tm_primer3_with(&seq, &conditions, false);
+            let apart = (fused - plain).abs();
+            assert!(
+                apart <= 4.0 * kelvin_ulp,
+                "{} {conditions:?}: {fused:?} {plain:?}",
+                String::from_utf8_lossy(&seq)
+            );
+            max_abs = max_abs.max(apart);
+            if fused == plain {
+                same += 1;
+            } else if ulps(fused, plain) == 1 {
+                one_ulp += 1;
+            }
+        }
+        assert!(same > 4000, "{same}");
+        assert!(one_ulp > 500, "{one_ulp}");
+        assert!(max_abs > 0.0);
+    }
+
+    /// Units in the last place between two finite values of the same sign.
+    fn ulps(a: f64, b: f64) -> u64 {
+        assert!(a.is_finite() && b.is_finite() && a.is_sign_positive() == b.is_sign_positive());
+        a.to_bits().abs_diff(b.to_bits())
+    }
+
+    /// Pseudo-random sequences of 2 to 90 nt (both formulas) under a grid of conditions.
+    fn sweep() -> Vec<(Vec<u8>, Conditions)> {
+        let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+        let mut next = move || {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (state >> 33) as usize
+        };
+        let grid = [
+            Conditions::LEGACY_0_7,
+            Conditions {
+                sodium_mm: 390.0,
+                magnesium_mm: 0.0,
+                dntp_mm: 0.0,
+                probe_nm: 5.0,
+                formamide_pct: 30.0,
+            },
+            Conditions {
+                sodium_mm: 300.0,
+                magnesium_mm: 1.5,
+                dntp_mm: 0.2,
+                probe_nm: 250.0,
+                formamide_pct: 10.0,
+            },
+            Conditions {
+                sodium_mm: 1000.0,
+                magnesium_mm: 2.0,
+                dntp_mm: 0.0,
+                probe_nm: 100.0,
+                formamide_pct: 50.0,
+            },
+        ];
+        let mut cases = Vec::new();
+        for len in 2..=90 {
+            for _ in 0..25 {
+                let seq: Vec<u8> = (0..len).map(|_| b"ACGT"[next() % 4]).collect();
+                for conditions in grid {
+                    cases.push((seq.clone(), conditions));
+                }
+            }
+        }
+        cases
     }
 
     #[test]

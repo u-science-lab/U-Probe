@@ -737,6 +737,16 @@ impl<'a> Mig<'a> {
         // Source.
         let source_line = region.key_line("source");
         let transcripts = region.get("transcripts").filter(|n| !n.is_null());
+        if let Some(m) = region.get("masked").filter(|n| !n.is_null()) {
+            if m.as_str().is_none() {
+                return self.fatal(
+                    "M0002",
+                    &format!("{p}.masked"),
+                    region.key_line("masked"),
+                    "masked must be one of keep, drop",
+                );
+            }
+        }
         let masked = region
             .get("masked")
             .and_then(Node::as_str)

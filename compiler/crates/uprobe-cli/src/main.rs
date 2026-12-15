@@ -139,6 +139,11 @@ enum Command {
         /// the same times; they are never part of summary.json or the lock file)
         #[arg(long)]
         timings: bool,
+        /// Build an index the protocol needs and the reference lacks (where `uprobe run`
+        /// builds it) instead of stopping with E0751. Always on for the `uprobe` profile,
+        /// as `uprobe run` builds its indexes during a run
+        #[arg(long)]
+        build_missing: bool,
     },
     /// Translate a U-Probe 0.7.0 protocol YAML into UPL; the migration report goes to standard
     /// error (exit 0 when translated, exactly or with warnings; 1 when it could not be)
@@ -533,6 +538,7 @@ fn reference_build(
 }
 
 struct RunArgs<'a> {
+    build_missing: bool,
     threads: usize,
     timings: bool,
     output: Option<&'a Path>,
@@ -575,6 +581,11 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
     eprint!("{}", source.render(&source.later(&plan.notes)));
     let log = |line: &str| eprintln!("{line}");
     let target_spans = source.target_spans();
+    let output: PathBuf = match (args.output, yaml) {
+        (Some(dir), _) => dir.to_path_buf(),
+        (None, true) => PathBuf::from("results"),
+        (None, false) => PathBuf::from("."),
+    };
     let options = upl_exec::Options {
         registry: None,
         batch_size: 0,
@@ -590,6 +601,8 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
         threads: args.threads,
         tools_dir: None,
         raw: false,
+        build_missing: args.build_missing || source.profile == upl_front::Profile::Uprobe,
+        work_dir: Some(&output),
     };
     let outcome = match upl_exec::run(&plan, &options) {
         Ok(outcome) => outcome,
@@ -616,11 +629,6 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
             .and_then(|raw| upl_exec::uprobe::table(&plan, &raw, &spec))
     } else {
         None
-    };
-    let output: PathBuf = match (args.output, yaml) {
-        (Some(dir), _) => dir.to_path_buf(),
-        (None, true) => PathBuf::from("results"),
-        (None, false) => PathBuf::from("."),
     };
     let stamp = args.python_names.then(time_stamp);
     let name = outcome.table_name(stamp.as_deref());
@@ -813,11 +821,13 @@ fn main() -> ExitCode {
             no_opt,
             threads,
             timings,
+            build_missing,
         } => run(
             file.as_deref()
                 .or(protocol.as_deref())
                 .expect("clap: one of them"),
             &RunArgs {
+                build_missing: *build_missing,
                 profile: profile.as_deref(),
                 python_names: *python_names,
                 raw: *raw,

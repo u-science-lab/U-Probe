@@ -268,7 +268,7 @@ fn mapped_sites_kmer_count_and_the_num_column() {
             "region \"chr1:1000-90000\"",
             "site = windows(genome(), length: 40 nt)",
             "measure sites = mapped_sites(p_b)",
-            "measure kc = kmer_count(p_b, k: 18 nt, strand: sense)",
+            "measure kc = kmer_count(p_b, k: 18 nt, strand: sense, scope: locus)",
             "measure kd = kmer_count(site)",
             "require sites == 1",
             "require kc <= 4",

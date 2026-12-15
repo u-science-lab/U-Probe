@@ -194,6 +194,13 @@ pub struct Options<'a> {
     /// provisional number of the candidate (its number within its target in extraction
     /// order), as 0.7.0 builds them before post-processing.
     pub raw: bool,
+    /// Build an index the plan needs and the reference lacks, where 0.7.0 keeps it, instead
+    /// of stopping with `E0751` (`uprobe run` does so; `--build-missing`, and the default of
+    /// the `uprobe` profile).
+    pub build_missing: bool,
+    /// Where temporary files go (the locus index of `kmer_count(scope: locus)`): the output
+    /// directory of the run; the system's temporary directory when `None`.
+    pub work_dir: Option<&'a Path>,
 }
 
 /// One row-removing or reordering step, for `summary.json`.
@@ -777,14 +784,7 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
     let align = if stopped.is_some() {
         None
     } else {
-        match align::Context::open(
-            plan,
-            &bound,
-            options.genomes,
-            options.tools_dir,
-            options.threads,
-            options.base_dir,
-        ) {
+        match align::Context::open(plan, &bound, options) {
             Ok(ctx) => ctx,
             Err(diagnostics) => {
                 plugins.shutdown();

@@ -84,9 +84,56 @@ formula is one fused multiply-add: `dS + 0.368 (N-1) ln(salt)`, `dS + 1.987 ln(C
 `16.6 log10(salt)` and `41 (GC/N)`. The kernel calls `mul_add` at exactly these places (found
 by trying all combinations against 40,000 primer3-py results: only all-fused matches every
 one). Without them 111 of the 409 tables differed in the last digit of a Tm (up to 1.1e-13 C;
-most visibly with formamide, where the third fused term is not zero). A primer3-py build
-without FMA instructions (x86-64 baseline) rounds twice at those places and can differ from
-this kernel in the last digit.
+most visibly with formamide, where the third fused term is not zero).
+
+### 1.1 `primer3`: fused or separate multiply-add, by architecture
+
+The six expressions of `oligotm.c` that the arm64 build contracts (`a + b * c` as one fused
+multiply-add, one rounding instead of two):
+
+| Function | C source | Fused operation |
+|---|---|---|
+| `oligotm` | `delta_S = delta_S + 0.368 * (len - 1) * log(K_mM / 1000.0)` | `fma(0.368 * (len - 1), log(..), delta_S)` |
+| `oligotm` | `delta_H / (delta_S + 1.987 * log(DNA_nM / 4000000000.0)) - T_KELVIN` (1e9 if symmetric) | `fma(1.987, log(..), delta_S)` |
+| `oligotm` | `ret.Tm += (0.453 * GC_count / len - 2.88) * formamide_conc` | `fma(0.453 * GC / len - 2.88, formamide, Tm)` |
+| `long_seq_tm` | `81.5 - dmso_conc * dmso_fact + (0.453 * GC_count / len - 2.88) * formamide_conc` | `fma(.., formamide, 81.5)` |
+| `long_seq_tm` | `+ (16.6 * log10(salt_conc / 1000.0))` | `fma(16.6, log10(..), sum)` |
+| `long_seq_tm` | `+ (41.0 * (GC_count / len))` | `fma(41.0, GC / len, sum)` |
+
+Nothing else can be contracted: the other products end in a division or a call
+(`0.453 * GC / len - 2.88`, `120 * sqrt(..)`, `- (600.0 / len)`), and `dmso_conc * dmso_fact`
+is 0, which leaves the sum unchanged fused or not.
+
+A build without FMA instructions rounds the product and the sum separately, in source order.
+The kernel has both evaluations, `tm_primer3_with(seq, conditions, fused)`; `tm_primer3` and
+`tm` take the choice from `primer3_fma()`:
+
+| `target_arch` | Default (`PRIMER3_FMA_DEFAULT`) | Why |
+|---|---|---|
+| `aarch64` | fused | FMA is in the base instruction set; clang (`-ffp-contract=on`) and GCC (`-ffp-contract=fast`) contract. |
+| `x86_64`, `x86` | not fused | The manylinux wheel is built by GCC for baseline x86-64 (SSE2, no `-march`): there is no FMA instruction to contract into, whatever the CPU it runs on, and SSE2 doubles have no excess precision. (32-bit x87 builds would differ again; not supported.) |
+| other | fused | GCC contracts wherever FMA is in the base instruction set (ppc64le, s390x, riscv64gc). Not verified. |
+
+The environment variable `UPL_TM_FMA=1` (fused) or `UPL_TM_FMA=0` (not fused) overrides the
+default; it is read once per process, and any other value is ignored.
+
+The two evaluations differ by at most 2 units in the last place of the temperature in kelvin
+(1.14e-13 C): over 8,900 cases (2-90 nt, four conditions) 1,859 differ, 1,001 of 5,900 on the
+nearest-neighbour formula and 858 of 3,000 on the GC% formula, 1,149 of them by one unit in
+the last place of the Celsius value (`tm::tests::primer3_fused_and_plain_stay_close`).
+
+Verification status:
+
+- Fused (arm64): bit-identical to primer3-py 2.4.0 on macOS arm64 (golden files, 24,560 cases).
+- Not fused: bit-identical, on all 8,900 cases above, to `seqtm` of the same `oligotm.c`
+  compiled on macOS arm64 with `cc -O2 -ffp-contract=off` (Apple clang 21); four of them are
+  pinned in `tm::tests::primer3_fused_and_plain_bits`. So the kernel does compute the
+  uncontracted C expressions.
+- **x86-64 path derived by reasoning about the GCC baseline build; unverified locally; needs
+  the remote x86 check** against the manylinux wheel. Two things that check can still show:
+  a wheel built with other flags, and glibc `log` / `log10` results that differ from macOS
+  libm in the last place (both are within 1 ulp but neither is correctly rounded), which no
+  choice of contraction repairs and which the 16-ulp tolerance above covers.
 
 ## 2. Sequence operations
 

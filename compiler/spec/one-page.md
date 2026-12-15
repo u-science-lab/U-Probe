@@ -95,6 +95,7 @@ mapped_genes(s, method: end_to_end | local, mismatches: 0-3 (end_to_end only), s
              exempt?: copies(kmer = 30 nt, shared = 0.5), binding?: [site.a, site.b + site.c], max_gap?: L,
              expression?: SAMPLE)                            -> int (genes with a site, target included)
 mapped_sites(s)  kmer_count(s, k = 35 nt, strand = both)     -> int        strand: both | sense | antisense
+                 optional scope: genome | locus (locus: count only the candidates' k-mers, no index)
 spread(m1, m2, ...)                                          -> max - min, type of m1
 matches(s, "PATTERN")                                        -> bool
   PATTERN: bases and IUPAC codes (S = G/C, N = any of ACGT), x{n} x{n,} x{n,m}, ( ), |, ^ and $ at the

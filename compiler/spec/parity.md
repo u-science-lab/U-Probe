@@ -20,8 +20,8 @@ The YAML protocol is read by the front end with `--profile upl`: the table has t
 |---|---|---|---|---|---|---|
 | literal | protocols with literal sequence targets | 156 | 146 | 5 | 5 | 0 |
 | reference | gene and region targets on FASTA + GTF | 113 | 113 | 0 | 0 | 0 |
-| alignment | Bowtie, Bowtie 2, Jellyfish, RNAfold, blastn; optimisers; the shipped templates | 146 | 146 | 0 | 0 | 0 |
-| **all** | | **415** | **405** | **5** | **5** | **0** |
+| alignment | Bowtie, Bowtie 2, Jellyfish, RNAfold, blastn; optimisers; the shipped templates | 148 | 148 | 0 | 0 | 0 |
+| **all** | | **417** | **407** | **5** | **5** | **0** |
 
 ## 1b. Suites, YAML mode (profile `uprobe`)
 
@@ -33,8 +33,8 @@ other cell; floats differ in their last digits only (asserted within the relativ
 |---|---|---|---|---|---|---|
 | literal | 156 | 156 | 0 | 0.0e+00 (bound 1e-9) | 0 | 0 |
 | reference | 113 | 113 | 0 | 0.0e+00 (bound 1e-9) | 0 | 0 |
-| alignment | 146 | 146 | 0 | 0.0e+00 (bound 1e-9) | 0 | 0 |
-| **all** | **415** | **415** (100.0 %) | **0** | | **0** | **0** |
+| alignment | 148 | 148 | 0 | 0.0e+00 (bound 1e-9) | 0 | 0 |
+| **all** | **417** | **417** (100.0 %) | **0** | | **0** | **0** |
 
 | Suite | Protocol | YAML mode | What |
 |---|---|---|---|
@@ -68,20 +68,20 @@ itself; **not supported**; **not exercised** when no corpus protocol uses it.
 
 | U-Probe feature | Protocols | Exact | Other | Status |
 |---|---|---|---|---|
-| extract `layout` | 45 | 43 | 2 | exact |
+| extract `layout` | 46 | 44 | 2 | exact |
 | extract `length: [min, max]` | 62 | 59 | 3 | exact |
 | extract `mask` | 4 | 4 | 0 | exact |
 | extract `masked` | 10 | 10 | 0 | exact |
 | extract `transcripts: [ids]` | 11 | 11 | 0 | exact |
 | extract `transcripts: all` | 7 | 7 | 0 | exact |
 | extract `transcripts: canonical` | 21 | 21 | 0 | exact |
-| extract `transcripts: mane` | 21 | 21 | 0 | exact |
-| extract source `CDS` | 21 | 21 | 0 | exact |
+| extract `transcripts: mane` | 23 | 23 | 0 | exact |
+| extract source `CDS` | 23 | 23 | 0 | exact |
 | extract source `UTR` | 14 | 14 | 0 | exact |
 | extract source `exon` | 157 | 147 | 10 | exact |
 | extract source `genome` | 38 | 38 | 0 | exact |
 | extract source `mRNA` | 185 | 185 | 0 | exact |
-| target: gene name | 224 | 224 | 0 | exact |
+| target: gene name | 226 | 226 | 0 | exact |
 | target: literal sequence | 160 | 150 | 10 | exact |
 | target: region `chr:start-end` | 35 | 35 | 0 | exact |
 
@@ -89,9 +89,9 @@ itself; **not supported**; **not exercised** when no corpus protocol uses it.
 
 | U-Probe feature | Protocols | Exact | Other | Status |
 |---|---|---|---|---|
-| `encoding` table | 33 | 31 | 2 | exact |
-| probe expressions reading `probe_index` | 14 | 12 | 2 | exact |
-| several oligos per unit | 46 | 44 | 2 | exact |
+| `encoding` table | 35 | 33 | 2 | exact |
+| probe expressions reading `probe_index` | 15 | 13 | 2 | exact |
+| several oligos per unit | 47 | 45 | 2 | exact |
 
 ### Attribute
 
@@ -100,49 +100,49 @@ itself; **not supported**; **not exercised** when no corpus protocol uses it.
 | Tm method `merfish_design` | 6 | 6 | 0 | exact |
 | Tm method `multi_padlock_design` | 8 | 8 | 0 | exact |
 | Tm method `oligominer` | 7 | 7 | 0 | exact |
-| Tm method `primer3` | 239 | 231 | 8 | exact |
+| Tm method `primer3` | 241 | 233 | 8 | exact |
 | `gene_expression` table | 11 | 11 | 0 | exact |
-| attribute `annealing_temperature` | 252 | 244 | 8 | exact |
+| attribute `annealing_temperature` | 254 | 246 | 8 | exact |
 | attribute `base_fraction` | 17 | 13 | 4 | exact |
 | attribute `blocks` | 0 | 0 | 0 | **not supported**: legacy attribute, removed (PB-40; yaml-mapping.md difference 25) |
 | attribute `difference` | 9 | 6 | 3 | exact |
-| attribute `fold_score` | 17 | 17 | 0 | exact |
-| attribute `gc_content` | 386 | 378 | 8 | exact |
+| attribute `fold_score` | 18 | 18 | 0 | exact |
+| attribute `gc_content` | 388 | 380 | 8 | exact |
 | attribute `kmer_count` | 13 | 13 | 0 | exact |
 | attribute `length` | 32 | 30 | 2 | exact |
-| attribute `mapped_genes` | 79 | 79 | 0 | exact |
+| attribute `mapped_genes` | 81 | 81 | 0 | exact |
 | attribute `mapped_sites` | 11 | 11 | 0 | exact |
 | attribute `max_homopolymer` | 155 | 147 | 8 | exact |
 | attribute `max_window_count` | 16 | 13 | 3 | exact |
 | attribute `rna_dna_dg37` | 29 | 26 | 3 | exact |
 | attribute `self_match` | 80 | 76 | 4 | exact |
-| attribute-level `hybridization` override | 26 | 26 | 0 | exact |
-| mapped_genes `exempt_copies` | 10 | 10 | 0 | exact |
+| attribute-level `hybridization` override | 27 | 27 | 0 | exact |
+| mapped_genes `exempt_copies` | 11 | 11 | 0 | exact |
 | mapped_genes `max_gap` | 2 | 2 | 0 | exact |
-| mapped_genes aligner `bowtie2` | 18 | 18 | 0 | exact |
-| mapped_genes aligner `bowtie` | 67 | 67 | 0 | exact |
+| mapped_genes aligner `bowtie2` | 19 | 19 | 0 | exact |
+| mapped_genes aligner `bowtie` | 69 | 69 | 0 | exact |
 
 ### Filter
 
 | U-Probe feature | Protocols | Exact | Other | Status |
 |---|---|---|---|---|
-| filter condition: comparison | 326 | 318 | 8 | exact |
-| filter condition: conjunction `&` | 261 | 257 | 4 | exact |
+| filter condition: comparison | 328 | 320 | 8 | exact |
+| filter condition: conjunction `&` | 263 | 259 | 4 | exact |
 | filter condition: equality | 4 | 4 | 0 | exact |
-| filter key `exclude_patterns` | 9 | 8 | 1 | exact |
-| filter key `target` | 9 | 8 | 1 | exact |
-| filter key `type` | 9 | 8 | 1 | exact |
+| filter key `exclude_patterns` | 10 | 9 | 1 | exact |
+| filter key `target` | 10 | 9 | 1 | exact |
+| filter key `type` | 10 | 9 | 1 | exact |
 
 ### Post-process
 
 | U-Probe feature | Protocols | Exact | Other | Status |
 |---|---|---|---|---|
 | step `avoid_otp` | 5 | 5 | 0 | exact |
-| step `equal_space` | 44 | 44 | 0 | exact |
-| step `filters` | 333 | 324 | 9 | exact |
+| step `equal_space` | 45 | 45 | 0 | exact |
+| step `filters` | 335 | 326 | 9 | exact |
 | step `off_target_pool` | 6 | 6 | 0 | exact |
-| step `remove_overlap` | 110 | 107 | 3 | exact |
-| step `sorts` | 78 | 76 | 2 | exact |
+| step `remove_overlap` | 112 | 109 | 3 | exact |
+| step `sorts` | 80 | 78 | 2 | exact |
 
 ### Optimiser
 
@@ -156,15 +156,15 @@ itself; **not supported**; **not exercised** when no corpus protocol uses it.
 
 | U-Probe feature | Protocols | Exact | Other | Status |
 |---|---|---|---|---|
-| template `double_hyb_rca.yaml` | 1 | 1 | 0 | exact (U-Probe designs no probe on the synthetic reference: status, counts and stages compared, no table) |
-| template `hcr_v3.yaml` | 1 | 1 | 0 | exact (13 probes compared) |
-| template `merfish.yaml` | 1 | 1 | 0 | exact (1 probes compared) |
-| template `mipseq.yaml` | 1 | 1 | 0 | exact (U-Probe designs no probe on the synthetic reference: status, counts and stages compared, no table) |
-| template `oligopaint.yaml` | 1 | 1 | 0 | exact (19 probes compared) |
-| template `padlock_iss.yaml` | 1 | 1 | 0 | exact (U-Probe designs no probe on the synthetic reference: status, counts and stages compared, no table) |
-| template `seqfish_plus.yaml` | 1 | 1 | 0 | exact (1 probes compared) |
-| template `smfish_stellaris.yaml` | 1 | 1 | 0 | exact (1 probes compared) |
-| template `starmap.yaml` | 1 | 1 | 0 | exact (U-Probe designs no probe on the synthetic reference: status, counts and stages compared, no table) |
+| template `double_hyb_rca.yaml` | 1 | 1 | 0 | exact (U-Probe designs no probe on the synthetic reference: status, counts and stages compared, no table; 15 probes compared in `work_double_hyb_rca`); indexes built during the run |
+| template `hcr_v3.yaml` | 1 | 1 | 0 | exact (13 probes compared); indexes built during the run |
+| template `merfish.yaml` | 1 | 1 | 0 | exact (1 probes compared); indexes built during the run |
+| template `mipseq.yaml` | 1 | 1 | 0 | exact (U-Probe designs no probe on the synthetic reference: status, counts and stages compared, no table); indexes built during the run |
+| template `oligopaint.yaml` | 1 | 1 | 0 | exact (19 probes compared); indexes built during the run |
+| template `padlock_iss.yaml` | 1 | 1 | 0 | exact (U-Probe designs no probe on the synthetic reference: status, counts and stages compared, no table); indexes built during the run |
+| template `seqfish_plus.yaml` | 1 | 1 | 0 | exact (1 probes compared; 94 probes compared in `work_seqfish_plus`); indexes built during the run |
+| template `smfish_stellaris.yaml` | 1 | 1 | 0 | exact (1 probes compared); indexes built during the run |
+| template `starmap.yaml` | 1 | 1 | 0 | exact (U-Probe designs no probe on the synthetic reference: status, counts and stages compared, no table); indexes built during the run |
 
 ### Corner case
 
@@ -199,5 +199,7 @@ Not exercised: none.
 
 Outside this comparison (see `summary.md` 3, `yaml-mapping.md`): the HTML and XLSX reports, the
 raw candidate table, clock fields of `summary.json`, the `homogeneity` entry of `optimizer` in
-`summary.json`, genome download (`genome_fetch.py`), and index building during `run`
-(`reference build` instead, PB-37).
+`summary.json`, and genome download (`genome_fetch.py`). Index building during `run` is compared for
+the shipped templates (`tpl_*`, `work_*`) and `kmer_locus_only`, which start from an empty index
+directory; the other alignment protocols run on indexes built ahead (`align.md` 3). The x86-64
+evaluation order of Tm (`kernels.md` 1.1) is not covered: the goldens are made on macOS arm64.

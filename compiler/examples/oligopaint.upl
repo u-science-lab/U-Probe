@@ -46,7 +46,9 @@ measure homology_tm = tm(oligopaint_oligo_homology, at: design, method: oligomin
 measure homology_kmer_count = kmer_count(
   oligopaint_oligo_homology,
   k: 18 nt,
-  strand: sense from "Beliveau 2018, Methods"
+  strand: sense from "Beliveau 2018, Methods",
+  // Only the candidates' 18-mers are counted, in one pass over the FASTA (locus_only).
+  scope: locus
 )
 // Genome alignments on both strands (OligoMiner Unique Mode); the value is their number
 // (0.7.0 column homology_sites_num), the sites are in homology_sites.sites.

@@ -575,7 +575,14 @@ impl Mig<'_> {
             if kind == "n_mapped_genes" {
                 kind = "mapped_genes".into();
             }
-            for key in ["threads", "size", "locus_only"] {
+            // `locus_only` of a kmer_count is carried (`scope: locus`): it decides which index
+            // the run needs. On another attribute 0.7.0 ignores it with a warning.
+            let run_settings: &[&str] = if kind == "kmer_count" {
+                &["threads", "size"]
+            } else {
+                &["threads", "size", "locus_only"]
+            };
+            for key in run_settings.iter().copied() {
                 if attr.get(key).is_some() && !generated {
                     dropped_settings.push(format!("{name}.{key}"));
                     settings_line = if settings_line == 0 {
@@ -753,6 +760,20 @@ impl Mig<'_> {
                         }
                         args.push(format!("strand: {st}"));
                     }
+                    if let Some(lo) = attr.get("locus_only") {
+                        match lo.key_text().as_str() {
+                            "true" | "True" => args.push("scope: locus".into()),
+                            "false" | "False" => {}
+                            _ => {
+                                return self.fatal(
+                                    "M0002",
+                                    &format!("{path}.locus_only"),
+                                    line,
+                                    "locus_only must be true or false",
+                                )
+                            }
+                        }
+                    }
                     MType::Int
                 }
                 "mapped_genes" => {
@@ -798,6 +819,28 @@ impl Mig<'_> {
                     }
                     args.push(format!("strand: {strand}"));
                     if let Some(ex) = attr.get("exempt_copies").filter(|n| n.truthy()) {
+                        // 0.7.0 `copies_settings` stops on anything but true or a mapping of
+                        // `kmer` (an integer) and `min_shared` (a number): no default is
+                        // put in place of a value that cannot be read.
+                        let malformed =
+                            match &ex.val {
+                                Val::Map(entries) => entries.iter().any(|(key, value)| {
+                                    match key.key_text().as_str() {
+                                        "kmer" => value.as_int().is_none(),
+                                        "min_shared" => value.as_number().is_none(),
+                                        _ => true,
+                                    }
+                                }),
+                                _ => ex.as_bool() != Some(true),
+                            };
+                        if malformed {
+                            return self.fatal(
+                                "M0002",
+                                &format!("{path}.exempt_copies"),
+                                attr.key_line("exempt_copies"),
+                                "exempt_copies must be true, false or a mapping with kmer (an integer) and/or min_shared (a number)",
+                            );
+                        }
                         let mut inner = Vec::new();
                         if let Some(kmer) = ex.get("kmer").and_then(Node::as_int) {
                             inner.push(format!("kmer: {kmer} nt"));
@@ -842,6 +885,24 @@ impl Mig<'_> {
                         args.push(format!("binding: [{}]", units.join(", ")));
                         if let Some(gap) = attr.get("max_gap").and_then(Node::as_int) {
                             args.push(format!("max_gap: {gap} nt"));
+                        }
+                    }
+                    if let Some(gap) = attr.get("max_gap").filter(|n| !n.is_null()) {
+                        // 0.7.0 `mapped_genes_settings`.
+                        let message = if gap.as_int().is_none_or(|v| v < 0) {
+                            Some("max_gap must be a non-negative integer (nt)")
+                        } else if attr.get("oligos").filter(|n| !n.is_null()).is_none() {
+                            Some("max_gap only applies with oligos")
+                        } else {
+                            None
+                        };
+                        if let Some(message) = message {
+                            return self.fatal(
+                                "M0002",
+                                &format!("{path}.max_gap"),
+                                attr.key_line("max_gap"),
+                                message,
+                            );
                         }
                     }
                     if let Some(sample) = &self.sample {

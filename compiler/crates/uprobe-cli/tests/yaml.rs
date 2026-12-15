@@ -491,3 +491,78 @@ fn provisional_probe_index_values_are_used_and_reported_as_by_uprobe_run() {
         }
     }
 }
+
+fn has_program(name: &str) -> bool {
+    let dirs = std::env::var_os("UPL_TOOLS_DIR")
+        .into_iter()
+        .chain(std::env::var_os("PATH"))
+        .flat_map(|v| std::env::split_paths(&v).collect::<Vec<_>>())
+        .collect::<Vec<_>>();
+    dirs.iter().any(|d| d.join(name).is_file())
+}
+
+/// A YAML run (profile `uprobe`) builds the index it lacks, as `uprobe run` does, where
+/// U-Probe keeps it; a UPL run stops with `E0751` unless `--build-missing` is given.
+#[test]
+fn a_missing_index_is_built_for_yaml_and_on_request_for_upl() {
+    if !has_program("jellyfish") {
+        eprintln!("SKIPPED: jellyfish not found in UPL_TOOLS_DIR or on PATH");
+        return;
+    }
+    let dir = scratch("build-missing");
+    let offt = refs().join("offt");
+    let registry = |index_dir: &str| {
+        format!(
+            "offt:\n  fasta: {}\n  gtf: {}\n  index_dir: {}\n  jellyfish: true\n",
+            offt.join("offt.fa").display(),
+            offt.join("offt.gtf").display(),
+            dir.join(index_dir).display()
+        )
+    };
+    std::fs::write(dir.join("genomes.yaml"), registry("idx-yaml")).unwrap();
+    std::fs::write(dir.join("genomes-upl.yaml"), registry("idx-upl")).unwrap();
+    let yaml = here().join("../upl-exec/tests/align_corpus/kmer_k18.yaml");
+    let yaml = yaml.to_str().unwrap();
+
+    let ran = run_in(
+        &dir,
+        &["run", "-p", yaml, "-g", "genomes.yaml", "-o", "out-yaml"],
+    );
+    assert_eq!(ran.code, 0, "{}", ran.stderr);
+    assert!(
+        ran.stderr
+            .contains("building the jellyfish index of the genome of reference `offt`"),
+        "{}",
+        ran.stderr
+    );
+    assert!(dir.join("idx-yaml/jf_genome/offt.k18.jf").is_file());
+    // A second run finds it.
+    let again = run_in(
+        &dir,
+        &["run", "-p", yaml, "-g", "genomes.yaml", "-o", "out-yaml"],
+    );
+    assert_eq!(again.code, 0, "{}", again.stderr);
+    assert!(!again.stderr.contains("building the"), "{}", again.stderr);
+
+    let migrated = run_in(&dir, &["migrate", yaml, "-o", "protocol.upl"]);
+    assert_eq!(migrated.code, 0, "{}", migrated.stderr);
+    let upl = [
+        "run",
+        "protocol.upl",
+        "-g",
+        "genomes-upl.yaml",
+        "-o",
+        "out-upl",
+    ];
+    let stopped = run_in(&dir, &upl);
+    assert_eq!(stopped.code, 1, "{}", stopped.stderr);
+    assert!(
+        stopped.stderr.contains("E0751") && stopped.stderr.contains("reference build offt"),
+        "{}",
+        stopped.stderr
+    );
+    assert!(!dir.join("idx-upl/jf_genome").exists());
+    let built = run_in(&dir, &[&upl[..], &["--build-missing"]].concat());
+    assert_eq!(built.code, 0, "{}", built.stderr);
+    assert!(dir.join("idx-upl/jf_genome/offt.k18.jf").is_file());
+}

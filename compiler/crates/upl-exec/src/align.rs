@@ -65,12 +65,26 @@ pub fn kind_of(m: &Measure) -> Option<Kind> {
             _ => Kind::BowtieTranscript,
         }),
         "mapped_sites" => Some(Kind::Bowtie2Genome),
-        "kmer_count" => Some(Kind::Jellyfish {
-            k: arg(&m.args, "k").and_then(Value::number).unwrap_or(35.0) as u32,
-            canonical: word(&m.args, "strand").unwrap_or("both") == "both",
-        }),
+        "kmer_count" if !locus_scope(m) => {
+            let (k, canonical) = kmer_params(m);
+            Some(Kind::Jellyfish { k, canonical })
+        }
         _ => None,
     }
+}
+
+/// `kmer_count(scope: locus)`: counted in a temporary index of the candidates' k-mers
+/// (0.7.0 `locus_only: true`); no index of the reference is read.
+pub fn locus_scope(m: &Measure) -> bool {
+    m.function == "kmer_count" && word(&m.args, "scope") == Some("locus")
+}
+
+/// (k, canonical) of a `kmer_count`.
+fn kmer_params(m: &Measure) -> (u32, bool) {
+    (
+        arg(&m.args, "k").and_then(Value::number).unwrap_or(35.0) as u32,
+        word(&m.args, "strand").unwrap_or("both") == "both",
+    )
 }
 
 fn strand_of(m: &Measure) -> Strand {
@@ -724,6 +738,10 @@ pub struct Context {
     /// Per target: the sequence its candidate windows cover (`N` where none does).
     coverage: Vec<Option<Vec<u8>>>,
     used: BTreeMap<Kind, Used>,
+    /// The `kmer_count(scope: locus)` searches, by (k, canonical).
+    locus_used: BTreeMap<(u32, bool), Used>,
+    /// Where the temporary locus indexes are written.
+    work_dir: PathBuf,
     stats: Map<String, Json>,
     expression_report: Option<Json>,
     /// Wall-clock seconds of the parts of the measurements since [`Context::take_parts`].
@@ -749,11 +767,14 @@ impl Context {
     pub fn open(
         plan: &Plan,
         bound: &Bound,
-        genomes: Option<&Path>,
-        tools_dir: Option<&Path>,
-        threads: usize,
-        base_dir: Option<&Path>,
+        options: &crate::Options,
     ) -> Result<Option<Context>, Vec<Diagnostic>> {
+        let (genomes, tools_dir, threads, base_dir) = (
+            options.genomes,
+            options.tools_dir,
+            options.threads,
+            options.base_dir,
+        );
         let measures = plan_measures(plan);
         if measures.is_empty() {
             return Ok(None);
@@ -794,6 +815,10 @@ impl Context {
             copy_shares: HashMap::new(),
             coverage: Vec::new(),
             used: BTreeMap::new(),
+            locus_used: BTreeMap::new(),
+            work_dir: options
+                .work_dir
+                .map_or_else(std::env::temp_dir, Path::to_path_buf),
             stats: Map::new(),
             expression_report: None,
             parts: Vec::new(),
@@ -819,8 +844,57 @@ impl Context {
             .and_then(|g| id(&bound_reference.and_then(|r| r.gtf.clone()), g));
         let mut errors: Vec<Diagnostic> = Vec::new();
         for m in measures {
-            let kind = kind_of(m).expect("an alignment measurement");
             let name = plan.columns[m.out].name.clone();
+            if locus_scope(m) {
+                // No index of the reference: only the program, and the FASTA it reads.
+                let key = kmer_params(m);
+                if let Some(used) = ctx.locus_used.get_mut(&key) {
+                    if !used.measures.contains(&name) {
+                        used.measures.push(name);
+                    }
+                    continue;
+                }
+                if ctx.jellyfish.is_none() {
+                    match Jellyfish::new(&ctx.tools) {
+                        Ok(j) => ctx.jellyfish = Some(j),
+                        Err(e) => {
+                            errors.push(error(
+                                MISSING_PROGRAM,
+                                format!("measurement `{name}`: {}", e.message),
+                            ));
+                            continue;
+                        }
+                    }
+                }
+                let version = ctx
+                    .tools
+                    .version("jellyfish")
+                    .unwrap_or_else(|_| "unknown".into());
+                let (k, canonical) = key;
+                ctx.locus_used.insert(
+                    key,
+                    Used {
+                        measures: vec![name],
+                        backend: m.backend.clone(),
+                        program: "jellyfish",
+                        version,
+                        index: json!({
+                            "index": format!(
+                                "jellyfish:{k}{}:locus",
+                                if canonical { "" } else { ":stranded" }
+                            ),
+                            "scope": "locus",
+                            "command": "jellyfish count --if",
+                            "path": Json::Null,
+                            "built_from": {"fasta": fasta_id.as_ref().map(
+                                |f| json!({"size": f.size, "sha256": f.sha256}))},
+                        }),
+                        verified: fasta_id.is_some(),
+                    },
+                );
+                continue;
+            }
+            let kind = kind_of(m).expect("an alignment measurement");
             if let Some(used) = ctx.used.get_mut(&kind) {
                 if !used.measures.contains(&name) {
                     used.measures.push(name);
@@ -845,6 +919,44 @@ impl Context {
                 continue;
             }
             let path = ctx.reference.path(kind);
+            if index::files(kind, &path).is_none() && options.build_missing {
+                // As `uprobe run`: a missing index is built where 0.7.0 keeps it.
+                let log = |line: String| {
+                    if let Some(log) = options.log {
+                        log(&line);
+                    }
+                };
+                log(format!(
+                    "building the {} index of the {} of reference `{}` for {} (missing): {}",
+                    kind.aligner(),
+                    if kind.of() == "transcript" {
+                        "transcriptome"
+                    } else {
+                        "genome"
+                    },
+                    ctx.reference.name,
+                    kind.needed_by(),
+                    path.display()
+                ));
+                match index::build(&ctx.reference, kind, &ctx.tools, ctx.threads) {
+                    Ok(built) => log(if built.built {
+                        format!("built {} in {:.1} s", built.path.display(), built.seconds)
+                    } else {
+                        format!("{} was built by another process", built.path.display())
+                    }),
+                    Err(e) => {
+                        errors.push(error(
+                            if e.kind == ErrorKind::MissingProgram {
+                                MISSING_PROGRAM
+                            } else {
+                                MISSING_INDEX
+                            },
+                            format!("measurement `{name}`: {}", e.message),
+                        ));
+                        continue;
+                    }
+                }
+            }
             if index::files(kind, &path).is_none() {
                 let e = index::missing(&ctx.reference, kind, registry_path);
                 errors.push(error(
@@ -919,6 +1031,7 @@ impl Context {
         Json::Array(
             self.used
                 .values()
+                .chain(self.locus_used.values())
                 .map(|u| {
                     json!({
                         "backend": u.backend, "measures": u.measures, "program": u.program,
@@ -2007,10 +2120,7 @@ impl Context {
             {
                 continue;
             }
-            let Some(Kind::Jellyfish { k, .. }) = kind_of(m) else {
-                continue;
-            };
-            let k = k as usize;
+            let k = kmer_params(m).0 as usize;
             let Ok(cells) = Self::seqs(plan, table, arg(&m.args, "s")) else {
                 continue;
             };
@@ -2024,9 +2134,8 @@ impl Context {
     }
 
     fn kmer_count(&mut self, plan: &Plan, table: &mut Table, m: &Measure) -> Result<(), RunError> {
-        let Some(Kind::Jellyfish { k, canonical }) = kind_of(m) else {
-            unreachable!("kmer_count has a k-mer index");
-        };
+        let (k, canonical) = kmer_params(m);
+        let locus = locus_scope(m);
         let antisense = strand_of(m) == Strand::Antisense;
         let cells = Self::seqs(plan, table, arg(&m.args, "s"))?;
         // The sequence as the index is asked: its reverse complement for `antisense`.
@@ -2042,21 +2151,67 @@ impl Context {
             .collect();
         let known = self.kmer_counts.entry((k, canonical)).or_default();
         let mut todo: Vec<&[u8]> = Vec::new();
+        // The candidates behind `todo`, as written (what 0.7.0 lists for a locus index).
+        let mut written: Vec<&[u8]> = Vec::new();
         let mut seen: HashSet<&[u8]> = HashSet::new();
-        for q in &asked {
+        for (q, s) in asked.iter().zip(cells) {
             if !known.contains_key(q) && seen.insert(&q[..]) {
                 todo.push(q);
+                written.push(s);
             }
         }
         if !todo.is_empty() {
-            let path = self.reference.path(Kind::Jellyfish { k, canonical });
+            // `scope: locus`: a temporary index of the k-mers of these candidates (both
+            // strands listed), counted in one pass over the FASTA; the same counts as the
+            // genome-wide index gives, so the two scopes share `known`.
+            let mut temporary = None;
+            let path = if locus {
+                // One directory per evaluation, also among the runs of one process.
+                static EVALUATIONS: std::sync::atomic::AtomicU64 =
+                    std::sync::atomic::AtomicU64::new(0);
+                let n = EVALUATIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+                let dir = self
+                    .work_dir
+                    .join(format!(".upl-locus-kmers-{}-{n}", std::process::id()));
+                let started = Instant::now();
+                let built = index::locus_index(
+                    &self.reference.fasta,
+                    &written,
+                    k,
+                    canonical,
+                    &self.tools,
+                    self.threads,
+                    &dir,
+                );
+                temporary = Some(dir);
+                match built {
+                    Ok(path) => {
+                        let seconds = started.elapsed().as_secs_f64();
+                        match self.parts.iter_mut().find(|(n, _)| *n == "locus_index") {
+                            Some(entry) => entry.1 += seconds,
+                            None => self.parts.push(("locus_index", seconds)),
+                        }
+                        path
+                    }
+                    Err(e) => {
+                        if let Some(dir) = &temporary {
+                            let _ = std::fs::remove_dir_all(dir);
+                        }
+                        return Err(backend(e));
+                    }
+                }
+            } else {
+                self.reference.path(Kind::Jellyfish { k, canonical })
+            };
             let counts = self
                 .jellyfish
                 .as_ref()
                 .expect("bound")
-                .max_counts(&path, k as usize, &todo)
-                .map_err(backend)?;
-            for (q, c) in todo.iter().zip(counts) {
+                .max_counts(&path, k as usize, &todo);
+            if let Some(dir) = &temporary {
+                let _ = std::fs::remove_dir_all(dir);
+            }
+            for (q, c) in todo.iter().zip(counts.map_err(backend)?) {
                 known.insert(q.to_vec(), c);
             }
         }

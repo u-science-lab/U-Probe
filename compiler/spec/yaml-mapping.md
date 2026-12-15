@@ -143,7 +143,8 @@ length has no UPL form (section 2, row 23). The output column `index` is `probe_
 | `mapped_sites`, `aligner: bowtie2` | `mapped_sites(s)`; value = `<attr>_num`, detail `.sites` = `<attr>` |
 | `kmer_count`, `aligner: jellyfish`, `kmer_len`, `strand` | `kmer_count(s, k: N nt, strand: ...)`; same defaults (35 nt, `both`) |
 | `difference`, `of: [a, b]` | `spread(a, b)` |
-| `aligner` (program name), `threads`, `size`, `locus_only` | - (back-end and run settings) |
+| `locus_only: true` on `kmer_count` | `scope: locus` (`align.md` 2); `false`: nothing written |
+| `aligner` (program name), `threads`, `size`; `locus_only` on another attribute (0.7.0 ignores it there) | - (back-end and run settings) |
 | `blocks` | - |
 | columns `<attr>_off_targets`, `_copies`, `_unexpressed`, `_hit_transcripts` | detail columns `.off_targets`, `.copies`, `.unexpressed`, `.hit_transcripts` |
 | column `tm_diff` (automatic) | `spread(tm_a, tm_b, ...)`, declared when wanted |
@@ -274,7 +275,7 @@ diagnostic (`M0001`-`M0099`, `diagnostics.md`, which lists the code of every row
 | 17 | `tm_diff` is added when Tm attributes are comparable, omitted otherwise (log line). | `spread(...)` when declared. | error if the measurements differ in type |
 | 18 | `tm_method` formulas fill undeclared fields with legacy values (warning). | As row 4. | error |
 | 19 | `rna_dna_dg37` on `target_region` with `sequence: probe` gives the other strand's value (warning). | One orientation; `rc(site)` is explicit. | warning: `rna_dna_dg37(site)` reads a sense sequence as the probe |
-| 20 | `aligner`, `threads`, `size`, `locus_only` chosen in the protocol; generated defaults depend on `align_index` and `PATH`. | Back end chosen at binding, recorded in the lock file; threads on the command line. | binding error with the install hint when no back end can run the plan |
+| 20 | `aligner`, `threads`, `size` chosen in the protocol (`locus_only` is carried as `scope: locus`: it decides which index a run needs); generated defaults depend on `align_index` and `PATH`. | Back end chosen at binding, recorded in the lock file; threads on the command line. | binding error with the install hint when no back end can run the plan |
 | 21 | `homogeneity.random_seed: null` gives a different set on each run. | `seed` is required. | error: missing argument `seed` |
 | 31 | `exclude_patterns` are Python regular expressions, case-insensitive. | Base patterns ("Sequence patterns" above). | error: `[` is not allowed in a base pattern; write `S` for `[GC]` |
 | 32 | The report kind follows the source (`rna_report`/`dna_report`) when `summary` is generated. | `report` defaults to `none`. | - |

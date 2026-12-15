@@ -191,9 +191,13 @@ A protocol whose targets are all literal sequences and that has no genome-search
 attribute runs without a registry and without a `genome:` key, as in Python since #58
 (`ng_*` in the literal suite: goldens of `uprobe run` without `-g`); when such a protocol
 does need a genome and has no `genome:` key, the error is `E0517` at the protocol. Entries are read as 0.7.0 reads them
-(`fasta`, `gtf`, `index_dir`, `indexes`; `align.md`). Indexes are not built during `run`:
-`uprobe-upl reference build NAME -g genomes.yaml --protocol protocol.yaml` builds what the
-protocol searches (PB-37).
+(`fasta`, `gtf`, `index_dir`, `indexes`; `align.md`). As `uprobe run`, a run with the `uprobe` profile builds an index the protocol needs and the
+entry lacks, in the place and layout of 0.7.0, with a log line, one builder at a time
+(`align.md` 3); `uprobe-upl reference build NAME -g genomes.yaml --protocol protocol.yaml`
+builds them ahead. With `--profile upl` a missing index is `E0751` unless `--build-missing`
+is given. `locus_only: true` of a `kmer_count` attribute is `scope: locus`: the candidates'
+k-mers are counted with `jellyfish count --if` in a temporary index under the output
+directory, no `jf_genome` index is read or built (`align.md` 2).
 
 ## 5. Compatibility decisions
 

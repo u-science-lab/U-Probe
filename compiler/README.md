@@ -39,8 +39,8 @@ uprobe-upl run -p protocol.yaml -g genomes.yaml -o results
 - The run log ends every step with its wall-clock seconds (and the parts of an alignment
   measurement); `--timings` also writes them to `results/timings.json` (`spec/summary.md` 4c).
   A large synthetic reference for timing: `tools/gen_perf_ref.py` (writes `.perf/`).
-- Indexes are not built during a run:
-  `uprobe-upl reference build NAME -g genomes.yaml --protocol protocol.yaml`.
+- A YAML run builds a missing index as `uprobe run` does (a UPL run with `--build-missing`);
+  to build ahead: `uprobe-upl reference build NAME -g genomes.yaml --protocol protocol.yaml`.
 
 Check a protocol without running it; mistakes are reported at the YAML key, line and column:
 

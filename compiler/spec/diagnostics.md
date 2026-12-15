@@ -325,7 +325,7 @@ place in the source.
 | `E0743` | external function needs the bound reference | | |
 | `E0744` | a build, measurement or filter failed while running | | |
 | `E0750` | a program of an alignment back end is not installed (looked up in `UPL_TOOLS_DIR`, then `PATH`) | measurement `genes`: `bowtie` is needed by `mapped_genes(method: end_to_end)` and was not found ... | install it (`conda install -c bioconda bowtie`) or set `UPL_TOOLS_DIR` |
-| `E0751` | an index of the reference is not built, or an alignment measurement has no reference / no `--genomes` | measurement `genes`: no bowtie index at .../bowtie_transcript/offt ... | `uprobe-upl reference build NAME --genomes FILE --index bowtie` |
+| `E0751` | an index of the reference is not built (UPL mode without `--build-missing`; the `uprobe` profile builds it), or an alignment measurement has no reference / no `--genomes` | measurement `genes`: no bowtie index at .../bowtie_transcript/offt ... | `uprobe-upl reference build NAME --genomes FILE --index bowtie` |
 | `E0752` | an index carries a record (`<index>.upl.json`) of other FASTA / GTF files than the bound ones | | delete the index and build it again |
 | `E0753` | a back-end program failed while running (exit status and the end of its standard error are given) | | |
 | `E0754` | the expression table of a `sample` cannot be used (missing or unreadable file or column, value column not numeric, no gene of the annotation listed); a table whose name ends in `.gz` is read through gzip | | |
@@ -386,7 +386,7 @@ behaviours that UPL does not reproduce") that the code covers.
 | `M0017` | note | `gene_expression` applies to every `mapped_genes` implicitly; `expression: SAMPLE` is written on each | 16 |
 | `M0018` | note | the automatic `tm_diff` column: declared as `spread(...)` when the protocol reads it, otherwise not written (UPL adds no column unasked) | 17 |
 | `M0019` | note | `rna_dna_dg37` on the sense target with `sequence: probe` is kept as 0.7.0 computes it (the other strand's value) | 19 |
-| `M0020` | note | back-end and run settings are dropped: `threads`, `size`, `locus_only`; `aligner` survives only as the search method | 20 |
+| `M0020` | note | back-end and run settings are dropped: `threads`, `size` (and `locus_only` on an attribute other than `kmer_count`, where 0.7.0 ignores it; on `kmer_count` it becomes `scope: locus`); `aligner` survives only as the search method | 20 |
 | `M0021` | warning | `homogeneity` without `random_seed` (a different set on each 0.7.0 run): `seed: 0` is written with a `TODO(migrate)` comment | 21 |
 | `M0022` | note | `exclude_patterns` rewritten as a base pattern; the pattern `N` becomes `require m` on `matches(s, "^N{1,}$")`, which also rejects other ambiguity codes | 31 |
 | `M0023` | warning | a regular expression without a base pattern (back-reference, lookaround, lazy quantifier, anchor inside a group, a literal ambiguity code): left out of the requirement | 31 |

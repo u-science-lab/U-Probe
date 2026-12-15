@@ -167,8 +167,8 @@ target (`E0604`).
 `mapped_genes`, `mapped_sites`, `kmer_count`, `pool_limit` and `avoid_clusters` run through
 Bowtie, Bowtie 2 and Jellyfish (`align.md`). `uprobe-upl reference build NAME --genomes FILE
 [--index ...] [--protocol FILE.upl] [--threads N]` builds the indexes; `run --threads N` sets
-the threads of the searches (the results do not depend on it). `run` never builds an index
-(`E0751` names the command). `summary.json` gains `off_targets` (the 0.7.0 object: per
+the threads of the searches (the results do not depend on it). `run` builds a missing index only with the `uprobe` profile or
+`--build-missing` (`align.md` 3; otherwise `E0751` names the command). `summary.json` gains `off_targets` (the 0.7.0 object: per
 `mapped_genes` measurement the aligner, strand, number of off-target genes, copies and
 expression counts, over the candidates that reached the measurement: see below; and
 `gene_expression`), the 0.7.0 warning codes `off_target_genes_not_in_expression_table`,

@@ -334,8 +334,13 @@ def main():
                     # compared on status, counts and stages only: say so.
                     table = TESTS / 'align_golden' / ('tpl_' + key[1].split('`')[1][:-5]) / 'probes.tsv'
                     probes = table.read_text().count('\n') - 1 if table.exists() else 0
-                    status += (f' ({probes} probes compared)' if probes else
-                               ' (U-Probe designs no probe on the synthetic reference: status, counts and stages compared, no table)')
+                    status += (f' ({probes} probes compared' if probes else
+                               ' (U-Probe designs no probe on the synthetic reference: status, counts and stages compared, no table')
+                    # The same template with sequences for its N placeholders and targets that keep probes.
+                    working = TESTS / 'align_golden' / ('work_' + key[1].split('`')[1][:-5]) / 'probes.tsv'
+                    if working.exists():
+                        status += f"; {working.read_text().count(chr(10)) - 1} probes compared in `{working.parent.name}`"
+                    status += '); indexes built during the run'
             counts[status.split(':')[0].split(' (')[0].replace('*', '') if not status.startswith('**not supported** (') else 'not supported (rejected by the checker)'] += 1
             lines.append(f'| {key[1]} | {total} | {exact} | {total - exact} | {status} |')
         lines.append('')
@@ -351,8 +356,10 @@ def main():
               'Not exercised: ' + ('; '.join(unexercised) or 'none') + '.', '',
               'Outside this comparison (see `summary.md` 3, `yaml-mapping.md`): the HTML and XLSX reports, the',
               'raw candidate table, clock fields of `summary.json`, the `homogeneity` entry of `optimizer` in',
-              '`summary.json`, genome download (`genome_fetch.py`), and index building during `run`',
-              '(`reference build` instead, PB-37).', '']
+              '`summary.json`, and genome download (`genome_fetch.py`). Index building during `run` is compared for',
+              'the shipped templates (`tpl_*`, `work_*`) and `kmer_locus_only`, which start from an empty index',
+              'directory; the other alignment protocols run on indexes built ahead (`align.md` 3). The x86-64',
+              'evaluation order of Tm (`kernels.md` 1.1) is not covered: the goldens are made on macOS arm64.', '']
     text = '\n'.join(lines)
     if args.check:
         if not OUT.exists() or OUT.read_text() != text:

@@ -84,6 +84,37 @@ fn announce(message: &str) {
 struct Setup {
     genomes: PathBuf,
     dir: PathBuf,
+    /// Build a missing index during the run, as `uprobe run` and the `uprobe` profile do.
+    build_missing: bool,
+}
+
+/// Protocols run as a user runs a shipped template: against a registry whose index directory
+/// starts empty, every index built on demand by the run itself. Prebuilding the indexes of
+/// the *translated* plan hid that `locus_only` was dropped (the genome-wide index it then
+/// asked for was simply there).
+fn as_shipped(name: &str) -> bool {
+    name.starts_with("tpl_") || name.starts_with("work_") || name == "kmer_locus_only"
+}
+
+/// The registry of [`as_shipped`] protocols: the same reference, an index directory that no
+/// test fills in advance.
+fn on_demand(setup: &Setup) -> Setup {
+    static WRITE: std::sync::Once = std::sync::Once::new();
+    let dir = setup.dir.join("ondemand");
+    let genomes = dir.join("genomes.yaml");
+    WRITE.call_once(|| {
+        std::fs::create_dir_all(dir.join("idx")).unwrap();
+        let text = std::fs::read_to_string(&setup.genomes).unwrap().replace(
+            &setup.dir.join("idx").display().to_string(),
+            &dir.join("idx").display().to_string(),
+        );
+        std::fs::write(&genomes, text).unwrap();
+    });
+    Setup {
+        genomes,
+        dir,
+        build_missing: true,
+    }
 }
 
 fn corpus() -> Vec<String> {
@@ -162,7 +193,7 @@ fn setup() -> Option<&'static Setup> {
             )
             .unwrap();
             let mut kinds: BTreeSet<Kind> = BTreeSet::new();
-            for name in corpus() {
+            for name in corpus().into_iter().filter(|n| !as_shipped(n)) {
                 if let Some(upl) = migrate(&name).output {
                     if let Ok((plan, _)) = plan_of(&upl, false) {
                         kinds.extend(plan.measures().into_iter().filter_map(upl_exec::align::kind_of));
@@ -181,7 +212,11 @@ fn setup() -> Option<&'static Setup> {
                 dir.join("idx").display(),
                 started.elapsed().as_secs_f64()
             ));
-            Some(Setup { genomes, dir })
+            Some(Setup {
+                genomes,
+                dir,
+                build_missing: false,
+            })
         })
         .as_ref()
 }
@@ -202,6 +237,8 @@ fn run_upl(setup: &Setup, src: &str, optimise: bool, threads: usize) -> Result<R
         gtf_cache: upl_ref::CacheMode::Dir(setup.dir.join("gtf-cache")),
         target_spans: &spans,
         threads,
+        build_missing: setup.build_missing,
+        work_dir: Some(&setup.dir),
         ..upl_exec::Options::default()
     };
     let outcome = upl_exec::run(&plan, &options).map_err(|d| {
@@ -637,6 +674,13 @@ enum Verdict {
 }
 
 fn judge(setup: &Setup, name: &str) -> Verdict {
+    let fresh;
+    let setup = if as_shipped(name) {
+        fresh = on_demand(setup);
+        &fresh
+    } else {
+        setup
+    };
     let migration = migrate(name);
     let Some(upl) = &migration.output else {
         let why = migration
@@ -825,6 +869,112 @@ fn results_do_not_depend_on_the_thread_count() {
         assert_eq!(tables_differ(&one, &four, name), None);
         assert!(one.tsv.is_some(), "{name}");
     }
+    // `scope: locus`: the temporary index is counted with the threads of the run.
+    let fresh = on_demand(setup);
+    for name in ["kmer_locus_only", "tpl_oligopaint"] {
+        let upl = migrate(name).output.unwrap();
+        let one = run_upl(&fresh, &upl, true, 1).unwrap();
+        let four = run_upl(&fresh, &upl, true, 4).unwrap();
+        assert_eq!(tables_differ(&one, &four, name), None);
+        assert!(one.tsv.is_some(), "{name}");
+    }
+}
+
+/// `kmer_count(scope: locus)` (0.7.0 `locus_only: true`) reads no index of the reference;
+/// a missing index is an error (`E0751`) unless the run may build it, and is then built
+/// where 0.7.0 keeps it, once, also when several runs ask for it at the same time.
+#[test]
+fn locus_scope_and_indexes_built_on_demand() {
+    let Some(setup) = setup() else { return };
+    let upl = migrate("tpl_oligopaint").output.unwrap();
+    assert!(upl.contains("scope: locus"), "{upl}");
+    let dir = setup.dir.join("locus");
+    std::fs::create_dir_all(dir.join("idx")).unwrap();
+    let text = std::fs::read_to_string(&setup.genomes).unwrap().replace(
+        &setup.dir.join("idx").display().to_string(),
+        &dir.join("idx").display().to_string(),
+    );
+    let genomes = dir.join("genomes.yaml");
+    std::fs::write(&genomes, text).unwrap();
+    let strict_setup = Setup {
+        genomes: genomes.clone(),
+        dir: dir.clone(),
+        build_missing: false,
+    };
+    // UPL mode without `--build-missing`: the Bowtie 2 genome index of `mapped_sites` is
+    // missing; the k-mer count asks for no index.
+    let error = run_upl(&strict_setup, &upl, true, 1).err().unwrap();
+    assert!(
+        error.contains("E0751") && error.contains("`mapped_sites`"),
+        "{error}"
+    );
+    assert!(!error.contains("jellyfish"), "{error}");
+    assert!(std::fs::read_dir(dir.join("idx")).unwrap().next().is_none());
+    // Several runs at once, each allowed to build: one builds, the others wait for it.
+    let building = Setup {
+        genomes,
+        dir: dir.clone(),
+        build_missing: true,
+    };
+    let runs: Vec<Run> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..3)
+            .map(|_| scope.spawn(|| run_upl(&building, &upl, true, 2).unwrap()))
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    for run in &runs[1..] {
+        assert_eq!(tables_differ(&runs[0], run, "concurrent builds"), None);
+    }
+    assert!(runs[0].tsv.is_some());
+    let genome_index = dir.join("idx/bowtie2_genome");
+    let mut names: Vec<String> = std::fs::read_dir(&genome_index)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(
+        names,
+        [
+            "offt.1.bt2",
+            "offt.2.bt2",
+            "offt.3.bt2",
+            "offt.4.bt2",
+            "offt.rev.1.bt2",
+            "offt.rev.2.bt2",
+            "offt.upl.json"
+        ],
+        "the layout of 0.7.0, and no lock or temporary file left"
+    );
+    assert!(
+        !dir.join("idx/jf_genome").exists(),
+        "no genome-wide k-mer index"
+    );
+    let left: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|n| n.starts_with(".upl-locus-kmers"))
+        .collect();
+    assert!(
+        left.is_empty(),
+        "temporary locus indexes are removed: {left:?}"
+    );
+    // The lock file names the program, its version and the scope.
+    let backends = runs[0].lock["backends"].as_array().unwrap();
+    let locus = backends
+        .iter()
+        .find(|b| b["index"]["scope"] == "locus")
+        .unwrap_or_else(|| panic!("{}", runs[0].lock));
+    assert_eq!(locus["program"], "jellyfish");
+    assert_eq!(locus["index"]["index"], "jellyfish:18:stranded:locus");
+    assert!(locus["version"].as_str().is_some_and(|v| v != "unknown"));
+    assert!(locus["index"]["built_from"]["fasta"]["sha256"].is_string());
+    // The same counts as the genome-wide index: `scope: genome` builds
+    // jf_genome/offt.k18.stranded.jf on demand and gives the same table.
+    let genome_wide = upl.replace(",\n  scope: locus", "");
+    assert_ne!(genome_wide, upl);
+    let run = run_upl(&building, &genome_wide, true, 1).unwrap();
+    assert_eq!(run.tsv, runs[0].tsv);
+    assert!(dir.join("idx/jf_genome/offt.k18.stranded.jf").is_file());
 }
 
 /// The hits of a sequence do not depend on the other queries of the call or their order.
@@ -939,6 +1089,7 @@ fn indexes_are_checked_and_recorded() {
     let elsewhere = Setup {
         genomes: genomes.clone(),
         dir: other.clone(),
+        build_missing: false,
     };
     let error = run_upl(&elsewhere, &upl, true, 1).err().unwrap();
     for part in [
@@ -995,8 +1146,15 @@ fn yaml_mode_uprobe_profile_writes_the_table_of_u_probe() {
         }
         let golden_dir = dir.join("align_golden").join(name);
         let golden = std::fs::read_to_string(golden_dir.join("probes.tsv")).ok();
+        // The `uprobe` profile builds a missing index as `uprobe run` does.
+        let fresh = on_demand(setup);
+        let genomes = if as_shipped(name) {
+            &fresh.genomes
+        } else {
+            &setup.genomes
+        };
         let env = strict::Env {
-            genomes: Some(&setup.genomes),
+            genomes: Some(genomes),
             base: Some(&dir),
             cache: upl_ref::CacheMode::Dir(setup.dir.join("gtf-cache-yaml")),
             continue_invalid: false,
