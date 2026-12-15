@@ -183,7 +183,9 @@ counts, a 100-row preview of the raw candidates and a link to the `--raw` table)
   `probe_construction_failed`, `stage_removed_all`, `targets_without_probes`,
   `fewer_probes_than_requested`, `off_target_genes_not_in_expression_table`,
   `targets_not_in_expression_table`, `copies_not_checked`, `multi_site_oligos`: a kept oligo binds
-  several sites of its target, an internal repeat; it counts once and occupies all of them).
+  several sites of its target, an internal repeat; it counts once and occupies all of them;
+  `provisional_probe_index_values`: a filter or sort read an attribute of a part that uses
+  `probe_index`, whose value at that point came from the provisional numbering).
 - `targets.<name>`: `candidate_windows`, `probes_constructed`, `after_stage` (count after each stage),
   `final`, `requested_probes`, `top_removal_stage`, `transcripts` (`selection`, `chosen_by`, `ids`).
 - `stages`: before/after/removed per stage, all targets together. `Filters` is one stage: to see which
@@ -211,7 +213,8 @@ rows. Use the backend reports for set-level checks:
   Check `covered_isoforms` against `total_isoforms`. Both `mean_probes_per_isoform` and the observed
   minimum `min_probes_per_isoform` include zeros. Report other statuses with their `reason`.
 
-Final table columns (TSV): `probe_id`, `target`, `exon_name`, `transcript_names`, `start`/`end` (within the
+Final table columns (TSV): `probe_id`, `target`, `exon_name`, `transcript_names` (sorted transcript ids,
+`T1, T2`), `start`/`end` (within the
 exon), `target_start`/`target_end` (along the target), `target_region` (the target RNA/DNA sense
 sequence of the window), one column per probe and part (`probe`, `probe.part`), one per attribute, and
 for each `mapped_genes` attribute `<attr>_off_targets` (`GENE:mismatches, ...`) and, as configured,

@@ -1,5 +1,6 @@
 import json
 import os
+import re
 from pathlib import Path
 from .aligner import (
     build_bowtie2_index, build_bowtie_index, build_blast_db, build_jf_index, build_mmseqs_index
@@ -70,6 +71,27 @@ _TRANSCRIPT_INDEX_EXISTS = {
 _TRANSCRIPT_ONLY = ("bowtie",)
 
 
+_SIZE_UNITS = {'': 1, 'k': 10 ** 3, 'M': 10 ** 6, 'G': 10 ** 9, 'T': 10 ** 12}
+JELLYFISH_MIN_HASH = 10 ** 6
+
+
+def jellyfish_hash_size(size, fasta_bytes: int) -> str:
+    """The ``jellyfish count -s`` to use for a FASTA of ``fasta_bytes``: ``size``, at most the size of the file.
+
+    ``-s`` is the initial size of the hash, allocated at once: Jellyfish doubles a hash that
+    fills up, so a size too small costs time, not counts, while a size above the number
+    of k-mers only costs memory. A FASTA holds fewer k-mers than bytes, so a larger ``size``
+    (the default 1G took 7.6 GB for the 35-mers of a 20-kb genome) is cut to the file size,
+    with a floor of 1M entries. The counts are the same whatever the size.
+    """
+    match = re.fullmatch(r'(\d+)([kMGT]?)', str(size).strip())
+    if not match:
+        return str(size)
+    requested = int(match[1]) * _SIZE_UNITS[match[2]]
+    limit = max(int(fasta_bytes), JELLYFISH_MIN_HASH)
+    return str(size) if requested <= limit else str(limit)
+
+
 def jellyfish_index(fasta: Path, kmer_len: int, threads: int = 10, size: str = '1G',
                     canonical: bool = True, directory: Path = None) -> Path:
     """The Jellyfish index of the genome's k-mers of length ``kmer_len``, built if missing.
@@ -98,6 +120,8 @@ def jellyfish_index(fasta: Path, kmer_len: int, threads: int = 10, size: str = '
     # Build under a temporary name: an interrupted build must not leave an index to reuse.
     temporary = path.with_name(f'.{path.name}.{os.getpid()}.tmp')
     try:
+        if fasta.is_file():
+            size = jellyfish_hash_size(size, fasta.stat().st_size)
         build_jf_index(str(fasta), kmer_len, str(temporary), threads, size, canonical=canonical)
         os.replace(temporary, path)
     finally:
@@ -194,7 +218,8 @@ def build_genome(genome: dict,
     prefix = fasta_path.stem
     # Where the derived folders live: the entry's index_dir, else next to the FASTA (genome_paths.index_root).
     root = Path(str(genome['index_dir'])) if genome.get('index_dir') else fasta_path.parent
-    aligner_index: list = genome['align_index']
+    # No align_index: nothing to build; an attribute that searches an index names what it needs.
+    aligner_index: list = genome.get('align_index') or []
     for aligner in aligner_index:
         if aligner in _TRANSCRIPT_ONLY:
             continue

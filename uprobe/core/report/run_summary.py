@@ -20,6 +20,7 @@ from ..offtarget import COPIES_SUFFIX, OFF_TARGETS_SUFFIX, UNEXPRESSED_SUFFIX, p
 from ..process import step_enabled
 from ..process.equal_space import number_desired
 from ..process.oligo_sites import report_from_table
+from ..process.provisional import WARNING_CODE as PROVISIONAL_VALUES, provisional_value_message, provisional_value_uses
 
 SUMMARY_FILENAME = "summary.json"
 SUMMARY_SCHEMA_VERSION = 1
@@ -175,7 +176,8 @@ def build_run_summary(protocol: dict, run: dict, output_dir=None) -> dict:
     """Assemble the summary from facts the workflow recorded in ``run``.
 
     ``run`` keys (all optional): started, finished (datetimes), step, status,
-    error, requested_targets, target_validation ({'valid', 'invalid'}),
+    error, requested_targets, target_validation ({'valid', 'invalid', 'reasons'}),
+    duplicate_gene_names ({target: loci} of gene names the GTF gives to several genes),
     targets (extracted windows), combined (targets + constructed probes),
     raw (after attributes), final (after post-processing), files
     ({'xlsx', 'raw_xlsx', 'tsv', 'raw_tsv', 'html'}), no_filtered_probes, raw_file,
@@ -192,7 +194,7 @@ def build_run_summary(protocol: dict, run: dict, output_dir=None) -> dict:
     if validation:
         valid, invalid = [str(t) for t in validation["valid"]], [str(t) for t in validation["invalid"]]
     elif run.get("targets") is not None:
-        # Validation is skipped for genome regions: every requested target was used.
+        # Validation was skipped: every requested target was used.
         valid, invalid = list(requested), []
     else:
         # The run stopped before targets were validated.
@@ -270,8 +272,23 @@ def build_run_summary(protocol: dict, run: dict, output_dir=None) -> dict:
         # Without --continue-invalid, invalid targets stop the run (status error) instead.
         outcome = ("stopped the run; fix them or pass --continue-invalid to skip them" if status == "error"
                    else "skipped")
-        warnings.append({"code": "invalid_targets", "targets": invalid,
-                         "message": f"{len(invalid)} target(s) not found in the genome annotation and {outcome}."})
+        reasons = {str(k): str(v) for k, v in ((validation or {}).get("reasons") or {}).items()}
+        if reasons:
+            # Regions, and genes the FASTA cannot give: each with its reason.
+            listed = "; ".join(f"{target} ({reasons[target]})" if target in reasons else
+                               f"{target} (not a gene_name in the GTF)" for target in invalid)
+            warnings.append({"code": "invalid_targets", "targets": invalid, "reasons": reasons,
+                             "message": f"{len(invalid)} invalid target(s) {outcome}: {listed}."})
+        else:
+            warnings.append({"code": "invalid_targets", "targets": invalid,
+                             "message": f"{len(invalid)} target(s) not found in the genome annotation and "
+                                        f"{outcome}."})
+    duplicates = run.get("duplicate_gene_names") or {}
+    if duplicates:
+        warnings.append({"code": "duplicate_gene_names", "targets": list(duplicates),
+                         "loci": {str(k): list(v) for k, v in duplicates.items()},
+                         "message": f"{len(duplicates)} target(s) name several genes or loci of the GTF, which "
+                                    "were extracted together as one target (targets are matched by gene_name)."})
     if windows is not None:
         no_windows = [name for name in names if not windows.get(name)]
         if no_windows:
@@ -292,7 +309,9 @@ def build_run_summary(protocol: dict, run: dict, output_dir=None) -> dict:
         if stage.get("before", 0) > 0 and stage.get("after") == 0:
             warnings.append({"code": "stage_removed_all", "stage": stage["stage"], "removed": stage["before"],
                              "message": f"Post-process stage '{stage['stage']}' removed all {stage['before']} remaining candidates."})
-    if final is not None and without_probes:
+    # Also when the run stopped before post-processing because no target gave a window or a probe.
+    ended_without_probes = error is None and run.get("status") in ("no_target_sequences", "no_probes_constructed")
+    if (final is not None or ended_without_probes) and without_probes:
         warnings.append({"code": "targets_without_probes", "targets": without_probes,
                          "eliminated_by": {name: eliminated.get(name) for name in without_probes},
                          "message": f"{len(without_probes)} target(s) have no final probes."})
@@ -302,6 +321,10 @@ def build_run_summary(protocol: dict, run: dict, output_dir=None) -> dict:
         warnings.append({"code": "fewer_probes_than_requested", "targets": list(short), "counts": short,
                          "message": f"{len(short)} target(s) have fewer probes than requested "
                                     f"(post_process.{selector}.number_desired); all their passing probes were kept."})
+    provisional = provisional_value_uses(protocol) if final is not None else {}
+    if provisional:
+        text = provisional_value_message(provisional)
+        warnings.append({"code": PROVISIONAL_VALUES, **provisional, "message": text[0].upper() + text[1:]})
     # From the final table's own rows (n_sites, oligo_sites): each kept oligo once, none that a later step left out.
     multi_site = report_from_table(final) if final is not None else []
     if multi_site:

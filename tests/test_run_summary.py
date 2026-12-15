@@ -155,8 +155,20 @@ def test_summary_when_no_target_sequences(tmp_path):
     assert summary['stopped_at'] == 'extract_target_regions'
     assert summary['counts']['candidate_windows'] == 0 and summary['counts']['probes_constructed'] is None
     assert summary['targets']['Short']['candidate_windows'] == 0
-    assert [w['code'] for w in summary['warnings']] == ['no_candidate_windows']
+    # The run stops before post-processing: the targets without probes are still listed.
+    assert [w['code'] for w in summary['warnings']] == ['no_candidate_windows', 'targets_without_probes']
+    assert summary['warnings'][1]['targets'] == ['Short']
+    assert summary['warnings'][1]['eliminated_by'] == {'Short': None}
     assert summary['output_files']['xlsx'] is None
+
+
+def test_targets_without_probes_when_no_target_yields_a_window(tmp_path):
+    api = make_api(tmp_path, targets=[{'Short': 'ACGT' * 5}, {'Tiny': 'ACGT'}])
+    assert api.run_workflow().empty
+    codes = {w['code']: w for w in read_summary(tmp_path)['warnings']}
+    assert codes['no_candidate_windows']['targets'] == ['Short', 'Tiny']
+    assert codes['targets_without_probes']['targets'] == ['Short', 'Tiny']
+    assert '2 target(s) have no final probes' in codes['targets_without_probes']['message']
 
 
 def test_summary_when_no_probe_can_be_built(tmp_path):
@@ -288,8 +300,8 @@ def check_toy_summary(summary, output):
     assert summary['counts']['final_probes'] == len(table) > 0
     assert {name: t['final'] for name, t in summary['targets'].items()} == table.groupby('target').size().to_dict()
     assert sum(t['candidate_windows'] for t in summary['targets'].values()) == summary['counts']['candidate_windows']
-    # List cells are JSON, unquoted.
-    assert all(json.loads(cell) for cell in table['transcript_names'])
+    # Transcript names are plain text ('T1, T2'), as after remove_overlap; they were a JSON list here.
+    assert set(table['transcript_names']) == {'ToyGeneA.t1', 'ToyGeneB.t1', 'ToyGeneC.t1'}
 
 
 def test_cli_json_on_toy_genome_and_failure(tmp_path):

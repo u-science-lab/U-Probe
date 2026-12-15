@@ -69,16 +69,20 @@ def add_attributes(
         genome: dict,
         report: dict = None,
         threads: int = 10,
+        only=None,
 ) -> pd.DataFrame:
     """Compute protocol['attributes']; ``report`` (a dict) receives off-target statistics.
 
     ``threads`` (``uprobe run --threads``) is used by every aligner and Jellyfish
-    step of an attribute that sets no ``threads`` of its own.
+    step of an attribute that sets no ``threads`` of its own. With ``only`` (attribute
+    names), the other attributes keep the values the table already holds; the automatic
+    ``tm_diff`` is always computed from all the Tm attributes of the protocol, so it is
+    the same column whichever attributes a call recomputes.
     """
     # A private scratch directory per call: concurrent workflows sharing a
     # working directory must not share (and delete) each other's alignment files.
     with tempfile.TemporaryDirectory(prefix=".uprobe-tmp-", dir=".") as tmp_root:
-        return _add_attributes(df_probes, protocol, genome, Path(tmp_root), report, threads)
+        return _add_attributes(df_probes, protocol, genome, Path(tmp_root), report, threads, only)
 
 
 def _add_attributes(
@@ -88,6 +92,7 @@ def _add_attributes(
         tmp_root: Path,
         report: dict = None,
         threads: int = 10,
+        only=None,
 ) -> pd.DataFrame:
     attributes: dict = protocol['attributes']
     off_targets = None  # created by the first mapped_genes attribute
@@ -96,6 +101,8 @@ def _add_attributes(
         return series.map(values)
     task_id = secrets.token_hex(6)  
     for attr_name, attr in attributes.items():
+        if only is not None and attr_name not in only:
+            continue
         if str(attr.get('type', '')).lower() == "difference":
             # |a - b| of two attributes computed before it, e.g. the Tm of two probe halves.
             first, second = attr['of']
@@ -124,18 +131,13 @@ def _add_attributes(
                 index_prefix = index_prefix_of(genome, 'bowtie2', 'genome')
                 tmp_dir = tmp_root / attr_name
                 tmp_dir.mkdir()
-                if 'probe_id' in df_probes.columns and 'target' in df_probes.columns:
-                    # DNA format (source: genome)
-                    recname2seq = {f"{row['probe_id']}": row[actual_target] for _, row in df_probes.iterrows()}
-                    mapped_sites_results = cal_mapped_sites(str(tmp_dir), attr_name, recname2seq, str(index_prefix), attr_threads)
-                    mapped_sites = [mapped_sites_results.get(f"{row['probe_id']}", []) for _, row in df_probes.iterrows()]
-                elif 'region' in df_probes.columns:
-                    # RNA format (source: exon)
-                    recname2seq = {f"{row['region']}": row[actual_target] for _, row in df_probes.iterrows()}
-                    mapped_sites_results = cal_mapped_sites(str(tmp_dir), attr_name, recname2seq, str(index_prefix), attr_threads)
-                    mapped_sites = [mapped_sites_results.get(f"{row['region']}", []) for _, row in df_probes.iterrows()]
-                else:
-                    raise ValueError(f"Unsupported DataFrame structure for mapped_sites attribute")
+                # One read per distinct sequence, named by the sequence (sequence_read_name): reads
+                # were named by probe_id, and Bowtie 2 seeds its search from the read name, so the
+                # sites of a sequence depended on its row.
+                sequences = [str(seq) for seq in df_probes[actual_target]]
+                recname2seq = {sequence_read_name(seq): seq for seq in dict.fromkeys(sequences)}
+                mapped_sites_results = cal_mapped_sites(str(tmp_dir), attr_name, recname2seq, str(index_prefix), attr_threads)
+                mapped_sites = [list(mapped_sites_results.get(sequence_read_name(seq), [])) for seq in sequences]
                 df_probes[f"{attr_name}_num"] = [len(sites) for sites in mapped_sites]
                 df_probes[attr_name] = [sites for sites in mapped_sites]
             else:
@@ -197,6 +199,11 @@ def _add_attributes(
                     off_targets = OffTargetCounter(protocol, genome, report)
                 # A table of transcripts (gene_expression.level: transcript) needs the transcripts hit.
                 by_transcript = off_targets.transcript_level
+                # The gene of a transcript.fa record: read from the GTF's gene ids when they hold
+                # underscores (the record name up to its first underscore is exact otherwise).
+                annotation = off_targets.gene_annotation()
+                gene_of = annotation.gene_of
+                by_gene_id = {'gene_of': gene_of} if annotation.underscored else {}
                 if settings['oligos'] is not None:
                     # Units of several oligos: each oligo's site searched on its own (offtarget module doc).
                     unit_column = _oligo_units(df_probes, protocol, attr_name, actual_target, settings['oligos'])
@@ -204,7 +211,7 @@ def _add_attributes(
                         str(tmp_dir), df_probes[unit_column], task_id, str(index_prefix),
                         settings['max_mismatches'], attr_threads, settings['strand'], settings['max_gap'])
                     transcript_hits = {UNIT_SEPARATOR.join(unit): records for unit, records in unit_hits.items()}
-                    sequence_hits = {key: gene_hits_of(records) for key, records in transcript_hits.items()}
+                    sequence_hits = {key: gene_hits_of(records, gene_of) for key, records in transcript_hits.items()}
                     df_probes[unit_column] = df_probes[unit_column].map(UNIT_SEPARATOR.join)
                     off_targets.annotate(df_probes, attr_name, unit_column, sequence_hits, settings,
                                          transcript_hits if by_transcript else None)
@@ -216,7 +223,8 @@ def _add_attributes(
                 if aligner == "bowtie":
                     hits = (bowtie_transcript_hits if by_transcript else bowtie_gene_hits)(
                         str(tmp_dir), recname2seq, task_id, str(index_prefix),
-                        settings['max_mismatches'], attr_threads, settings['strand']
+                        settings['max_mismatches'], attr_threads, settings['strand'],
+                        **({} if by_transcript else by_gene_id)
                     )
                 else:
                     short = sum(len(seq) < BOWTIE2_LOCAL_MIN_LENGTH for seq in unique_sequences)
@@ -224,13 +232,14 @@ def _add_attributes(
                         log.warning(short_for_bowtie2(attr_name, short, len(unique_sequences)))
                     hits = (bowtie2_transcript_hits if by_transcript else bowtie2_gene_hits)(
                         str(tmp_dir), recname2seq, task_id, str(index_prefix),
-                        attr_threads, settings['strand']
+                        attr_threads, settings['strand'],
+                        **({} if by_transcript else by_gene_id)
                     )
                 sequence_hits = {seq: hits.get(str(i), {}) for i, seq in enumerate(unique_sequences)}
                 transcript_hits = None
                 if by_transcript:
                     transcript_hits = sequence_hits
-                    sequence_hits = {seq: gene_hits_of(records) for seq, records in transcript_hits.items()}
+                    sequence_hits = {seq: gene_hits_of(records, gene_of) for seq, records in transcript_hits.items()}
                 # Count, off-target list and, as configured, unexpressed genes and copies per row.
                 off_targets.annotate(df_probes, attr_name, actual_target, sequence_hits, settings, transcript_hits)
             else:

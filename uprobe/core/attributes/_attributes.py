@@ -130,6 +130,27 @@ def cal_mapped_sites(outdir: str,
     os.remove(fq_path)
     return mapped_sites_dict
 
+def _countable_kmers(seq: str, kmer_len: int) -> int:
+    """How many k-mers of ``seq`` hold only A, C, G, T (any case): those `jellyfish query -s` reports."""
+    count, run = 0, 0
+    for base in seq:
+        run = run + 1 if base in 'ACGTacgt' else 0
+        if run >= kmer_len:
+            count += 1
+    return count
+
+
+def sequence_read_name(seq: str) -> str:
+    """A read name that depends on the sequence alone (a hash of it).
+
+    Bowtie 2 seeds the pseudo-random choices of its search from the read name (with the
+    sequence and qualities), so a read named by its row gave the same sequence other
+    alignments in another row: their order, and inside repeats which ones are found.
+    """
+    import hashlib
+    return 's' + hashlib.sha1(seq.encode()).hexdigest()[:20]
+
+
 def cal_kmer_count(outdir: str,
                    target: str,
                    recname2seq: t.Mapping[str, str],
@@ -155,24 +176,30 @@ def cal_kmer_count(outdir: str,
         log.error(f"Jellyfish query failed: {e}")
         raise
     with open(temp_output, 'r') as f:
-        jf_lines = [line.strip() for line in f]
+        jf_lines = [line.strip() for line in f if line.strip()]
+    # `jellyfish query -s` writes one line per k-mer of A, C, G, T and none for a k-mer with
+    # another letter (N): each sequence owns as many lines as it has such k-mers. Reading
+    # len - k + 1 lines per sequence gave a sequence with N the counts of the next ones and
+    # shifted every later row.
     seq_kmer_counts = {}
     line_idx = 0
     for rec_name, seq in recname2seq.items():
-        seq_length = len(seq)
-        num_kmers = seq_length - kmer_len + 1
-        
+        num_kmers = len(seq) - kmer_len + 1
         if num_kmers <= 0:
             seq_kmer_counts[rec_name] = 0
             continue
-        max_count = 0
-        for i in range(num_kmers):
-            if line_idx < len(jf_lines):
-                count_val = int(jf_lines[line_idx].split(' ')[1])
-                max_count = max(max_count, count_val)
-                line_idx += 1
-        
-        seq_kmer_counts[rec_name] = max_count
+        valid = _countable_kmers(seq, kmer_len)
+        counts = [int(line.split(' ')[1]) for line in jf_lines[line_idx:line_idx + valid]]
+        line_idx += valid
+        if len(counts) < valid:
+            break  # fewer lines than k-mers: reported below
+        # The count is the maximum over all k-mers of the sequence: unknown when one of them
+        # holds an N, as for the other attributes of such a sequence.
+        seq_kmer_counts[rec_name] = max(counts) if valid == num_kmers else float('nan')
+    expected = sum(_countable_kmers(seq, kmer_len) for seq in recname2seq.values())
+    if expected != len(jf_lines):
+        raise RuntimeError(f"jellyfish query wrote {len(jf_lines)} line(s), {expected} expected for the "
+                           f"{len(recname2seq)} sequence(s): the counts cannot be assigned to their sequences")
     try:
         os.remove(temp_fasta)
         os.remove(temp_output)
@@ -181,14 +208,17 @@ def cal_kmer_count(outdir: str,
     return seq_kmer_counts 
 
 def transcript_gene(ref_name: str) -> str:
-    """Gene of a ``transcript.fa`` record named ``{gene_id}_{transcript_id}``."""
+    """Gene of a ``transcript.fa`` record named ``{gene_id}_{transcript_id}``, read without the annotation:
+    the name up to its first underscore. Exact only for gene ids without an underscore; the workflow
+    passes ``gene_of`` (offtarget.GeneAnnotation.gene_of), which reads the gene ids from the GTF."""
     return ref_name.split("_")[0]
 
-def gene_hits_of(transcript_hits: t.Mapping[str, t.Optional[int]]) -> t.Dict[str, t.Optional[int]]:
+def gene_hits_of(transcript_hits: t.Mapping[str, t.Optional[int]],
+                 gene_of: t.Callable[[str], str] = transcript_gene) -> t.Dict[str, t.Optional[int]]:
     """{gene: fewest mismatches} of one query's {transcript.fa record: fewest mismatches} (None for Bowtie2)."""
     genes = {}
     for ref_name, mismatches in transcript_hits.items():
-        gene = transcript_gene(ref_name)
+        gene = gene_of(ref_name)
         if gene not in genes or (mismatches is not None and mismatches < genes[gene]):
             genes[gene] = mismatches
     return genes
@@ -200,8 +230,13 @@ def bowtie2_gene_hits(
         index_prefix: str,
         threads: int = 10,
         strand: str = 'both',
+        gene_of: t.Callable[[str], str] = transcript_gene,
         ) -> t.Dict[str, t.Dict[str, None]]:
     """Genes hit by each query among Bowtie2's local alignments (up to ``-k 100``).
+
+    Every local alignment counts, whatever its length, score or MAPQ (``--very-sensitive-local``),
+    and ``-k 100`` is also the most transcripts seen per query: a sequence in more than 100
+    transcripts is under-counted.
 
     The Bowtie2 index must be built from ``transcript.fa`` whose record names
     follow the ``{gene_id}_{transcript_id}`` convention.  Multiple
@@ -209,7 +244,7 @@ def bowtie2_gene_hits(
     Returns query -> {gene: None}: local alignments may be clipped, so they
     carry no mismatch count comparable to :func:`bowtie_gene_hits`.
     """
-    return _bowtie2_hits(outdir, recname2seq, name, index_prefix, threads, strand, transcript_gene)
+    return _bowtie2_hits(outdir, recname2seq, name, index_prefix, threads, strand, gene_of)
 
 def bowtie2_transcript_hits(
         outdir: str,
@@ -255,6 +290,7 @@ def bowtie_gene_hits(
         max_mismatches: int = 2,
         threads: int = 10,
         strand: str = 'both',
+        gene_of: t.Callable[[str], str] = transcript_gene,
         ) -> t.Dict[str, t.Dict[str, int]]:
     """Genes with a site within ``max_mismatches`` substitutions of each query.
 
@@ -263,7 +299,7 @@ def bowtie_gene_hits(
     mismatches, so no such site is missed; indels are not considered.
     Returns query -> {gene: fewest mismatches over the gene's sites}.
     """
-    return _bowtie_hits(outdir, recname2seq, name, index_prefix, max_mismatches, threads, strand, transcript_gene)
+    return _bowtie_hits(outdir, recname2seq, name, index_prefix, max_mismatches, threads, strand, gene_of)
 
 def bowtie_transcript_hits(
         outdir: str,
@@ -398,6 +434,18 @@ def bowtie_unit_hits(
     return result
 
 def self_match(probe: str, min_match = 4):
+    """Number of ``min_match``-mers of ``probe`` that equal a ``min_match``-mer of its reverse complement.
+
+    Every ordered pair (i, k) of start positions with ``probe[i:i+m] == rc(probe[k:k+m])`` counts 1,
+    so two different sites that can pair count 2 (once from each side), and a self-complementary
+    m-mer (e.g. ACGT, GATC) counts 1 for pairing with itself, on another copy of the oligo.
+    The one pair left out is k == i - 2, a remnant of the original script's diagonal test
+    (``i + j + m - 2 != length``): it only matters for a 6-mer palindrome's two inner 4-mers
+    (AACGTT counts 2, not 3). The code names no published tool as the source of this definition;
+    it is kept as it is so that existing filters (self_match <= N) select the same probes.
+    Case is ignored; lower is better.
+    """
+    probe = probe.upper()
     length = len(probe)
     probe_re = reverse_complement(probe)
     match_pairs = 0
@@ -414,8 +462,17 @@ def cal_temp(seq: str, mv_conc=50, dv_conc=0, dntp_conc=0.6, dna_conc=50,
     """Defaults are the legacy reaction conditions: 50 mM Na+, no Mg2+, 0.6 mM dNTP, 50 nM oligo, no formamide.
 
     Protocol ``hybridization`` conditions override them (mM, mM, mM, nM and
-    mol/l formamide); see uprobe.core.hybridization.
+    mol/l formamide); see uprobe.core.hybridization.  Case is ignored and U reads as T.
+    NaN for a sequence with a base other than A, C, G, T/U (primer3 raises on one), as the
+    formula methods return, so that one candidate fails its Tm filter instead of the run.
+    Primer3 computes sequences longer than 60 nt with its GC% formula
+    (81.5 + 16.6 log10[Na+] + 0.41 %GC - 600/N, with Mg2+ counted in the salt term) instead
+    of the nearest-neighbor model: there ``dna_conc`` has no effect, so a 61-nt sequence has
+    the same Tm at any probe concentration.
     """
+    seq = seq.upper().replace('U', 'T')
+    if set(seq) - set('ACGT'):
+        return float('nan')
     return primer3.calc_tm(
         seq, mv_conc=mv_conc, dv_conc=dv_conc, dntp_conc=dntp_conc,
         dna_conc=dna_conc, formamide_conc=formamide_conc, dmso_conc=0,
@@ -561,21 +618,26 @@ def cal_rna_dna_dg37(seq: str, sequence_of='probe', salt_M=OLIGOSTAN_SALT_M):
     The sum of the nearest-neighbor values of the probe's dinucleotides (probe read 5'->3', so
     ``sequence_of='target'`` first reverse-complements an RNA target given in sense
     orientation, as the script does) plus the salt term ``-(ln[Na+] * -0.175 - 0.2)``, a constant
-    of 0.1785 kcal/mol at its 0.115 M. There is no initiation or terminal term, and a
-    dinucleotide with a base other than A, C, G, T/U contributes 0, as in the script.
+    of 0.1785 kcal/mol at its 0.115 M. There is no initiation or terminal term. NaN for a
+    sequence with a base other than A, C, G, T/U (the script adds 0 for such a dinucleotide,
+    which makes the window look less stable than any real one; U-Probe does not rank it).
     """
     if not isinstance(seq, str) or len(seq) < 2:
         return float('nan')
     probe = seq.upper().replace('U', 'T')
     if sequence_of == 'target':
         probe = reverse_complement(probe)
-    total = sum(OLIGOSTAN_DG37.get(probe[i:i + 2], 0.0) for i in range(len(probe) - 1))
+    if set(probe) - set('ACGT'):
+        return float('nan')
+    total = sum(OLIGOSTAN_DG37[probe[i:i + 2]] for i in range(len(probe) - 1))
     return total - (math.log(salt_M) * -0.175 - 0.2)
 
 def cal_fold(seq: str): # RNA fold
     return -RNA.fold_compound(seq).mfe()[1]
 
 def cal_gc_content(seq: str):
+    """Fraction of G + C among all bases of ``seq``; case is ignored (soft-masked sequences)."""
+    seq = seq.upper()
     return (seq.count('G') + seq.count('C')) / len(seq)
 
 def cal_target_fold_score(seq: str, temperature_c=None):

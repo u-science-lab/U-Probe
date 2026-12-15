@@ -24,11 +24,12 @@ Start every diagnosis from the exit code and `summary.json` (`status`, `message`
 
 - **Symptom:** `uprobe validate` exits 1. **Cause:** schema, expression, column or genome problems.
   **Fix:** apply each `fix:` line; rerun until `OK`. Errors that `validate` catches but `run` would
-  **ignore silently**: misspelled `post_process` step (e.g. `remove_overlaps`), filter or sort on an
-  unknown column, `or`/`|` or text after a number in a condition. Always validate after editing.
+  **ignore silently**: misspelled `post_process` step (e.g. `remove_overlaps`), sort on an unknown
+  column. A filter on an unknown column, and `or`/`|` or text after a number in a condition, stop
+  `run` with an error at the filters. Always validate after editing.
 - **Symptom:** `condition` rejected or misread. **Cause:** only `<column> <op> <number>` joined by `&`;
-  a signed number is fine (`dg37 >= -36`), scientific notation and `or` are not. **Fix:** split into several
-  filters; write `0.00001` not `1e-5`; `fold_score` is >= 0, so `target_fold <= 5`, never `>= -5`.
+  a signed number (`dg37 >= -36`) and scientific notation (`kmer_freq <= 1e-5`) are fine, `or` is not.
+  **Fix:** split into several filters; `fold_score` is >= 0, so `target_fold <= 5`, never `>= -5`.
 - **Symptom:** `validate` warns `tm_method merfish_design (or oligominer) uses ...; ... not declared`, or
   `does not use ...`. **Cause:** a design code's formula reads only some conditions; one it reads is not
   declared (it then runs at the legacy PCR defaults, e.g. 64.9 instead of 42.9 °C for an OligoMiner example
@@ -113,7 +114,22 @@ Start every diagnosis from the exit code and `summary.json` (`status`, `message`
   after its gene id. Without `--continue-invalid`, any invalid target stops the run (exit 1) before
   indexes are built or anything is designed; with it, invalid targets are skipped and listed
   (`partial`, or `no_valid_targets` with exit 3 when none is left). Web-server tasks always skip them.
-- **Symptom:** `no transcript of X is tagged MANE_Select or Ensembl_canonical`. **Cause:** non-Ensembl
+- **Symptom:** run stops at `validate_targets` with `N invalid target(s): X (reason); ...`. **Cause:** a
+  region target (`source: genome`) that is not `chrom:start-end`, lies on a sequence the FASTA lacks
+  (`chr1` vs `1`: regions use the FASTA's names as they are) or starts or ends past the end of its
+  sequence; or a gene whose GTF chromosome is not in the FASTA, or whose features end past it (GTF and
+  FASTA of different assemblies). Regions are never clipped. **Fix:** correct the coordinates or use a
+  matching FASTA/GTF pair; `validate --check-targets` reports the same. With `--continue-invalid` these
+  targets are skipped and listed under `invalid_targets`, with `reasons` in the warning.
+- **Symptom:** `N target(s) could not be extracted from the genome: X: reason`
+  (`stopped_at: extract_target_regions`). **Cause:** the sequence of target X could not be read (a
+  damaged FASTA or index, or a run with target validation skipped). The other targets are not dropped
+  with it: fix X, or pass `--continue-invalid` to skip it.
+- **Symptom:** warning `duplicate_gene_names` / `the GTF gives this gene_name to N genes or loci`.
+  **Cause:** targets are matched by `gene_name` alone, so the loci are tiled together as one target.
+  **Fix:** if one locus is meant, list its transcript ids (`transcripts: [ids]`) or give its sequence.
+- **Symptom:** `no transcript of X is tagged MANE_Select or Ensembl_canonical`, or `transcript X is not in the
+  GTF` (the run stops at `validate_targets`, before the indexes are built). **Cause:** non-Ensembl
   GTF (RefSeq, custom), or an old release without tags. **Fix:** list transcript ids
   (`transcripts: [ENST...]`), or `transcripts: all`; MANE exists only for human.
 - **Symptom:** a target has `candidate_windows: 0` (warning `no_candidate_windows`; status

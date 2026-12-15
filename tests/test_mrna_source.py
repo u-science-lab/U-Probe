@@ -454,7 +454,7 @@ def test_a_run_parses_the_gtf_once(annotation, tmp_path, monkeypatch):
 def test_wrong_transcripts_fail_the_run(annotation, tmp_path):
     result, summary = run(annotation, tmp_path, transcripts=['ENSTX7'])
     assert result.exit_code == 1
-    assert summary['status'] == 'error' and summary['stopped_at'] == 'extract_target_regions'
+    assert summary['status'] == 'error' and summary['stopped_at'] == 'validate_targets'
     assert 'transcript ENSTX7 belongs to X, which is not a target' in summary['error']
 
 
