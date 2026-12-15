@@ -24,11 +24,12 @@ Start every diagnosis from the exit code and `summary.json` (`status`, `message`
 
 - **Symptom:** `uprobe validate` exits 1. **Cause:** schema, expression, column or genome problems.
   **Fix:** apply each `fix:` line; rerun until `OK`. Errors that `validate` catches but `run` would
-  **ignore silently**: misspelled `post_process` step (e.g. `remove_overlaps`), filter or sort on an
-  unknown column, `or`/`|` or text after a number in a condition. Always validate after editing.
+  **ignore silently**: misspelled `post_process` step (e.g. `remove_overlaps`), sort on an unknown
+  column. A filter on an unknown column, and `or`/`|` or text after a number in a condition, stop
+  `run` with an error at the filters. Always validate after editing.
 - **Symptom:** `condition` rejected or misread. **Cause:** only `<column> <op> <number>` joined by `&`;
-  a signed number is fine (`dg37 >= -36`), scientific notation and `or` are not. **Fix:** split into several
-  filters; write `0.00001` not `1e-5`; `fold_score` is >= 0, so `target_fold <= 5`, never `>= -5`.
+  a signed number (`dg37 >= -36`) and scientific notation (`kmer_freq <= 1e-5`) are fine, `or` is not.
+  **Fix:** split into several filters; `fold_score` is >= 0, so `target_fold <= 5`, never `>= -5`.
 - **Symptom:** `validate` warns `tm_method merfish_design (or oligominer) uses ...; ... not declared`, or
   `does not use ...`. **Cause:** a design code's formula reads only some conditions; one it reads is not
   declared (it then runs at the legacy PCR defaults, e.g. 64.9 instead of 42.9 °C for an OligoMiner example

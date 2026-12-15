@@ -139,7 +139,7 @@ LAYOUT_HINT = ('layout needs a template naming each part once and part lengths t
 EXPR_HINT = ('write one Python expression, e.g. rc(target_region[0:20]) or encoding[target][\'BC1\']; '
              'quote fixed sequences: expr: "\'ACGT\'"')
 CONDITION_HINT = ('write "<attribute> <op> <number>" comparisons joined by &, e.g. "tm >= 50 & tm <= 60" '
-                  '(ops: <=, >=, <, >, ==; plain decimal numbers)')
+                  '(ops: <=, >=, <, >, ==; numbers such as 50, 0.4 or 1e-5); there is no "or": use separate filters')
 GENOME_SNIPPET = ('hg38:\n'
                   '  fasta: /path/to/hg38.fa\n'
                   '  gtf: /path/to/hg38.gtf\n'
@@ -1419,18 +1419,8 @@ class _Validator:
                 self.error(path, f'unsupported operator {operator!r} in {text!r}',
                            f"use '{fix}'" if fix else 'use one of ' + ', '.join(OPERATORS))
                 continue
-            rest = re.sub(r'\s+', '', text)[len(column) + len(operator):]
-            try:
-                number = float(rest)
-            except ValueError:
-                self.error(path, f'cannot read {text!r}: only "<column> <op> <number>" is understood and the rest '
-                           'is ignored', CONDITION_HINT + '; there is no "or": use separate filters')
-            else:
-                if number != value:
-                    self.error(path, f'{text!r} is read as {column} {operator} {value}',
-                               'write the number in plain decimal notation, e.g. 0.00001')
             if column not in columns:
-                self.error(path, f'condition uses unknown column {column!r}; this comparison is silently skipped',
+                self.error(path, f'condition uses unknown column {column!r}; `uprobe run` stops at the filters with an error',
                            _did_you_mean(column, columns, 'attributes'))
 
     def _check_sequence_filter(self, path, config):

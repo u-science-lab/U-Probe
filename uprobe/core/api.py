@@ -460,7 +460,7 @@ class UProbeAPI:
                              'row': np.arange(len(df))})
         work = work.sort_values(['target', 'position', 'row'], kind='stable')
         work['rank'] = work.groupby('target', sort=False).cumcount()
-        ranks = work.sort_values('row')['rank'].to_numpy()
+        ranks = work.sort_values('row', kind='stable')['rank'].to_numpy()
         probes = construct_probes(self.protocol, self._probe_contexts(df, ranks))
         df = df.copy()
         df[PROBE_INDEX] = ranks
