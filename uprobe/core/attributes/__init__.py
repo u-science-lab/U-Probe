@@ -131,18 +131,13 @@ def _add_attributes(
                 index_prefix = index_prefix_of(genome, 'bowtie2', 'genome')
                 tmp_dir = tmp_root / attr_name
                 tmp_dir.mkdir()
-                if 'probe_id' in df_probes.columns and 'target' in df_probes.columns:
-                    # DNA format (source: genome)
-                    recname2seq = {f"{row['probe_id']}": row[actual_target] for _, row in df_probes.iterrows()}
-                    mapped_sites_results = cal_mapped_sites(str(tmp_dir), attr_name, recname2seq, str(index_prefix), attr_threads)
-                    mapped_sites = [mapped_sites_results.get(f"{row['probe_id']}", []) for _, row in df_probes.iterrows()]
-                elif 'region' in df_probes.columns:
-                    # RNA format (source: exon)
-                    recname2seq = {f"{row['region']}": row[actual_target] for _, row in df_probes.iterrows()}
-                    mapped_sites_results = cal_mapped_sites(str(tmp_dir), attr_name, recname2seq, str(index_prefix), attr_threads)
-                    mapped_sites = [mapped_sites_results.get(f"{row['region']}", []) for _, row in df_probes.iterrows()]
-                else:
-                    raise ValueError(f"Unsupported DataFrame structure for mapped_sites attribute")
+                # One read per distinct sequence, named by the sequence (sequence_read_name): reads
+                # were named by probe_id, and Bowtie 2 seeds its search from the read name, so the
+                # sites of a sequence depended on its row.
+                sequences = [str(seq) for seq in df_probes[actual_target]]
+                recname2seq = {sequence_read_name(seq): seq for seq in dict.fromkeys(sequences)}
+                mapped_sites_results = cal_mapped_sites(str(tmp_dir), attr_name, recname2seq, str(index_prefix), attr_threads)
+                mapped_sites = [list(mapped_sites_results.get(sequence_read_name(seq), [])) for seq in sequences]
                 df_probes[f"{attr_name}_num"] = [len(sites) for sites in mapped_sites]
                 df_probes[attr_name] = [sites for sites in mapped_sites]
             else:

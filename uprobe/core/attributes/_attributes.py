@@ -130,6 +130,27 @@ def cal_mapped_sites(outdir: str,
     os.remove(fq_path)
     return mapped_sites_dict
 
+def _countable_kmers(seq: str, kmer_len: int) -> int:
+    """How many k-mers of ``seq`` hold only A, C, G, T (any case): those `jellyfish query -s` reports."""
+    count, run = 0, 0
+    for base in seq:
+        run = run + 1 if base in 'ACGTacgt' else 0
+        if run >= kmer_len:
+            count += 1
+    return count
+
+
+def sequence_read_name(seq: str) -> str:
+    """A read name that depends on the sequence alone (a hash of it).
+
+    Bowtie 2 seeds the pseudo-random choices of its search from the read name (with the
+    sequence and qualities), so a read named by its row gave the same sequence other
+    alignments in another row: their order, and inside repeats which ones are found.
+    """
+    import hashlib
+    return 's' + hashlib.sha1(seq.encode()).hexdigest()[:20]
+
+
 def cal_kmer_count(outdir: str,
                    target: str,
                    recname2seq: t.Mapping[str, str],
@@ -155,24 +176,30 @@ def cal_kmer_count(outdir: str,
         log.error(f"Jellyfish query failed: {e}")
         raise
     with open(temp_output, 'r') as f:
-        jf_lines = [line.strip() for line in f]
+        jf_lines = [line.strip() for line in f if line.strip()]
+    # `jellyfish query -s` writes one line per k-mer of A, C, G, T and none for a k-mer with
+    # another letter (N): each sequence owns as many lines as it has such k-mers. Reading
+    # len - k + 1 lines per sequence gave a sequence with N the counts of the next ones and
+    # shifted every later row.
     seq_kmer_counts = {}
     line_idx = 0
     for rec_name, seq in recname2seq.items():
-        seq_length = len(seq)
-        num_kmers = seq_length - kmer_len + 1
-        
+        num_kmers = len(seq) - kmer_len + 1
         if num_kmers <= 0:
             seq_kmer_counts[rec_name] = 0
             continue
-        max_count = 0
-        for i in range(num_kmers):
-            if line_idx < len(jf_lines):
-                count_val = int(jf_lines[line_idx].split(' ')[1])
-                max_count = max(max_count, count_val)
-                line_idx += 1
-        
-        seq_kmer_counts[rec_name] = max_count
+        valid = _countable_kmers(seq, kmer_len)
+        counts = [int(line.split(' ')[1]) for line in jf_lines[line_idx:line_idx + valid]]
+        line_idx += valid
+        if len(counts) < valid:
+            break  # fewer lines than k-mers: reported below
+        # The count is the maximum over all k-mers of the sequence: unknown when one of them
+        # holds an N, as for the other attributes of such a sequence.
+        seq_kmer_counts[rec_name] = max(counts) if valid == num_kmers else float('nan')
+    expected = sum(_countable_kmers(seq, kmer_len) for seq in recname2seq.values())
+    if expected != len(jf_lines):
+        raise RuntimeError(f"jellyfish query wrote {len(jf_lines)} line(s), {expected} expected for the "
+                           f"{len(recname2seq)} sequence(s): the counts cannot be assigned to their sequences")
     try:
         os.remove(temp_fasta)
         os.remove(temp_output)
