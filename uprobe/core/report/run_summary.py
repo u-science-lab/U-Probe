@@ -293,7 +293,9 @@ def build_run_summary(protocol: dict, run: dict, output_dir=None) -> dict:
         if stage.get("before", 0) > 0 and stage.get("after") == 0:
             warnings.append({"code": "stage_removed_all", "stage": stage["stage"], "removed": stage["before"],
                              "message": f"Post-process stage '{stage['stage']}' removed all {stage['before']} remaining candidates."})
-    if final is not None and without_probes:
+    # Also when the run stopped before post-processing because no target gave a window or a probe.
+    ended_without_probes = error is None and run.get("status") in ("no_target_sequences", "no_probes_constructed")
+    if (final is not None or ended_without_probes) and without_probes:
         warnings.append({"code": "targets_without_probes", "targets": without_probes,
                          "eliminated_by": {name: eliminated.get(name) for name in without_probes},
                          "message": f"{len(without_probes)} target(s) have no final probes."})

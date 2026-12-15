@@ -155,8 +155,20 @@ def test_summary_when_no_target_sequences(tmp_path):
     assert summary['stopped_at'] == 'extract_target_regions'
     assert summary['counts']['candidate_windows'] == 0 and summary['counts']['probes_constructed'] is None
     assert summary['targets']['Short']['candidate_windows'] == 0
-    assert [w['code'] for w in summary['warnings']] == ['no_candidate_windows']
+    # The run stops before post-processing: the targets without probes are still listed.
+    assert [w['code'] for w in summary['warnings']] == ['no_candidate_windows', 'targets_without_probes']
+    assert summary['warnings'][1]['targets'] == ['Short']
+    assert summary['warnings'][1]['eliminated_by'] == {'Short': None}
     assert summary['output_files']['xlsx'] is None
+
+
+def test_targets_without_probes_when_no_target_yields_a_window(tmp_path):
+    api = make_api(tmp_path, targets=[{'Short': 'ACGT' * 5}, {'Tiny': 'ACGT'}])
+    assert api.run_workflow().empty
+    codes = {w['code']: w for w in read_summary(tmp_path)['warnings']}
+    assert codes['no_candidate_windows']['targets'] == ['Short', 'Tiny']
+    assert codes['targets_without_probes']['targets'] == ['Short', 'Tiny']
+    assert '2 target(s) have no final probes' in codes['targets_without_probes']['message']
 
 
 def test_summary_when_no_probe_can_be_built(tmp_path):
