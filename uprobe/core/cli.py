@@ -343,10 +343,15 @@ def _validate_and_normalize_protocol(protocol_config: dict, genome: dict = None,
     generated off-target attribute can use Bowtie 1; without it, Bowtie2.
     """
     # 1. Check required top-level keys
-    required_keys = ['genome', 'targets', 'extracts', 'encoding', 'probes']
+    required_keys = ['targets', 'extracts', 'encoding', 'probes']
     missing_keys = [k for k in required_keys if k not in protocol_config]
     if missing_keys:
         raise ValueError(f"Protocol is missing required keys: {', '.join(missing_keys)}")
+    # `genome` is required unless the targets are literal sequences and no attribute searches a genome.
+    if not protocol_config.get('genome'):
+        from .genome_paths import genome_requirements, missing_genome_message
+        if genome_requirements(protocol_config):
+            raise ValueError(missing_genome_message(protocol_config, "Protocol has no `genome`"))
     
     # Check extracts.target_region
     if 'target_region' not in protocol_config.get('extracts', {}):
@@ -480,8 +485,9 @@ def cli(ctx, verbose, quiet):
 @cli.command()
 @click.option('--protocol', '-p', required=True, type=click.Path(exists=True), 
               help='Path to probe design protocol configuration file (YAML).')
-@click.option('--genomes', '-g', required=True, type=click.Path(exists=True),
-              help='Path to genome configuration file (YAML).')
+@click.option('--genomes', '-g', required=False, type=click.Path(exists=True),
+              help='Path to genome configuration file (YAML). Optional when every target is a literal '
+                   'sequence and no attribute searches the genome.')
 @click.option('--output', '-o', default='./results', type=click.Path(),
               help='Output directory. [default: ./results]')
 @click.option('--raw', is_flag=True,
@@ -535,7 +541,7 @@ def run(protocol, genomes, output, raw, continue_invalid, threads, json_output):
         
         uprobe = UProbeAPI(
             protocol_config=protocol_config,
-            genomes_config=Path(genomes),
+            genomes_config=Path(genomes) if genomes else {},
             output_dir=Path(output)
         )
         result_df = uprobe.run_workflow(
@@ -568,6 +574,8 @@ def run(protocol, genomes, output, raw, continue_invalid, threads, json_output):
 
 def _genome_entry(genomes_path, protocol_config: dict):
     """The protocol's genome entry in the genome config, or None (UProbeAPI reports a missing one)."""
+    if not genomes_path:
+        return None
     with open(genomes_path, 'r', encoding='utf-8') as f:
         genomes = yaml.safe_load(f)
     name = protocol_config.get('genome')

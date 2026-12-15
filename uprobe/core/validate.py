@@ -601,7 +601,12 @@ class _Validator:
             if key not in REQUIRED_KEYS + OPTIONAL_KEYS:
                 self.warning((key,), f'unknown top-level key {key!r} is ignored',
                              _did_you_mean(key, REQUIRED_KEYS + OPTIONAL_KEYS, 'known sections'))
+        from .genome_paths import genome_requirements
+        # A genome is needed only by named targets and by attributes that search it.
+        self.genome_needed = genome_requirements(p) if isinstance(p, dict) else ['?']
         for key in REQUIRED_KEYS:
+            if key == 'genome' and not self.genome_needed and p.get('genome') in (None, '', [], {}):
+                continue
             if key not in p:
                 self.error((key,), f'missing required section `{key}`', 'add it, e.g.\n' + SNIPPETS[key])
             elif key != 'encoding' and p[key] in (None, '', [], {}):
@@ -1669,6 +1674,9 @@ class _Validator:
     # -- genome config ---------------------------------------------------
     def check_genome(self, protocol, auto):
         genomes, doc = self.genomes, 'genomes'
+        from .genome_paths import genome_requirements
+        if not genome_requirements(protocol):
+            return  # literal sequences and sequence-only attributes: the run reads no genome entry
         if not isinstance(genomes, dict) or not genomes:
             self.error((), 'the genome config must map genome names to {fasta, gtf, align_index}',
                        'e.g.\n' + GENOME_SNIPPET, doc)

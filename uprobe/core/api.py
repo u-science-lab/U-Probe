@@ -30,6 +30,7 @@ from .report.excel import EXCEL_MAX_CELL_CHARS, EXCEL_MAX_ROWS, exceeds_excel_ro
 from .report.run_summary import SUMMARY_FILENAME, build_run_summary, save_tsv, write_run_summary
 
 from .tools import build_genome, indexes_used
+from .genome_paths import genome_requirements, missing_genome_message
 from .utils import RepeatMask, get_logger
 
 log = get_logger(__name__)
@@ -143,12 +144,20 @@ class UProbeAPI:
 
     def _validate_and_get_genome(self) -> dict:
         genome_name = self.protocol.get('genome')
-        if not genome_name or genome_name not in self.genomes:
-            raise ValueError(f"Genome '{genome_name}' not found in genomes configuration.")
-        genome = self.genomes[genome_name]
+        genomes = self.genomes if isinstance(self.genomes, dict) else {}
+        if not genome_requirements(self.protocol):
+            # Literal sequences and attributes computed from the sequences alone: nothing reads the
+            # genome, so its entry may be missing or incomplete.
+            entry = genomes.get(genome_name) if isinstance(genome_name, str) else None
+            return entry if isinstance(entry, dict) else {}
+        if not genome_name or genome_name not in genomes:
+            raise ValueError(missing_genome_message(
+                self.protocol, f"Genome '{genome_name}' not found in genomes configuration"))
+        genome = genomes[genome_name]
         for key in ['fasta', 'gtf']:
             if key not in genome:
-                raise ValueError(f"'{key}' not specified for genome '{genome_name}'.")
+                raise ValueError(missing_genome_message(
+                    self.protocol, f"'{key}' not specified for genome '{genome_name}'"))
             path = Path(genome[key])
             if not path.exists():
                 raise IOError(f"Genome file not found: {path}")
@@ -160,6 +169,11 @@ class UProbeAPI:
 
         ``all_indexes`` builds every index of align_index instead (``uprobe build-index --all``).
         """
+        if not all_indexes and not genome_requirements(self.protocol):
+            log.info("No genome index needed: the targets are literal sequences and no attribute searches the genome.")
+            return
+        if not self.genome:
+            raise ValueError(missing_genome_message(self.protocol, "No genome is configured"))
         log.info("Building genome index...")
         if all_indexes:
             build_genome(self.genome, threads=threads)
@@ -369,7 +383,9 @@ class UProbeAPI:
             log.warning(message)
         # Off-target statistics of mapped_genes attributes, for summary.json.
         self.off_target_report = {}
-        df_final = add_attributes(df_probes, self.protocol, self.genome, self.off_target_report, threads)
+        if not self.genome and any('attributes.' in reason for reason in genome_requirements(self.protocol)):
+            raise ValueError(missing_genome_message(self.protocol, "No genome is configured"))
+        df_final = add_attributes(df_probes, self.protocol, self.genome or {}, self.off_target_report, threads)
         self._report_raw_data = df_final.copy(deep=True)
         time_str = time.strftime("%Y%m%d_%H%M%S")
         name = _file_stem(self.protocol.get("name", "probes"))
