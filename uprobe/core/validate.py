@@ -39,7 +39,7 @@ from .layout import compile_layout, validate_layout_references
 from .modifications import ModificationError, has_chemical_notation, normalize_modifications
 from .offtarget import (BOWTIE2_INCOMPLETE_MAX_LENGTH, BOWTIE2_LOCAL_MIN_LENGTH, MAPPED_GENES_ALIGNERS,
                         MAX_MISMATCHES_LIMIT, STRANDS, check_oligo_parts, mapped_genes_settings)
-from .process import parse_condition
+from .process import POSITION_COLUMNS, parse_condition
 from .sampling import normalize_sampling
 from .utils import MASKED_OPTIONS, REGION_PATTERN
 
@@ -1441,6 +1441,10 @@ class _Validator:
             if column not in columns:
                 self.error(path, f'condition uses unknown column {column!r}; `uprobe run` stops at the filters with an error',
                            _did_you_mean(column, columns, 'attributes'))
+            elif column in POSITION_COLUMNS and self.direct_targets and not self.genome_targets:
+                self.warning(path, f'every target is a literal sequence, whose windows have no {column} column: '
+                             f'{text!r} is not applied (the run logs a warning)',
+                             'remove the comparison, or use gene or region targets')
 
     def _check_sequence_filter(self, path, config):
         import pandas as pd

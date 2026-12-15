@@ -30,6 +30,28 @@ def test_difference_of_attributes_of_different_kinds_is_a_warning():
     assert findings_at(protocol, 'attributes.nested.of', 'warning')
 
 
+def test_position_filter_on_literal_sequences_is_a_validation_warning():
+    protocol = literal_protocol()
+    protocol['post_process']['filters']['near_5p'] = {'condition': 'target_start <= 1000'}
+    warning, = findings_at(protocol, 'post_process.filters.near_5p.condition', 'warning')
+    assert 'target_start' in warning.message and 'not applied' in warning.message
+    assert not [f for f in validate_protocol(protocol) if f.severity == 'error']
+    protocol['targets'] = ['GAPDH']
+    assert not findings_at(protocol, 'post_process.filters.near_5p.condition', 'warning')
+
+
+def test_report_diagnostics_tolerate_a_table_without_a_filter_column():
+    # The report recounts each filter on the raw table; one without the filter's column gives no count.
+    from uprobe.core.report.compact import build_report_data
+    protocol = literal_protocol()
+    table = pd.DataFrame({'target': ['SEQ1'], 'target_region': ['ACGT' * 8], 'target_tm': [60.0]})
+    data = build_report_data(table, protocol, raw_df=table)
+    assert [(d['metric'], d['passed'], d['rejected']) for d in data['diagnostics']] == [('target_gc', None, None)]
+    full = table.assign(target_gc=[0.5])
+    data = build_report_data(full, protocol, raw_df=full)
+    assert [(d['metric'], d['passed'], d['rejected']) for d in data['diagnostics']] == [('target_gc', 1, 0)]
+
+
 def test_positions_of_mixed_sign_count_from_both_ends():
     assert composition_settings('base_fraction', {'bases': 'A', 'positions': [5, -5]})['positions'] == (5, -5)
     # Bases 5 to the 5th from the 3' end: AC of ACGTACGTAC.
