@@ -22,20 +22,25 @@ def get_logger(name):
         log.propagate = False
     return log
 
+# Complement of each IUPAC nucleotide code (R = A/G pairs with Y = C/T, ...); S, W and N are their own.
+IUPAC_COMPLEMENT = {
+    'A': 'T', 'C': 'G', 'G': 'C', 'T': 'A', 'U': 'A',
+    'R': 'Y', 'Y': 'R', 'K': 'M', 'M': 'K', 'B': 'V', 'V': 'B', 'D': 'H', 'H': 'D',
+    'S': 'S', 'W': 'W', 'N': 'N',
+}
+
+
 def get_base_map():
-    base_map = [b'\0' for i in range(256)]
-    base_map[ ord('A') ] = b'T'
-    base_map[ ord('T') ] = b'A'
-    base_map[ ord('C') ] = b'G'
-    base_map[ ord('G') ] = b'C'
-    base_map[ ord('a') ] = b't'
-    base_map[ ord('t') ] = b'a'
-    base_map[ ord('c') ] = b'g'
-    base_map[ ord('g') ] = b'c'
-    base_map[ ord('N') ] = b'N'
-    base_map[ ord('n') ] = b'n'
-    base_map = bytes(b''.join(base_map))
-    return base_map
+    """Translation table of reverse_complement: IUPAC codes are complemented, case is kept.
+
+    Any other character (a gap, a number) is left as it is; it used to become a NUL
+    character, and so did every IUPAC code but N.
+    """
+    base_map = [bytes([i]) for i in range(256)]
+    for base, complement in IUPAC_COMPLEMENT.items():
+        base_map[ord(base)] = complement.encode()
+        base_map[ord(base.lower())] = complement.lower().encode()
+    return b''.join(base_map)
 
 BASEMAP = get_base_map()
 def reverse_complement(seq):
