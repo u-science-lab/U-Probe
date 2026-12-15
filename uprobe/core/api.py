@@ -22,6 +22,7 @@ from .gen.probe import construct_probes
 from .process import OPTIMIZER_STEPS, STEP_ORDER, post_process, step_enabled, validate_optimizer_settings
 from .process.equal_space import positions_along_target
 from .process.isoform_coverage import isoform_coverage
+from .process.provisional import probe_index_attributes, provisional_value_message, provisional_value_uses
 from .report import generate_plot_report
 from .report.html import save_html_report
 from .report.formatting import prepare_result_table
@@ -383,6 +384,9 @@ class UProbeAPI:
             self.output_files.update(raw_xlsx=raw_xlsx, raw_tsv=raw_tsv)
 
         post_process_config = self.protocol.get('post_process') or {}
+        provisional = provisional_value_uses(self.protocol)
+        if provisional:
+            log.warning(provisional_value_message(provisional))
         has_post_processing = any(step_enabled(post_process_config, name)
                                   for name in STEP_ORDER if name != 'isoform_coverage')
         
@@ -449,8 +453,10 @@ class UProbeAPI:
         ``probe_index`` column, and every probe or part whose expression
         depends on it is rebuilt, so e.g. readouts rotated by
         ``probe_index % 4`` are balanced over the final set. Attributes of
-        those probes and parts are recomputed; filters and sorts saw the
-        candidates' provisional numbers.
+        those probes and parts are recomputed, and with them the ``difference``
+        attributes that read them and the automatic ``tm_diff``, which is
+        computed from the final values of all the Tm attributes; filters and
+        sorts saw the candidates' provisional numbers (process.provisional).
         """
         nodes = probe_index_nodes(self.protocol.get('probes'))
         if not nodes or df.empty:
@@ -467,14 +473,13 @@ class UProbeAPI:
         rebuilt = [name for name in probes.columns if name in nodes]
         for name in rebuilt:
             df[name] = probes[name].to_numpy()
-        affected = {name: attr for name, attr in (self.protocol.get('attributes') or {}).items()
-                    if isinstance(attr, dict) and str(attr.get('target', '')).replace(':', '.') in nodes}
+        affected = [name for name in probe_index_attributes(self.protocol) if name != 'tm_diff']
         log.info(f"Numbered the final probes of each target along the target ({PROBE_INDEX} 0, 1, ...) and rebuilt "
                  f"{', '.join(rebuilt)}" + (f"; recomputed {', '.join(affected)}" if affected else ""))
         df = self._annotate_modifications(df)
         if affected:
             attrs = dict(df.attrs)
-            df = add_attributes(df, {**self.protocol, 'attributes': affected}, self.genome, {}, threads)
+            df = add_attributes(df, self.protocol, self.genome, {}, threads, only=set(affected))
             df.attrs.update(attrs)
         return df
 

@@ -20,6 +20,7 @@ from ..offtarget import COPIES_SUFFIX, OFF_TARGETS_SUFFIX, UNEXPRESSED_SUFFIX, p
 from ..process import step_enabled
 from ..process.equal_space import number_desired
 from ..process.oligo_sites import report_from_table
+from ..process.provisional import WARNING_CODE as PROVISIONAL_VALUES, provisional_value_message, provisional_value_uses
 
 SUMMARY_FILENAME = "summary.json"
 SUMMARY_SCHEMA_VERSION = 1
@@ -302,6 +303,10 @@ def build_run_summary(protocol: dict, run: dict, output_dir=None) -> dict:
         warnings.append({"code": "fewer_probes_than_requested", "targets": list(short), "counts": short,
                          "message": f"{len(short)} target(s) have fewer probes than requested "
                                     f"(post_process.{selector}.number_desired); all their passing probes were kept."})
+    provisional = provisional_value_uses(protocol) if final is not None else {}
+    if provisional:
+        text = provisional_value_message(provisional)
+        warnings.append({"code": PROVISIONAL_VALUES, **provisional, "message": text[0].upper() + text[1:]})
     # From the final table's own rows (n_sites, oligo_sites): each kept oligo once, none that a later step left out.
     multi_site = report_from_table(final) if final is not None else []
     if multi_site:
