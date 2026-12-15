@@ -380,6 +380,14 @@ def _validate_and_normalize_protocol(protocol_config: dict, genome: dict = None,
     if 'mask' in region and (not isinstance(region['mask'], str) or not region['mask'].strip()):
         raise ValueError(f"extracts.target_region.mask must be the path of a BED file or a soft-masked FASTA, "
                          f"got {region['mask']!r}")
+    if 'mask' in region:
+        # The mask marks bases for masked: drop to skip; alone it changes nothing (uprobe validate warns too).
+        if region.get('source', 'genome') != 'genome':
+            log.warning('extracts.target_region.mask applies to source: genome; it is ignored for gene targets')
+        elif region.get('masked', 'keep') != 'drop':
+            log.warning(f"extracts.target_region.mask ({region['mask']}) has no effect without masked: drop: no "
+                        "window is skipped and the mask file is not read. Add `masked: drop` to skip the windows "
+                        "that contain a masked base, or remove `mask`.")
     if 'layout' in region:
         from .layout import compile_layout
         compile_layout(region['layout'], region['length'])

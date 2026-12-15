@@ -114,7 +114,22 @@ Start every diagnosis from the exit code and `summary.json` (`status`, `message`
   after its gene id. Without `--continue-invalid`, any invalid target stops the run (exit 1) before
   indexes are built or anything is designed; with it, invalid targets are skipped and listed
   (`partial`, or `no_valid_targets` with exit 3 when none is left). Web-server tasks always skip them.
-- **Symptom:** `no transcript of X is tagged MANE_Select or Ensembl_canonical`. **Cause:** non-Ensembl
+- **Symptom:** run stops at `validate_targets` with `N invalid target(s): X (reason); ...`. **Cause:** a
+  region target (`source: genome`) that is not `chrom:start-end`, lies on a sequence the FASTA lacks
+  (`chr1` vs `1`: regions use the FASTA's names as they are) or starts or ends past the end of its
+  sequence; or a gene whose GTF chromosome is not in the FASTA, or whose features end past it (GTF and
+  FASTA of different assemblies). Regions are never clipped. **Fix:** correct the coordinates or use a
+  matching FASTA/GTF pair; `validate --check-targets` reports the same. With `--continue-invalid` these
+  targets are skipped and listed under `invalid_targets`, with `reasons` in the warning.
+- **Symptom:** `N target(s) could not be extracted from the genome: X: reason`
+  (`stopped_at: extract_target_regions`). **Cause:** the sequence of target X could not be read (a
+  damaged FASTA or index, or a run with target validation skipped). The other targets are not dropped
+  with it: fix X, or pass `--continue-invalid` to skip it.
+- **Symptom:** warning `duplicate_gene_names` / `the GTF gives this gene_name to N genes or loci`.
+  **Cause:** targets are matched by `gene_name` alone, so the loci are tiled together as one target.
+  **Fix:** if one locus is meant, list its transcript ids (`transcripts: [ids]`) or give its sequence.
+- **Symptom:** `no transcript of X is tagged MANE_Select or Ensembl_canonical`, or `transcript X is not in the
+  GTF` (the run stops at `validate_targets`, before the indexes are built). **Cause:** non-Ensembl
   GTF (RefSeq, custom), or an old release without tags. **Fix:** list transcript ids
   (`transcripts: [ENST...]`), or `transcripts: all`; MANE exists only for human.
 - **Symptom:** a target has `candidate_windows: 0` (warning `no_candidate_windows`; status

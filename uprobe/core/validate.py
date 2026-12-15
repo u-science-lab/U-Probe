@@ -1838,6 +1838,9 @@ class _Validator:
                 if chrom not in lengths:
                     self.error(path, f'chromosome {chrom!r} of target {target!r} is not in the FASTA',
                                _did_you_mean(chrom, lengths, 'FASTA sequences'))
+                elif int(match[2]) > lengths[chrom]:
+                    self.error(path, f'target {target!r} starts after the end of {chrom} ({lengths[chrom]} bp)',
+                               f'use a start <= {lengths[chrom]}')
                 elif end > lengths[chrom]:
                     self.error(path, f'target {target!r} ends after the end of {chrom} ({lengths[chrom]} bp)',
                                f'use an end <= {lengths[chrom]}')
@@ -1856,7 +1859,9 @@ class _Validator:
                 return
             coding = set(gtf.loc[gtf['type'] == 'CDS', 'gene_name'].dropna())
             self.coding_targets = [target for target in self.genome_targets if target in coding]
-            self.check_transcripts_in_genome(gtf, [target for target in self.genome_targets if target in genes])
+            found = [target for target in self.genome_targets if target in genes]
+            self.check_transcripts_in_genome(gtf, found)
+            self.check_gene_loci(gtf, found, entry.get('fasta'))
             for target in self.genome_targets:
                 if target not in genes:
                     close = _closest(target, genes)
@@ -1864,6 +1869,25 @@ class _Validator:
                                f'target {target!r} is not a gene_name in the GTF',
                                f"did you mean '{close}'?" if close else
                                'check the gene symbol (GTF gene_name/gene attributes are matched, not gene IDs)')
+
+    def check_gene_loci(self, gtf, targets, fasta):
+        """Gene targets the FASTA cannot give (an error, as in the run), and gene names shared by several genes."""
+        from .gen.fun import duplicate_gene_loci, gene_target_problems
+        if fasta:
+            try:
+                problems = gene_target_problems(gtf, targets, fasta)
+            except Exception as exc:
+                self.error(('genome',), f'cannot read the FASTA: {exc}', 'check the fasta file')
+                problems = {}
+            for target, reason in problems.items():
+                self.error(self.target_paths.get(target, ('targets',)), f'target {target!r}: {reason}',
+                           'use the FASTA and the GTF of one assembly and release')
+        for target, loci in duplicate_gene_loci(gtf, targets).items():
+            self.warning(self.target_paths.get(target, ('targets',)),
+                         f'the GTF gives the gene_name {target!r} to {len(loci)} genes or loci, which are extracted '
+                         f'together as one target: {"; ".join(loci)}',
+                         'targets are matched by gene_name; to design for one locus, give its transcripts '
+                         '(transcripts: [ids]) or its sequence')
 
     def check_masked_genome(self, fasta, lengths):
         """Warn when masked: drop reads targets without a soft-masked base: the FASTA is probably not repeat-masked."""

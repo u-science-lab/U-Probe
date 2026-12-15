@@ -213,7 +213,8 @@ rows. Use the backend reports for set-level checks:
   Check `covered_isoforms` against `total_isoforms`. Both `mean_probes_per_isoform` and the observed
   minimum `min_probes_per_isoform` include zeros. Report other statuses with their `reason`.
 
-Final table columns (TSV): `probe_id`, `target`, `exon_name`, `transcript_names`, `start`/`end` (within the
+Final table columns (TSV): `probe_id`, `target`, `exon_name`, `transcript_names` (sorted transcript ids,
+`T1, T2`), `start`/`end` (within the
 exon), `target_start`/`target_end` (along the target), `target_region` (the target RNA/DNA sense
 sequence of the window), one column per probe and part (`probe`, `probe.part`), one per attribute, and
 for each `mapped_genes` attribute `<attr>_off_targets` (`GENE:mismatches, ...`) and, as configured,

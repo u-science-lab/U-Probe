@@ -22,20 +22,25 @@ def get_logger(name):
         log.propagate = False
     return log
 
+# Complement of each IUPAC nucleotide code (R = A/G pairs with Y = C/T, ...); S, W and N are their own.
+IUPAC_COMPLEMENT = {
+    'A': 'T', 'C': 'G', 'G': 'C', 'T': 'A', 'U': 'A',
+    'R': 'Y', 'Y': 'R', 'K': 'M', 'M': 'K', 'B': 'V', 'V': 'B', 'D': 'H', 'H': 'D',
+    'S': 'S', 'W': 'W', 'N': 'N',
+}
+
+
 def get_base_map():
-    base_map = [b'\0' for i in range(256)]
-    base_map[ ord('A') ] = b'T'
-    base_map[ ord('T') ] = b'A'
-    base_map[ ord('C') ] = b'G'
-    base_map[ ord('G') ] = b'C'
-    base_map[ ord('a') ] = b't'
-    base_map[ ord('t') ] = b'a'
-    base_map[ ord('c') ] = b'g'
-    base_map[ ord('g') ] = b'c'
-    base_map[ ord('N') ] = b'N'
-    base_map[ ord('n') ] = b'n'
-    base_map = bytes(b''.join(base_map))
-    return base_map
+    """Translation table of reverse_complement: IUPAC codes are complemented, case is kept.
+
+    Any other character (a gap, a number) is left as it is; it used to become a NUL
+    character, and so did every IUPAC code but N.
+    """
+    base_map = [bytes([i]) for i in range(256)]
+    for base, complement in IUPAC_COMPLEMENT.items():
+        base_map[ord(base)] = complement.encode()
+        base_map[ord(base.lower())] = complement.lower().encode()
+    return b''.join(base_map)
 
 BASEMAP = get_base_map()
 def reverse_complement(seq):
@@ -100,6 +105,32 @@ def parse_region(region: str) -> t.Tuple[str, int, int]:
     if end < start:
         raise ValueError(f"region {region!r} ends before it starts")
     return chrom, start, end
+
+
+def region_problem(region: str, lengths: t.Mapping[str, int]) -> t.Optional[str]:
+    """Why a region target cannot be extracted, or None: ``lengths`` maps the FASTA's sequences to their lengths.
+
+    Not chrom:start-end, a start below 1 or after the end, a sequence the FASTA lacks, or a
+    start or end past the end of its sequence (pyfaidx would clip such a region without a word).
+    """
+    try:
+        chrom, start, end = parse_region(region)
+    except ValueError as exc:
+        return str(exc)
+    if chrom not in lengths:
+        shown = ', '.join(list(lengths)[:5]) + (', ...' if len(lengths) > 5 else '')
+        return f"sequence {chrom!r} is not in the FASTA (its sequences: {shown})"
+    if start > lengths[chrom]:
+        return f"region {region!r} starts at {start}, after the end of {chrom} ({lengths[chrom]} bp)"
+    if end > lengths[chrom]:
+        return f"region {region!r} ends at {end}, after the end of {chrom} ({lengths[chrom]} bp)"
+    return None
+
+
+def fasta_lengths(fasta_path) -> t.Dict[str, int]:
+    """{sequence name: length} of a FASTA, from its index."""
+    with Fasta(str(fasta_path)) as fa:
+        return {name: len(fa[name]) for name in fa.keys()}
 
 
 # extracts.target_region.masked: what source: genome does with repeat-masked windows.
@@ -190,11 +221,17 @@ def extract_fasta(fasta_path, target, min_length, overlap=None, step=None, maske
     OligoMiner mines a repeat-masked genome; the others keep the probe_id
     they have with ``masked='keep'``. ``mask`` (a RepeatMask) adds the bases it
     marks to the masked ones, for ``masked='drop'``, so an unmasked genome can be used.
+    A region on a sequence the FASTA lacks, or past the end of its sequence, raises
+    ValueError (region_problem): it is never clipped.
     """
     if masked not in MASKED_OPTIONS:
         raise ValueError(f"masked must be one of {', '.join(MASKED_OPTIONS)}, got {masked!r}")
     chrom, start, end = parse_region(target)
     with Fasta(str(fasta_path)) as fa:
+        names = list(fa.keys())
+        problem = region_problem(target, {name: len(fa[name]) if name == chrom else 0 for name in names})
+        if problem:
+            raise ValueError(problem)
         raw = fa[chrom][start - 1:end].seq
     seq = raw.upper()
     prefix = masked_prefix(raw) if masked == 'drop' else None

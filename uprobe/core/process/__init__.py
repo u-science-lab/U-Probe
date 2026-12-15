@@ -111,6 +111,32 @@ def sort_table(df: pd.DataFrame,
     return df.sort_values(by=[key for key, _ in valid], ascending=[direction for _, direction in valid],
                           kind='stable')
 
+def normalize_transcript_names(df: pd.DataFrame) -> pd.DataFrame:
+    """transcript_names (or transcript_name) of a final table in its one format: 'T1, T2'.
+
+    The names sorted as text and joined by ', ', the format remove_overlap has always written
+    (a single transcript is its plain name; a literal sequence keeps 'custom'). The candidate
+    windows carry lists; a final table that no step had joined wrote them as a JSON list.
+    A missing cell stays missing.
+    """
+    column = next((c for c in ('transcript_name', 'transcript_names') if c in df.columns), None)
+    if column is None or df.empty:
+        return df
+
+    def names(value):
+        if isinstance(value, str):
+            return ', '.join(sorted(set(_split_names(value))))
+        if isinstance(value, (list, tuple, set)):
+            return ', '.join(sorted(set(str(name) for name in value)))
+        return value
+
+    attrs = dict(df.attrs)
+    df = df.copy()
+    df[column] = pd.Series([names(value) for value in df[column]], index=df.index, dtype=object)
+    df.attrs.update(attrs)
+    return df
+
+
 def _split_names(value) -> list:
     """Transcript names of a 'T1, T2' cell."""
     if not isinstance(value, str):
@@ -408,6 +434,11 @@ def post_process(df: pd.DataFrame,
                         df = df[df['target'] != target].reset_index(drop=True)
         else:
             logger.error("No mapped_sites columns found in DataFrame, please check the input data")
+        # Counts of alignments are integers: a column with empty cells (targets without an
+        # avoid_otp entry) made them floats (1.0); the nullable integer type keeps those cells empty.
+        for column in ('on_target', 'off_target'):
+            if column in df.columns:
+                df[column] = df[column].astype('Int64')
         record('Avoid off-target priming')
     if "remove_overlap" in processes and processes['remove_overlap']:
         logger.info("Removing overlap")
@@ -443,7 +474,7 @@ def post_process(df: pd.DataFrame,
     if 'summary' in processes and processes['summary']:
         logger.info("Summary configuration found - will be processed during report generation")
     # Identical oligos that bind several sites of a target (oligo_sites.py): those of the final table, once each.
-    df = oligo_sites.settle(df)
+    df = normalize_transcript_names(oligo_sites.settle(df))
     df.attrs['post_process_stages'] = stages
     df.attrs['post_process_target_counts'] = target_counts
     if pool_report is not None:

@@ -300,8 +300,8 @@ def check_toy_summary(summary, output):
     assert summary['counts']['final_probes'] == len(table) > 0
     assert {name: t['final'] for name, t in summary['targets'].items()} == table.groupby('target').size().to_dict()
     assert sum(t['candidate_windows'] for t in summary['targets'].values()) == summary['counts']['candidate_windows']
-    # List cells are JSON, unquoted.
-    assert all(json.loads(cell) for cell in table['transcript_names'])
+    # Transcript names are plain text ('T1, T2'), as after remove_overlap; they were a JSON list here.
+    assert set(table['transcript_names']) == {'ToyGeneA.t1', 'ToyGeneB.t1', 'ToyGeneC.t1'}
 
 
 def test_cli_json_on_toy_genome_and_failure(tmp_path):

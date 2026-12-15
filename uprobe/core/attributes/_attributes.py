@@ -130,6 +130,27 @@ def cal_mapped_sites(outdir: str,
     os.remove(fq_path)
     return mapped_sites_dict
 
+def _countable_kmers(seq: str, kmer_len: int) -> int:
+    """How many k-mers of ``seq`` hold only A, C, G, T (any case): those `jellyfish query -s` reports."""
+    count, run = 0, 0
+    for base in seq:
+        run = run + 1 if base in 'ACGTacgt' else 0
+        if run >= kmer_len:
+            count += 1
+    return count
+
+
+def sequence_read_name(seq: str) -> str:
+    """A read name that depends on the sequence alone (a hash of it).
+
+    Bowtie 2 seeds the pseudo-random choices of its search from the read name (with the
+    sequence and qualities), so a read named by its row gave the same sequence other
+    alignments in another row: their order, and inside repeats which ones are found.
+    """
+    import hashlib
+    return 's' + hashlib.sha1(seq.encode()).hexdigest()[:20]
+
+
 def cal_kmer_count(outdir: str,
                    target: str,
                    recname2seq: t.Mapping[str, str],
@@ -155,24 +176,30 @@ def cal_kmer_count(outdir: str,
         log.error(f"Jellyfish query failed: {e}")
         raise
     with open(temp_output, 'r') as f:
-        jf_lines = [line.strip() for line in f]
+        jf_lines = [line.strip() for line in f if line.strip()]
+    # `jellyfish query -s` writes one line per k-mer of A, C, G, T and none for a k-mer with
+    # another letter (N): each sequence owns as many lines as it has such k-mers. Reading
+    # len - k + 1 lines per sequence gave a sequence with N the counts of the next ones and
+    # shifted every later row.
     seq_kmer_counts = {}
     line_idx = 0
     for rec_name, seq in recname2seq.items():
-        seq_length = len(seq)
-        num_kmers = seq_length - kmer_len + 1
-        
+        num_kmers = len(seq) - kmer_len + 1
         if num_kmers <= 0:
             seq_kmer_counts[rec_name] = 0
             continue
-        max_count = 0
-        for i in range(num_kmers):
-            if line_idx < len(jf_lines):
-                count_val = int(jf_lines[line_idx].split(' ')[1])
-                max_count = max(max_count, count_val)
-                line_idx += 1
-        
-        seq_kmer_counts[rec_name] = max_count
+        valid = _countable_kmers(seq, kmer_len)
+        counts = [int(line.split(' ')[1]) for line in jf_lines[line_idx:line_idx + valid]]
+        line_idx += valid
+        if len(counts) < valid:
+            break  # fewer lines than k-mers: reported below
+        # The count is the maximum over all k-mers of the sequence: unknown when one of them
+        # holds an N, as for the other attributes of such a sequence.
+        seq_kmer_counts[rec_name] = max(counts) if valid == num_kmers else float('nan')
+    expected = sum(_countable_kmers(seq, kmer_len) for seq in recname2seq.values())
+    if expected != len(jf_lines):
+        raise RuntimeError(f"jellyfish query wrote {len(jf_lines)} line(s), {expected} expected for the "
+                           f"{len(recname2seq)} sequence(s): the counts cannot be assigned to their sequences")
     try:
         os.remove(temp_fasta)
         os.remove(temp_output)
@@ -181,14 +208,17 @@ def cal_kmer_count(outdir: str,
     return seq_kmer_counts 
 
 def transcript_gene(ref_name: str) -> str:
-    """Gene of a ``transcript.fa`` record named ``{gene_id}_{transcript_id}``."""
+    """Gene of a ``transcript.fa`` record named ``{gene_id}_{transcript_id}``, read without the annotation:
+    the name up to its first underscore. Exact only for gene ids without an underscore; the workflow
+    passes ``gene_of`` (offtarget.GeneAnnotation.gene_of), which reads the gene ids from the GTF."""
     return ref_name.split("_")[0]
 
-def gene_hits_of(transcript_hits: t.Mapping[str, t.Optional[int]]) -> t.Dict[str, t.Optional[int]]:
+def gene_hits_of(transcript_hits: t.Mapping[str, t.Optional[int]],
+                 gene_of: t.Callable[[str], str] = transcript_gene) -> t.Dict[str, t.Optional[int]]:
     """{gene: fewest mismatches} of one query's {transcript.fa record: fewest mismatches} (None for Bowtie2)."""
     genes = {}
     for ref_name, mismatches in transcript_hits.items():
-        gene = transcript_gene(ref_name)
+        gene = gene_of(ref_name)
         if gene not in genes or (mismatches is not None and mismatches < genes[gene]):
             genes[gene] = mismatches
     return genes
@@ -200,8 +230,13 @@ def bowtie2_gene_hits(
         index_prefix: str,
         threads: int = 10,
         strand: str = 'both',
+        gene_of: t.Callable[[str], str] = transcript_gene,
         ) -> t.Dict[str, t.Dict[str, None]]:
     """Genes hit by each query among Bowtie2's local alignments (up to ``-k 100``).
+
+    Every local alignment counts, whatever its length, score or MAPQ (``--very-sensitive-local``),
+    and ``-k 100`` is also the most transcripts seen per query: a sequence in more than 100
+    transcripts is under-counted.
 
     The Bowtie2 index must be built from ``transcript.fa`` whose record names
     follow the ``{gene_id}_{transcript_id}`` convention.  Multiple
@@ -209,7 +244,7 @@ def bowtie2_gene_hits(
     Returns query -> {gene: None}: local alignments may be clipped, so they
     carry no mismatch count comparable to :func:`bowtie_gene_hits`.
     """
-    return _bowtie2_hits(outdir, recname2seq, name, index_prefix, threads, strand, transcript_gene)
+    return _bowtie2_hits(outdir, recname2seq, name, index_prefix, threads, strand, gene_of)
 
 def bowtie2_transcript_hits(
         outdir: str,
@@ -255,6 +290,7 @@ def bowtie_gene_hits(
         max_mismatches: int = 2,
         threads: int = 10,
         strand: str = 'both',
+        gene_of: t.Callable[[str], str] = transcript_gene,
         ) -> t.Dict[str, t.Dict[str, int]]:
     """Genes with a site within ``max_mismatches`` substitutions of each query.
 
@@ -263,7 +299,7 @@ def bowtie_gene_hits(
     mismatches, so no such site is missed; indels are not considered.
     Returns query -> {gene: fewest mismatches over the gene's sites}.
     """
-    return _bowtie_hits(outdir, recname2seq, name, index_prefix, max_mismatches, threads, strand, transcript_gene)
+    return _bowtie_hits(outdir, recname2seq, name, index_prefix, max_mismatches, threads, strand, gene_of)
 
 def bowtie_transcript_hits(
         outdir: str,

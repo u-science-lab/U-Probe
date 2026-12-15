@@ -164,11 +164,12 @@ def target_sequences(df: pd.DataFrame, column: str = 'target_region') -> dict:
     return {target: bytes(bases) for target, bases in sequences.items()}
 
 
-def read_transcripts(path, genes):
+def read_transcripts(path, genes, gene_of=None):
     """(gene, sequence) of each transcript.fa record of the given genes.
 
-    Records are named {gene_id}_{transcript_id}; the gene is the part before
-    the first underscore, as attributes.transcript_gene reads it.
+    Records are named {gene_id}_{transcript_id}; ``gene_of`` gives the gene of a
+    record name (offtarget.GeneAnnotation.gene_of). Without it the gene is the part
+    before the first underscore, which is right only for gene ids without one.
     """
     genes = set(genes)
     gene, keep, lines = None, False, []
@@ -178,7 +179,7 @@ def read_transcripts(path, genes):
                 if keep:
                     yield gene, b''.join(lines)
                 name = line[1:].split(None, 1)[0].decode() if line[1:].strip() else ''
-                gene = name.split('_')[0]
+                gene = gene_of(name) if gene_of else name.split('_')[0]
                 keep, lines = gene in genes, []
             elif keep:
                 lines.append(line.strip())
@@ -285,7 +286,7 @@ def coding_biotype(biotype: str) -> bool:
 
 
 def find_copies(df: pd.DataFrame, candidates: dict, transcript_fasta, settings: dict, biotypes: dict,
-                column: str = 'target_region'):
+                column: str = 'target_region', gene_of=None):
     """({(target, gene): share} of the exempt copies among the candidates, report).
 
     ``candidates`` maps each target to the off-target genes its sequences
@@ -299,7 +300,7 @@ def find_copies(df: pd.DataFrame, candidates: dict, transcript_fasta, settings: 
     started = time.perf_counter()
     sequences = target_sequences(df, column)
     genes = set().union(*candidates.values()) if candidates else set()
-    shares = copy_fractions(sequences, candidates, read_transcripts(transcript_fasta, genes), settings['kmer'])
+    shares = copy_fractions(sequences, candidates, read_transcripts(transcript_fasta, genes, gene_of), settings['kmer'])
     unknown = sorted(target for target, hit in candidates.items()
                      if hit and not len(kmer_set(sequences.get(target, b''), settings['kmer'])))
     copies, not_exempt = {}, {}
