@@ -430,8 +430,9 @@ def cal_temp(seq: str, mv_conc=50, dv_conc=0, dntp_conc=0.6, dna_conc=50,
     NaN for a sequence with a base other than A, C, G, T/U (primer3 raises on one), as the
     formula methods return, so that one candidate fails its Tm filter instead of the run.
     Primer3 computes sequences longer than 60 nt with its GC% formula
-    (81.5 + 16.6 log10[Na+] + 0.41 %GC - 600/N) instead of the nearest-neighbor model: there
-    ``dna_conc``, ``dv_conc`` and ``dntp_conc`` have no effect.
+    (81.5 + 16.6 log10[Na+] + 0.41 %GC - 600/N, with Mg2+ counted in the salt term) instead
+    of the nearest-neighbor model: there ``dna_conc`` has no effect, so a 61-nt sequence has
+    the same Tm at any probe concentration.
     """
     seq = seq.upper().replace('U', 'T')
     if set(seq) - set('ACGT'):

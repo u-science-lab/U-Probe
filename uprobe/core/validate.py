@@ -1255,6 +1255,20 @@ class _Validator:
             if name not in earlier:
                 self.error(path + ('of',), f'{name!r} is not an attribute defined before this one',
                            _did_you_mean(name, earlier, 'attributes defined before it'))
+        kinds = [self._quantity(name) for name in of]
+        if all(name in earlier for name in of) and None not in kinds and kinds[0] != kinds[1]:
+            self.warning(path + ('of',), f'{of[0]!r} is a {kinds[0]} and {of[1]!r} a {kinds[1]}: their difference '
+                         'subtracts quantities of different kinds and units',
+                         'take the difference of two attributes of the same type, e.g. the Tm of two probe halves')
+
+    def _quantity(self, name, depth=0):
+        """The attribute type whose unit the values of attribute ``name`` have (a difference: that of its operands)."""
+        kind = self._attribute_type(name)
+        attr = self.attributes.get(name)
+        if kind == 'difference' and isinstance(attr, dict) and depth < 20:
+            of = attr.get('of')
+            return self._quantity(of[0], depth + 1) if isinstance(of, list) and of and isinstance(of[0], str) else None
+        return kind
 
     def _check_mapped_genes(self, path, attr):
         hints = {'strand': 'strand: sense   # both, sense (for target_region) or antisense (for a probe binding part)',

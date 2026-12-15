@@ -1,4 +1,11 @@
-"""Configurable exclusions on any generated sequence column."""
+"""Configurable exclusions on any generated sequence column.
+
+The patterns are Python regular expressions (``re``, case-insensitive), searched in every
+candidate. Python's engine backtracks: a pattern with a repeated group that can match in
+many ways, such as ``(A*)*C``, takes time exponential in the length of a run it fails on
+(about 1 s on 24 A's, doubling per base), so a protocol with such a pattern appears to
+hang. There is no time limit; write runs as ``A{5,}`` or ``A+`` instead of nested repeats.
+"""
 import re
 
 

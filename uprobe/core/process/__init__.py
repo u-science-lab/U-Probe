@@ -221,7 +221,11 @@ def remove_overlap(df: pd.DataFrame,
                    prefer: str = None,
                    ) -> pd.DataFrame:
     """Keep windows that do not overlap, along each target; ``prefer`` (a column, lower is
-    better) picks among the candidates of one start, which keep the shortest otherwise."""
+    better) picks among the candidates of one start, which keep the shortest otherwise.
+
+    The result is ordered by target name (alphabetically, not in the order of the
+    protocol's targets) and by position within a target; a later ``sorts`` step reorders it.
+    """
     if prefer and prefer not in df.columns:
         raise ValueError(f"post_process.remove_overlap.prefer: no column {prefer!r}")
     df = df.reset_index(drop=True)
