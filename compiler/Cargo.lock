@@ -520,6 +520,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
+name = "upl-align"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "sha2",
+ "upl-ref",
+]
+
+[[package]]
 name = "upl-check"
 version = "0.1.0"
 dependencies = [
@@ -534,6 +543,7 @@ version = "0.1.0"
 dependencies = [
  "serde_json",
  "sha2",
+ "upl-align",
  "upl-check",
  "upl-migrate",
  "upl-plan",
@@ -601,6 +611,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "serde_json",
+ "upl-align",
  "upl-check",
  "upl-exec",
  "upl-migrate",

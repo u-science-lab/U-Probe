@@ -14,6 +14,7 @@
 //! `avoid_clusters`, `cross_hybridization`, `isoform_coverage` on gene targets) is reported
 //! by [`preflight`] before any work, one diagnostic per node.
 
+pub mod align;
 pub mod bind;
 pub mod eval;
 pub mod external;
@@ -45,6 +46,18 @@ pub const PLUGIN_RUN: &str = "E0745";
 pub const STEP_FAILED: &str = "E0746";
 /// The output files could not be written.
 pub const OUTPUT: &str = "E0747";
+/// A program of an alignment back end is not installed.
+pub const MISSING_PROGRAM: &str = "E0750";
+/// An index of the reference is not built.
+pub const MISSING_INDEX: &str = "E0751";
+/// An index was built from other reference files than the bound ones.
+pub const STALE_INDEX: &str = "E0752";
+/// A back-end program failed while running.
+pub const BACKEND_FAILED: &str = "E0753";
+/// The expression table of a `sample` cannot be used.
+pub const EXPRESSION_TABLE: &str = "E0754";
+/// An index without a record of the files it was built from is older than them.
+pub const NOTE_UNVERIFIED_INDEX: &str = "W0750";
 /// `isoform_coverage` on literal targets: nothing to evaluate.
 pub const NOTE_NO_ISOFORMS: &str = "W0740";
 /// Candidates removed by `on_error: drop`.
@@ -69,6 +82,21 @@ pub const CODES: &[(&str, &str)] = &[
     (PLUGIN_RUN, "a plugin failed while running"),
     (STEP_FAILED, "a select step failed while running"),
     (OUTPUT, "the output could not be written"),
+    (MISSING_PROGRAM, "a back-end program is not installed"),
+    (MISSING_INDEX, "an index of the reference is not built"),
+    (
+        STALE_INDEX,
+        "an index does not belong to the bound reference",
+    ),
+    (BACKEND_FAILED, "a back-end program failed while running"),
+    (
+        EXPRESSION_TABLE,
+        "the expression table of a sample cannot be used",
+    ),
+    (
+        NOTE_UNVERIFIED_INDEX,
+        "an index of unknown origin is older than the reference",
+    ),
     (NOTE_NO_ISOFORMS, "isoform_coverage has nothing to evaluate"),
     (NOTE_DROPPED, "candidates dropped by on_error: drop"),
 ];
@@ -154,6 +182,10 @@ pub struct Options<'a> {
     pub gtf_cache: upl_ref::CacheMode,
     /// The span of each target in the UPL source, for binding diagnostics.
     pub target_spans: &'a [Span],
+    /// Threads of the alignment back ends (`--threads`); 0 means 1. Results do not depend on it.
+    pub threads: usize,
+    /// Where the back-end programs are (`UPL_TOOLS_DIR`, then `PATH`, when `None`).
+    pub tools_dir: Option<&'a Path>,
 }
 
 /// One row-removing or reordering step, for `summary.json`.
@@ -268,6 +300,8 @@ const NATIVE_STEPS: &[&str] = &[
     "take_uniform",
     "order",
     "isoform_coverage",
+    "pool_limit",
+    "avoid_clusters",
 ];
 
 /// Everything in the plan this executor cannot run, one diagnostic per node, each naming the
@@ -300,10 +334,23 @@ pub fn preflight(plan: &Plan) -> Vec<Diagnostic> {
         if NATIVE_MEASURES.contains(&m.function.as_str()) {
             return;
         }
+        if align::MEASURES.contains(&m.function.as_str()) {
+            if plan.reference.as_deref().is_none_or(|r| r == "none") {
+                reported.push(name.clone());
+                out.push(Diagnostic::error(
+                    UNSUPPORTED_MEASURE,
+                    none,
+                    format!(
+                        "node {node}, measurement `{name}` (`{}`): not executable without a \
+                         reference (missing: `reference NAME`, whose index the measurement \
+                         searches)",
+                        m.function
+                    ),
+                ));
+            }
+            return;
+        }
         let missing = match m.function.as_str() {
-            "mapped_genes" => "a transcriptome index and an alignment back end",
-            "mapped_sites" => "a genome index and an alignment back end",
-            "kmer_count" => "a k-mer count index of the genome",
             "fold" => "an RNA folding back end (ViennaRNA)",
             _ => "an implementation",
         };
@@ -343,16 +390,16 @@ pub fn preflight(plan: &Plan) -> Vec<Diagnostic> {
                         none,
                         format!(
                             "node {}, select step `isoform_coverage`: not executable yet on \
-                             gene targets (missing: the transcriptome index that says which \
-                             isoforms a probe binds)",
+                             gene targets (missing: the evaluation of which isoforms each \
+                             final unit binds)",
                             n.id
                         ),
                     ));
                 } else if !NATIVE_STEPS.contains(&s.function.as_str()) {
                     let missing = match s.function.as_str() {
-                        "pool_limit" => "the off-target genes of `mapped_genes`",
-                        "avoid_clusters" => "the genome hits of `mapped_sites`",
-                        "cross_hybridization" => "an oligo-against-oligo alignment back end",
+                        "cross_hybridization" => {
+                            "an oligo-against-oligo alignment back end (0.7.0: blastn-short)"
+                        }
                         _ => "an implementation",
                     };
                     out.push(Diagnostic::error(
@@ -382,6 +429,8 @@ struct Run<'a> {
     notes: Vec<Diagnostic>,
     windows: Vec<usize>,
     doing: String,
+    /// The alignment back ends, when the plan has an alignment measurement.
+    align: Option<align::Context>,
 }
 
 impl Run<'_> {
@@ -420,6 +469,9 @@ impl Run<'_> {
                     self.doing = "extract".into();
                     self.table = eval::extract(plan, x, self.bound)?;
                     self.windows = self.table.per_target(plan.targets.len());
+                    if let Some(ctx) = &mut self.align {
+                        ctx.capture_coverage(plan, &self.table, x);
+                    }
                 }
                 Action::Build(b) => {
                     self.doing = format!("build `{}`", plan.columns[b.out].name);
@@ -445,6 +497,11 @@ impl Run<'_> {
                                 ),
                             ));
                         }
+                    } else if align::MEASURES.contains(&m.function.as_str()) {
+                        let ctx = self.align.as_mut().ok_or_else(|| {
+                            RunError::new(BACKEND_FAILED, "the alignment back ends are not bound")
+                        })?;
+                        ctx.measure(plan, &mut self.table, m)?;
                     } else {
                         eval::measure(plan, &mut self.table, m)?;
                     }
@@ -457,6 +514,7 @@ impl Run<'_> {
                 }
                 Action::Select(s) => {
                     self.doing = format!("select step `{}`", s.function);
+                    let mut added: Option<[table::Cells; 3]> = None;
                     let kept = if s.external.is_some() {
                         Some(select::Kept {
                             rows: external::step(plan, &self.table, s, &mut self.plugins)?,
@@ -474,6 +532,16 @@ impl Run<'_> {
                             }
                             "take_uniform" => Some(select::take_uniform(plan, &self.table, s)?),
                             "order" => Some(select::order(&self.table, s)?),
+                            "pool_limit" => Some(align::pool_limit(plan, &self.table, s)?),
+                            "avoid_clusters" => {
+                                let c = align::avoid_clusters(plan, &self.table, s)?;
+                                added = Some([
+                                    table::Cells::Int(c.on_target),
+                                    table::Cells::Int(c.off_target),
+                                    table::Cells::Num(c.ratio),
+                                ]);
+                                Some(c.kept)
+                            }
                             "isoform_coverage" => {
                                 self.notes.push(Diagnostic::warning(
                                     NOTE_NO_ISOFORMS,
@@ -494,6 +562,11 @@ impl Run<'_> {
                     };
                     if let Some(kept) = kept {
                         self.table.take(&kept.rows);
+                        if let Some(cells) = added {
+                            for (column, cells) in s.adds.iter().zip(cells) {
+                                self.table.cols[*column] = Some(cells);
+                            }
+                        }
                         if let Some(sites) = kept.sites {
                             self.table.sites = sites;
                         }
@@ -598,6 +671,25 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
             r.gtf_seconds
         ));
     }
+    // Binding of the alignment back ends: programs installed, indexes built and fresh.
+    let align = if stopped.is_some() {
+        None
+    } else {
+        match align::Context::open(
+            plan,
+            &bound,
+            options.genomes,
+            options.tools_dir,
+            options.threads,
+            options.base_dir,
+        ) {
+            Ok(ctx) => ctx,
+            Err(diagnostics) => {
+                plugins.shutdown();
+                return Err(diagnostics);
+            }
+        }
+    };
     let identities = plugins.identities.clone();
     let none_valid = !bound.invalid.is_empty() && bound.invalid.iter().all(|i| *i);
     let mut run = Run {
@@ -610,6 +702,7 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
         notes: bound.notes.clone(),
         windows: Vec::new(),
         doing: String::new(),
+        align,
     };
     let mut bind_diagnostics = Vec::new();
     let (result, ran) = match stopped {
@@ -634,6 +727,7 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
         mut notes,
         windows,
         doing,
+        align,
         ..
     } = run;
     plugins.shutdown();
@@ -677,6 +771,22 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
         } else {
             // Binding errors keep their spans in the UPL source.
             notes.append(&mut bind_diagnostics);
+        }
+    }
+    let mut summary = summary;
+    outcome.lock["backends"] = serde_json::json!([]);
+    if let Some(ctx) = &align {
+        outcome.lock["backends"] = ctx.lock();
+        notes.extend(ctx.notes.iter().cloned());
+        let (seconds, calls) = ctx.external_seconds();
+        summary["external_programs"] = serde_json::json!({
+            "seconds": (seconds * 1000.0).round() / 1000.0, "calls": calls,
+        });
+        if let Some(report) = ctx.summary() {
+            summary["off_targets"] = report;
+        }
+        if let Some(warnings) = summary["warnings"].as_array_mut() {
+            warnings.extend(ctx.warnings.iter().cloned());
         }
     }
     outcome.status = status;

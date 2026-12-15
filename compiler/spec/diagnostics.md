@@ -300,7 +300,7 @@ targets are skipped and listed in `inputs.invalid_targets` and the warning `inva
 | `E0604` | a `region` names a sequence the FASTA does not have, or ends past it; a gene lies on a sequence the FASTA does not have | region `chr1:90001-120000` ends at 120000, but `chr1` has 100000 bases | the target |
 | `E0605` | `transcripts:` does not fit: no transcript with the tag, a listed id that is unknown, ambiguous without its version or of a gene that is not a target, a target without a listed transcript | no transcript of `LNC1` is tagged `Ensembl_canonical` in the annotation; list its transcript ids or use `transcripts: all` | the target, when one is concerned |
 | `E0606` | the `mask` file is missing or malformed | the mask cannot be read: mask.bed: line 3: expected a BED line `chrom start end` | - |
-| `W0600` | keys of the registry entry that are not read (`align_index`, `index_dir`, `indexes`, `source`, ...) | | - |
+| `W0600` | keys of the registry entry that are not read (`align_index`, `jellyfish`, `source`, ...) | | - |
 | `W0601` | an invalid target was skipped (`--continue-invalid`) | | the target |
 | `W0602` | `transcripts: mane` used the `Ensembl_canonical` transcript of a gene without `MANE_Select` | | the target |
 
@@ -316,10 +316,16 @@ place in the source.
 | Code | Meaning | Example message | Fix |
 |---|---|---|---|
 | `E0740` | reserved (until the reference readers existed: a source other than `literal()`); no longer reported | | |
-| `E0741` | measurement not executable yet | node 6, measurement `target_mapped_genes` (`mapped_genes`): not executable yet (missing: a transcriptome index and an alignment back end); a registered plugin can provide it as an external measurement | declare it in a registered plugin |
-| `E0742` | select step not executable yet: `pool_limit`, `avoid_clusters`, `cross_hybridization`, and `isoform_coverage` on gene targets | node 9, select step `isoform_coverage`: not executable yet on gene targets (missing: the transcriptome index that says which isoforms a probe binds) | |
+| `E0741` | measurement not executable: `fold` (no folding back end), or an alignment measurement in a protocol without a reference | node 2, measurement `f` (`fold`): not executable yet (missing: an RNA folding back end (ViennaRNA)); a registered plugin can provide it as an external measurement | declare it in a registered plugin |
+| `E0742` | select step not executable yet: `cross_hybridization`, and `isoform_coverage` on gene targets | node 9, select step `isoform_coverage`: not executable yet on gene targets (missing: the evaluation of which isoforms each final unit binds) | |
 | `E0743` | external function needs the bound reference | | |
 | `E0744` | a build, measurement or filter failed while running | | |
+| `E0750` | a program of an alignment back end is not installed (looked up in `UPL_TOOLS_DIR`, then `PATH`) | measurement `genes`: `bowtie` is needed by `mapped_genes(method: end_to_end)` and was not found ... | install it (`conda install -c bioconda bowtie`) or set `UPL_TOOLS_DIR` |
+| `E0751` | an index of the reference is not built, or an alignment measurement has no reference / no `--genomes` | measurement `genes`: no bowtie index at .../bowtie_transcript/offt ... | `uprobe-upl reference build NAME --genomes FILE --index bowtie` |
+| `E0752` | an index carries a record (`<index>.upl.json`) of other FASTA / GTF files than the bound ones | | delete the index and build it again |
+| `E0753` | a back-end program failed while running (exit status and the end of its standard error are given) | | |
+| `E0754` | the expression table of a `sample` cannot be used (missing file or column, value column not numeric, no gene of the annotation listed, gzip) | | |
+| `W0750` | an index without a record of what it was built from (built by 0.7.0 or by hand) is older than the reference files; it is used as it is | | |
 | `E0745` | a plugin failed while running (transport, a wrong result, or an item error under `on_error: fail`) | measure `skew`: no G or C in sequence | |
 | `E0746` | a select step failed while running (also: an external step returned unknown or repeated ids) | | |
 | `E0747` | the output could not be written | | |

@@ -1,0 +1,209 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "tpl_double_hyb_rca",
+  "status": "no_probes",
+  "message": "No candidate passed post-processing. Raw candidates: tpl_double_hyb_rca_20261214_203110_raw.xlsx.",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T20:31:10-08:00",
+  "finished_at": "2026-12-14T20:31:10-08:00",
+  "duration_seconds": 0.299,
+  "inputs": {
+    "genome": "offt",
+    "extract_source": "CDS",
+    "transcripts": "mane",
+    "target_length": 40,
+    "step": 20,
+    "requested_targets": [
+      "PARA1"
+    ],
+    "valid_targets": [
+      "PARA1"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "formamide_pct": 10,
+      "probe_nM": 30,
+      "dntp_mM": 0
+    },
+    "hybridization_conditions": {
+      "fold_score": {
+        "temperature_c": 37.0
+      },
+      "tm1": {
+        "na_mM": 50.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 50.0,
+        "formamide_pct": 0.0
+      },
+      "tm2": {
+        "na_mM": 50.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 50.0,
+        "formamide_pct": 0.0
+      },
+      "tm3": {
+        "na_mM": 50.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 50.0,
+        "formamide_pct": 0.0
+      },
+      "circle_fold_score": {
+        "temperature_c": 37.0
+      },
+      "amp_fold_score": {
+        "temperature_c": 37.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 1,
+    "valid_targets": 1,
+    "candidate_windows": 56,
+    "probes_constructed": 56,
+    "final_probes": 0,
+    "targets_with_probes": 0
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 56,
+      "after": 0,
+      "removed": 56
+    },
+    {
+      "stage": "Remove overlap",
+      "before": 0,
+      "after": 0,
+      "removed": 0
+    },
+    {
+      "stage": "Sort",
+      "before": 0,
+      "after": 0,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "PARA1": {
+      "candidate_windows": 56,
+      "probes_constructed": 56,
+      "after_stage": {
+        "Filters": 0,
+        "Remove overlap": 0,
+        "Sort": 0
+      },
+      "final": 0,
+      "requested_probes": null,
+      "top_removal_stage": "Filters",
+      "transcripts": {
+        "selection": "mane",
+        "chosen_by": "Ensembl_canonical",
+        "ids": [
+          "PARA1-201"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "tm1": {
+      "count": 0,
+      "min": null,
+      "median": null,
+      "max": null
+    },
+    "tm2": {
+      "count": 0,
+      "min": null,
+      "median": null,
+      "max": null
+    },
+    "tm3": {
+      "count": 0,
+      "min": null,
+      "median": null,
+      "max": null
+    },
+    "target_gc_content": {
+      "count": 0,
+      "min": null,
+      "median": null,
+      "max": null
+    },
+    "n_mapped_genes": {
+      "count": 0,
+      "min": null,
+      "median": null,
+      "max": null
+    },
+    "arm_mapped_genes": {
+      "count": 0,
+      "min": null,
+      "median": null,
+      "max": null
+    },
+    "circle_fold_score": {
+      "count": 0,
+      "min": null,
+      "median": null,
+      "max": null
+    }
+  },
+  "off_targets": {
+    "gene_expression": null,
+    "attributes": {
+      "n_mapped_genes": {
+        "aligner": "bowtie2",
+        "max_mismatches": null,
+        "strand": "sense",
+        "off_target_genes": 7,
+        "final_off_target_genes": 0
+      },
+      "arm_mapped_genes": {
+        "aligner": "bowtie",
+        "max_mismatches": 2,
+        "strand": "sense",
+        "off_target_genes": 7,
+        "final_off_target_genes": 0
+      }
+    },
+    "pool": null
+  },
+  "output_files": {
+    "xlsx": null,
+    "raw_xlsx": "tpl_double_hyb_rca_20261214_203110_raw.xlsx",
+    "tsv": null,
+    "raw_tsv": null,
+    "html": "tpl_double_hyb_rca_report_20261214_203110.html",
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": true,
+    "raw_file": "tpl_double_hyb_rca_20261214_203110_raw.xlsx"
+  },
+  "warnings": [
+    {
+      "code": "stage_removed_all",
+      "stage": "Filters",
+      "removed": 56,
+      "message": "Post-process stage 'Filters' removed all 56 remaining candidates."
+    },
+    {
+      "code": "targets_without_probes",
+      "targets": [
+        "PARA1"
+      ],
+      "eliminated_by": {
+        "PARA1": "Filters"
+      },
+      "message": "1 target(s) have no final probes."
+    }
+  ]
+}

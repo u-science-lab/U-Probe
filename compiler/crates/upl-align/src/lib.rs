@@ -1,0 +1,108 @@
+//! Alignment and k-mer back ends of the U-Probe compiler (`compiler/spec/align.md`).
+//!
+//! U-Probe 0.7.0 answers three questions with external programs: which transcripts hold a
+//! site of a sequence (Bowtie 1 exhaustively within N substitutions, or Bowtie 2 local
+//! alignment), where a sequence aligns in the genome (Bowtie 2), and how often its k-mers
+//! occur in the genome (Jellyfish). This crate runs the same programs with the same
+//! parameters as child processes, streaming queries in and hits out, and manages the indexes
+//! in the directory layout of 0.7.0 so that either program can use what the other built.
+//!
+//! - [`tools`]: finding the programs (`UPL_TOOLS_DIR`, then `PATH`), versions, install hints.
+//! - [`gtf`]: the exon lines of a GTF as 0.7.0 reads them: gene keys, names, biotypes,
+//!   transcript records, and the transcriptome FASTA (`transcript.fa`).
+//! - [`index`]: where indexes live, building them, their identity and staleness.
+//! - [`search`]: the [`search::Searcher`] and [`search::KmerCounter`] traits and their
+//!   process-backed implementations.
+
+pub mod gtf;
+pub mod index;
+pub mod search;
+pub mod tools;
+
+use std::fmt;
+
+/// What went wrong in a back end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ErrorKind {
+    /// A program is not installed (not in `UPL_TOOLS_DIR`, not on `PATH`).
+    MissingProgram,
+    /// An index is not built, or incomplete.
+    MissingIndex,
+    /// An index was built from other reference files than the bound ones.
+    StaleIndex,
+    /// A program ran and failed, or wrote something unexpected.
+    Failed,
+    /// A file could not be read or written.
+    Io,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AlignError {
+    pub kind: ErrorKind,
+    pub message: String,
+}
+
+impl AlignError {
+    pub fn new(kind: ErrorKind, message: impl Into<String>) -> AlignError {
+        AlignError {
+            kind,
+            message: message.into(),
+        }
+    }
+    pub fn io(path: &std::path::Path, e: std::io::Error) -> AlignError {
+        AlignError::new(ErrorKind::Io, format!("{}: {e}", path.display()))
+    }
+    pub fn failed(message: impl Into<String>) -> AlignError {
+        AlignError::new(ErrorKind::Failed, message)
+    }
+}
+
+impl fmt::Display for AlignError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for AlignError {}
+
+impl From<upl_ref::RefError> for AlignError {
+    fn from(e: upl_ref::RefError) -> AlignError {
+        AlignError::new(ErrorKind::Io, e.to_string())
+    }
+}
+
+/// The reverse complement as 0.7.0 computes it for transcript sequences
+/// (`uprobe.core.utils.BASEMAP`): `ACGTN` in either case; any other byte becomes NUL
+/// (`python-behaviours.md` 28).
+pub fn reverse_complement_0_7_0(seq: &[u8]) -> Vec<u8> {
+    seq.iter()
+        .rev()
+        .map(|b| match b {
+            b'A' => b'T',
+            b'T' => b'A',
+            b'C' => b'G',
+            b'G' => b'C',
+            b'a' => b't',
+            b't' => b'a',
+            b'c' => b'g',
+            b'g' => b'c',
+            b'N' => b'N',
+            b'n' => b'n',
+            _ => 0,
+        })
+        .collect()
+}
+
+/// The reverse complement of an upper-case query (`ACGT`; anything else becomes `N`).
+pub fn reverse_complement(seq: &[u8]) -> Vec<u8> {
+    seq.iter()
+        .rev()
+        .map(|b| match b {
+            b'A' => b'T',
+            b'T' => b'A',
+            b'C' => b'G',
+            b'G' => b'C',
+            _ => b'N',
+        })
+        .collect()
+}

@@ -945,22 +945,26 @@ fn the_reference_is_resolved_before_any_work() {
         .any(|d| d.code == bind::NOTE_IGNORED_KEYS));
 }
 
-/// Aligner-based measurements stay unsupported, whatever the targets.
+/// Aligner-based measurements are bound to their back end before anything runs: this
+/// registry has no index, so the run stops on the program (not installed) or the index
+/// (not built), and `fold` stays unsupported.
 #[test]
-fn aligner_measurements_still_fail_in_preflight() {
+fn aligner_measurements_need_their_back_end() {
     let genomes = root().join("refs/genomes.yaml");
     let base = GENE_PROTOCOL.replace("  gene Gminus\n  region \"chr1:99901-100100\"\n", "");
     for (measure, code) in [
-        ("mapped_genes(site, method: local, strand: sense)", "E0741"),
-        ("mapped_sites(site)", "E0741"),
-        ("kmer_count(site)", "E0741"),
+        ("mapped_genes(site, method: local, strand: sense)", "E075"),
+        ("mapped_sites(site)", "E075"),
+        ("kmer_count(site)", "E075"),
     ] {
         let src = base
             .replace("measure g = gc(site)", &format!("measure g = {measure}"))
             .replace("require g in 0.1 .. 0.9", "require g <= 5");
         let diagnostics = bound_run(&src, Some(&genomes), false).unwrap_err();
         assert!(
-            diagnostics.iter().all(|d| d.code == code),
+            diagnostics
+                .iter()
+                .all(|d| d.code.starts_with(code) && (d.code == "E0750" || d.code == "E0751")),
             "{diagnostics:?}"
         );
     }

@@ -145,6 +145,24 @@ The differential test `crates/upl-exec/tests/reference.rs` runs the 103 protocol
 (`tools/gen_ref_golden.py`): 87 exact, 16 documented differences
 (`python-behaviours.md` 19-21), none excluded; floats within 1e-6 (largest seen 5.7e-14).
 
+## 4b. Alignment measurements
+
+`mapped_genes`, `mapped_sites`, `kmer_count`, `pool_limit` and `avoid_clusters` run through
+Bowtie, Bowtie 2 and Jellyfish (`align.md`). `uprobe-upl reference build NAME --genomes FILE
+[--index ...] [--protocol FILE.upl] [--threads N]` builds the indexes; `run --threads N` sets
+the threads of the searches (the results do not depend on it). `run` never builds an index
+(`E0751` names the command). `summary.json` gains `off_targets` (the 0.7.0 object: per
+`mapped_genes` measurement the aligner, strand, number of off-target genes, copies and
+expression counts, computed over all candidates at the first evaluation; and
+`gene_expression`), the 0.7.0 warning codes `off_target_genes_not_in_expression_table`,
+`targets_not_in_expression_table`, `copies_not_checked`, and `external_programs`
+(`seconds`, `calls`: wall time inside the child processes).
+
+The differential test `crates/upl-exec/tests/align.rs` runs the 97 protocols of
+`tests/align_corpus/` against `uprobe run` 0.7.0 (`tools/gen_align_golden.py`): 84 exact,
+10 documented differences (`python-behaviours.md` 30, 31), 3 excluded (`fold`,
+`cross_hybridization`, `isoform_coverage` on genes).
+
 ## 5. Not executable yet
 
 Checked before any work; one diagnostic per plan node, naming the node and what is missing.
@@ -152,8 +170,8 @@ Checked before any work; one diagnostic per plan node, naming the node and what 
 | Code | Node |
 |---|---|
 | `E0740` | reserved (was: sources other than `literal()`; every source is executable now) |
-| `E0741` | `mapped_genes`, `mapped_sites` (aligner and index), `kmer_count` (k-mer index), `fold` (ViennaRNA) |
-| `E0742` | `pool_limit`, `avoid_clusters`, `cross_hybridization` |
+| `E0741` | `fold` (ViennaRNA); an alignment measurement without a reference |
+| `E0742` | `cross_hybridization`; `isoform_coverage` on gene targets |
 | `E0743` | an external function that asks for the reference |
 
 A function of a registered plugin is executed whatever its name. `isoform_coverage` runs as a

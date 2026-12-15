@@ -23,6 +23,10 @@ pub struct Entry {
     pub gtf: Option<PathBuf>,
     /// Keys of the entry that this version does not read.
     pub ignored: Vec<String>,
+    /// `index_dir`: where the derived index folders live instead of next to the FASTA.
+    pub index_dir: Option<PathBuf>,
+    /// `indexes`: prefixes of existing indexes by `<aligner>_<kind>` (`bowtie_transcript`).
+    pub indexes: Vec<(String, PathBuf)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -111,8 +115,20 @@ impl Registry {
         let set = |entry: &mut Entry, key: String, value: &str| match key.as_str() {
             "fasta" if !value.is_empty() => entry.fasta = Some(resolve(value)),
             "gtf" if !value.is_empty() => entry.gtf = Some(resolve(value)),
+            "index_dir" if !value.is_empty() => entry.index_dir = Some(resolve(value)),
+            "indexes" => {
+                if value.starts_with('{') && value.ends_with('}') {
+                    for item in flow_items(value) {
+                        if let Some((k, v)) = key_value(item).filter(|(_, v)| !v.is_empty()) {
+                            entry.indexes.push((k, resolve(v)));
+                        }
+                    }
+                }
+            }
             _ => entry.ignored.push(key),
         };
+        // The key whose block value (deeper lines) is being read.
+        let mut block: Option<String> = None;
         for (number, raw) in text.lines().enumerate() {
             let line = strip_comment(raw).trim_end();
             if line.trim().is_empty() || line.trim() == "---" {
@@ -127,6 +143,8 @@ impl Registry {
                     name,
                     fasta: None,
                     gtf: None,
+                    index_dir: None,
+                    indexes: Vec::new(),
                     ignored: Vec::new(),
                 };
                 if value.starts_with('{') && value.ends_with('}') {
@@ -140,6 +158,7 @@ impl Registry {
                 }
                 entries.push(entry);
                 key_indent = None;
+                block = None;
                 continue;
             }
             let Some(entry) = entries.last_mut() else {
@@ -147,9 +166,16 @@ impl Registry {
             };
             let level = *key_indent.get_or_insert(indent);
             if indent > level || line.trim_start().starts_with('-') {
-                continue; // inside a nested value (`indexes:`, a block list)
+                // Inside a nested value: the block mapping of `indexes`, or a block list.
+                if block.as_deref() == Some("indexes") && indent > level {
+                    if let Some((k, v)) = key_value(line).filter(|(_, v)| !v.is_empty()) {
+                        entry.indexes.push((k, resolve(v)));
+                    }
+                }
+                continue;
             }
             let (key, value) = key_value(line).ok_or_else(|| bad("expected `key: value`"))?;
+            block = value.is_empty().then(|| key.clone());
             set(entry, key, value);
         }
         Ok(Registry {

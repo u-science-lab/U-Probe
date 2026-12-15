@@ -1,0 +1,200 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "expr_tx_bt2",
+  "status": "ok",
+  "message": "272 probes designed for all 4 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T20:31:03-08:00",
+  "finished_at": "2026-12-14T20:31:03-08:00",
+  "duration_seconds": 0.165,
+  "inputs": {
+    "genome": "offt",
+    "extract_source": "mRNA",
+    "transcripts": "all",
+    "target_length": 40,
+    "step": 13,
+    "requested_targets": [
+      "PARA1",
+      "REP1",
+      "UNIQ1",
+      "SHA1"
+    ],
+    "valid_targets": [
+      "PARA1",
+      "REP1",
+      "UNIQ1",
+      "SHA1"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": null,
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 4,
+    "valid_targets": 4,
+    "candidate_windows": 272,
+    "probes_constructed": 272,
+    "final_probes": 272,
+    "targets_with_probes": 4
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 272,
+      "after": 272,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "PARA1": {
+      "candidate_windows": 85,
+      "probes_constructed": 85,
+      "after_stage": {
+        "Filters": 85
+      },
+      "final": 85,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "PARA1-201"
+        ]
+      }
+    },
+    "REP1": {
+      "candidate_windows": 68,
+      "probes_constructed": 68,
+      "after_stage": {
+        "Filters": 68
+      },
+      "final": 68,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "REP1-201"
+        ]
+      }
+    },
+    "UNIQ1": {
+      "candidate_windows": 64,
+      "probes_constructed": 64,
+      "after_stage": {
+        "Filters": 64
+      },
+      "final": 64,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "UNIQ1-201"
+        ]
+      }
+    },
+    "SHA1": {
+      "candidate_windows": 55,
+      "probes_constructed": 55,
+      "after_stage": {
+        "Filters": 55
+      },
+      "final": 55,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "SHA1-201"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 272,
+      "min": 0.25,
+      "median": 0.5,
+      "max": 0.7
+    }
+  },
+  "off_targets": {
+    "gene_expression": {
+      "table": "refs/offt/expr_tx.tsv",
+      "level": "transcript",
+      "transcript_column": "Name",
+      "value_column": "TPM",
+      "min_value": 1.0,
+      "min_fraction_of_target": null,
+      "absent": "count",
+      "table_rows": 19,
+      "table_identifiers": 19,
+      "annotation_transcripts": 27,
+      "annotation_transcripts_in_table": 19,
+      "annotation_genes": 25,
+      "annotation_genes_in_table": 17
+    },
+    "attributes": {
+      "genes": {
+        "aligner": "bowtie2",
+        "max_mismatches": null,
+        "strand": "sense",
+        "off_target_genes": 14,
+        "below_min_value": 5,
+        "missing_from_table": 4,
+        "absent": "count",
+        "missing_from_table_examples": [
+          "DUPN(DUPNA)",
+          "DUPN(DUPNB)",
+          "NOBIO",
+          "UNDER1"
+        ],
+        "missing_transcripts": 3,
+        "final_off_target_genes": 9,
+        "final_missing_from_table": [
+          "DUPN(DUPNA)",
+          "DUPN(DUPNB)",
+          "NOBIO",
+          "UNDER1"
+        ]
+      }
+    },
+    "pool": null
+  },
+  "output_files": {
+    "xlsx": "expr_tx_bt2_20261214_203103.xlsx",
+    "raw_xlsx": null,
+    "tsv": "expr_tx_bt2_20261214_203103_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": [
+    {
+      "code": "off_target_genes_not_in_expression_table",
+      "attributes": {
+        "genes": 4
+      },
+      "message": "4 off-target gene(s) have hit transcripts that are not in the gene_expression table, which made them count as expressed (see off_targets)."
+    }
+  ]
+}

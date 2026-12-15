@@ -1,0 +1,199 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "tpl_starmap",
+  "status": "no_probes",
+  "message": "No candidate passed post-processing. Raw candidates: tpl_starmap_20261214_203114_raw.xlsx.",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T20:31:11-08:00",
+  "finished_at": "2026-12-14T20:31:21-08:00",
+  "duration_seconds": 9.153,
+  "inputs": {
+    "genome": "offt",
+    "extract_source": "CDS",
+    "transcripts": "mane",
+    "target_length": [
+      40,
+      46
+    ],
+    "step": 1,
+    "requested_targets": [
+      "PARA1"
+    ],
+    "valid_targets": [
+      "PARA1"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 40,
+      "na_mM": 390,
+      "probe_nM": 100,
+      "formamide_pct": 10,
+      "dntp_mM": 0
+    },
+    "hybridization_conditions": {
+      "padlock_tm": {
+        "na_mM": 300.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 5.0,
+        "formamide_pct": 0.0
+      },
+      "primer_tm": {
+        "na_mM": 300.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 5.0,
+        "formamide_pct": 0.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 1,
+    "valid_targets": 1,
+    "candidate_windows": 66928,
+    "probes_constructed": 66928,
+    "final_probes": 0,
+    "targets_with_probes": 0
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 66928,
+      "after": 0,
+      "removed": 66928
+    },
+    {
+      "stage": "Remove overlap",
+      "before": 0,
+      "after": 0,
+      "removed": 0
+    },
+    {
+      "stage": "Equal spacing",
+      "before": 0,
+      "after": 0,
+      "removed": 0
+    },
+    {
+      "stage": "Sort",
+      "before": 0,
+      "after": 0,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "PARA1": {
+      "candidate_windows": 66928,
+      "probes_constructed": 66928,
+      "after_stage": {
+        "Filters": 0,
+        "Remove overlap": 0,
+        "Equal spacing": 0,
+        "Sort": 0
+      },
+      "final": 0,
+      "requested_probes": 4,
+      "top_removal_stage": "Filters",
+      "transcripts": {
+        "selection": "mane",
+        "chosen_by": "Ensembl_canonical",
+        "ids": [
+          "PARA1-201"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "padlock_tm": {
+      "count": 0,
+      "min": null,
+      "median": null,
+      "max": null
+    },
+    "primer_tm": {
+      "count": 0,
+      "min": null,
+      "median": null,
+      "max": null
+    },
+    "padlock_gc": {
+      "count": 0,
+      "min": null,
+      "median": null,
+      "max": null
+    },
+    "primer_gc": {
+      "count": 0,
+      "min": null,
+      "median": null,
+      "max": null
+    },
+    "tm_balance": {
+      "count": 0,
+      "min": null,
+      "median": null,
+      "max": null
+    },
+    "target_mapped_genes": {
+      "count": 0,
+      "min": null,
+      "median": null,
+      "max": null
+    }
+  },
+  "off_targets": {
+    "gene_expression": null,
+    "attributes": {
+      "target_mapped_genes": {
+        "aligner": "bowtie",
+        "max_mismatches": 2,
+        "strand": "sense",
+        "off_target_genes": 7,
+        "oligos": [
+          [
+            "padlock_site"
+          ],
+          [
+            "primer_site"
+          ]
+        ],
+        "max_gap": null,
+        "final_off_target_genes": 0
+      }
+    },
+    "pool": null
+  },
+  "output_files": {
+    "xlsx": null,
+    "raw_xlsx": "tpl_starmap_20261214_203114_raw.xlsx",
+    "tsv": null,
+    "raw_tsv": null,
+    "html": "tpl_starmap_report_20261214_203121.html",
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": true,
+    "raw_file": "tpl_starmap_20261214_203114_raw.xlsx"
+  },
+  "warnings": [
+    {
+      "code": "stage_removed_all",
+      "stage": "Filters",
+      "removed": 66928,
+      "message": "Post-process stage 'Filters' removed all 66928 remaining candidates."
+    },
+    {
+      "code": "targets_without_probes",
+      "targets": [
+        "PARA1"
+      ],
+      "eliminated_by": {
+        "PARA1": "Filters"
+      },
+      "message": "1 target(s) have no final probes."
+    }
+  ]
+}

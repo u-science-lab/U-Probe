@@ -1,0 +1,153 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "copies_default",
+  "status": "ok",
+  "message": "143 probes designed for all 2 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T20:31:01-08:00",
+  "finished_at": "2026-12-14T20:31:01-08:00",
+  "duration_seconds": 0.117,
+  "inputs": {
+    "genome": "offt",
+    "extract_source": "mRNA",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 13,
+    "requested_targets": [
+      "PARA1",
+      "SHA1"
+    ],
+    "valid_targets": [
+      "PARA1",
+      "SHA1"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": null,
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 2,
+    "valid_targets": 2,
+    "candidate_windows": 143,
+    "probes_constructed": 143,
+    "final_probes": 143,
+    "targets_with_probes": 2
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 143,
+      "after": 143,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "PARA1": {
+      "candidate_windows": 87,
+      "probes_constructed": 87,
+      "after_stage": {
+        "Filters": 87
+      },
+      "final": 87,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "PARA1-201"
+        ]
+      }
+    },
+    "SHA1": {
+      "candidate_windows": 56,
+      "probes_constructed": 56,
+      "after_stage": {
+        "Filters": 56
+      },
+      "final": 56,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "SHA1-201"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 143,
+      "min": 0.2333,
+      "median": 0.4667,
+      "max": 0.7
+    }
+  },
+  "off_targets": {
+    "gene_expression": null,
+    "attributes": {
+      "genes": {
+        "aligner": "bowtie",
+        "max_mismatches": 2,
+        "strand": "sense",
+        "off_target_genes": 8,
+        "exempt_copies": {
+          "kmer": 30,
+          "min_shared": 0.5
+        },
+        "copy_genes": 2,
+        "copies": {
+          "PARA1": {
+            "LNCCOPY": 0.762,
+            "PSEUDO1": 0.699
+          }
+        },
+        "copies_seconds": 0.0,
+        "copies_not_exempt": {
+          "PARA1": {
+            "NOBIO": {
+              "share": 0.762,
+              "not_exempt": "unknown_biotype"
+            },
+            "PARA2": {
+              "share": 0.573,
+              "not_exempt": "protein_coding"
+            },
+            "PCCOPY": {
+              "share": 0.572,
+              "not_exempt": "protein_coding"
+            }
+          }
+        },
+        "final_off_target_genes": 6,
+        "final_copy_genes": 2
+      }
+    },
+    "pool": null
+  },
+  "output_files": {
+    "xlsx": "copies_default_20261214_203101.xlsx",
+    "raw_xlsx": null,
+    "tsv": "copies_default_20261214_203101_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

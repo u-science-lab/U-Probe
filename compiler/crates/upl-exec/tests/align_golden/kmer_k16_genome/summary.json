@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "kmer_k16_genome",
+  "status": "ok",
+  "message": "139 probes designed for all 2 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T20:31:04-08:00",
+  "finished_at": "2026-12-14T20:31:04-08:00",
+  "duration_seconds": 0.032,
+  "inputs": {
+    "genome": "offt",
+    "extract_source": "genome",
+    "transcripts": null,
+    "target_length": 30,
+    "step": 9,
+    "requested_targets": [
+      "chrA:18301-19300",
+      "chrB:35901-36200"
+    ],
+    "valid_targets": [
+      "chrA:18301-19300",
+      "chrB:35901-36200"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": null,
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 2,
+    "valid_targets": 2,
+    "candidate_windows": 139,
+    "probes_constructed": 139,
+    "final_probes": 139,
+    "targets_with_probes": 2
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 139,
+      "after": 139,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "chrA:18301-19300": {
+      "candidate_windows": 108,
+      "probes_constructed": 108,
+      "after_stage": {
+        "Filters": 108
+      },
+      "final": 108,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": null
+    },
+    "chrB:35901-36200": {
+      "candidate_windows": 31,
+      "probes_constructed": 31,
+      "after_stage": {
+        "Filters": 31
+      },
+      "final": 31,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 139,
+      "min": 0.3,
+      "median": 0.5,
+      "max": 0.7667
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "kmer_k16_genome_20261214_203104.xlsx",
+    "raw_xlsx": null,
+    "tsv": "kmer_k16_genome_20261214_203104_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

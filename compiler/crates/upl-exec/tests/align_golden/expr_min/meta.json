@@ -1,0 +1,10 @@
+{
+  "exit_code": 0,
+  "seconds": 1.15,
+  "probes_tsv": true,
+  "args": [],
+  "errors": [],
+  "log_warnings": [
+    "@ 12/14/26 20:31:02: genes: the candidates hit 14 off-target genes; 5 are below gene_expression.min_value and not counted; 2 are not in the expression table and count as expressed (e.g. NOBIO, UNDER1)"
+  ]
+}

@@ -1,0 +1,2 @@
+probe_id	target	sub_region	exon_name	transcript_names	start	end	target_start	target_end	target_region	n_trans	smfish_probe.binding	smfish_probe	target_gc	probe_tm	target_mapped_genes	target_mapped_genes_off_targets	target_mapped_genes_copies
+PARA1_698	PARA1	398_417	A_2501_2900_+;A_3101_3600_+	PARA1-201	398	417	698	717	ATAAAAGGCGTGGCTCATCG	1	CGATGAGCCACGCCTTTTAT	CGATGAGCCACGCCTTTTAT	0.5	52.15592841193142	1		LNCCOPY:0, PSEUDO1:0

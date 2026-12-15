@@ -1,0 +1,973 @@
+//! Differential test of the alignment-based measurements against U-Probe 0.7.0 (Python).
+//!
+//! `tests/refs/offt/` is a synthetic reference with off-target structure by construction
+//! (paralogs at 85-98 % identity, a processed pseudogene, a repeated element in several
+//! genes, overlapping genes on opposite strands, a shared exon, tandem repeats, expression
+//! tables); `tests/align_corpus/*.yaml` are 0.7.0 protocols over it, and
+//! `tests/align_golden/NAME/` what the real `uprobe run` wrote with Bowtie 1.3.1, Bowtie 2
+//! 2.5.5 and Jellyfish 2.3.1 (`compiler/tools/gen_align_golden.py`).
+//!
+//! The test builds the indexes with this compiler in a temporary directory, migrates every
+//! protocol, runs it with and without the optimisation passes, and compares every cell of
+//! the table (counts, gene lists, detail strings; floats within [`TOLERANCE`]), exit code,
+//! status, stages, warnings and the off-target statistics of `summary.json`. It prints one
+//! line per protocol (exact / documented difference / excluded) and fails on anything
+//! [`EXPECTED`] and [`excluded`] do not explain.
+//!
+//! The external programs are looked up in `UPL_TOOLS_DIR`, then on `PATH`. Without them the
+//! tests print a message on standard error (not captured by the test harness) and pass.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+use upl_align::index::{self, Kind};
+use upl_align::tools::Tools;
+
+const TOLERANCE: f64 = 1e-6;
+const PROGRAMS: &[&str] = &[
+    "bowtie",
+    "bowtie-build",
+    "bowtie2",
+    "bowtie2-build",
+    "jellyfish",
+];
+
+/// Columns of the 0.7.0 table without a UPL column of their own: bookkeeping of the
+/// extraction, and the provenance columns that `tests/reference.rs` compares.
+const SKIPPED: &[&str] = &[
+    "probe_id",
+    "layout_id",
+    "n_sites",
+    "oligo_sites",
+    "sub_region",
+    "exon_name",
+    "utr_name",
+    "transcript_names",
+    "n_trans",
+];
+
+/// 0.7.0 names every Bowtie 2 read after its row (`probe_id`), and Bowtie 2 seeds its
+/// tie-breaking from the read name: the order of equally good alignments in a `mapped_sites`
+/// list follows the row number. UPL names a read by its sequence. `python-behaviours.md` 30.
+const SITE_ORDER: &str = "PB-30";
+
+/// Protocols that are not reproduced exactly: (name, entry of `python-behaviours.md`, what
+/// the first difference found must contain). A protocol listed here that matches is a
+/// failure too.
+const EXPECTED: &[(&str, &str, &str)] = &[
+    // A 50-nt window inside a tandem repeat has more local alignments than Bowtie 2 reports
+    // for one read; which of them it finds follows the read name (18 with the name 0.7.0
+    // gives the row, 19 with the sequence as the name).
+    ("sites_50", SITE_ORDER, "column `sites_num`, row 40: 0.7.0 `18`, UPL `19`"),
+    // 0.7.0 ranks the pool by `sorts` but leaves the rows where they were; the migrated
+    // protocol sorts before `pool_limit`, so `take_evenly` sees another order.
+    ("pool_sorted", "PB-31", "summary stages: 0.7.0 [\"Filters 720->720\", \"Remove overlap 720->105\", \"Off-target pool limit 105->60\""),
+];
+
+/// Why a protocol cannot run here, from the diagnostics of `upl_exec::run`; `None`: the
+/// failure is not an accepted exclusion.
+fn excluded(error: &str) -> Option<String> {
+    for (code, function, why) in [
+        (
+            "E0741",
+            "`fold`",
+            "fold_score needs RNAfold / ViennaRNA (out of scope)",
+        ),
+        (
+            "E0742",
+            "cross_hybridization",
+            "cross_hybridization needs a blastn-short back end",
+        ),
+        (
+            "E0742",
+            "isoform_coverage",
+            "isoform_coverage on gene targets is not implemented",
+        ),
+    ] {
+        if error.contains(code) && error.contains(function) {
+            return Some(format!("{code}: {why}"));
+        }
+    }
+    None
+}
+
+fn root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests")
+}
+
+/// A line the test harness does not capture.
+fn announce(message: &str) {
+    let _ = writeln!(std::io::stderr(), "{message}");
+}
+
+struct Setup {
+    genomes: PathBuf,
+    dir: PathBuf,
+}
+
+fn corpus() -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(root().join("align_corpus"))
+        .unwrap()
+        .filter_map(|e| {
+            let p = e.unwrap().path();
+            (p.extension()? == "yaml")
+                .then(|| p.file_stem().unwrap().to_string_lossy().into_owned())
+        })
+        .collect();
+    names.sort();
+    names
+}
+
+fn migrate(name: &str) -> upl_migrate::Migration {
+    let yaml =
+        std::fs::read_to_string(root().join("align_corpus").join(format!("{name}.yaml"))).unwrap();
+    upl_migrate::migrate(&yaml, &upl_migrate::Options::default())
+}
+
+fn plan_of(src: &str, optimise: bool) -> Result<(upl_plan::Plan, Vec<upl_syntax::Span>), String> {
+    let analysis = upl_check::analyze(src);
+    let Some(protocol) = &analysis.protocol else {
+        let first = analysis
+            .diagnostics
+            .iter()
+            .find(|d| d.is_error())
+            .map_or(String::new(), |d| format!("{}: {}", d.code, d.message));
+        return Err(format!("check: {first}"));
+    };
+    let passes: Option<&[&str]> = if optimise { None } else { Some(&[]) };
+    let plan = upl_plan::compile(protocol, passes).map_err(|e| format!("plan: {e}"))?;
+    Ok((plan, protocol.targets.iter().map(|t| t.span).collect()))
+}
+
+/// The programs, and the indexes of every protocol of the corpus, built once per test
+/// binary with this compiler. `None`: a program is missing.
+fn setup() -> Option<&'static Setup> {
+    static SETUP: OnceLock<Option<Setup>> = OnceLock::new();
+    SETUP
+        .get_or_init(|| {
+            let tools = Tools::from_env();
+            let missing: Vec<&str> = PROGRAMS.iter().copied().filter(|p| tools.find(p).is_none()).collect();
+            if !missing.is_empty() {
+                announce(&format!(
+                    "\nSKIPPED: the alignment tests (tests/align.rs) did not run: {} not found in \
+                     UPL_TOOLS_DIR or on PATH. Install bowtie, bowtie2 and jellyfish, or set \
+                     UPL_TOOLS_DIR to the directory that holds them.\n",
+                    missing.join(", ")
+                ));
+                return None;
+            }
+            let dir = std::env::temp_dir().join(format!("upl-align-test-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(dir.join("idx")).unwrap();
+            let reference = root().join("refs/offt");
+            let genomes = dir.join("genomes.yaml");
+            std::fs::write(
+                &genomes,
+                format!(
+                    "offt:\n  fasta: {}\n  gtf: {}\n  index_dir: {}\n  align_index: [bowtie, bowtie2]\n  jellyfish: true\n",
+                    reference.join("offt.fa").display(),
+                    reference.join("offt.gtf").display(),
+                    dir.join("idx").display()
+                ),
+            )
+            .unwrap();
+            let mut kinds: BTreeSet<Kind> = BTreeSet::new();
+            for name in corpus() {
+                if let Some(upl) = migrate(&name).output {
+                    if let Ok((plan, _)) = plan_of(&upl, false) {
+                        kinds.extend(plan.measures().into_iter().filter_map(upl_exec::align::kind_of));
+                    }
+                }
+            }
+            let registry = upl_ref::Registry::load(&genomes).unwrap();
+            let entry = index::Reference::from_entry(registry.resolve("offt").unwrap()).unwrap();
+            let started = std::time::Instant::now();
+            for kind in &kinds {
+                index::build(&entry, *kind, &tools, 2).unwrap_or_else(|e| panic!("{}: {e}", kind.word()));
+            }
+            announce(&format!(
+                "alignment tests: {} indexes built in {} ({:.1} s)",
+                kinds.len(),
+                dir.join("idx").display(),
+                started.elapsed().as_secs_f64()
+            ));
+            Some(Setup { genomes, dir })
+        })
+        .as_ref()
+}
+
+struct Run {
+    tsv: Option<String>,
+    summary: serde_json::Value,
+    lock: serde_json::Value,
+    exit: u8,
+}
+
+fn run_upl(setup: &Setup, src: &str, optimise: bool, threads: usize) -> Result<Run, String> {
+    let (plan, spans) = plan_of(src, optimise)?;
+    let base = root();
+    let options = upl_exec::Options {
+        genomes: Some(&setup.genomes),
+        base_dir: Some(&base),
+        gtf_cache: upl_ref::CacheMode::Dir(setup.dir.join("gtf-cache")),
+        target_spans: &spans,
+        threads,
+        ..upl_exec::Options::default()
+    };
+    let outcome = upl_exec::run(&plan, &options).map_err(|d| {
+        d.iter()
+            .map(|d| format!("{}: {}", d.code, d.message))
+            .collect::<Vec<_>>()
+            .join("; ")
+    })?;
+    Ok(Run {
+        exit: outcome.status.exit_code(),
+        tsv: outcome.tsv,
+        summary: outcome.summary,
+        lock: outcome.lock,
+    })
+}
+
+struct Tsv {
+    header: Vec<String>,
+    rows: Vec<Vec<String>>,
+}
+
+fn parse_tsv(text: &str) -> Tsv {
+    let mut lines = text.lines();
+    let header = lines
+        .next()
+        .unwrap_or("")
+        .split('\t')
+        .map(String::from)
+        .collect();
+    let rows = lines
+        .map(|l| l.split('\t').map(String::from).collect())
+        .collect();
+    Tsv { header, rows }
+}
+
+impl Tsv {
+    fn column(&self, name: &str) -> Option<Vec<&str>> {
+        let i = self.header.iter().position(|h| h == name)?;
+        Some(
+            self.rows
+                .iter()
+                .map(|r| r.get(i).map_or("", String::as_str))
+                .collect(),
+        )
+    }
+}
+
+/// The renames `migrate` reports: "`old` -> `new`".
+fn renames(diagnostics: &[upl_migrate::MDiag]) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    for d in diagnostics {
+        let parts: Vec<&str> = d.message.split('`').collect();
+        let mut i = 1;
+        while i + 2 < parts.len() {
+            if parts[i + 1].trim() == "->" {
+                out.insert(parts[i].to_string(), parts[i + 2].to_string());
+                i += 4;
+            } else {
+                i += 2;
+            }
+        }
+    }
+    out
+}
+
+#[derive(Default)]
+struct Report {
+    differences: Vec<String>,
+    documented: Vec<(&'static str, String)>,
+    rows: usize,
+    compared: usize,
+    cells: usize,
+    alignment_cells: usize,
+    not_compared: Vec<String>,
+}
+
+const DETAILS: &[&str] = &["off_targets", "unexpressed", "copies", "hit_transcripts"];
+
+/// The UPL column of a 0.7.0 column.
+fn counterpart(name: &str, renamed: &BTreeMap<String, String>) -> (String, i64) {
+    let plain = |n: &str| {
+        renamed
+            .get(n)
+            .cloned()
+            .unwrap_or_else(|| n.replace(['.', ':'], "_"))
+    };
+    match name {
+        "target_region" => ("site".into(), 0),
+        "probe_index" => ("index".into(), 1),
+        "target_start" => ("start".into(), 0),
+        "target_end" => ("end".into(), 0),
+        n if n.starts_with("target_parts.") && !n["target_parts.".len()..].contains('.') => {
+            (format!("site.{}", &n["target_parts.".len()..]), 0)
+        }
+        n => {
+            if let Some(found) = renamed.get(n) {
+                return (found.clone(), 0);
+            }
+            for detail in DETAILS {
+                if let Some(base) = n.strip_suffix(&format!("_{detail}")) {
+                    return (format!("{}.{detail}", plain(base)), 0);
+                }
+            }
+            (plain(n), 0)
+        }
+    }
+}
+
+fn sorted_sites(cell: &str) -> Option<Vec<String>> {
+    let serde_json::Value::Array(items) = serde_json::from_str(cell).ok()? else {
+        return None;
+    };
+    let mut out: Vec<String> = items.iter().map(|i| i.to_string()).collect();
+    out.sort();
+    Some(out)
+}
+
+fn compare_cells(name: &str, golden: &[&str], ours: &[&str], shift: i64, r: &mut Report) {
+    let mut reordered = 0usize;
+    for (row, (g, o)) in golden.iter().zip(ours).enumerate() {
+        let same = if let (Ok(a), Ok(b)) = (g.parse::<i64>(), o.parse::<i64>()) {
+            a + shift == b
+        } else if g.is_empty() || o.is_empty() {
+            g.is_empty() && o.is_empty()
+        } else if let (Ok(a), Ok(b)) = (g.parse::<f64>(), o.parse::<f64>()) {
+            (a + shift as f64 - b).abs() <= TOLERANCE
+        } else if g == o {
+            true
+        } else if g.starts_with("[[")
+            && sorted_sites(g).is_some()
+            && sorted_sites(g) == sorted_sites(o)
+        {
+            reordered += 1;
+            true
+        } else {
+            false
+        };
+        if !same {
+            r.differences.push(format!(
+                "column `{name}`, row {}: 0.7.0 `{g}`, UPL `{o}`",
+                row + 1
+            ));
+            return;
+        }
+    }
+    r.cells += golden.len();
+    if reordered > 0 {
+        r.documented.push((
+            SITE_ORDER,
+            format!("`{name}`: the same alignments in another order on {reordered} row(s)"),
+        ));
+    }
+}
+
+/// The codes of the summary warnings; `stable`: without those that describe the candidates a
+/// measurement saw (they follow the order of the plan).
+fn warning_codes(summary: &serde_json::Value, stable: bool) -> Vec<String> {
+    let mut out: Vec<String> = summary["warnings"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|w| w["code"].as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default();
+    if stable {
+        out.retain(|c| !c.contains("expression_table") && c != "copies_not_checked");
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// The off-target statistics of `summary.json` (0.7.0 `off_targets`): per attribute the
+/// number of off-target genes, the copies with their shares, the expression counts.
+fn compare_statistics(
+    golden: &serde_json::Value,
+    ours: &serde_json::Value,
+    renamed: &BTreeMap<String, String>,
+    r: &mut Report,
+) {
+    let Some(attributes) = golden["off_targets"]["attributes"].as_object() else {
+        return;
+    };
+    for (name, stats) in attributes {
+        let upl = renamed.get(name).cloned().unwrap_or_else(|| name.clone());
+        let mine = &ours["off_targets"]["attributes"][&upl];
+        if mine.is_null() {
+            r.differences
+                .push(format!("off_targets.attributes.{name}: not reported"));
+            continue;
+        }
+        for key in [
+            "aligner",
+            "max_mismatches",
+            "strand",
+            "off_target_genes",
+            "exempt_copies",
+            "copy_genes",
+            "copies",
+            "copies_not_exempt",
+            "targets_without_sequence",
+            "below_min_value",
+            "missing_from_table",
+            "absent",
+            "missing_from_table_examples",
+            "missing_transcripts",
+            "below_target_fraction",
+            "max_gap",
+        ] {
+            if stats.get(key).is_some() && !close(&stats[key], &mine[key]) {
+                r.differences.push(format!(
+                    "off_targets.attributes.{name}.{key}: 0.7.0 {}, UPL {}",
+                    stats[key], mine[key]
+                ));
+            }
+        }
+    }
+    let (g, o) = (
+        &golden["off_targets"]["gene_expression"],
+        &ours["off_targets"]["gene_expression"],
+    );
+    if let Some(expression) = g.as_object() {
+        for (key, value) in expression {
+            if !close(value, &o[key]) {
+                r.differences.push(format!(
+                    "off_targets.gene_expression.{key}: 0.7.0 {value}, UPL {}",
+                    o[key]
+                ));
+            }
+        }
+    }
+}
+
+/// JSON equality with numbers within the tolerance.
+fn close(a: &serde_json::Value, b: &serde_json::Value) -> bool {
+    use serde_json::Value::*;
+    match (a, b) {
+        (Number(x), Number(y)) => (x.as_f64().unwrap() - y.as_f64().unwrap()).abs() <= TOLERANCE,
+        (Array(x), Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(p, q)| close(p, q)),
+        (Object(x), Object(y)) => {
+            x.len() == y.len() && x.iter().all(|(k, v)| y.get(k).is_some_and(|w| close(v, w)))
+        }
+        _ => a == b,
+    }
+}
+
+fn compare(
+    golden_dir: &Path,
+    upl: &str,
+    renamed: &BTreeMap<String, String>,
+    run: &Run,
+    full: bool,
+) -> Report {
+    let mut r = Report::default();
+    let read = |name: &str| std::fs::read_to_string(golden_dir.join(name));
+    let meta: serde_json::Value = serde_json::from_str(&read("meta.json").unwrap()).unwrap();
+    let golden_exit = meta["exit_code"].as_u64().unwrap() as u8;
+    if golden_exit != run.exit {
+        r.differences
+            .push(format!("exit code: 0.7.0 {golden_exit}, UPL {}", run.exit));
+    }
+    let gsum: serde_json::Value = serde_json::from_str(&read("summary.json").unwrap()).unwrap();
+    let osum = &run.summary;
+    for key in [
+        "requested_targets",
+        "valid_targets",
+        "candidate_windows",
+        "final_probes",
+        "targets_with_probes",
+    ] {
+        let (g, o) = (&gsum["counts"][key], &osum["counts"][key]);
+        if g != o {
+            r.differences
+                .push(format!("summary counts.{key}: 0.7.0 {g}, UPL {o}"));
+        }
+    }
+    if warning_codes(&gsum, !full) != warning_codes(osum, !full) {
+        r.differences.push(format!(
+            "summary warnings: 0.7.0 {:?}, UPL {:?}",
+            warning_codes(&gsum, !full),
+            warning_codes(osum, !full)
+        ));
+    }
+    for key in ["status", "stopped_at"] {
+        if gsum[key] != osum[key] {
+            r.differences.push(format!(
+                "summary {key}: 0.7.0 {}, UPL {}",
+                gsum[key], osum[key]
+            ));
+        }
+    }
+    if let (Some(gt), Some(ot)) = (gsum["targets"].as_object(), osum["targets"].as_object()) {
+        for (target, entry) in gt {
+            for key in ["candidate_windows", "final", "requested_probes"] {
+                if entry[key]
+                    != ot
+                        .get(target)
+                        .map_or(serde_json::Value::Null, |t| t[key].clone())
+                {
+                    r.differences.push(format!(
+                        "summary targets.{target}.{key}: 0.7.0 {}, UPL {}",
+                        entry[key], osum["targets"][target][key]
+                    ));
+                }
+            }
+        }
+    }
+    let stages = |s: &serde_json::Value| -> Vec<String> {
+        s["stages"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .map(|x| {
+                        format!(
+                            "{} {}->{}",
+                            x["stage"].as_str().unwrap_or("?"),
+                            x["before"],
+                            x["after"]
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    if stages(&gsum) != stages(osum) {
+        r.differences.push(format!(
+            "summary stages: 0.7.0 {:?}, UPL {:?}",
+            stages(&gsum),
+            stages(osum)
+        ));
+    }
+    if full {
+        compare_statistics(&gsum, osum, renamed, &mut r);
+    }
+    let golden_tsv = read("probes.tsv").ok();
+    let (golden, ours) = match (&golden_tsv, &run.tsv) {
+        (None, None) => return r,
+        (Some(g), Some(o)) => (parse_tsv(g), parse_tsv(o)),
+        (g, o) => {
+            r.differences.push(format!(
+                "probes table: 0.7.0 {}, UPL {}",
+                if g.is_some() { "written" } else { "none" },
+                if o.is_some() { "written" } else { "none" }
+            ));
+            return r;
+        }
+    };
+    r.rows = golden.rows.len();
+    if golden.rows.len() != ours.rows.len() {
+        r.differences.push(format!(
+            "rows: 0.7.0 {}, UPL {}",
+            golden.rows.len(),
+            ours.rows.len()
+        ));
+        return r;
+    }
+    let on_model = golden.header.iter().any(|h| h == "target_start");
+    let alignment = |upl_name: &str| {
+        let base = upl_name.split('.').next().unwrap_or(upl_name);
+        ["mapped_genes(", "mapped_sites(", "kmer_count("]
+            .iter()
+            .any(|f| upl.contains(&format!("measure {base} = {f}")))
+            || ["on_target", "off_target", "target_ratio"].contains(&upl_name)
+    };
+    for name in &golden.header {
+        if SKIPPED.contains(&name.as_str()) || (on_model && (name == "start" || name == "end")) {
+            continue;
+        }
+        if name.starts_with("target_parts.") && name["target_parts.".len()..].contains('.') {
+            continue;
+        }
+        let g = golden.column(name).unwrap();
+        let (target, shift) = counterpart(name, renamed);
+        match ours.column(&target) {
+            Some(o) => {
+                r.compared += 1;
+                let before = r.cells;
+                compare_cells(name, &g, &o, shift, &mut r);
+                if alignment(&target) {
+                    r.alignment_cells += r.cells - before;
+                }
+            }
+            None => {
+                let is_sequence = g
+                    .iter()
+                    .all(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_alphabetic()));
+                let base = target.split('.').next().unwrap_or(&target).to_string();
+                if name == "tm_diff" {
+                    r.not_compared.push("tm_diff (automatic column)".into());
+                } else if upl.contains(&format!("measure {base} =")) {
+                    r.not_compared
+                        .push(format!("{name} (measurement nothing reads: not computed)"));
+                } else if is_sequence {
+                    r.not_compared.push(format!("{name} (part written inline)"));
+                } else {
+                    r.differences
+                        .push(format!("column `{name}` has no counterpart `{target}`"));
+                }
+            }
+        }
+    }
+    r
+}
+
+fn tables_differ(a: &Run, b: &Run, what: &str) -> Option<String> {
+    if a.exit != b.exit {
+        return Some(format!("{what}: exit codes differ"));
+    }
+    (a.tsv != b.tsv).then(|| format!("{what}: the probe tables differ"))
+}
+
+enum Verdict {
+    Exact(Report),
+    Documented(Report, String),
+    Excluded(String),
+    Failed(String),
+}
+
+fn judge(setup: &Setup, name: &str) -> Verdict {
+    let migration = migrate(name);
+    let Some(upl) = &migration.output else {
+        let why = migration
+            .diagnostics
+            .iter()
+            .find(|d| d.severity == upl_migrate::Severity::Error)
+            .map_or("migrate failed".into(), |d| {
+                format!("{}: {}", d.code, d.message)
+            });
+        return Verdict::Failed(format!("migrate: {why}"));
+    };
+    let literal = match run_upl(setup, upl, false, 1) {
+        Ok(run) => run,
+        Err(e) => {
+            return match excluded(&e) {
+                Some(why) => Verdict::Excluded(why),
+                None => Verdict::Failed(e),
+            }
+        }
+    };
+    let optimised = match run_upl(setup, upl, true, 1) {
+        Ok(run) => run,
+        Err(e) => return Verdict::Failed(format!("optimised plan: {e}")),
+    };
+    let renamed = renames(&migration.diagnostics);
+    let golden = root().join("align_golden").join(name);
+    let mut report = compare(&golden, upl, &renamed, &literal, true);
+    let other = compare(&golden, upl, &renamed, &optimised, false);
+    report.differences.extend(
+        other
+            .differences
+            .into_iter()
+            .map(|d| format!("optimised plan: {d}")),
+    );
+    // The optimised plan leaves out measurements nothing reads; the columns both plans
+    // write must agree to the byte.
+    if let (Some(a), Some(b)) = (&literal.tsv, &optimised.tsv) {
+        let (a, b) = (parse_tsv(a), parse_tsv(b));
+        for column in &b.header {
+            if a.column(column) != b.column(column) {
+                report.differences.push(format!(
+                    "optimised and unoptimised plans differ in `{column}`"
+                ));
+            }
+        }
+    }
+    report.alignment_cells = report.alignment_cells.max(other.alignment_cells);
+    let want = EXPECTED.iter().find(|e| e.0 == name);
+    match (report.differences.is_empty(), want) {
+        (true, None) if report.documented.is_empty() => Verdict::Exact(report),
+        (true, None) => {
+            let text = report
+                .documented
+                .iter()
+                .map(|(code, what)| format!("{code}: {what}"))
+                .collect::<Vec<_>>()
+                .join("; ");
+            Verdict::Documented(report, text)
+        }
+        (true, Some(e)) => Verdict::Failed(format!("listed in EXPECTED ({}) but it matches", e.1)),
+        (false, Some(e)) if report.differences[0].contains(e.2) => {
+            let text = format!("{}: {}", e.1, report.differences[0]);
+            Verdict::Documented(report, text)
+        }
+        (false, _) => Verdict::Failed(report.differences.join(" | ")),
+    }
+}
+
+#[test]
+fn alignment_protocols_match_0_7_0_or_are_explained() {
+    let Some(setup) = setup() else { return };
+    let names = corpus();
+    assert!(
+        names.len() >= 59,
+        "the corpus has {} protocols",
+        names.len()
+    );
+    let only = std::env::var("UPL_DIFF_ONLY").ok();
+    let names: Vec<String> = names
+        .into_iter()
+        .filter(|n| only.as_ref().is_none_or(|o| n.contains(o.as_str())))
+        .collect();
+    // Protocols are independent: four at a time.
+    let verdicts: Vec<Verdict> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..4)
+            .map(|worker| {
+                let names = &names;
+                scope.spawn(move || {
+                    names
+                        .iter()
+                        .enumerate()
+                        .filter(|(i, _)| i % 4 == worker)
+                        .map(|(i, n)| (i, judge(setup, n)))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        let mut all: Vec<(usize, Verdict)> = handles
+            .into_iter()
+            .flat_map(|h| h.join().unwrap())
+            .collect();
+        all.sort_by_key(|(i, _)| *i);
+        all.into_iter().map(|(_, v)| v).collect()
+    });
+    let mut table = String::new();
+    let mut failures = Vec::new();
+    let (mut exact, mut documented, mut excluded, mut cells, mut alignment) =
+        (0, 0, 0, 0usize, 0usize);
+    for (name, verdict) in names.iter().zip(&verdicts) {
+        let line = match verdict {
+            Verdict::Exact(r) => {
+                exact += 1;
+                cells += r.cells;
+                alignment += r.alignment_cells;
+                format!("exact ({} rows, {} columns)", r.rows, r.compared)
+            }
+            Verdict::Documented(r, why) => {
+                documented += 1;
+                cells += r.cells;
+                alignment += r.alignment_cells;
+                format!(
+                    "documented difference ({} rows, {} columns): {why}",
+                    r.rows, r.compared
+                )
+            }
+            Verdict::Excluded(why) => {
+                excluded += 1;
+                format!("excluded: {why}")
+            }
+            Verdict::Failed(why) => {
+                failures.push(format!("{name}: {why}"));
+                format!("UNEXPLAINED: {why}")
+            }
+        };
+        let _ = writeln!(table, "{name:<26} {line}");
+        if let Verdict::Exact(r) | Verdict::Documented(r, _) = verdict {
+            if !r.not_compared.is_empty() {
+                let _ = writeln!(
+                    table,
+                    "{:<26}   not compared: {}",
+                    "",
+                    r.not_compared.join(", ")
+                );
+            }
+        }
+    }
+    let _ = writeln!(
+        table,
+        "\n{} protocols: {exact} exact, {documented} documented difference, {excluded} excluded, {} \
+         unexplained; {cells} cells compared, {alignment} of them of alignment measurements",
+        names.len(),
+        failures.len()
+    );
+    println!("{table}");
+    if std::env::var("UPL_DIFF_TABLE").is_ok() {
+        announce(&table);
+    }
+    assert!(failures.is_empty(), "\n{table}\n{}", failures.join("\n"));
+    assert!(
+        only.is_some() || alignment > 20_000,
+        "only {alignment} alignment cells were compared"
+    );
+}
+
+/// Results do not depend on `--threads`: the tables of one and four threads are equal to the
+/// byte, for every back end and the steps that read them.
+#[test]
+fn results_do_not_depend_on_the_thread_count() {
+    let Some(setup) = setup() else { return };
+    for name in [
+        "bt1_v3_both",
+        "bt2_both",
+        "two_attrs",
+        "unit_hcr_gap10",
+        "expr_tx",
+        "copies_default",
+        "kmer_several",
+        "sites_30",
+        "otp_dense",
+        "pool_1",
+        "id_str",
+    ] {
+        let upl = migrate(name).output.unwrap();
+        let one = run_upl(setup, &upl, true, 1).unwrap();
+        let four = run_upl(setup, &upl, true, 4).unwrap();
+        assert_eq!(tables_differ(&one, &four, name), None);
+        assert!(one.tsv.is_some(), "{name}");
+    }
+}
+
+/// The hits of a sequence do not depend on the other queries of the call or their order.
+#[test]
+fn hits_of_a_sequence_do_not_depend_on_the_batch() {
+    use upl_align::search::{Bowtie, Bowtie2, Mode, Params, Searcher, Strand};
+    let Some(setup) = setup() else { return };
+    let tools = Tools::from_env();
+    let golden = std::fs::read_to_string(root().join("align_golden/sites_30/probes.tsv")).unwrap();
+    let table = parse_tsv(&golden);
+    let windows: Vec<Vec<u8>> = table
+        .column("target_region")
+        .unwrap()
+        .iter()
+        .map(|s| s.as_bytes().to_vec())
+        .collect();
+    let forward: Vec<&[u8]> = windows.iter().map(|w| &w[..]).collect();
+    let backward: Vec<&[u8]> = forward.iter().rev().copied().collect();
+    let idx = setup.dir.join("idx");
+    let names = |hits: &upl_align::search::Hits, q: usize| -> Vec<(String, u64, u64, bool)> {
+        hits.by_query[q]
+            .iter()
+            .map(|h| {
+                (
+                    hits.references[h.reference as usize].clone(),
+                    h.start,
+                    h.end,
+                    h.forward,
+                )
+            })
+            .collect()
+    };
+    let bowtie2 = Bowtie2::new(&tools, "the test").unwrap();
+    let local = |threads| Params {
+        mode: Mode::Local,
+        strand: Strand::Both,
+        threads,
+    };
+    let genome = idx.join("bowtie2_genome/offt");
+    let a = bowtie2.search(&genome, &forward, &local(1)).unwrap();
+    let b = bowtie2.search(&genome, &backward, &local(4)).unwrap();
+    let c = bowtie2.search(&genome, &forward[..7], &local(2)).unwrap();
+    let n = forward.len();
+    let mut multi = 0;
+    for q in 0..n {
+        assert_eq!(names(&a, q), names(&b, n - 1 - q), "query {q}");
+        multi += usize::from(a.by_query[q].len() > 1);
+    }
+    for q in 0..7 {
+        assert_eq!(names(&a, q), names(&c, q));
+    }
+    assert!(
+        multi >= 10,
+        "the windows over the repeat have several alignments ({multi})"
+    );
+    let bowtie = Bowtie::new(&tools).unwrap();
+    let exhaustive = |threads| Params {
+        mode: Mode::EndToEnd { mismatches: 3 },
+        strand: Strand::Both,
+        threads,
+    };
+    let transcripts = idx.join("bowtie_transcript/offt");
+    let a = bowtie
+        .search(&transcripts, &forward, &exhaustive(1))
+        .unwrap();
+    let b = bowtie
+        .search(&transcripts, &backward, &exhaustive(4))
+        .unwrap();
+    for q in 0..n {
+        assert_eq!(names(&a, q), names(&b, n - 1 - q), "query {q}");
+    }
+    assert!(bowtie.clock().calls() == 2 && bowtie2.clock().calls() == 3);
+}
+
+/// A missing index names the measurement and the command that builds it; an index built
+/// from other files is refused; the lock file records programs, versions and indexes.
+#[test]
+fn indexes_are_checked_and_recorded() {
+    let Some(setup) = setup() else { return };
+    let upl = migrate("two_attrs").output.unwrap();
+    let run = run_upl(setup, &upl, true, 1).unwrap();
+    let backends = run.lock["backends"].as_array().unwrap();
+    assert_eq!(backends.len(), 2, "{}", run.lock);
+    for (entry, program, version) in [
+        (&backends[0], "bowtie", "1."),
+        (&backends[1], "bowtie2", "2."),
+    ] {
+        assert_eq!(entry["program"], program);
+        assert!(
+            entry["version"].as_str().unwrap().starts_with(version),
+            "{entry}"
+        );
+        assert_eq!(entry["index_verified"], true);
+        assert_eq!(entry["index"]["files"].as_array().unwrap().len(), 6);
+        assert_eq!(entry["index"]["sha256"].as_str().unwrap().len(), 64);
+        assert!(entry["index"]["built_from"]["fasta"]["sha256"].is_string());
+    }
+    assert!(run.summary["external_programs"]["calls"].as_u64().unwrap() >= 2);
+
+    // A second registry: the same reference with an empty index directory, then with an
+    // index whose record names other reference files.
+    let other = setup.dir.join("other");
+    std::fs::create_dir_all(other.join("idx")).unwrap();
+    let text = std::fs::read_to_string(&setup.genomes).unwrap().replace(
+        &setup.dir.join("idx").display().to_string(),
+        &other.join("idx").display().to_string(),
+    );
+    let genomes = other.join("genomes.yaml");
+    std::fs::write(&genomes, text).unwrap();
+    let elsewhere = Setup {
+        genomes: genomes.clone(),
+        dir: other.clone(),
+    };
+    let error = run_upl(&elsewhere, &upl, true, 1).err().unwrap();
+    for part in [
+        "E0751",
+        "`exhaustive`",
+        "mapped_genes(method: end_to_end)",
+        "reference build offt",
+        "--index bowtie",
+    ] {
+        assert!(error.contains(part), "{error}");
+    }
+    let registry = upl_ref::Registry::load(&genomes).unwrap();
+    let entry = index::Reference::from_entry(registry.resolve("offt").unwrap()).unwrap();
+    let tools = Tools::from_env();
+    for kind in [Kind::BowtieTranscript, Kind::Bowtie2Transcript] {
+        assert!(index::build(&entry, kind, &tools, 1).unwrap().built);
+        assert!(
+            !index::build(&entry, kind, &tools, 1).unwrap().built,
+            "a complete index is left alone"
+        );
+    }
+    assert!(run_upl(&elsewhere, &upl, true, 1).is_ok());
+    let stamp = index::stamp_path(&entry.path(Kind::BowtieTranscript));
+    let recorded = std::fs::read_to_string(&stamp).unwrap();
+    let mut json: serde_json::Value = serde_json::from_str(&recorded).unwrap();
+    json["gtf"]["sha256"] = "0".repeat(64).into();
+    std::fs::write(&stamp, json.to_string()).unwrap();
+    let error = run_upl(&elsewhere, &upl, true, 1).err().unwrap();
+    assert!(
+        error.contains("E0752") && error.contains("another gtf"),
+        "{error}"
+    );
+    // Without the record (an index built by 0.7.0) it is used as it is.
+    std::fs::remove_file(&stamp).unwrap();
+    let run = run_upl(&elsewhere, &upl, true, 1).unwrap();
+    assert_eq!(run.lock["backends"][0]["index_verified"], false);
+}

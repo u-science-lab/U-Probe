@@ -1,0 +1,11 @@
+{
+  "exit_code": 0,
+  "seconds": 9.312,
+  "probes_tsv": true,
+  "args": [],
+  "errors": [],
+  "log_warnings": [
+    "@ 12/14/26 20:31:30: 1 target(s) have fewer probes than requested (post_process.equal_space.number_desired); all their passing probes were kept. PCCOPY 7 of 10",
+    "@ 12/14/26 20:31:30: target PCCOPY: only 7 probes passed, fewer than the 10 requested; keeping all of them"
+  ]
+}

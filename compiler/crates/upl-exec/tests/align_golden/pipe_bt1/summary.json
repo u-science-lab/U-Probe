@@ -1,0 +1,371 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "pipe_bt1",
+  "status": "partial",
+  "message": "73 probes designed; 1 of 11 requested target(s) have no probes; 1 target(s) have fewer probes than requested.",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T20:31:08-08:00",
+  "finished_at": "2026-12-14T20:31:08-08:00",
+  "duration_seconds": 0.607,
+  "inputs": {
+    "genome": "offt",
+    "extract_source": "mRNA",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 3,
+    "requested_targets": [
+      "PARA1",
+      "PARA2",
+      "REP1",
+      "REP2",
+      "SHA1",
+      "STR1",
+      "ISO1",
+      "UNIQ1",
+      "UNIQ2",
+      "OVP",
+      "OVM"
+    ],
+    "valid_targets": [
+      "PARA1",
+      "PARA2",
+      "REP1",
+      "REP2",
+      "SHA1",
+      "STR1",
+      "ISO1",
+      "UNIQ1",
+      "UNIQ2",
+      "OVP",
+      "OVM"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": null,
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 11,
+    "valid_targets": 11,
+    "candidate_windows": 3349,
+    "probes_constructed": 3349,
+    "final_probes": 73,
+    "targets_with_probes": 10
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 3349,
+      "after": 2294,
+      "removed": 1055
+    },
+    {
+      "stage": "Remove overlap",
+      "before": 2294,
+      "after": 223,
+      "removed": 2071
+    },
+    {
+      "stage": "Equal spacing",
+      "before": 223,
+      "after": 73,
+      "removed": 150
+    },
+    {
+      "stage": "Sort",
+      "before": 73,
+      "after": 73,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "PARA1": {
+      "candidate_windows": 372,
+      "probes_constructed": 372,
+      "after_stage": {
+        "Filters": 0,
+        "Remove overlap": 0,
+        "Equal spacing": 0,
+        "Sort": 0
+      },
+      "final": 0,
+      "requested_probes": 8,
+      "top_removal_stage": "Filters",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "PARA1-201"
+        ]
+      }
+    },
+    "PARA2": {
+      "candidate_windows": 372,
+      "probes_constructed": 372,
+      "after_stage": {
+        "Filters": 3,
+        "Remove overlap": 1,
+        "Equal spacing": 1,
+        "Sort": 1
+      },
+      "final": 1,
+      "requested_probes": 8,
+      "top_removal_stage": "Filters",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "PARA2-201"
+        ]
+      }
+    },
+    "REP1": {
+      "candidate_windows": 298,
+      "probes_constructed": 298,
+      "after_stage": {
+        "Filters": 249,
+        "Remove overlap": 24,
+        "Equal spacing": 8,
+        "Sort": 8
+      },
+      "final": 8,
+      "requested_probes": 8,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "REP1-201"
+        ]
+      }
+    },
+    "REP2": {
+      "candidate_windows": 264,
+      "probes_constructed": 264,
+      "after_stage": {
+        "Filters": 226,
+        "Remove overlap": 21,
+        "Equal spacing": 8,
+        "Sort": 8
+      },
+      "final": 8,
+      "requested_probes": 8,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "REP2-201"
+        ]
+      }
+    },
+    "SHA1": {
+      "candidate_windows": 239,
+      "probes_constructed": 239,
+      "after_stage": {
+        "Filters": 178,
+        "Remove overlap": 18,
+        "Equal spacing": 8,
+        "Sort": 8
+      },
+      "final": 8,
+      "requested_probes": 8,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "SHA1-201"
+        ]
+      }
+    },
+    "STR1": {
+      "candidate_windows": 340,
+      "probes_constructed": 340,
+      "after_stage": {
+        "Filters": 317,
+        "Remove overlap": 30,
+        "Equal spacing": 8,
+        "Sort": 8
+      },
+      "final": 8,
+      "requested_probes": 8,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "STR1-201"
+        ]
+      }
+    },
+    "ISO1": {
+      "candidate_windows": 272,
+      "probes_constructed": 272,
+      "after_stage": {
+        "Filters": 256,
+        "Remove overlap": 26,
+        "Equal spacing": 8,
+        "Sort": 8
+      },
+      "final": 8,
+      "requested_probes": 8,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "ISO1-201",
+          "ISO1-202"
+        ]
+      }
+    },
+    "UNIQ1": {
+      "candidate_windows": 281,
+      "probes_constructed": 281,
+      "after_stage": {
+        "Filters": 189,
+        "Remove overlap": 18,
+        "Equal spacing": 8,
+        "Sort": 8
+      },
+      "final": 8,
+      "requested_probes": 8,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "UNIQ1-201"
+        ]
+      }
+    },
+    "UNIQ2": {
+      "candidate_windows": 248,
+      "probes_constructed": 248,
+      "after_stage": {
+        "Filters": 246,
+        "Remove overlap": 23,
+        "Equal spacing": 8,
+        "Sort": 8
+      },
+      "final": 8,
+      "requested_probes": 8,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "UNIQ2-201"
+        ]
+      }
+    },
+    "OVP": {
+      "candidate_windows": 348,
+      "probes_constructed": 348,
+      "after_stage": {
+        "Filters": 336,
+        "Remove overlap": 32,
+        "Equal spacing": 8,
+        "Sort": 8
+      },
+      "final": 8,
+      "requested_probes": 8,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "OVP-201"
+        ]
+      }
+    },
+    "OVM": {
+      "candidate_windows": 315,
+      "probes_constructed": 315,
+      "after_stage": {
+        "Filters": 294,
+        "Remove overlap": 30,
+        "Equal spacing": 8,
+        "Sort": 8
+      },
+      "final": 8,
+      "requested_probes": 8,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "OVM-201"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 73,
+      "min": 0.3333,
+      "median": 0.5,
+      "max": 0.7
+    }
+  },
+  "off_targets": {
+    "gene_expression": null,
+    "attributes": {
+      "genes": {
+        "aligner": "bowtie",
+        "max_mismatches": 2,
+        "strand": "sense",
+        "off_target_genes": 17,
+        "final_off_target_genes": 0
+      }
+    },
+    "pool": null
+  },
+  "output_files": {
+    "xlsx": "pipe_bt1_20261214_203108.xlsx",
+    "raw_xlsx": null,
+    "tsv": "pipe_bt1_20261214_203108_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": [
+    {
+      "code": "targets_without_probes",
+      "targets": [
+        "PARA1"
+      ],
+      "eliminated_by": {
+        "PARA1": "Filters"
+      },
+      "message": "1 target(s) have no final probes."
+    },
+    {
+      "code": "fewer_probes_than_requested",
+      "targets": [
+        "PARA2"
+      ],
+      "counts": {
+        "PARA2": {
+          "requested": 8,
+          "final": 1
+        }
+      },
+      "message": "1 target(s) have fewer probes than requested (post_process.equal_space.number_desired); all their passing probes were kept."
+    }
+  ]
+}

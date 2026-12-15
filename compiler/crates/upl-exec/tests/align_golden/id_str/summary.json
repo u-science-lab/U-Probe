@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "id_str",
+  "status": "ok",
+  "message": "340 probes designed for all 1 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T20:31:09-08:00",
+  "finished_at": "2026-12-14T20:31:09-08:00",
+  "duration_seconds": 0.332,
+  "inputs": {
+    "genome": "offt",
+    "extract_source": "mRNA",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 3,
+    "requested_targets": [
+      "STR1"
+    ],
+    "valid_targets": [
+      "STR1"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": null,
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 1,
+    "valid_targets": 1,
+    "candidate_windows": 340,
+    "probes_constructed": 340,
+    "final_probes": 340,
+    "targets_with_probes": 1
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 340,
+      "after": 340,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "STR1": {
+      "candidate_windows": 340,
+      "probes_constructed": 340,
+      "after_stage": {
+        "Filters": 340
+      },
+      "final": 340,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "STR1-201"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 340,
+      "min": 0.2667,
+      "median": 0.5333,
+      "max": 0.7333
+    }
+  },
+  "off_targets": {
+    "gene_expression": null,
+    "attributes": {
+      "genes": {
+        "aligner": "bowtie",
+        "max_mismatches": 3,
+        "strand": "both",
+        "off_target_genes": 1,
+        "final_off_target_genes": 1
+      },
+      "local": {
+        "aligner": "bowtie2",
+        "max_mismatches": null,
+        "strand": "both",
+        "off_target_genes": 1,
+        "final_off_target_genes": 1
+      }
+    },
+    "pool": null
+  },
+  "output_files": {
+    "xlsx": "id_str_20261214_203109.xlsx",
+    "raw_xlsx": null,
+    "tsv": "id_str_20261214_203109_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

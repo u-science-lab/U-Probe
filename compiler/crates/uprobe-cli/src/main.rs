@@ -103,6 +103,10 @@ enum Command {
         /// Run the plan as lowered, without the optimisation passes
         #[arg(long)]
         no_opt: bool,
+        /// Threads of the alignment back ends (Bowtie, Bowtie 2, Jellyfish); the results do
+        /// not depend on it
+        #[arg(short, long, default_value_t = 1)]
+        threads: usize,
     },
     /// Translate a U-Probe 0.7.0 protocol YAML into UPL; the migration report goes to standard
     /// error (exit 0 when translated, exactly or with warnings; 1 when it could not be)
@@ -118,15 +122,29 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// Show a reference of the registry: indexes its FASTA, loads its annotation (parsed
-    /// once, then read from the cache) and prints sizes and timings
+    /// `reference NAME`: show a reference of the registry (indexes its FASTA, loads its
+    /// annotation, prints sizes and timings). `reference build NAME`: build the transcriptome
+    /// FASTA and the indexes of the alignment back ends where U-Probe 0.7.0 keeps them
+    /// (next to the FASTA, or in the `index_dir` of the registry entry)
     Reference {
-        name: String,
+        /// NAME, or `build NAME`
+        #[arg(num_args = 1..=2, required = true)]
+        name: Vec<String>,
         #[arg(short, long)]
         genomes: PathBuf,
         /// Keep the cache of the parsed annotation here instead of next to the GTF
         #[arg(long)]
         cache_dir: Option<PathBuf>,
+        /// `build`: the indexes, comma-separated: bowtie, bowtie2 (transcriptome),
+        /// bowtie2-genome, jellyfish[:K[:stranded]] [default: bowtie,bowtie2,bowtie2-genome]
+        #[arg(long, value_delimiter = ',')]
+        index: Vec<String>,
+        /// `build`: the indexes this protocol's measurements search, instead of --index
+        #[arg(long)]
+        protocol: Option<PathBuf>,
+        /// `build`: threads of the index builders
+        #[arg(short, long, default_value_t = 1)]
+        threads: usize,
     },
     /// Manage the plugins that implement external measurements and selection steps
     Plugin {
@@ -316,7 +334,91 @@ fn reference(name: &str, genomes: &Path, cache_dir: Option<&Path>) -> Result<Exi
     Ok(ExitCode::SUCCESS)
 }
 
+/// `reference build NAME`: the transcriptome FASTA and the requested indexes, in the layout
+/// of 0.7.0. Complete indexes are left alone; an index of `indexes:` is never built.
+fn reference_build(
+    name: &str,
+    genomes: &Path,
+    index: &[String],
+    protocol: Option<&Path>,
+    threads: usize,
+) -> Result<ExitCode, ExitCode> {
+    use upl_align::index::{self, Kind};
+    let fail = |e: String| {
+        eprintln!("error: {e}");
+        ExitCode::from(1)
+    };
+    let registry = upl_ref::Registry::load(genomes).map_err(|e| fail(e.to_string()))?;
+    let entry = registry.resolve(name).map_err(|e| fail(e.to_string()))?;
+    let reference = index::Reference::from_entry(entry).map_err(|e| fail(e.message))?;
+    let mut kinds: Vec<Kind> = Vec::new();
+    if let Some(path) = protocol {
+        let src = read(path)?;
+        let analysis = upl_check::analyze(&src);
+        let Some(checked) = &analysis.protocol else {
+            eprint!(
+                "{}",
+                render_text(&analysis.diagnostics, &path.display().to_string(), &src)
+            );
+            return Ok(ExitCode::from(1));
+        };
+        let plan = upl_plan::compile(checked, None).map_err(|e| fail(e.to_string()))?;
+        kinds.extend(
+            plan.measures()
+                .into_iter()
+                .filter_map(upl_exec::align::kind_of),
+        );
+    } else if index.is_empty() {
+        kinds = vec![
+            Kind::BowtieTranscript,
+            Kind::Bowtie2Transcript,
+            Kind::Bowtie2Genome,
+        ];
+    }
+    for word in index {
+        kinds.push(Kind::parse(word).map_err(fail)?);
+    }
+    kinds.sort();
+    kinds.dedup();
+    let tools = upl_align::tools::Tools::from_env();
+    println!(
+        "reference {name} ({}): indexes in {}",
+        registry.path.display(),
+        reference.root().display()
+    );
+    for kind in kinds {
+        let built = index::build(&reference, kind, &tools, threads).map_err(|e| fail(e.message))?;
+        if let Some(t) = built.transcripts {
+            println!(
+                "  transcript.fa: {} record(s), {} bases{}",
+                t.records,
+                t.bases,
+                if t.skipped_exons > 0 {
+                    format!(
+                        "; {} exon(s) on sequences the FASTA lacks left out",
+                        t.skipped_exons
+                    )
+                } else {
+                    String::new()
+                }
+            );
+        }
+        println!(
+            "  {:<24} {} {}",
+            kind.word(),
+            built.path.display(),
+            if built.built {
+                format!("built in {:.2} s", built.seconds)
+            } else {
+                "already there".to_string()
+            }
+        );
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
 struct RunArgs<'a> {
+    threads: usize,
     output: &'a Path,
     json: bool,
     no_opt: bool,
@@ -354,6 +456,8 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
             None => upl_ref::CacheMode::NextToGtf,
         },
         target_spans: &target_spans,
+        threads: args.threads,
+        tools_dir: None,
     };
     let outcome = match upl_exec::run(&plan, &options) {
         Ok(outcome) => outcome,
@@ -482,9 +586,11 @@ fn main() -> ExitCode {
             output,
             json,
             no_opt,
+            threads,
         } => run(
             file,
             &RunArgs {
+                threads: *threads,
                 output,
                 json: *json,
                 no_opt: *no_opt,
@@ -497,7 +603,19 @@ fn main() -> ExitCode {
             name,
             genomes,
             cache_dir,
-        } => reference(name, genomes, cache_dir.as_deref()),
+            index,
+            protocol,
+            threads,
+        } => match name.as_slice() {
+            [word, name] if word == "build" => {
+                reference_build(name, genomes, index, protocol.as_deref(), *threads)
+            }
+            [name] => reference(name, genomes, cache_dir.as_deref()),
+            _ => {
+                eprintln!("error: expected `reference NAME` or `reference build NAME`");
+                Err(ExitCode::from(2))
+            }
+        },
         Command::Migrate {
             protocol,
             output,

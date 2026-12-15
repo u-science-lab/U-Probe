@@ -132,15 +132,10 @@ fn what_cannot_run_is_reported_before_any_work() {
     .unwrap();
     let diagnostics = run(&plan(&src, true), &Options::default()).unwrap_err();
     let codes: Vec<&str> = diagnostics.iter().map(|d| d.code).collect();
-    // Reference-backed sources run (`tests/reference.rs`); the aligner-based measurements
-    // of the example still do not, and are reported before the reference is even looked up.
-    assert!(!codes.contains(&upl_exec::UNSUPPORTED_SOURCE), "{codes:?}");
-    assert!(codes.contains(&upl_exec::UNSUPPORTED_MEASURE), "{codes:?}");
-    for d in &diagnostics {
-        assert!(d.message.starts_with("node "), "{}", d.message);
-        assert!(d.message.contains("missing"), "{}", d.message);
-    }
-    // The plan as lowered repeats every measurement in `finalize`: still one diagnostic each.
+    // Reference-backed sources and the aligner-based measurements of the example run
+    // (`tests/reference.rs`, `tests/align.rs`); without a registry the binding stops first.
+    assert_eq!(codes, ["E0600"], "{codes:?}");
+    // The plan as lowered repeats every measurement in `finalize`: still one diagnostic.
     let lowered = run(&plan(&src, false), &Options::default()).unwrap_err();
     assert_eq!(lowered.len(), diagnostics.len());
 

@@ -1,0 +1,93 @@
+# Alignment back ends
+
+`mapped_genes`, `mapped_sites` and `kmer_count` are answered by external programs, run as
+child processes with the parameters of U-Probe 0.7.0. This file says what is run, where the
+indexes live, how results are made reproducible, and what an in-process back end would have
+to reproduce to replace each program.
+
+## 1. Layers
+
+| Layer | Where | Role |
+|---|---|---|
+| `upl-align::tools` | `Tools` | finds programs in `UPL_TOOLS_DIR`, then `PATH`; versions; `E0750` text |
+| `upl-align::search` | traits `Searcher` (`search(index, queries, params) -> Hits`) and `KmerCounter` (`max_counts`) ; `Bowtie`, `Bowtie2`, `Jellyfish` | one child process per call; queries are written to its standard input by a thread and hits parsed from its standard output line by line: no temporary file at all |
+| `upl-align::index` | `Reference`, `Kind`, `build`, `freshness`, `identity` | 0.7.0 layout, building, the `<index>.upl.json` record |
+| `upl-align::gtf` | `write_transcripts`, `GeneTable` | `transcript.fa` byte-identical to 0.7.0; gene names, biotypes, transcripts |
+| `upl-exec::align` | `Context` | binding (programs, indexes, freshness), per-run cache of hits by sequence, genes / copies / expression rules, `pool_limit`, `avoid_clusters` |
+
+## 2. Commands
+
+| Measurement | Command | Index |
+|---|---|---|
+| `mapped_genes(method: end_to_end, mismatches: N)` | `bowtie -f -v N -a -p T --suppress 5,6,7 [--norc\|--nofw] INDEX -` | `bowtie_transcript/<stem>` |
+| `mapped_genes(method: local)` | `bowtie2 -x INDEX -U - --no-hd -k 100 --very-sensitive-local [--norc\|--nofw] -p T` | `bowtie2_transcript/<stem>` |
+| `mapped_sites` | the same, both strands | `bowtie2_genome/<stem>` |
+| `kmer_count(k:, strand:)` | `jellyfish query INDEX -s /dev/stdin` | `jf_genome/<stem>.k<K>.jf` (canonical, `strand: both`) or `.k<K>.stranded.jf` |
+
+`strand: sense` is `--norc`, `antisense` `--nofw`; for `kmer_count`, `antisense` asks the
+stranded index for the reverse complement. `-p` comes from `--threads`.
+
+## 3. Indexes
+
+Root: `index_dir` of the registry entry, else the directory of the FASTA; an entry of
+`indexes:` (`bowtie_transcript: /path/prefix`) is used as given and never built.
+`uprobe-upl reference build NAME --genomes FILE [--index bowtie,bowtie2,bowtie2-genome,
+jellyfish[:K[:stranded]]] [--protocol FILE.upl]` writes `transcript.fa` and runs
+`bowtie-build` / `bowtie2-build` / `jellyfish count -m K [-C]`. A complete index is left
+alone. Checked on the synthetic reference: `transcript.fa` and the Bowtie / Bowtie 2 index
+files are byte-identical to those 0.7.0 builds; 0.7.0 runs all 97 protocols on indexes built
+here without rebuilding or adding a file, and gives its golden tables; this compiler gives
+identical tables on indexes built by 0.7.0.
+
+Next to each index built here, `<index>.upl.json` records size and SHA-256 of the FASTA and
+GTF. At binding: record equal to the bound reference -> verified; record different -> `E0752`;
+no record (0.7.0 or hand-built) -> used, `index_verified: false` in the lock file, and `W0750`
+when the index is older than the reference files. The lock file lists program, version and
+index identity per back end (`lock.md`).
+
+## 4. Once per sequence, and determinism
+
+Hits are cached for the whole run per (index, mode, strand) and sequence: a sequence is
+searched once however many rows, measurements with the same parameters, or evaluations
+(candidates, then `finalize`) read it. All measurements of a plan batch that share an index
+and parameters go to the program in one call.
+
+Results do not depend on `--threads`, on the other sequences of the call, or on the plan:
+
+* hits are keyed by read name, never by output position (Bowtie writes in completion order);
+* Bowtie (`-a -v`) is exhaustive; its hits are sorted (record, offset, strand);
+* Bowtie 2 is not exhaustive and seeds its pseudo-random choices from read name, sequence
+  and qualities, not from the thread or the position of the read: each read is named by its
+  own sequence, so a sequence has one answer per index;
+* Jellyfish queries are exact look-ups.
+
+Tests: tables with 1 and 4 threads are byte-equal for 11 protocols; the hits of each
+sequence are equal for a forward batch (1 thread), the reversed batch (4 threads) and a
+prefix of it.
+
+## 5. What an in-process back end must reproduce (not built)
+
+A back end behind `Searcher` / `KmerCounter` replaces a program when the differential test
+stays green. Per program:
+
+* **Bowtie `-v N -a`**: every end-to-end placement with at most N mismatches (N <= 3), on
+  both strands unless restricted; `N` in the reference never matches; mismatch count per
+  placement. Exhaustive, so an FM-index with backtracking or a k-mer seed index with
+  pigeonhole seeds (N+1 pieces) and verification gives the same set. This is the easy one,
+  and the bulk of the run time.
+* **Jellyfish**: counts of k-mers over `ACGT` (k up to 32 in 0.7.0 use), canonical or
+  stranded; k-mers with other letters are absent; the measurement is the maximum over the
+  k-mers of the sequence, 0 when shorter than k. A sorted array or hash of 2-bit k-mers
+  reproduces it exactly; reading existing `.jf` files needs their header and hash layout.
+* **Bowtie 2 `--very-sensitive-local -k 100`**: not reproducible by specification. The set
+  of alignments depends on its seed length and interval (`-L 20 -i S,1,0.50`), re-seeding
+  (`-R 3`), extension limit (`-D 20`), local scoring (`--ma 2 --mp 6,2 --rdg 5,3 --rfg 5,3`,
+  minimum score `G,20,8`), soft clipping, and the pseudo-random choice among seed hits. An
+  in-process back end would define its own semantics (for instance: every local alignment
+  scoring at least `20 + 8 ln(L)` found from exact seeds of 20 nt) and be validated as a
+  documented difference, with the gene set, not the placement list, as the contract.
+
+## 6. Not implemented
+
+`fold` (RNAfold), `cross_hybridization` (0.7.0: `blastn-short` of the oligos against each
+other), `isoform_coverage` on gene targets, gzipped expression tables.

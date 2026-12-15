@@ -1,0 +1,13 @@
+{
+  "exit_code": 3,
+  "seconds": 1.229,
+  "probes_tsv": false,
+  "args": [],
+  "errors": [
+    "No probes designed (status no_probes): No candidate passed post-processing. Raw candidates: tpl_padlock_iss_20261214_203111_raw.xlsx. See /private/var/folders/tq/285915z105g568z0ss3ll7_w0000gn/T/uprobe-align-golden-70seh_y4/out/tpl_padlock_iss/summary.json."
+  ],
+  "log_warnings": [
+    "@ 12/14/26 20:31:11: No probes passed post-processing. Raw candidates are available for inspection only.",
+    "@ 12/14/26 20:31:11: tm_diff omitted: Tm methods or effective hybridization conditions differ"
+  ]
+}

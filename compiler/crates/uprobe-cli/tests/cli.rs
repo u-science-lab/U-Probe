@@ -306,12 +306,13 @@ fn run_writes_table_and_summary_with_the_exit_codes_of_0_7_0() {
     let file = scratch("run_none.upl", &protocol("0.99"));
     assert_eq!(run(&["run", &file, "-o", &out]).status.code(), Some(3));
     assert!(!dir.join("cli_run_probes.tsv").exists());
-    // Not executable (a reference-backed example) and a protocol with errors: exit 1.
+    // Not executable (a reference-backed example without a registry) and a protocol with
+    // errors: exit 1.
     let stellaris = run(&["run", &example("smfish_stellaris.upl"), "-o", &out]);
     assert_eq!(stellaris.status.code(), Some(1));
     assert!(String::from_utf8(stellaris.stderr)
         .unwrap()
-        .contains("E0741"));
+        .contains("E0600"));
     let file = scratch("run_bad.upl", "protocol p reference none emit nothing");
     assert_eq!(run(&["run", &file, "-o", &out]).status.code(), Some(1));
     // Unreadable file: exit 2.

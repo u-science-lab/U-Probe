@@ -1,0 +1,138 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "id_opposite",
+  "status": "ok",
+  "message": "285 probes designed for all 2 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T20:31:09-08:00",
+  "finished_at": "2026-12-14T20:31:09-08:00",
+  "duration_seconds": 0.434,
+  "inputs": {
+    "genome": "offt",
+    "extract_source": "mRNA",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 7,
+    "requested_targets": [
+      "OVP",
+      "OVM"
+    ],
+    "valid_targets": [
+      "OVP",
+      "OVM"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": null,
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 2,
+    "valid_targets": 2,
+    "candidate_windows": 285,
+    "probes_constructed": 285,
+    "final_probes": 285,
+    "targets_with_probes": 2
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 285,
+      "after": 285,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "OVP": {
+      "candidate_windows": 150,
+      "probes_constructed": 150,
+      "after_stage": {
+        "Filters": 150
+      },
+      "final": 150,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "OVP-201"
+        ]
+      }
+    },
+    "OVM": {
+      "candidate_windows": 135,
+      "probes_constructed": 135,
+      "after_stage": {
+        "Filters": 135
+      },
+      "final": 135,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "OVM-201"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 285,
+      "min": 0.1667,
+      "median": 0.4667,
+      "max": 0.7667
+    }
+  },
+  "off_targets": {
+    "gene_expression": null,
+    "attributes": {
+      "sense": {
+        "aligner": "bowtie",
+        "max_mismatches": 1,
+        "strand": "sense",
+        "off_target_genes": 0,
+        "final_off_target_genes": 0
+      },
+      "anti": {
+        "aligner": "bowtie",
+        "max_mismatches": 1,
+        "strand": "antisense",
+        "off_target_genes": 2,
+        "final_off_target_genes": 2
+      },
+      "both": {
+        "aligner": "bowtie",
+        "max_mismatches": 1,
+        "strand": "both",
+        "off_target_genes": 2,
+        "final_off_target_genes": 2
+      }
+    },
+    "pool": null
+  },
+  "output_files": {
+    "xlsx": "id_opposite_20261214_203109.xlsx",
+    "raw_xlsx": null,
+    "tsv": "id_opposite_20261214_203109_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}
