@@ -1,4 +1,4 @@
-"""transcript_names: a sorted list in every table, also for UTR windows and after remove_overlap."""
+"""transcript_names: sorted names, 'T1, T2' in every final table, also for UTR windows and without remove_overlap."""
 import json
 import random
 import subprocess
@@ -13,6 +13,7 @@ from uprobe.core.report.run_summary import save_tsv
 
 # An exon and a UTR shared by four transcripts whose ids do not sort in file order.
 TRANSCRIPTS = ['T9', 'T10', 'Tb', 'Ta']
+JOINED = ', '.join(sorted(TRANSCRIPTS))  # 'T10, T9, Ta, Tb'
 
 
 @pytest.fixture
@@ -57,20 +58,22 @@ def test_one_format_after_remove_overlap(shared, tmp_path):
     fasta, gtf = shared
     windows = generate_target_seqs('mRNA', ['S'], fasta, gtf, min_length=40, step=40)
     kept = post_process(windows, {'post_process': {'remove_overlap': {'location_interval': 0}}})
-    assert kept.transcript_names.tolist() == [sorted(TRANSCRIPTS)] * len(kept)
+    assert kept.transcript_names.tolist() == [JOINED] * len(kept)
+    # Without remove_overlap the final table wrote a JSON list: the same format now.
+    filtered = post_process(windows.assign(n=1), {'post_process': {'filters': {'n': {'condition': 'n >= 1'}}}})
+    assert filtered.transcript_names.tolist() == [JOINED] * len(windows)
     # UTR lines of several transcripts at one site: the kept row lists them all, sorted.
     utr = generate_target_seqs('UTR', ['S'], fasta, gtf, min_length=40, step=40)
     kept = post_process(utr, {'post_process': {'remove_overlap': {'location_interval': 0}}})
-    assert kept.transcript_names.tolist() == [sorted(TRANSCRIPTS)] * 2
+    assert kept.transcript_names.tolist() == [JOINED] * 2
     save_tsv(kept, tmp_path / 't.tsv')
-    cells = pd.read_csv(tmp_path / 't.tsv', sep='\t').transcript_names
-    assert [json.loads(cell) for cell in cells] == [sorted(TRANSCRIPTS)] * 2
+    assert pd.read_csv(tmp_path / 't.tsv', sep='\t').transcript_names.tolist() == [JOINED] * 2
 
 
 def test_normalize_transcript_names():
     df = pd.DataFrame({'transcript_names': ['T2, T1', ['b', 'a'], 'custom', float('nan'), ('x',)]})
     cells = normalize_transcript_names(df).transcript_names.tolist()
-    assert cells[:3] == [['T1', 'T2'], ['a', 'b'], ['custom']] and cells[4] == ['x']
+    assert cells[:3] == ['T1, T2', 'a, b', 'custom'] and cells[4] == 'x'
     assert isinstance(cells[3], float)  # no transcript column for that row (region targets)
     assert df.transcript_names.tolist()[0] == 'T2, T1'  # the input table is not modified
 

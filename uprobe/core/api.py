@@ -20,7 +20,8 @@ from .gen.fun import (GTF_RUN_FIELDS, RNA_SOURCES, duplicate_gene_loci, gene_tar
                       generate_target_seqs, read_gtf, select_transcripts, validate_targets)
 from .gen.expression import PROBE_INDEX, probe_index_nodes
 from .gen.probe import construct_probes
-from .process import OPTIMIZER_STEPS, STEP_ORDER, post_process, step_enabled, validate_optimizer_settings
+from .process import (OPTIMIZER_STEPS, STEP_ORDER, normalize_transcript_names, post_process, step_enabled,
+                      validate_optimizer_settings)
 from .process.equal_space import positions_along_target
 from .process.isoform_coverage import isoform_coverage
 from .process.provisional import probe_index_attributes, provisional_value_message, provisional_value_uses
@@ -361,7 +362,7 @@ class UProbeAPI:
                  df_direct['start'] = df_direct['sub_region'].apply(lambda x: int(x.split('-')[0]))
                  df_direct['end'] = df_direct['sub_region'].apply(lambda x: int(x.split('-')[1]))
                  # Add placeholders for genome-specific columns
-                 df_direct['transcript_names'] = [['custom'] for _ in range(len(df_direct))]
+                 df_direct['transcript_names'] = 'custom'
                  df_direct['n_trans'] = 1
                  df_direct['exon_name'] = '.' 
             if not df_direct.empty:
@@ -504,7 +505,7 @@ class UProbeAPI:
                 return df_processed
         else:
             log.info("No post-processing steps configured, using raw data as final result")
-            df_processed = df_final
+            df_processed = normalize_transcript_names(df_final)  # the final table's format, as post_process
         df_processed = self._number_final_probes(df_processed, threads)
         self._evaluate_isoform_coverage(df_processed)
         output_path = self.output_dir / self._csv_filename

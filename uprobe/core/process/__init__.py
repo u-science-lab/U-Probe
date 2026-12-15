@@ -112,11 +112,12 @@ def sort_table(df: pd.DataFrame,
                           kind='stable')
 
 def normalize_transcript_names(df: pd.DataFrame) -> pd.DataFrame:
-    """transcript_names (or transcript_name) in its one format: a list of names sorted as text.
+    """transcript_names (or transcript_name) of a final table in its one format: 'T1, T2'.
 
-    The windows carry lists; remove_overlap joins them as 'T1, T2' to compare and merge them.
-    Every table that is written holds sorted lists again (a JSON list in the TSV, 'T1; T2' in
-    the .xlsx), ['custom'] for a literal sequence. A missing cell stays missing.
+    The names sorted as text and joined by ', ', the format remove_overlap has always written
+    (a single transcript is its plain name; a literal sequence keeps 'custom'). The candidate
+    windows carry lists; a final table that no step had joined wrote them as a JSON list.
+    A missing cell stays missing.
     """
     column = next((c for c in ('transcript_name', 'transcript_names') if c in df.columns), None)
     if column is None or df.empty:
@@ -124,9 +125,9 @@ def normalize_transcript_names(df: pd.DataFrame) -> pd.DataFrame:
 
     def names(value):
         if isinstance(value, str):
-            return sorted(set(_split_names(value)))
+            return ', '.join(sorted(set(_split_names(value))))
         if isinstance(value, (list, tuple, set)):
-            return sorted(set(str(name) for name in value))
+            return ', '.join(sorted(set(str(name) for name in value)))
         return value
 
     attrs = dict(df.attrs)

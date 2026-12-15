@@ -120,8 +120,8 @@ UTR_TYPES = ('UTR', 'five_prime_utr', 'three_prime_utr')
 #   start/end         the window on these segments joined, so on its segment
 #                     for a window within one, as for the other windows
 #   transcript_names  the transcript; n_trans 1
-# transcript_names is a list of transcript ids sorted as text in every table
-# (process.normalize_transcript_names), written as a JSON list in the TSV.
+# transcript_names of the windows is a list of transcript ids sorted as text; the final
+# table writes it as 'T1, T2' (process.normalize_transcript_names).
 # transcripts: all (the merged exon model), several transcripts of a target,
 # and source UTR keep one window per segment.
 SPLICED_SOURCES = ('exon', 'CDS', 'mRNA')
