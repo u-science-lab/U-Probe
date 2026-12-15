@@ -207,7 +207,12 @@ table amplifier(init1: seq, spacer1: seq, readouts: seq[4]) {
 
 - `protocol NAME [description]`: the name prefixes the output files.
 - `reference`: a key of the reference registry (0.7.0 `genomes.yaml`). The registry is not part
-  of the language.
+  of the language. The declaration is **optional exactly when nothing reads a reference**: every
+  target is a `sequence`, the source is `literal()`, and no built-in measurement or step that
+  needs the reference (`mapped_genes`, `mapped_sites`, `kmer_count`, `avoid_clusters`,
+  `isoform_coverage`) and no external function with the flag `reference` is used. Otherwise a
+  missing `reference` is `E0517`, with one label per construct that needs it. A declared but
+  unused `reference` is allowed and is not bound.
 - `gene`: annotation gene name (not id), case-sensitive. `region`: `"chrom:start-end"`, 1-based,
   both ends included, reference (+) strand. `sequence NAME = "..."`: a literal target, RNA sense;
   when `NAME` is an annotation gene id, off-target counting treats that gene as the target.
@@ -426,6 +431,23 @@ min max median q25 q75 range`; `report` selects the HTML report; `embed_raw` emb
 candidate table. `summary` and each of its arguments are optional (defaults in section 12): without it, every
 numeric measurement is summarised and no HTML report is written.
 
+Provenance columns. For every unit the executor adds, after `start`, `end` and `index`, where
+the window comes from in the reference. `start` / `end` are always the position on the target
+model: the literal sequence, the region, the merged exon (or CDS) model of the gene in 5'->3'
+order, or the spliced transcript when one transcript is tiled.
+
+| Column | Sources | Content |
+|---|---|---|
+| `transcripts` | `mrna` `cds` `utr` | transcript ids the window lies on, sorted, joined by `;` |
+| `segment` | `mrna` `cds` `utr` | `chrom:start-end(strand)` of the annotation segment, GTF chromosome name; several joined by `;` in 5'->3' order on a spliced transcript |
+| `segment_start`, `segment_end` | `mrna` `cds` `utr` | 1-based inclusive position within `segment` |
+| `chrom`, `strand` | `genome` `mrna` `cds` `utr` | FASTA sequence name; `+` or `-` |
+| `genome_start`, `genome_end` | `genome` `mrna` `cds` `utr` | smallest and largest reference coordinate covered, 1-based inclusive |
+
+`literal()` adds none; a literal target next to gene targets has empty cells. The number of
+transcripts is the number of ids in `transcripts`. The run also writes `<protocol>.lock.json`
+(`lock.md`).
+
 `from "<source>"` may follow a declaration, a target, a table row, an argument or a select step
 (grammar: `From`). It has no effect on the design. The compiler keeps every source with the
 value it is attached to in the plan (`uprobe explain`), the lock file and `summary.json`. Repeat
@@ -482,7 +504,8 @@ All of these are reported by `uprobe check` with no reference data. Each has a s
 prints what it resolved.
 
 Syntax and names
-1. The file parses; required declarations are present, single ones are not repeated.
+1. The file parses; required declarations (`protocol`, `targets`, `site`, `emit`; `reference`
+   when something reads it, check 31) are present, single ones are not repeated.
 2. Every name resolves in its namespace (protocol names, functions, parameters, enumeration
    words, targets, table rows and columns, site parts); misses get a nearest-name suggestion.
 3. No duplicate declaration, parameter, target, table row, column or map key.
@@ -557,7 +580,20 @@ maximum length is below 22 nt (never aligns); `mapped_genes` with `strand: both`
 on a sense sequence (`site`, a site part or a slice of one); a `sodium` outside 1 mM - 5 M or a
 `probe` outside 0.001 nM - 100 uM (the unit is probably wrong: `sodium: 390 nM`).
 
+31. `reference` is declared when a target is a `gene` or `region`, the source is not
+    `literal()`, or a measurement, step or external function needs the reference (`E0517`).
+
 ### Known only after binding to a reference
+
+Binding runs after planning and before any window is cut (`uprobe-upl run --genomes FILE`).
+Diagnostics `E0600`-`E0606` carry the span of the `reference` declaration or of the target in
+the UPL source; an unknown gene gets the closest names of the annotation. Invalid targets
+(unknown gene, region outside its sequence, gene on a sequence the FASTA lacks) stop the run
+as in 0.7.0 (status `error`, stopped at `validate_targets`) unless `--continue-invalid`, which
+skips them with `W0601` and the warning `invalid_targets` in the summary. `transcripts: [ids]`
+needs at least one listed transcript per gene target, each id found once (as written, or without
+its `.N` version) and belonging to a target (`E0605`). `mane` falls back to the canonical tag
+(`W0602`).
 
 Reported by `uprobe run` (or `uprobe check --bind`) before any search starts, with the same
 diagnostic type:

@@ -1,0 +1,9 @@
+{
+  "exit_code": 1,
+  "seconds": 0.69,
+  "probes_tsv": false,
+  "args": [],
+  "errors": [
+    "Workflow failed: extracts.target_region.transcripts: no listed transcript belongs to target GMM; list one of its transcripts (e.g. GMM-201) or use canonical, mane or all"
+  ]
+}

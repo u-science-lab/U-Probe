@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "optimizer_mrna_all",
+  "status": "ok",
+  "message": "66 probes designed for all 1 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T16:16:39-08:00",
+  "finished_at": "2026-12-14T16:16:39-08:00",
+  "duration_seconds": 0.034,
+  "inputs": {
+    "genome": "optimizer",
+    "extract_source": "mRNA",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 4,
+    "requested_targets": [
+      "Toy"
+    ],
+    "valid_targets": [
+      "Toy"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 2.6,
+        "formamide_pct": 30.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 1,
+    "valid_targets": 1,
+    "candidate_windows": 66,
+    "probes_constructed": 66,
+    "final_probes": 66,
+    "targets_with_probes": 1
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 66,
+      "after": 66,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "Toy": {
+      "candidate_windows": 66,
+      "probes_constructed": 66,
+      "after_stage": {
+        "Filters": 66
+      },
+      "final": 66,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "toy.1",
+          "toy.2"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 66,
+      "min": 0.3667,
+      "median": 0.5,
+      "max": 0.6667
+    },
+    "tm": {
+      "count": 66,
+      "min": 42.8999,
+      "median": 48.582,
+      "max": 56.4884
+    },
+    "hp": {
+      "count": 66,
+      "min": 2.0,
+      "median": 3.0,
+      "max": 4.0
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "optimizer_mrna_all_20261214_161639.xlsx",
+    "raw_xlsx": null,
+    "tsv": "optimizer_mrna_all_20261214_161639_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

@@ -1,0 +1,179 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "sel_overlap_all",
+  "status": "ok",
+  "message": "119 probes designed for all 4 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T16:16:35-08:00",
+  "finished_at": "2026-12-14T16:16:35-08:00",
+  "duration_seconds": 0.167,
+  "inputs": {
+    "genome": "synth",
+    "extract_source": "mRNA",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 2,
+    "requested_targets": [
+      "GPLUS",
+      "GMINUS",
+      "GMULTI",
+      "GMM"
+    ],
+    "valid_targets": [
+      "GPLUS",
+      "GMINUS",
+      "GMULTI",
+      "GMM"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 2.6,
+        "formamide_pct": 30.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 4,
+    "valid_targets": 4,
+    "candidate_windows": 1873,
+    "probes_constructed": 1873,
+    "final_probes": 119,
+    "targets_with_probes": 4
+  },
+  "stages": [
+    {
+      "stage": "Remove overlap",
+      "before": 1873,
+      "after": 119,
+      "removed": 1754
+    }
+  ],
+  "targets": {
+    "GPLUS": {
+      "candidate_windows": 433,
+      "probes_constructed": 433,
+      "after_stage": {
+        "Remove overlap": 31
+      },
+      "final": 31,
+      "requested_probes": null,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "GPLUS-201"
+        ]
+      }
+    },
+    "GMINUS": {
+      "candidate_windows": 339,
+      "probes_constructed": 339,
+      "after_stage": {
+        "Remove overlap": 25
+      },
+      "final": 25,
+      "requested_probes": null,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "GMINUS-201"
+        ]
+      }
+    },
+    "GMULTI": {
+      "candidate_windows": 571,
+      "probes_constructed": 571,
+      "after_stage": {
+        "Remove overlap": 35
+      },
+      "final": 35,
+      "requested_probes": null,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "ENSTS00000010.3",
+          "ENSTS00000011.1",
+          "ENSTS00000012.2"
+        ]
+      }
+    },
+    "GMM": {
+      "candidate_windows": 530,
+      "probes_constructed": 530,
+      "after_stage": {
+        "Remove overlap": 28
+      },
+      "final": 28,
+      "requested_probes": null,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "GMM-201",
+          "GMM-202"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 119,
+      "min": 0.3,
+      "median": 0.5,
+      "max": 0.7333
+    },
+    "tm": {
+      "count": 119,
+      "min": 39.5264,
+      "median": 49.4488,
+      "max": 62.0702
+    },
+    "hp": {
+      "count": 119,
+      "min": 2.0,
+      "median": 3.0,
+      "max": 6.0
+    },
+    "sm": {
+      "count": 119,
+      "min": 0.0,
+      "median": 3.0,
+      "max": 12.0
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "sel_overlap_all_20261214_161635.xlsx",
+    "raw_xlsx": null,
+    "tsv": "sel_overlap_all_20261214_161635_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

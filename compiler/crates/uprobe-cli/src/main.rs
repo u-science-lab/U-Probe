@@ -79,10 +79,21 @@ enum Command {
         #[arg(long, value_delimiter = ',')]
         passes: Option<Vec<String>>,
     },
-    /// Run a protocol whose targets are literal sequences: writes NAME_probes.tsv and
-    /// summary.json (exit 0 probes designed, 1 error, 2 usage, 3 no probes)
+    /// Run a protocol: binds it to its reference (gene and region targets need --genomes),
+    /// writes NAME_probes.tsv, summary.json and NAME.lock.json (exit 0 probes designed,
+    /// 1 error, 2 usage, 3 no probes)
     Run {
         file: PathBuf,
+        /// The reference registry: a genomes.yaml as U-Probe 0.7.0 reads it
+        /// (`NAME: {fasta: PATH, gtf: PATH}`); `reference NAME` is looked up there
+        #[arg(short, long)]
+        genomes: Option<PathBuf>,
+        /// Skip targets that are not in the reference instead of stopping
+        #[arg(long)]
+        continue_invalid: bool,
+        /// Keep the cache of the parsed annotation here instead of next to the GTF
+        #[arg(long)]
+        cache_dir: Option<PathBuf>,
         /// Output directory (created if missing)
         #[arg(short, long, default_value = ".")]
         output: PathBuf,
@@ -106,6 +117,16 @@ enum Command {
         /// Print one JSON object: {"output", "diagnostics", "exact"}
         #[arg(long)]
         json: bool,
+    },
+    /// Show a reference of the registry: indexes its FASTA, loads its annotation (parsed
+    /// once, then read from the cache) and prints sizes and timings
+    Reference {
+        name: String,
+        #[arg(short, long)]
+        genomes: PathBuf,
+        /// Keep the cache of the parsed annotation here instead of next to the GTF
+        #[arg(long)]
+        cache_dir: Option<PathBuf>,
     },
     /// Manage the plugins that implement external measurements and selection steps
     Plugin {
@@ -232,7 +253,80 @@ fn plan(
     Ok(ExitCode::SUCCESS)
 }
 
-fn run(path: &Path, output: &Path, json: bool, no_opt: bool) -> Result<ExitCode, ExitCode> {
+/// `reference NAME --genomes FILE`: resolves a reference, indexes its FASTA, loads its
+/// annotation (parsing it and writing the cache when there is none) and prints what it holds.
+fn reference(name: &str, genomes: &Path, cache_dir: Option<&Path>) -> Result<ExitCode, ExitCode> {
+    let fail = |e: upl_ref::RefError| {
+        eprintln!("error: {e}");
+        ExitCode::from(1)
+    };
+    let registry = upl_ref::Registry::load(genomes).map_err(fail)?;
+    let entry = registry.resolve(name).map_err(fail)?;
+    println!("reference {name} ({})", registry.path.display());
+    if !entry.ignored.is_empty() {
+        println!("  keys not read: {}", entry.ignored.join(", "));
+    }
+    if let Some(path) = &entry.fasta {
+        let started = std::time::Instant::now();
+        let fasta = upl_ref::Fasta::open(path).map_err(fail)?;
+        let bases: u64 = fasta.contigs().iter().map(|c| c.len).sum();
+        println!(
+            "  fasta {}: {} sequence(s), {bases} bases; index {} in {:.3} s",
+            path.display(),
+            fasta.contigs().len(),
+            if fasta.index_built { "built" } else { "read" },
+            started.elapsed().as_secs_f64()
+        );
+    }
+    if let Some(path) = &entry.gtf {
+        let mode = match cache_dir {
+            Some(dir) => upl_ref::CacheMode::Dir(dir.to_path_buf()),
+            None => upl_ref::CacheMode::NextToGtf,
+        };
+        let (annotation, report) = upl_ref::Annotation::load(path, &mode).map_err(fail)?;
+        println!(
+            "  gtf {}: {} line(s), {} gene name(s), {} transcript(s), {} exon/CDS/UTR feature(s)",
+            path.display(),
+            annotation.lines,
+            annotation.genes.len(),
+            annotation.transcript_count(),
+            annotation.feature_count()
+        );
+        let cache = report
+            .cache
+            .as_ref()
+            .map_or("none".to_string(), |p| p.display().to_string());
+        if report.from_cache {
+            println!(
+                "  annotation read from the cache {cache} in {:.3} s",
+                report.cache_seconds
+            );
+        } else {
+            println!(
+                "  annotation parsed in {:.3} s; cache {cache} {}",
+                report.parse_seconds,
+                if report.cache_written {
+                    "written"
+                } else {
+                    "not written"
+                }
+            );
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+struct RunArgs<'a> {
+    output: &'a Path,
+    json: bool,
+    no_opt: bool,
+    genomes: Option<&'a Path>,
+    continue_invalid: bool,
+    cache_dir: Option<&'a Path>,
+}
+
+fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
+    let (output, json, no_opt) = (args.output, args.json, args.no_opt);
     let src = read(path)?;
     let name = path.display().to_string();
     let analysis = upl_check::analyze(&src);
@@ -247,10 +341,19 @@ fn run(path: &Path, output: &Path, json: bool, no_opt: bool) -> Result<ExitCode,
     })?;
     eprint!("{}", render_text(&plan.notes, &name, &src));
     let log = |line: &str| eprintln!("{line}");
+    let target_spans: Vec<upl_syntax::Span> = protocol.targets.iter().map(|t| t.span).collect();
     let options = upl_exec::Options {
         registry: None,
         batch_size: 0,
         log: Some(&log),
+        genomes: args.genomes,
+        continue_invalid: args.continue_invalid,
+        base_dir: path.parent(),
+        gtf_cache: match args.cache_dir {
+            Some(dir) => upl_ref::CacheMode::Dir(dir.to_path_buf()),
+            None => upl_ref::CacheMode::NextToGtf,
+        },
+        target_spans: &target_spans,
     };
     let outcome = match upl_exec::run(&plan, &options) {
         Ok(outcome) => outcome,
@@ -373,10 +476,28 @@ fn main() -> ExitCode {
         } => plan(file, *json, *no_opt, passes.as_deref()),
         Command::Run {
             file,
+            genomes,
+            continue_invalid,
+            cache_dir,
             output,
             json,
             no_opt,
-        } => run(file, output, *json, *no_opt),
+        } => run(
+            file,
+            &RunArgs {
+                output,
+                json: *json,
+                no_opt: *no_opt,
+                genomes: genomes.as_deref(),
+                continue_invalid: *continue_invalid,
+                cache_dir: cache_dir.as_deref(),
+            },
+        ),
+        Command::Reference {
+            name,
+            genomes,
+            cache_dir,
+        } => reference(name, genomes, cache_dir.as_deref()),
         Command::Migrate {
             protocol,
             output,

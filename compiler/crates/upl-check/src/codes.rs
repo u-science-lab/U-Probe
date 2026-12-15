@@ -95,6 +95,7 @@ codes! {
     BAD_SPREAD = "E0514", "`spread` of fewer than two measurements or of different types";
     POSITION_OF = "E0515", "`start`/`end` of something that is not the site or a site part";
     INDEX_MISUSE = "E0516", "`index` used outside `part` and `oligo`";
+    REFERENCE_NEEDED = "E0517", "no `reference` although the protocol reads the reference";
 
     // E0700-E0719: extern declarations and external calls (E0720-E0739: binding, below).
     DUPLICATE_PLUGIN = "E0700", "plugin declared twice";

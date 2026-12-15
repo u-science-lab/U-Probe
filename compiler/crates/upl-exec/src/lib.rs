@@ -1,5 +1,6 @@
-//! The first executor of the U-Probe compiler: runs a design plan (`upl-plan`) whose targets
-//! are literal sequences, end to end, and writes `<name>_probes.tsv` and `summary.json`.
+//! The executor of the U-Probe compiler: binds a design plan (`upl-plan`) to its reference
+//! ([`bind`]: registry, FASTA, annotation, target validation, transcript selection), runs it
+//! end to end, and writes `<name>_probes.tsv`, `summary.json` and `<name>.lock.json`.
 //!
 //! The interpreter walks [`upl_plan::Plan::schedule`] over one columnar candidate table
 //! ([`table::Table`]). Native measurements are the kernels of `upl-seq`, evaluated once per
@@ -9,10 +10,11 @@
 //! with golden outputs of the Python implementation. Formats and codes:
 //! `compiler/spec/summary.md`, `compiler/spec/diagnostics.md` (`E0740`-`E0747`).
 //!
-//! What cannot run yet (reference-backed sources, `mapped_genes`, `mapped_sites`,
-//! `kmer_count`, `fold`, `pool_limit`, `avoid_clusters`, `cross_hybridization`) is reported by
-//! [`preflight`] before any work, one diagnostic per node.
+//! What cannot run yet (`mapped_genes`, `mapped_sites`, `kmer_count`, `fold`, `pool_limit`,
+//! `avoid_clusters`, `cross_hybridization`, `isoform_coverage` on gene targets) is reported
+//! by [`preflight`] before any work, one diagnostic per node.
 
+pub mod bind;
 pub mod eval;
 pub mod external;
 pub mod npy;
@@ -27,7 +29,7 @@ use upl_plan::{Action, Op, Plan, Rows};
 use upl_plugin::Registry;
 use upl_syntax::{Diagnostic, Span};
 
-/// A source other than `literal()`, or a target that is not a literal sequence.
+/// Reserved: until the reference readers existed, a source other than `literal()`.
 pub const UNSUPPORTED_SOURCE: &str = "E0740";
 /// A built-in measurement this executor cannot evaluate.
 pub const UNSUPPORTED_MEASURE: &str = "E0741";
@@ -107,6 +109,8 @@ pub enum Status {
     NoProbes,
     /// No target gave a candidate window (0.7.0 `no_target_sequences`).
     NoWindows,
+    /// Every target was invalid and skipped (0.7.0 `no_valid_targets`).
+    NoValidTargets,
     Error,
 }
 
@@ -117,6 +121,7 @@ impl Status {
             Status::Partial => "partial",
             Status::NoProbes => "no_probes",
             Status::NoWindows => "no_target_sequences",
+            Status::NoValidTargets => "no_valid_targets",
             Status::Error => "error",
         }
     }
@@ -125,7 +130,7 @@ impl Status {
         match self {
             Status::Ok | Status::Partial => 0,
             Status::Error => 1,
-            Status::NoProbes | Status::NoWindows => 3,
+            Status::NoProbes | Status::NoWindows | Status::NoValidTargets => 3,
         }
     }
 }
@@ -138,6 +143,17 @@ pub struct Options<'a> {
     pub batch_size: usize,
     /// Progress lines (one per schedule step).
     pub log: Option<&'a dyn Fn(&str)>,
+    /// The reference registry (`--genomes FILE`, a 0.7.0 `genomes.yaml`); needed when the
+    /// protocol has gene or region targets.
+    pub genomes: Option<&'a Path>,
+    /// Skip targets that are not in the reference instead of stopping (`--continue-invalid`).
+    pub continue_invalid: bool,
+    /// Relative paths written in the protocol (`mask:`) are taken from this directory.
+    pub base_dir: Option<&'a Path>,
+    /// Where the cache of the parsed annotation lives.
+    pub gtf_cache: upl_ref::CacheMode,
+    /// The span of each target in the UPL source, for binding diagnostics.
+    pub target_spans: &'a [Span],
 }
 
 /// One row-removing or reordering step, for `summary.json`.
@@ -166,12 +182,23 @@ pub struct Outcome {
     pub notes: Vec<Diagnostic>,
     /// The final table (empty after a failure).
     pub table: Table,
+    /// The content of `<name>.lock.json` (`compiler/spec/lock.md`).
+    pub lock: serde_json::Value,
 }
 
 impl Outcome {
     /// The name of the probes table: the protocol name with anything but word characters,
     /// dots and hyphens replaced by `_` (0.7.0 `_file_stem`), without a time stamp.
     pub fn tsv_name(&self) -> String {
+        format!("{}_probes.tsv", self.stem())
+    }
+
+    /// The name of the lock file.
+    pub fn lock_name(&self) -> String {
+        format!("{}.lock.json", self.stem())
+    }
+
+    fn stem(&self) -> String {
         let stem: String = self
             .protocol
             .chars()
@@ -184,10 +211,7 @@ impl Outcome {
             })
             .collect();
         let stem = stem.trim_start_matches('.');
-        format!(
-            "{}_probes.tsv",
-            if stem.is_empty() { "probes" } else { stem }
-        )
+        if stem.is_empty() { "probes" } else { stem }.to_string()
     }
 
     /// Writes `summary.json` and, when there are probes, the probes table into `dir`
@@ -212,6 +236,9 @@ impl Outcome {
         let summary = dir.join("summary.json");
         std::fs::write(&summary, self.summary_text()).map_err(|e| fail(&summary, e))?;
         written.push(summary);
+        let lock = dir.join(self.lock_name());
+        std::fs::write(&lock, format!("{:#}\n", self.lock)).map_err(|e| fail(&lock, e))?;
+        written.push(lock);
         Ok(written)
     }
 
@@ -293,35 +320,6 @@ pub fn preflight(plan: &Plan) -> Vec<Diagnostic> {
     };
     for n in &plan.nodes {
         match &n.op {
-            Op::Extract(x) => {
-                let not_literal: Vec<&str> = plan
-                    .targets
-                    .iter()
-                    .filter(|t| t.sequence.is_none())
-                    .map(|t| t.name.as_str())
-                    .collect();
-                if x.source != "literal" || !not_literal.is_empty() {
-                    let targets = if not_literal.is_empty() {
-                        String::new()
-                    } else {
-                        format!(
-                            "; targets that are not literal sequences: {}",
-                            not_literal.join(", ")
-                        )
-                    };
-                    out.push(Diagnostic::error(
-                        UNSUPPORTED_SOURCE,
-                        none,
-                        format!(
-                            "node {}, `site = windows({}(...))`: not executable yet (missing: \
-                             reference-backed sources, i.e. FASTA and annotation readers and \
-                             transcript models); this executor runs `literal()` with `sequence` \
-                             targets only{targets}",
-                            n.id, x.source
-                        ),
-                    ));
-                }
-            }
             Op::Measure(m) => measure(m, n.id, &mut out),
             Op::Finalize(f) => f.measures.iter().for_each(|m| measure(m, n.id, &mut out)),
             Op::Select(s) => {
@@ -337,6 +335,19 @@ pub fn preflight(plan: &Plan) -> Vec<Diagnostic> {
                             ),
                         ));
                     }
+                } else if s.function == "isoform_coverage"
+                    && plan.targets.iter().any(|t| t.kind == "gene")
+                {
+                    out.push(Diagnostic::error(
+                        UNSUPPORTED_STEP,
+                        none,
+                        format!(
+                            "node {}, select step `isoform_coverage`: not executable yet on \
+                             gene targets (missing: the transcriptome index that says which \
+                             isoforms a probe binds)",
+                            n.id
+                        ),
+                    ));
                 } else if !NATIVE_STEPS.contains(&s.function.as_str()) {
                     let missing = match s.function.as_str() {
                         "pool_limit" => "the off-target genes of `mapped_genes`",
@@ -362,6 +373,7 @@ pub fn preflight(plan: &Plan) -> Vec<Diagnostic> {
 }
 
 struct Run<'a> {
+    bound: &'a bind::Bound,
     plan: &'a Plan,
     options: &'a Options<'a>,
     table: Table,
@@ -406,7 +418,7 @@ impl Run<'_> {
             match plan.action(&step) {
                 Action::Extract(x) => {
                     self.doing = "extract".into();
-                    self.table = eval::extract(plan, x)?;
+                    self.table = eval::extract(plan, x, self.bound)?;
                     self.windows = self.table.per_target(plan.targets.len());
                 }
                 Action::Build(b) => {
@@ -452,8 +464,14 @@ impl Run<'_> {
                         })
                     } else {
                         match s.function.as_str() {
-                            "spacing" => Some(select::spacing(plan, &self.table, s)?),
-                            "take_evenly" => Some(select::take_evenly(plan, &self.table, s)?),
+                            "spacing" => {
+                                select::merge_transcripts(plan, &mut self.table, false);
+                                Some(select::spacing(plan, &self.table, s)?)
+                            }
+                            "take_evenly" => {
+                                select::merge_transcripts(plan, &mut self.table, true);
+                                Some(select::take_evenly(plan, &self.table, s)?)
+                            }
                             "take_uniform" => Some(select::take_uniform(plan, &self.table, s)?),
                             "order" => Some(select::order(&self.table, s)?),
                             "isoform_coverage" => {
@@ -544,17 +562,71 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
         };
         Plugins::bind(plan, registry)?
     };
+    let inputs = bind::Inputs {
+        genomes: options.genomes,
+        continue_invalid: options.continue_invalid,
+        base_dir: options.base_dir,
+        gtf_cache: options.gtf_cache.clone(),
+        target_spans: options.target_spans,
+    };
+    // Binding: the reference, the targets, the transcripts, the sequences to tile.
+    let (bound, stopped) = match bind::bind(plan, &inputs) {
+        Ok(bound) => (bound, None),
+        Err(bind::Failure::Fatal(diagnostics)) => {
+            plugins.shutdown();
+            return Err(diagnostics);
+        }
+        Err(bind::Failure::Stopped {
+            step,
+            diagnostics,
+            bound,
+        }) => {
+            // 0.7.0 reports no transcripts per target when the run stops before windows.
+            let mut bound = *bound;
+            bound.transcripts.iter_mut().for_each(|t| *t = None);
+            (bound, Some((step, diagnostics)))
+        }
+    };
+    if let (Some(log), Some(r)) = (options.log, &bound.reference) {
+        log(&format!(
+            "bound reference `{}`: {} sequence(s), {} gene(s), {} transcript(s); annotation {} in {:.3} s",
+            r.name,
+            r.contigs,
+            r.genes,
+            r.transcripts,
+            if r.gtf_from_cache { "read from its cache" } else { "parsed" },
+            r.gtf_seconds
+        ));
+    }
+    let identities = plugins.identities.clone();
+    let none_valid = !bound.invalid.is_empty() && bound.invalid.iter().all(|i| *i);
     let mut run = Run {
+        bound: &bound,
         plan,
         options,
         table: Table::new(plan.columns.len()),
         plugins,
         stages: Vec::new(),
-        notes: Vec::new(),
+        notes: bound.notes.clone(),
         windows: Vec::new(),
         doing: String::new(),
     };
-    let result = run.walk();
+    let mut bind_diagnostics = Vec::new();
+    let (result, ran) = match stopped {
+        Some((step, diagnostics)) => {
+            run.doing = step.to_string();
+            let message = diagnostics
+                .iter()
+                .map(|d| d.message.clone())
+                .collect::<Vec<_>>()
+                .join("; ");
+            let code = diagnostics.first().map_or(RUNTIME, |d| d.code);
+            bind_diagnostics = diagnostics;
+            (Err(RunError::new(code, message)), false)
+        }
+        None if none_valid => (Ok(None), false),
+        None => (run.walk(), true),
+    };
     let Run {
         table,
         plugins,
@@ -581,23 +653,31 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
         summary: serde_json::Value::Null,
         notes: Vec::new(),
         table,
+        lock: output::lock(plan, &bound, &identities),
     };
     let file = outcome.tsv_name();
     let (status, summary) = output::summary(
         plan,
         &outcome.table,
         &stages,
-        &windows,
+        ran.then_some(windows.as_slice()),
         &notes,
         error.as_ref(),
         outcome.tsv.as_ref().map(|_| file.as_str()),
+        &bound,
+        &outcome.lock_name(),
     );
     if let Some((doing, e)) = error {
-        notes.push(Diagnostic::error(
-            e.code,
-            Span::default(),
-            format!("{} (while running: {doing})", e.message),
-        ));
+        if bind_diagnostics.is_empty() {
+            notes.push(Diagnostic::error(
+                e.code,
+                Span::default(),
+                format!("{} (while running: {doing})", e.message),
+            ));
+        } else {
+            // Binding errors keep their spans in the UPL source.
+            notes.append(&mut bind_diagnostics);
+        }
     }
     outcome.status = status;
     outcome.summary = summary;

@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "invalid_continue_all",
+  "status": "no_valid_targets",
+  "message": "No valid targets remained after validation against the genome annotation.",
+  "stopped_at": "validate_targets",
+  "error": null,
+  "started_at": "2026-12-14T16:16:34-08:00",
+  "finished_at": "2026-12-14T16:16:34-08:00",
+  "duration_seconds": 0.013,
+  "inputs": {
+    "genome": "synth",
+    "extract_source": "mRNA",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 6,
+    "requested_targets": [
+      "NOPE",
+      "NADA"
+    ],
+    "valid_targets": [],
+    "invalid_targets": [
+      "NOPE",
+      "NADA"
+    ],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 2.6,
+        "formamide_pct": 30.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 2,
+    "valid_targets": 0,
+    "candidate_windows": null,
+    "probes_constructed": null,
+    "final_probes": 0,
+    "targets_with_probes": 0
+  },
+  "stages": [],
+  "targets": {},
+  "attributes": {},
+  "off_targets": null,
+  "output_files": {
+    "xlsx": null,
+    "raw_xlsx": null,
+    "tsv": null,
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": [
+    {
+      "code": "invalid_targets",
+      "targets": [
+        "NOPE",
+        "NADA"
+      ],
+      "message": "2 target(s) not found in the genome annotation and skipped."
+    }
+  ]
+}

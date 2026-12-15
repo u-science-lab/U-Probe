@@ -1,0 +1,209 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "sel_canonical_steps",
+  "status": "ok",
+  "message": "24 probes designed for all 4 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T16:16:36-08:00",
+  "finished_at": "2026-12-14T16:16:36-08:00",
+  "duration_seconds": 0.539,
+  "inputs": {
+    "genome": "synth",
+    "extract_source": "mRNA",
+    "transcripts": "canonical",
+    "target_length": [
+      28,
+      32
+    ],
+    "step": 2,
+    "requested_targets": [
+      "GPLUS",
+      "GMINUS",
+      "GMULTI",
+      "GMM"
+    ],
+    "valid_targets": [
+      "GPLUS",
+      "GMINUS",
+      "GMULTI",
+      "GMM"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 2.6,
+        "formamide_pct": 30.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 4,
+    "valid_targets": 4,
+    "candidate_windows": 7816,
+    "probes_constructed": 7816,
+    "final_probes": 24,
+    "targets_with_probes": 4
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 7816,
+      "after": 2679,
+      "removed": 5137
+    },
+    {
+      "stage": "Remove overlap",
+      "before": 2679,
+      "after": 77,
+      "removed": 2602
+    },
+    {
+      "stage": "Equal spacing",
+      "before": 77,
+      "after": 24,
+      "removed": 53
+    },
+    {
+      "stage": "Sort",
+      "before": 24,
+      "after": 24,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "GPLUS": {
+      "candidate_windows": 2304,
+      "probes_constructed": 2304,
+      "after_stage": {
+        "Filters": 762,
+        "Remove overlap": 21,
+        "Equal spacing": 6,
+        "Sort": 6
+      },
+      "final": 6,
+      "requested_probes": 6,
+      "top_removal_stage": "Filters",
+      "transcripts": {
+        "selection": "canonical",
+        "chosen_by": "Ensembl_canonical",
+        "ids": [
+          "GPLUS-201"
+        ]
+      }
+    },
+    "GMINUS": {
+      "candidate_windows": 1904,
+      "probes_constructed": 1904,
+      "after_stage": {
+        "Filters": 609,
+        "Remove overlap": 17,
+        "Equal spacing": 6,
+        "Sort": 6
+      },
+      "final": 6,
+      "requested_probes": 6,
+      "top_removal_stage": "Filters",
+      "transcripts": {
+        "selection": "canonical",
+        "chosen_by": "Ensembl_canonical",
+        "ids": [
+          "GMINUS-201"
+        ]
+      }
+    },
+    "GMULTI": {
+      "candidate_windows": 1679,
+      "probes_constructed": 1679,
+      "after_stage": {
+        "Filters": 707,
+        "Remove overlap": 18,
+        "Equal spacing": 6,
+        "Sort": 6
+      },
+      "final": 6,
+      "requested_probes": 6,
+      "top_removal_stage": "Filters",
+      "transcripts": {
+        "selection": "canonical",
+        "chosen_by": "Ensembl_canonical",
+        "ids": [
+          "ENSTS00000010.3"
+        ]
+      }
+    },
+    "GMM": {
+      "candidate_windows": 1929,
+      "probes_constructed": 1929,
+      "after_stage": {
+        "Filters": 601,
+        "Remove overlap": 21,
+        "Equal spacing": 6,
+        "Sort": 6
+      },
+      "final": 6,
+      "requested_probes": 6,
+      "top_removal_stage": "Filters",
+      "transcripts": {
+        "selection": "canonical",
+        "chosen_by": "Ensembl_canonical",
+        "ids": [
+          "GMM-201"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 24,
+      "min": 0.4375,
+      "median": 0.5242,
+      "max": 0.6429
+    },
+    "tm": {
+      "count": 24,
+      "min": 50.0185,
+      "median": 50.6488,
+      "max": 55.1662
+    },
+    "hp": {
+      "count": 24,
+      "min": 2.0,
+      "median": 3.0,
+      "max": 4.0
+    },
+    "sm": {
+      "count": 24,
+      "min": 0.0,
+      "median": 3.5,
+      "max": 12.0
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "sel_canonical_steps_20261214_161636.xlsx",
+    "raw_xlsx": null,
+    "tsv": "sel_canonical_steps_20261214_161636_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

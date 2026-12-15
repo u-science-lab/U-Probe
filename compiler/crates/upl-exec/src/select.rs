@@ -639,3 +639,40 @@ pub fn assign_index(plan: &Plan, table: &Table) -> Vec<Option<i64>> {
     }
     index
 }
+
+/// The transcripts of windows that share a site are listed together on the row that is
+/// kept, as 0.7.0 does before `remove_overlap` (rows of one target with the same start and
+/// end) and in the collapse of `equal_space` (`by_oligo`: also the same window and layout).
+/// Merging on every row is the same thing: only kept rows are seen afterwards.
+pub fn merge_transcripts(plan: &Plan, table: &mut Table, by_oligo: bool) {
+    let Some(at) = table
+        .provenance
+        .iter()
+        .position(|(name, _)| name == "transcripts")
+    else {
+        return;
+    };
+    let x = extract_of(plan);
+    let (start, end) = (ints(table, x.start), ints(table, x.end));
+    let ids = if by_oligo {
+        oligo_ids(plan, table).0
+    } else {
+        vec![0; table.rows()]
+    };
+    let crate::table::Cells::Text(cells) = &mut table.provenance[at].1 else {
+        return;
+    };
+    let mut groups: HashMap<(usize, usize, i64, i64), std::collections::BTreeSet<String>> =
+        HashMap::new();
+    let key = |row: usize| (table.target[row], ids[row], start[row], end[row]);
+    for (row, cell) in cells.iter().enumerate() {
+        let set = groups.entry(key(row)).or_default();
+        set.extend(cell.split(';').filter(|s| !s.is_empty()).map(String::from));
+    }
+    for (row, cell) in cells.iter_mut().enumerate() {
+        let merged = &groups[&key(row)];
+        if merged.len() > cell.split(';').filter(|s| !s.is_empty()).count() {
+            *cell = merged.iter().cloned().collect::<Vec<_>>().join(";");
+        }
+    }
+}

@@ -311,7 +311,7 @@ fn run_writes_table_and_summary_with_the_exit_codes_of_0_7_0() {
     assert_eq!(stellaris.status.code(), Some(1));
     assert!(String::from_utf8(stellaris.stderr)
         .unwrap()
-        .contains("E0740"));
+        .contains("E0741"));
     let file = scratch("run_bad.upl", "protocol p reference none emit nothing");
     assert_eq!(run(&["run", &file, "-o", &out]).status.code(), Some(1));
     // Unreadable file: exit 2.

@@ -1536,13 +1536,14 @@ impl Parser<'_> {
     }
 }
 
-/// Grammar rule 6 of `upl.md` section 2: `reference`, `targets`, `site` and `emit` are required;
+/// Grammar rule 6 of `upl.md` section 2: `targets`, `site` and `emit` are required (`reference`
+/// only when the protocol reads the reference: checker code `E0517`);
 /// they and `select`, `summary` appear at most once. Kept apart from [`parse`] so that a file
 /// can be formatted while it is still incomplete.
 pub fn check_structure(file: &File) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     let single = ["reference", "targets", "site", "select", "emit", "summary"];
-    let required = ["reference", "targets", "site", "emit"];
+    let required = ["targets", "site", "emit"];
     for keyword in single {
         let mut seen = file.decls.iter().filter(|d| d.kind.keyword() == keyword);
         let first = seen.next();

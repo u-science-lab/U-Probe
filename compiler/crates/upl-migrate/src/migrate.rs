@@ -792,11 +792,19 @@ impl<'a> Mig<'a> {
             match self.source.as_str() {
                 "genome" => {
                     let mut args = Vec::new();
-                    if masked.as_deref() == Some("drop") || mask.is_some() {
+                    let drop = masked.as_deref() == Some("drop");
+                    if drop {
                         args.push("masked: drop".to_string());
                     }
-                    if let Some(file) = &mask {
-                        args.push(format!("mask: {}", quote(file)));
+                    match &mask {
+                        Some(file) if drop => args.push(format!("mask: {}", quote(file))),
+                        Some(_) => self.warn(
+                            "M0039",
+                            &format!("{p}.mask"),
+                            region.key_line("mask"),
+                            "`mask` only has an effect with `masked: drop`; 0.7.0 does not read it here and it is dropped",
+                        ),
+                        None => {}
                     }
                     format!("genome({})", args.join(", "))
                 }
@@ -1134,6 +1142,22 @@ impl<'a> Mig<'a> {
             }
             self.target_decls
                 .push(Decl::new(format!("targets.{}", t.name), text));
+        }
+        // 0.7.0 extracts gene and region targets first, then the literal sequences, whatever
+        // the order of `targets`; UPL extracts in declaration order.
+        let literal = |d: &Decl| d.text.starts_with("sequence ");
+        let first_literal = self.target_decls.iter().position(literal);
+        let last_other = self.target_decls.iter().rposition(|d| !literal(d));
+        if let (Some(a), Some(b)) = (first_literal, last_other) {
+            if a < b {
+                self.target_decls.sort_by_key(literal);
+                self.note(
+                    "M0038",
+                    "targets",
+                    0,
+                    "gene and region targets are written before the literal sequences: the order 0.7.0 extracts them in",
+                );
+            }
         }
     }
 

@@ -16,5 +16,6 @@ upl-migrate = { path = "../upl-migrate" }
 upl-plugin = { path = "../upl-plugin" }
 upl-plan = { path = "../upl-plan" }
 upl-exec = { path = "../upl-exec" }
+upl-ref = { path = "../upl-ref" }
 clap.workspace = true
 serde_json.workspace = true

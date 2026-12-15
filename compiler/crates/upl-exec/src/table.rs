@@ -116,6 +116,10 @@ pub struct Table {
     /// Set by `spacing` / `take_evenly` on kept oligos when one of them has several sites.
     pub sites: Vec<Option<Sites>>,
     pub details: Vec<Detail>,
+    /// Provenance columns of reference-backed windows, in output order (`upl.md` 11):
+    /// `transcripts`, `segment`, `segment_start`, `segment_end`, `chrom`, `strand`,
+    /// `genome_start`, `genome_end`. Empty for literal protocols.
+    pub provenance: Vec<(String, Cells)>,
 }
 
 impl Table {
@@ -144,6 +148,9 @@ impl Table {
         }
         for d in &mut self.details {
             d.cells = pick(&d.cells, order);
+        }
+        for (_, c) in &mut self.provenance {
+            *c = c.take(order);
         }
     }
     /// Keeps the rows where `keep` holds; returns whether a row was removed.

@@ -16,6 +16,8 @@ use upl_syntax::{Diagnostic, Span};
 #[derive(Default)]
 pub struct Plugins {
     clients: HashMap<String, Client>,
+    /// `(name, version the plugin reports, SHA-256 of its executable)`, for the lock file.
+    pub identities: Vec<(String, String, String)>,
 }
 
 fn externals(plan: &Plan) -> Vec<&External> {
@@ -103,6 +105,11 @@ impl Plugins {
                     ),
                 });
             }
+            out.identities.push((
+                name.clone(),
+                client.hello().version.clone(),
+                entry.sha256.clone(),
+            ));
             out.clients.insert(name, client);
         }
         if diagnostics.is_empty() {

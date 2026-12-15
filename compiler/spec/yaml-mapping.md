@@ -13,7 +13,7 @@ has no counterpart; the reason is in section 2.
 |---|---|
 | `name` | `protocol NAME` |
 | `description` | the string after `protocol NAME` |
-| `genome` | `reference NAME` |
+| `genome` | `reference NAME`; not carried when every target is a literal sequence and nothing reads the reference (`M0037`) |
 | `targets` | `targets { ... }` |
 | `extracts.target_region` | `site = windows(...)` |
 | `encoding` | `table` declarations + `with TABLE ROW` on targets |
@@ -49,7 +49,7 @@ has no counterpart; the reason is in section 2.
 | `step` | `step: N nt`; same default 1 |
 | `overlap` (legacy) | `step: (length - overlap) nt` |
 | `masked: keep \| drop` | `genome(masked: keep \| drop)`; same default `keep` |
-| `mask: file` | `genome(masked: drop, mask: "file")` |
+| `mask: file` | `genome(masked: drop, mask: "file")`; without `masked: drop` 0.7.0 does not read it and it is dropped (`M0039`) |
 | `layout.template` + `layout.parts.<p>.length` | `parts: [p LENGTH, q MIN .. MAX, ...]` in template order |
 
 ### encoding
@@ -286,6 +286,23 @@ diagnostic (`M0001`-`M0099`, `diagnostics.md`, which lists the code of every row
 | 28 | Per-attribute `stats`, `group_by_target`, `visualizations` in `summary`. | One `stats` list. | - (`migrate` warns when per-attribute lists differ) |
 | 29 | Column names `probe.part`, `<attr>_num`, `<attr>_off_targets`. | `probe_part`, `attr`, `attr.off_targets`. | - (`summary.json` keeps schema 1 names through a compatibility map; see open questions) |
 | 30 | `barcode_generation`, HTTP API keys (`species`, `probe_type`, ...). | Not in the language. | syntax error |
+
+### Provenance columns of the probe table
+
+| 0.7.0 column | UPL column |
+|---|---|
+| `target_start`, `target_end` (RNA sources) | `start`, `end` |
+| `start`, `end` (RNA sources: within the exon / UTR / spliced segments) | `segment_start`, `segment_end` |
+| `sub_region` (`s_e` RNA, `s-e` genome) | RNA: `segment_start`, `segment_end`; genome: `start`, `end` |
+| `exon_name` `chr_start_end_strand` (every `chr` removed, `;`-joined when spliced) | `segment` `chrom:start-end(strand)` (GTF name kept) |
+| `utr_name` `gene_start_end` | `segment` |
+| `transcript_names` (JSON list, or `a, b` after `remove_overlap`; `[]` for UTR) | `transcripts` (sorted, `;`-joined; UTR rows name their transcript) |
+| `n_trans` | dropped: the number of ids in `transcripts` |
+| - | `chrom`, `strand`, `genome_start`, `genome_end` (derived; 0.7.0 has no genome coordinate per window) |
+| `probe_id`, `layout_id` | dropped (`target` + `index`) |
+
+Gene and region targets are written before literal sequences, the order 0.7.0 extracts them in
+(`M0038`). `uprobe run --continue-invalid` is `uprobe-upl run --continue-invalid`.
 
 ## 3. What `migrate` writes
 

@@ -187,7 +187,7 @@ pub fn lower(p: &Protocol) -> Res<Plan> {
         plan: Plan {
             protocol: p.name.clone(),
             description: p.description.clone(),
-            reference: p.reference.name.clone(),
+            reference: p.reference.as_ref().map(|r| r.name.clone()),
             passes: Vec::new(),
             params: Vec::new(),
             targets,

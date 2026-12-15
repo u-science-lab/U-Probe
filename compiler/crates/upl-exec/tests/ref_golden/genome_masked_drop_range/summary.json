@@ -1,0 +1,136 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "genome_masked_drop_range",
+  "status": "ok",
+  "message": "338 probes designed for all 3 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T16:16:27-08:00",
+  "finished_at": "2026-12-14T16:16:27-08:00",
+  "duration_seconds": 0.023,
+  "inputs": {
+    "genome": "synth",
+    "extract_source": "genome",
+    "transcripts": null,
+    "target_length": [
+      28,
+      31
+    ],
+    "step": 5,
+    "requested_targets": [
+      "chr1:4901-5500",
+      "chr1:7951-8150",
+      "chr1:99701-100000"
+    ],
+    "valid_targets": [
+      "chr1:4901-5500",
+      "chr1:7951-8150",
+      "chr1:99701-100000"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 2.6,
+        "formamide_pct": 30.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 3,
+    "valid_targets": 3,
+    "candidate_windows": 338,
+    "probes_constructed": 338,
+    "final_probes": 338,
+    "targets_with_probes": 3
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 338,
+      "after": 338,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "chr1:4901-5500": {
+      "candidate_windows": 118,
+      "probes_constructed": 118,
+      "after_stage": {
+        "Filters": 118
+      },
+      "final": 118,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": null
+    },
+    "chr1:7951-8150": {
+      "candidate_windows": 38,
+      "probes_constructed": 38,
+      "after_stage": {
+        "Filters": 38
+      },
+      "final": 38,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": null
+    },
+    "chr1:99701-100000": {
+      "candidate_windows": 182,
+      "probes_constructed": 182,
+      "after_stage": {
+        "Filters": 182
+      },
+      "final": 182,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 338,
+      "min": 0.3,
+      "median": 0.4828,
+      "max": 0.7586
+    },
+    "tm": {
+      "count": 338,
+      "min": 39.1982,
+      "median": 48.1039,
+      "max": 62.0892
+    },
+    "hp": {
+      "count": 338,
+      "min": 2.0,
+      "median": 3.0,
+      "max": 5.0
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "genome_masked_drop_range_20261214_161627.xlsx",
+    "raw_xlsx": null,
+    "tsv": "genome_masked_drop_range_20261214_161627_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

@@ -1,0 +1,148 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "utr_all_noncoding",
+  "status": "partial",
+  "message": "41 probes designed; 1 of 2 requested target(s) have no probes.",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T16:16:33-08:00",
+  "finished_at": "2026-12-14T16:16:33-08:00",
+  "duration_seconds": 0.081,
+  "inputs": {
+    "genome": "synth",
+    "extract_source": "UTR",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 6,
+    "requested_targets": [
+      "GNC",
+      "GPLUS"
+    ],
+    "valid_targets": [
+      "GNC",
+      "GPLUS"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 2.6,
+        "formamide_pct": 30.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 2,
+    "valid_targets": 2,
+    "candidate_windows": 41,
+    "probes_constructed": 41,
+    "final_probes": 41,
+    "targets_with_probes": 1
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 41,
+      "after": 41,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "GNC": {
+      "candidate_windows": 0,
+      "probes_constructed": 0,
+      "after_stage": {
+        "Filters": 0
+      },
+      "final": 0,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": []
+      }
+    },
+    "GPLUS": {
+      "candidate_windows": 41,
+      "probes_constructed": 41,
+      "after_stage": {
+        "Filters": 41
+      },
+      "final": 41,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "GPLUS-201"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 41,
+      "min": 0.3667,
+      "median": 0.5333,
+      "max": 0.6333
+    },
+    "tm": {
+      "count": 41,
+      "min": 41.8228,
+      "median": 51.2462,
+      "max": 57.1523
+    },
+    "hp": {
+      "count": 41,
+      "min": 2.0,
+      "median": 3.0,
+      "max": 6.0
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "utr_all_noncoding_20261214_161633.xlsx",
+    "raw_xlsx": null,
+    "tsv": "utr_all_noncoding_20261214_161633_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": [
+    {
+      "code": "no_candidate_windows",
+      "targets": [
+        "GNC"
+      ],
+      "message": "1 target(s) yielded no candidate windows (sequence missing or shorter than extracts.target_region.length)."
+    },
+    {
+      "code": "targets_without_probes",
+      "targets": [
+        "GNC"
+      ],
+      "eliminated_by": {
+        "GNC": null
+      },
+      "message": "1 target(s) have no final probes."
+    }
+  ]
+}

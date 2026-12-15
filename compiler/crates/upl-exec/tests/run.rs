@@ -132,14 +132,10 @@ fn what_cannot_run_is_reported_before_any_work() {
     .unwrap();
     let diagnostics = run(&plan(&src, true), &Options::default()).unwrap_err();
     let codes: Vec<&str> = diagnostics.iter().map(|d| d.code).collect();
-    assert!(codes.contains(&upl_exec::UNSUPPORTED_SOURCE), "{codes:?}");
+    // Reference-backed sources run (`tests/reference.rs`); the aligner-based measurements
+    // of the example still do not, and are reported before the reference is even looked up.
+    assert!(!codes.contains(&upl_exec::UNSUPPORTED_SOURCE), "{codes:?}");
     assert!(codes.contains(&upl_exec::UNSUPPORTED_MEASURE), "{codes:?}");
-    let source = diagnostics
-        .iter()
-        .find(|d| d.code == upl_exec::UNSUPPORTED_SOURCE)
-        .unwrap();
-    assert!(source.message.contains("node 0"), "{}", source.message);
-    assert!(source.message.contains("missing:"), "{}", source.message);
     for d in &diagnostics {
         assert!(d.message.starts_with("node "), "{}", d.message);
         assert!(d.message.contains("missing"), "{}", d.message);
@@ -198,8 +194,9 @@ fn statuses_exit_codes_and_files() {
     assert_eq!(outcome.status.exit_code(), 0);
     assert_eq!(outcome.tsv_name(), "edge_case_probes.tsv");
     let written = outcome.write(&dir).unwrap();
-    assert_eq!(written.len(), 2);
+    assert_eq!(written.len(), 3);
     assert!(dir.join("edge_case_probes.tsv").exists());
+    assert!(dir.join("edge_case.lock.json").exists());
     let summary = &outcome.summary;
     assert_eq!(summary["schema_version"], 1);
     assert_eq!(summary["status"], "partial");
@@ -334,7 +331,7 @@ fn external_measurements_and_step_run_through_the_demo_plugin() {
         let options = Options {
             registry: Some(&registry),
             batch_size,
-            log: None,
+            ..Options::default()
         };
         run(&plan(&src, optimise), &options).unwrap_or_else(|d| {
             panic!(

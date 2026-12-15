@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "genome_drop_unmasked",
+  "status": "ok",
+  "message": "53 probes designed for all 1 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T16:16:27-08:00",
+  "finished_at": "2026-12-14T16:16:27-08:00",
+  "duration_seconds": 0.01,
+  "inputs": {
+    "genome": "synth",
+    "extract_source": "genome",
+    "transcripts": null,
+    "target_length": 30,
+    "step": 7,
+    "requested_targets": [
+      "chr2:1001-1400"
+    ],
+    "valid_targets": [
+      "chr2:1001-1400"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 2.6,
+        "formamide_pct": 30.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 1,
+    "valid_targets": 1,
+    "candidate_windows": 53,
+    "probes_constructed": 53,
+    "final_probes": 53,
+    "targets_with_probes": 1
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 53,
+      "after": 53,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "chr2:1001-1400": {
+      "candidate_windows": 53,
+      "probes_constructed": 53,
+      "after_stage": {
+        "Filters": 53
+      },
+      "final": 53,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 53,
+      "min": 0.2333,
+      "median": 0.4667,
+      "max": 0.6667
+    },
+    "tm": {
+      "count": 53,
+      "min": 36.1109,
+      "median": 49.8804,
+      "max": 58.1856
+    },
+    "hp": {
+      "count": 53,
+      "min": 2.0,
+      "median": 4.0,
+      "max": 4.0
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "genome_drop_unmasked_20261214_161627.xlsx",
+    "raw_xlsx": null,
+    "tsv": "genome_drop_unmasked_20261214_161627_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

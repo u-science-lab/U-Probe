@@ -236,6 +236,8 @@ const CASES: &[Case] = &[
     c("E0515", &[("", "measure s = start(left_binding) require s <= 9 nt")], "left_binding"),
     c("E0516", &[("gc(site.left)", "gc(cycle(amp.readouts, index))")], "index"),
     c("E0516", &[("take_evenly(20)", "take_evenly(index)")], "index"),
+    // `reference` is optional only when nothing reads the reference (check 31).
+    c("E0517", &[("reference hg38\n", "")], "p"),
     // Per-target parameters: number columns of a table.
     c("E0411", &[("length: 52 nt", "length: 52 nt, step: amp.n")], "amp.n"),
     c("E0412", &[("mismatches: 2", "mismatches: amp.n")], "amp.n"),
@@ -467,5 +469,61 @@ fn print_code_table() {
             .map_or(String::new(), |f| format!("`{}`", f.replacement.trim()));
         let message = d.message.replace('|', "\\|");
         println!("| `{code}` | {title} | {message} | {fix} |");
+    }
+}
+
+const LITERAL_ONLY: &str = r#"protocol p
+targets {
+  sequence reporter = "ACGTTGCAACGTACGTTGCAACGTACGTTGCAACGTACGT"
+}
+site = windows(literal(), length: 20 nt)
+oligo probe = rc(site)
+measure g = gc(site)
+require g in 0.2 .. 0.8
+emit probe
+"#;
+
+/// Check 31: `reference` may be left out exactly when every target is a `sequence`, the source
+/// is `literal()` and no measurement or step reads the reference.
+#[test]
+fn reference_is_optional_for_literal_protocols_only() {
+    let a = upl_check::analyze(LITERAL_ONLY);
+    assert!(!a.has_errors(), "{:?}", a.diagnostics);
+    let p = a.protocol.expect("checked");
+    assert!(p.reference.is_none());
+    // With a declaration the same protocol still checks, and keeps the name.
+    let with = LITERAL_ONLY.replace("protocol p\n", "protocol p\nreference hg38\n");
+    let a = upl_check::analyze(&with);
+    assert_eq!(a.protocol.unwrap().reference.unwrap().name, "hg38");
+
+    // Each thing that reads the reference is named, with a label at its place.
+    let cases: &[(&str, &str, &str)] = &[
+        (
+            "sequence reporter = \"ACGTTGCAACGTACGTTGCAACGTACGTTGCAACGTACGT\"",
+            "sequence reporter = \"ACGTTGCAACGTACGTTGCAACGTACGTTGCAACGTACGT\"\n  gene GAPDH",
+            "the `gene` target `GAPDH` is looked up in the annotation",
+        ),
+        (
+            "literal()",
+            "mrna()",
+            "the source `mrna` takes its windows from the reference",
+        ),
+        (
+            "measure g = gc(site)",
+            "measure g = gc(site)\nmeasure k = kmer_count(site)\nrequire k <= 3",
+            "the measurement `k` (`kmer_count`) searches the reference",
+        ),
+    ];
+    for (from, to, expect) in cases {
+        let src = LITERAL_ONLY.replacen(from, to, 1);
+        let a = upl_check::analyze(&src);
+        let d = a
+            .diagnostics
+            .iter()
+            .find(|d| d.code == "E0517")
+            .unwrap_or_else(|| panic!("no E0517 for `{to}`: {:?}", a.diagnostics));
+        assert!(d.message.contains(expect), "{}", d.message);
+        assert!(d.labels.iter().any(|l| l.message.contains(expect)));
+        assert!(a.protocol.is_none());
     }
 }

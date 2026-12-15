@@ -706,7 +706,8 @@ pub enum Item {
 pub struct Protocol {
     pub name: String,
     pub description: Option<String>,
-    pub reference: Reference,
+    /// `None`: the protocol reads no reference (`upl.md` 5; check 31).
+    pub reference: Option<Reference>,
     /// The declared plugins, in source order.
     pub plugins: Vec<Plugin>,
     pub targets: Vec<Target>,

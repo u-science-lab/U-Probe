@@ -1,0 +1,11 @@
+{
+  "exit_code": 3,
+  "seconds": 0.781,
+  "probes_tsv": false,
+  "args": [],
+  "errors": [
+    "Failed to generate sequences for genome targets: 'chrQ not in /private/var/folders/tq/285915z105g568z0ss3ll7_w0000gn/T/uprobe-ref-golden-s8n36x33/refs/synth/synth.fa.'",
+    "No target sequences generated from any source.",
+    "No probes designed (status no_target_sequences): No target region sequences were extracted. See /private/var/folders/tq/285915z105g568z0ss3ll7_w0000gn/T/uprobe-ref-golden-s8n36x33/out/genome_unknown_contig/summary.json."
+  ]
+}

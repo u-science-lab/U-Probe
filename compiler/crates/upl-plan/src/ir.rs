@@ -1119,7 +1119,8 @@ pub struct Batch {
 pub struct Plan {
     pub protocol: String,
     pub description: Option<String>,
-    pub reference: String,
+    /// `None`: literal targets only, nothing reads a reference.
+    pub reference: Option<String>,
     /// The names of the passes applied, in the order they ran; empty for an unoptimised plan.
     pub passes: Vec<String>,
     /// The per-target parameter table: one column per entry of `params`, one row per target.

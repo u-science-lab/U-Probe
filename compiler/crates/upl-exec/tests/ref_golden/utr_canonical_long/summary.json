@@ -1,0 +1,191 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "utr_canonical_long",
+  "status": "partial",
+  "message": "68 probes designed; 2 of 4 requested target(s) have no probes.",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T16:16:25-08:00",
+  "finished_at": "2026-12-14T16:16:25-08:00",
+  "duration_seconds": 0.026,
+  "inputs": {
+    "genome": "synth",
+    "extract_source": "UTR",
+    "transcripts": "canonical",
+    "target_length": 120,
+    "step": 2,
+    "requested_targets": [
+      "GPLUS",
+      "GMINUS",
+      "GMULTI",
+      "GMM"
+    ],
+    "valid_targets": [
+      "GPLUS",
+      "GMINUS",
+      "GMULTI",
+      "GMM"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 2.6,
+        "formamide_pct": 30.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 4,
+    "valid_targets": 4,
+    "candidate_windows": 68,
+    "probes_constructed": 68,
+    "final_probes": 68,
+    "targets_with_probes": 2
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 68,
+      "after": 68,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "GPLUS": {
+      "candidate_windows": 41,
+      "probes_constructed": 41,
+      "after_stage": {
+        "Filters": 41
+      },
+      "final": 41,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "canonical",
+        "chosen_by": "Ensembl_canonical",
+        "ids": [
+          "GPLUS-201"
+        ]
+      }
+    },
+    "GMINUS": {
+      "candidate_windows": 27,
+      "probes_constructed": 27,
+      "after_stage": {
+        "Filters": 27
+      },
+      "final": 27,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "canonical",
+        "chosen_by": "Ensembl_canonical",
+        "ids": [
+          "GMINUS-201"
+        ]
+      }
+    },
+    "GMULTI": {
+      "candidate_windows": 0,
+      "probes_constructed": 0,
+      "after_stage": {
+        "Filters": 0
+      },
+      "final": 0,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "canonical",
+        "chosen_by": "Ensembl_canonical",
+        "ids": [
+          "ENSTS00000010.3"
+        ]
+      }
+    },
+    "GMM": {
+      "candidate_windows": 0,
+      "probes_constructed": 0,
+      "after_stage": {
+        "Filters": 0
+      },
+      "final": 0,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "canonical",
+        "chosen_by": "Ensembl_canonical",
+        "ids": [
+          "GMM-201"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 68,
+      "min": 0.4417,
+      "median": 0.525,
+      "max": 0.5667
+    },
+    "tm": {
+      "count": 68,
+      "min": 67.5889,
+      "median": 71.2906,
+      "max": 73.1414
+    },
+    "hp": {
+      "count": 68,
+      "min": 4.0,
+      "median": 4.0,
+      "max": 6.0
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "utr_canonical_long_20261214_161625.xlsx",
+    "raw_xlsx": null,
+    "tsv": "utr_canonical_long_20261214_161625_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": [
+    {
+      "code": "no_candidate_windows",
+      "targets": [
+        "GMULTI",
+        "GMM"
+      ],
+      "message": "2 target(s) yielded no candidate windows (sequence missing or shorter than extracts.target_region.length)."
+    },
+    {
+      "code": "targets_without_probes",
+      "targets": [
+        "GMULTI",
+        "GMM"
+      ],
+      "eliminated_by": {
+        "GMULTI": null,
+        "GMM": null
+      },
+      "message": "2 target(s) have no final probes."
+    }
+  ]
+}

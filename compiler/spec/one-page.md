@@ -113,7 +113,7 @@ Complete example (HCR v3 split-initiator pairs):
 
 ```upl
 protocol hcr_v3 "HCR v3.0 split-initiator probe pairs"
-reference hg38
+reference hg38          // optional when every target is a `sequence` and nothing reads a reference
 targets {
   gene GAPDH with amplifier B1
   gene ACTB with amplifier B2

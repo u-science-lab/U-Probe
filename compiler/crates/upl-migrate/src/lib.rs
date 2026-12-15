@@ -163,5 +163,11 @@ pub const CODES: &[(&str, &str)] = &[
     ("M0034", "not expressible in UPL"),
     ("M0035", "`meta` entry kept as a comment or not carried"),
     ("M0036", "legacy `overlap` written as `step`"),
+    ("M0037", "`genome` not carried: nothing reads a reference"),
+    (
+        "M0038",
+        "targets reordered: genes and regions before literal sequences",
+    ),
+    ("M0039", "`mask` without `masked: drop` dropped"),
     ("M0099", "the generated UPL does not pass `check`"),
 ];

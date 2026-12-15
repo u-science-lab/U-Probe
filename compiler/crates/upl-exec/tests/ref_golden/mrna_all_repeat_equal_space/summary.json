@@ -1,0 +1,248 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "mrna_all_repeat_equal_space",
+  "status": "ok",
+  "message": "24 probes designed for all 2 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T16:16:31-08:00",
+  "finished_at": "2026-12-14T16:16:31-08:00",
+  "duration_seconds": 0.053,
+  "inputs": {
+    "genome": "synth",
+    "extract_source": "mRNA",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 3,
+    "requested_targets": [
+      "GREPEAT",
+      "GPLUS"
+    ],
+    "valid_targets": [
+      "GREPEAT",
+      "GPLUS"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 2.6,
+        "formamide_pct": 30.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 2,
+    "valid_targets": 2,
+    "candidate_windows": 351,
+    "probes_constructed": 351,
+    "final_probes": 24,
+    "targets_with_probes": 2
+  },
+  "stages": [
+    {
+      "stage": "Equal spacing",
+      "before": 351,
+      "after": 24,
+      "removed": 327
+    }
+  ],
+  "targets": {
+    "GREPEAT": {
+      "candidate_windows": 62,
+      "probes_constructed": 62,
+      "after_stage": {
+        "Equal spacing": 12
+      },
+      "final": 12,
+      "requested_probes": 12,
+      "top_removal_stage": "Equal spacing",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "GREPEAT-201"
+        ]
+      }
+    },
+    "GPLUS": {
+      "candidate_windows": 289,
+      "probes_constructed": 289,
+      "after_stage": {
+        "Equal spacing": 12
+      },
+      "final": 12,
+      "requested_probes": 12,
+      "top_removal_stage": "Equal spacing",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "GPLUS-201"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 24,
+      "min": 0.2667,
+      "median": 0.4667,
+      "max": 0.6333
+    },
+    "tm": {
+      "count": 24,
+      "min": 38.5234,
+      "median": 46.8885,
+      "max": 56.2611
+    },
+    "hp": {
+      "count": 24,
+      "min": 2.0,
+      "median": 3.0,
+      "max": 6.0
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "mrna_all_repeat_equal_space_20261214_161631.xlsx",
+    "raw_xlsx": null,
+    "tsv": "mrna_all_repeat_equal_space_20261214_161631_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": [
+    {
+      "code": "multi_site_oligos",
+      "count": 12,
+      "oligos": [
+        {
+          "target": "GREPEAT",
+          "sequence": "CACCCGCTCGACTAGCGTAACATATAGGAG",
+          "n_sites": 2,
+          "sites": [
+            "1-30",
+            "121-150"
+          ]
+        },
+        {
+          "target": "GREPEAT",
+          "sequence": "CTCGACTAGCGTAACATATAGGAGAACAAG",
+          "n_sites": 2,
+          "sites": [
+            "7-36",
+            "127-156"
+          ]
+        },
+        {
+          "target": "GREPEAT",
+          "sequence": "CGTAACATATAGGAGAACAAGACAATTATA",
+          "n_sites": 2,
+          "sites": [
+            "16-45",
+            "136-165"
+          ]
+        },
+        {
+          "target": "GREPEAT",
+          "sequence": "TAGGAGAACAAGACAATTATAGAGCTAATA",
+          "n_sites": 2,
+          "sites": [
+            "25-54",
+            "145-174"
+          ]
+        },
+        {
+          "target": "GREPEAT",
+          "sequence": "AACAAGACAATTATAGAGCTAATATGAAGT",
+          "n_sites": 2,
+          "sites": [
+            "31-60",
+            "151-180"
+          ]
+        },
+        {
+          "target": "GREPEAT",
+          "sequence": "ATTATAGAGCTAATATGAAGTAACAGAAGC",
+          "n_sites": 2,
+          "sites": [
+            "40-69",
+            "160-189"
+          ]
+        },
+        {
+          "target": "GREPEAT",
+          "sequence": "CTAATATGAAGTAACAGAAGCTGAGGCTGA",
+          "n_sites": 2,
+          "sites": [
+            "49-78",
+            "169-198"
+          ]
+        },
+        {
+          "target": "GREPEAT",
+          "sequence": "AGTAACAGAAGCTGAGGCTGAGACGTTTCA",
+          "n_sites": 2,
+          "sites": [
+            "58-87",
+            "178-207"
+          ]
+        },
+        {
+          "target": "GREPEAT",
+          "sequence": "AGAAGCTGAGGCTGAGACGTTTCATCAGCA",
+          "n_sites": 2,
+          "sites": [
+            "64-93",
+            "184-213"
+          ]
+        },
+        {
+          "target": "GREPEAT",
+          "sequence": "GGCTGAGACGTTTCATCAGCATAGTGATCG",
+          "n_sites": 2,
+          "sites": [
+            "73-102",
+            "193-222"
+          ]
+        },
+        {
+          "target": "GREPEAT",
+          "sequence": "GTTTCATCAGCATAGTGATCGCTAAGAGAG",
+          "n_sites": 2,
+          "sites": [
+            "82-111",
+            "202-231"
+          ]
+        },
+        {
+          "target": "GREPEAT",
+          "sequence": "GCATAGTGATCGCTAAGAGAGCCAACGCCA",
+          "n_sites": 2,
+          "sites": [
+            "91-120",
+            "211-240"
+          ]
+        }
+      ],
+      "message": "12 kept oligo(s) bind several sites of their target (internal repeats). Each is counted once and occupies all its sites for remove_overlap and equal_space; the n_sites and oligo_sites columns of the result table list them."
+    }
+  ]
+}

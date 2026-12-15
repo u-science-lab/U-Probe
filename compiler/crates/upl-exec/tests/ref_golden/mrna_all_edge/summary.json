@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "mrna_all_edge",
+  "status": "ok",
+  "message": "50 probes designed for all 1 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T16:16:29-08:00",
+  "finished_at": "2026-12-14T16:16:29-08:00",
+  "duration_seconds": 0.016,
+  "inputs": {
+    "genome": "synth",
+    "extract_source": "mRNA",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 6,
+    "requested_targets": [
+      "GEDGE"
+    ],
+    "valid_targets": [
+      "GEDGE"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 2.6,
+        "formamide_pct": 30.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 1,
+    "valid_targets": 1,
+    "candidate_windows": 50,
+    "probes_constructed": 50,
+    "final_probes": 50,
+    "targets_with_probes": 1
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 50,
+      "after": 50,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "GEDGE": {
+      "candidate_windows": 50,
+      "probes_constructed": 50,
+      "after_stage": {
+        "Filters": 50
+      },
+      "final": 50,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "GEDGE-201"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 50,
+      "min": 0.3333,
+      "median": 0.4667,
+      "max": 0.6667
+    },
+    "tm": {
+      "count": 50,
+      "min": 41.466,
+      "median": 48.1507,
+      "max": 58.8517
+    },
+    "hp": {
+      "count": 50,
+      "min": 2.0,
+      "median": 3.0,
+      "max": 5.0
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "mrna_all_edge_20261214_161629.xlsx",
+    "raw_xlsx": null,
+    "tsv": "mrna_all_edge_20261214_161629_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

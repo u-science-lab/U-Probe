@@ -1,5 +1,6 @@
 //! `probes.tsv` and `summary.json` (`compiler/spec/summary.md`).
 
+use crate::bind::Bound;
 use crate::eval::arg;
 use crate::table::Table;
 use crate::{RunError, Stage, Status};
@@ -19,6 +20,7 @@ pub fn tsv(plan: &Plan, table: &Table, emit: &Emit) -> String {
         Target,
         Column(usize),
         Detail(&'a crate::table::Detail),
+        Provenance(&'a crate::table::Cells),
     }
     let mut names: Vec<String> = vec!["target".into(), "site".into()];
     let mut sources = vec![Source::Target, Source::Column(x.site)];
@@ -26,7 +28,21 @@ pub fn tsv(plan: &Plan, table: &Table, emit: &Emit) -> String {
         names.push(format!("site.{}", p.name));
         sources.push(Source::Column(p.column));
     }
-    for c in &emit.columns {
+    // Provenance follows the position columns the executor adds (`start`, `end`, `index`).
+    let index = plan.finalize().map(|f| f.index);
+    let position = |c: usize| c == x.start || c == x.end || Some(c) == index;
+    let after = emit
+        .columns
+        .iter()
+        .take_while(|c| position(c.column))
+        .count();
+    for (i, c) in emit.columns.iter().enumerate() {
+        if i == after {
+            for (name, cells) in &table.provenance {
+                names.push(name.clone());
+                sources.push(Source::Provenance(cells));
+            }
+        }
         names.push(c.name.clone());
         sources.push(Source::Column(c.column));
         for d in table.details.iter().filter(|d| d.of == c.column) {
@@ -38,6 +54,7 @@ pub fn tsv(plan: &Plan, table: &Table, emit: &Emit) -> String {
         Source::Target => plan.targets[table.target[row]].name.clone(),
         Source::Column(id) => table.col(*id).map_or(String::new(), |c| c.text(row)),
         Source::Detail(d) => d.cells[row].replace(['\t', '\r', '\n'], " "),
+        Source::Provenance(cells) => cells.text(row),
     };
     let mut out = names.join("\t");
     out.push('\n');
@@ -143,21 +160,68 @@ fn requested(plan: &Plan, t: usize) -> Option<i64> {
         .filter(|v| *v > 0)
 }
 
+/// SHA-256 of the plan as JSON, hex: the identity of what was executed.
+fn plan_hash(plan: &Plan) -> String {
+    use sha2::{Digest, Sha256};
+    let text = serde_json::to_string(plan).unwrap_or_default();
+    Sha256::digest(text.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// `<name>.lock.json`: what the result depends on besides the protocol text
+/// (`compiler/spec/lock.md`).
+pub(crate) fn lock(plan: &Plan, bound: &Bound, plugins: &[(String, String, String)]) -> Json {
+    let mut transcripts = Map::new();
+    for (t, chosen) in plan.targets.iter().zip(&bound.transcripts) {
+        if let Some(c) = chosen {
+            transcripts.insert(t.name.clone(), c.json());
+        }
+    }
+    let reference = bound.reference.as_ref().map(|r| {
+        let mut json = r.json();
+        json["registry"] = json!(r.registry.display().to_string());
+        json["transcripts"] = Json::Object(transcripts);
+        json
+    });
+    json!({
+        "lock_version": 1,
+        "protocol": plan.protocol,
+        "compiler": format!("uprobe-upl {}", env!("CARGO_PKG_VERSION")),
+        "plan": {"sha256": plan_hash(plan), "passes": plan.passes},
+        "reference": reference,
+        "plugins": plugins.iter().map(|(name, version, sha256)| json!({
+            "name": name, "version": version, "sha256": sha256,
+        })).collect::<Vec<_>>(),
+    })
+}
+
+/// `windows`: candidate windows per target; `None` when the run stopped before extraction.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn summary(
     plan: &Plan,
     table: &Table,
     stages: &[Stage],
-    windows: &[usize],
+    windows: Option<&[usize]>,
     notes: &[Diagnostic],
     error: Option<&(String, RunError)>,
     tsv: Option<&str>,
+    bound: &Bound,
+    lock_file: &str,
 ) -> (Status, Json) {
     let names: Vec<&str> = plan.targets.iter().map(|t| t.name.as_str()).collect();
     let n = names.len();
+    let is_invalid = |t: usize| bound.invalid.get(t).copied().unwrap_or(false);
+    let valid: Vec<usize> = (0..n).filter(|t| !is_invalid(*t)).collect();
+    let invalid: Vec<&str> = (0..n)
+        .filter(|t| is_invalid(*t))
+        .map(|t| names[t])
+        .collect();
+    let none_valid = n > 0 && valid.is_empty();
     let final_counts = table.per_target(n);
-    let window_of = |t: usize| windows.get(t).copied().unwrap_or(0);
-    let total_windows: usize = windows.iter().sum();
+    let window_of = |t: usize| windows.and_then(|w| w.get(t).copied()).unwrap_or(0);
+    let total_windows: usize = windows.map_or(0, |w| w.iter().sum());
 
     // Schema 1 has one `Filters` stage for all requirements (the plan may hold them as
     // several filters between measurements); every later step is a stage of its own.
@@ -197,7 +261,7 @@ pub(crate) fn summary(
     let mut without: Vec<&str> = Vec::new();
     let mut eliminated = Map::new();
     let mut shortfall = Map::new();
-    for t in 0..n {
+    for &t in &valid {
         let mut after_stage = Map::new();
         let (mut before, mut most, mut top) = (window_of(t), 0usize, Json::Null);
         let mut gone = Json::Null;
@@ -226,15 +290,17 @@ pub(crate) fn summary(
                 );
             }
         }
+        let counted = windows.map(|_| window_of(t));
         targets.insert(
             names[t].into(),
             json!({
-                "candidate_windows": window_of(t),
-                "probes_constructed": window_of(t),
+                "candidate_windows": counted,
+                "probes_constructed": counted,
                 "after_stage": after_stage,
                 "final": final_counts[t],
                 "requested_probes": wanted,
                 "top_removal_stage": top,
+                "transcripts": bound.transcripts.get(t).and_then(|c| c.as_ref()).map(|c| c.json()),
             }),
         );
     }
@@ -242,26 +308,41 @@ pub(crate) fn summary(
     let total = table.rows();
     let status = if error.is_some() {
         Status::Error
+    } else if none_valid {
+        Status::NoValidTargets
     } else if total_windows == 0 {
         Status::NoWindows
     } else if total == 0 {
         Status::NoProbes
-    } else if !without.is_empty() || !shortfall.is_empty() {
+    } else if !without.is_empty() || !shortfall.is_empty() || !invalid.is_empty() {
         Status::Partial
     } else {
         Status::Ok
     };
 
     let mut warnings: Vec<Json> = Vec::new();
-    if error.is_none() {
-        let no_windows: Vec<&str> = (0..n)
-            .filter(|t| window_of(*t) == 0)
-            .map(|t| names[t])
+    if !invalid.is_empty() {
+        // Without `--continue-invalid`, invalid targets stop the run instead.
+        let outcome = if error.is_some() {
+            "stopped the run; fix them or pass --continue-invalid to skip them"
+        } else {
+            "skipped"
+        };
+        warnings.push(json!({
+            "code": "invalid_targets", "targets": invalid,
+            "message": format!("{} target(s) not found in the reference and {outcome}.", invalid.len()),
+        }));
+    }
+    if error.is_none() && windows.is_some() {
+        let no_windows: Vec<&str> = valid
+            .iter()
+            .filter(|t| window_of(**t) == 0)
+            .map(|t| names[*t])
             .collect();
         if !no_windows.is_empty() {
             warnings.push(json!({
                 "code": "no_candidate_windows", "targets": no_windows,
-                "message": format!("{} target(s) yielded no candidate windows (sequence shorter than the window length).", no_windows.len()),
+                "message": format!("{} target(s) yielded no candidate windows (sequence missing or shorter than the window length).", no_windows.len()),
             }));
         }
         for s in &stage_json {
@@ -324,14 +405,17 @@ pub(crate) fn summary(
 
     let message = match (status, error) {
         (_, Some((doing, e))) => format!("Run failed during {doing}: {}", e.message),
+        (Status::NoValidTargets, _) => {
+            "No valid targets remained after validation against the reference.".to_string()
+        }
         (Status::NoWindows, _) => "No target region sequences were extracted.".to_string(),
         (Status::NoProbes, _) => "No candidate passed the requirements and selection.".to_string(),
         (Status::Partial, _) => {
             let mut gaps = Vec::new();
-            if !without.is_empty() {
+            if !without.is_empty() || !invalid.is_empty() {
                 gaps.push(format!(
                     "{} of {n} requested target(s) have no probes",
-                    without.len()
+                    without.len() + invalid.len()
                 ));
             }
             let fewer = shortfall
@@ -345,7 +429,7 @@ pub(crate) fn summary(
             }
             format!("{total} probes designed; {}.", gaps.join("; "))
         }
-        _ => format!("{total} probes designed for all {n} target(s)."),
+        _ => format!("{total} probes designed for all {} target(s).", valid.len()),
     };
 
     let mut attributes = Map::new();
@@ -378,37 +462,56 @@ pub(crate) fn summary(
             })
         })
         .collect();
+    let valid_names: Vec<&str> = valid.iter().map(|t| names[*t]).collect();
+    let stopped_at = match (error, status) {
+        (Some((doing, _)), _) => Some(doing.clone()),
+        (None, Status::NoValidTargets) => Some("validate_targets".to_string()),
+        _ => None,
+    };
+    let rna = extract.is_some_and(|x| matches!(x.source.as_str(), "mrna" | "cds" | "utr"));
+    let selection = bound.selection.clone().or_else(|| {
+        (rna && plan.reference.is_some())
+            .then(|| extract.map(crate::bind::selection_setting))
+            .flatten()
+    });
+    // 0.7.0 validates only gene targets: a run of regions that stops during extraction has
+    // no list of valid targets yet.
+    let unvalidated = windows.is_none()
+        && stopped_at.as_deref() == Some("extract_target_regions")
+        && extract.is_some_and(|x| x.source == "genome");
     let summary = json!({
         "schema_version": 1,
-        "upl_summary_version": 1,
+        "upl_summary_version": 2,
         "generator": format!("uprobe-upl {}", env!("CARGO_PKG_VERSION")),
         "protocol_name": plan.protocol,
         "status": status.as_str(),
         "message": message,
-        "stopped_at": error.map(|(doing, _)| doing.clone()),
+        "stopped_at": stopped_at,
         "error": error.map(|(_, e)| format!("{}: {}", e.code, e.message)),
         "inputs": {
             "genome": plan.reference,
             "extract_source": extract.map(|x| x.source.clone()),
+            "transcripts": selection,
             "target_length": length,
             "step": extract.map(|x| x.step),
             "requested_targets": names,
-            "valid_targets": names,
-            "invalid_targets": [],
+            "valid_targets": if unvalidated { Json::Null } else { json!(valid_names) },
+            "invalid_targets": invalid,
         },
+        "reference": bound.reference.as_ref().map(|r| r.json()),
         "counts": {
             "requested_targets": n,
-            "valid_targets": n,
-            "candidate_windows": total_windows,
-            "probes_constructed": total_windows,
+            "valid_targets": if unvalidated { Json::Null } else { json!(valid.len()) },
+            "candidate_windows": windows.map(|_| total_windows),
+            "probes_constructed": windows.map(|_| total_windows),
             "final_probes": total,
             "targets_with_probes": final_counts.iter().filter(|c| **c > 0).count(),
         },
         "stages": stage_json,
         "targets": targets,
         "attributes": attributes,
-        "output_files": {"tsv": tsv, "summary": "summary.json"},
-        "flags": {"no_filtered_probes": error.is_none() && total == 0},
+        "output_files": {"tsv": tsv, "summary": "summary.json", "lock": lock_file},
+        "flags": {"no_filtered_probes": error.is_none() && windows.is_some() && total == 0},
         "warnings": warnings,
         "notes": notes.iter().map(|d| json!({"code": d.code, "message": d.message})).collect::<Vec<_>>(),
         "execution": {"passes": plan.passes, "steps": execution},

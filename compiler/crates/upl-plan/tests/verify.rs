@@ -31,7 +31,7 @@ fn hand_built() -> Plan {
     let mut plan = Plan {
         protocol: "hand".into(),
         description: None,
-        reference: "hg38".into(),
+        reference: Some("hg38".into()),
         passes: Vec::new(),
         params: Vec::new(),
         targets: vec![Target {

@@ -1,0 +1,168 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "mrna_canonical_repeat",
+  "status": "partial",
+  "message": "3 probes designed; 1 target(s) have fewer probes than requested.",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T16:16:32-08:00",
+  "finished_at": "2026-12-14T16:16:32-08:00",
+  "duration_seconds": 0.02,
+  "inputs": {
+    "genome": "synth",
+    "extract_source": "mRNA",
+    "transcripts": "canonical",
+    "target_length": 30,
+    "step": 3,
+    "requested_targets": [
+      "GREPEAT"
+    ],
+    "valid_targets": [
+      "GREPEAT"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 2.6,
+        "formamide_pct": 30.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 1,
+    "valid_targets": 1,
+    "candidate_windows": 71,
+    "probes_constructed": 71,
+    "final_probes": 3,
+    "targets_with_probes": 1
+  },
+  "stages": [
+    {
+      "stage": "Remove overlap",
+      "before": 71,
+      "after": 3,
+      "removed": 68
+    },
+    {
+      "stage": "Equal spacing",
+      "before": 3,
+      "after": 3,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "GREPEAT": {
+      "candidate_windows": 71,
+      "probes_constructed": 71,
+      "after_stage": {
+        "Remove overlap": 3,
+        "Equal spacing": 3
+      },
+      "final": 3,
+      "requested_probes": 4,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": {
+        "selection": "canonical",
+        "chosen_by": "Ensembl_canonical",
+        "ids": [
+          "GREPEAT-201"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 3,
+      "min": 0.2667,
+      "median": 0.5,
+      "max": 0.5333
+    },
+    "tm": {
+      "count": 3,
+      "min": 37.159,
+      "median": 49.2412,
+      "max": 49.6721
+    },
+    "hp": {
+      "count": 3,
+      "min": 2.0,
+      "median": 3.0,
+      "max": 3.0
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "mrna_canonical_repeat_20261214_161632.xlsx",
+    "raw_xlsx": null,
+    "tsv": "mrna_canonical_repeat_20261214_161632_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": [
+    {
+      "code": "fewer_probes_than_requested",
+      "targets": [
+        "GREPEAT"
+      ],
+      "counts": {
+        "GREPEAT": {
+          "requested": 4,
+          "final": 3
+        }
+      },
+      "message": "1 target(s) have fewer probes than requested (post_process.equal_space.number_desired); all their passing probes were kept."
+    },
+    {
+      "code": "multi_site_oligos",
+      "count": 3,
+      "oligos": [
+        {
+          "target": "GREPEAT",
+          "sequence": "CACCCGCTCGACTAGCGTAACATATAGGAG",
+          "n_sites": 2,
+          "sites": [
+            "1-30",
+            "121-150"
+          ]
+        },
+        {
+          "target": "GREPEAT",
+          "sequence": "AAGACAATTATAGAGCTAATATGAAGTAAC",
+          "n_sites": 2,
+          "sites": [
+            "34-63",
+            "154-183"
+          ]
+        },
+        {
+          "target": "GREPEAT",
+          "sequence": "AGCTGAGGCTGAGACGTTTCATCAGCATAG",
+          "n_sites": 2,
+          "sites": [
+            "67-96",
+            "187-216"
+          ]
+        }
+      ],
+      "message": "3 kept oligo(s) bind several sites of their target (internal repeats). Each is counted once and occupies all its sites for remove_overlap and equal_space; the n_sites and oligo_sites columns of the result table list them."
+    }
+  ]
+}

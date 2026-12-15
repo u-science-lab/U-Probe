@@ -1,0 +1,151 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "toy_utr_all",
+  "status": "ok",
+  "message": "77 probes designed for all 3 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T16:16:39-08:00",
+  "finished_at": "2026-12-14T16:16:39-08:00",
+  "duration_seconds": 0.034,
+  "inputs": {
+    "genome": "toy",
+    "extract_source": "UTR",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 10,
+    "requested_targets": [
+      "ToyGeneA",
+      "ToyGeneB",
+      "ToyGeneC"
+    ],
+    "valid_targets": [
+      "ToyGeneA",
+      "ToyGeneB",
+      "ToyGeneC"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 2.6,
+        "formamide_pct": 30.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 3,
+    "valid_targets": 3,
+    "candidate_windows": 78,
+    "probes_constructed": 78,
+    "final_probes": 77,
+    "targets_with_probes": 3
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 78,
+      "after": 77,
+      "removed": 1
+    }
+  ],
+  "targets": {
+    "ToyGeneA": {
+      "candidate_windows": 26,
+      "probes_constructed": 26,
+      "after_stage": {
+        "Filters": 26
+      },
+      "final": 26,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "ToyGeneA.t1"
+        ]
+      }
+    },
+    "ToyGeneB": {
+      "candidate_windows": 26,
+      "probes_constructed": 26,
+      "after_stage": {
+        "Filters": 26
+      },
+      "final": 26,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "ToyGeneB.t1"
+        ]
+      }
+    },
+    "ToyGeneC": {
+      "candidate_windows": 26,
+      "probes_constructed": 26,
+      "after_stage": {
+        "Filters": 25
+      },
+      "final": 25,
+      "requested_probes": null,
+      "top_removal_stage": "Filters",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "ToyGeneC.t1"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 77,
+      "min": 0.2333,
+      "median": 0.5,
+      "max": 0.8
+    },
+    "tm": {
+      "count": 77,
+      "min": 38.1112,
+      "median": 50.6549,
+      "max": 63.7784
+    },
+    "hp": {
+      "count": 77,
+      "min": 2.0,
+      "median": 3.0,
+      "max": 5.0
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "toy_utr_all_20261214_161639.xlsx",
+    "raw_xlsx": null,
+    "tsv": "toy_utr_all_20261214_161639_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

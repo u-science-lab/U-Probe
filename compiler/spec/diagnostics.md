@@ -30,7 +30,7 @@ every span carries `start`, `end` and the line and column of both ends (`from`, 
 | `E0300`-`E0399` | name resolution (check 2) | `upl-check` |
 | `E0400`-`E0499` | sequences and lengths (checks 11-17) | `upl-check` |
 | `E0500`-`E0599` | consistency (checks 18-26) | `upl-check` |
-| `E0600`-`E0699` | reserved: binding to a reference | later |
+| `E0600`-`E0699`, `W0600`-`W0699` | binding to a reference (`upl.md` 13, "Known only after binding") | `upl-exec` (`bind`), `uprobe-upl run` |
 | `E0700`-`E0719` | plugins: `extern` blocks and external calls (`upl.md` 15, checks 27-29) | `upl-check` |
 | `E0720`-`E0739` | binding of plugins to the registry | `uprobe-upl plugin check` |
 | `E0740`-`E0799` | execution (`summary.md`) | `upl-exec`, `uprobe-upl run` |
@@ -77,7 +77,7 @@ Reported by `check_structure` on a file without syntax errors (`uprobe-upl parse
 
 | Code | Meaning | Span |
 |---|---|---|
-| `E0030` | Required declaration missing: `reference`, `targets`, `site` or `emit`. | the protocol name |
+| `E0030` | Required declaration missing: `targets`, `site` or `emit` (`reference` is required only when the protocol reads the reference: `E0517`). | the protocol name |
 | `E0031` | `reference`, `targets`, `site`, `select`, `emit` or `summary` appears twice. Label: the first one. | the keyword of the repeat |
 
 ## Recovery
@@ -212,6 +212,7 @@ of zero elements.
 | `E0514` | `spread` of fewer than two measurements or of different types | `spread` needs two or more measurements |  |
 | `E0515` | `start`/`end` of something that is not the site or a site part | `start` gives a position on the target: its argument must be `site` or a site part |  |
 | `E0516` | `index` used outside `part` and `oligo` | `index` is the number of the unit after selection; it may be used only in a `part` or `oligo` |  |
+| `E0517` | no `reference` although the protocol reads the reference (check 31). Primary span: the protocol name; one label per thing that reads the reference (a `gene` or `region` target, a source other than `literal()`, `mapped_genes`, `mapped_sites`, `kmer_count`, `avoid_clusters`, `isoform_coverage`) | the protocol has no `reference` declaration, but the `gene` target `GAPDH` is looked up in the annotation of the reference; add `reference NAME` (a key of the reference registry) | add `reference NAME` |
 
 ### Plugins (`E0700`-`E0719`)
 
@@ -281,6 +282,28 @@ the per-target static lengths that only the plan has. They are warnings: the pla
 sequence (pass `fold`): a requirement is reported only when the verdict is the same for every
 target. `W0103` has no span (it concerns the plan as a whole).
 
+### Binding to a reference (`upl-exec::bind`, `uprobe-upl run`, `E0600`-`E0699`, `W0600`-`W0699`)
+
+Reported after planning and before any window is enumerated. `E0600`-`E0602` mean the
+reference itself is not available: nothing runs and nothing is written (exit 1).
+`E0603`-`E0606` stop a run that has started: `summary.json` is written with status `error`
+and `stopped_at` `validate_targets` or `extract_target_regions` (the 0.7.0 step names), exit
+1. With `--continue-invalid`, `E0603` and `E0604` on targets become the warning `W0601`, the
+targets are skipped and listed in `inputs.invalid_targets` and the warning `invalid_targets`.
+
+| Code | Meaning | Example message | Primary span |
+|---|---|---|---|
+| `E0600` | no reference registry, or it cannot be read | `reference hg38` needs the reference registry: pass `--genomes FILE` | - |
+| `E0601` | the reference is not in the registry, or its entry lacks `fasta` / `gtf` | reference `hg19` is not in the registry genomes.yaml (it has: hg38, mm39) | - |
+| `E0602` | a reference file is missing, unreadable or malformed; a compressed FASTA (gzip, bgzip) is rejected | genome.fa.gz: compressed FASTA (gzip or bgzip) is not supported; decompress it | - |
+| `E0603` | a `gene` target is not a gene name of the annotation; close names are suggested (a case-only difference first, then edit distance up to a third of the length) | gene `Gapdh` is not in the annotation of reference `hg38` (targets are matched against the GTF `gene_name`, case-sensitively); did you mean `GAPDH`? | the target |
+| `E0604` | a `region` names a sequence the FASTA does not have, or ends past it; a gene lies on a sequence the FASTA does not have | region `chr1:90001-120000` ends at 120000, but `chr1` has 100000 bases | the target |
+| `E0605` | `transcripts:` does not fit: no transcript with the tag, a listed id that is unknown, ambiguous without its version or of a gene that is not a target, a target without a listed transcript | no transcript of `LNC1` is tagged `Ensembl_canonical` in the annotation; list its transcript ids or use `transcripts: all` | the target, when one is concerned |
+| `E0606` | the `mask` file is missing or malformed | the mask cannot be read: mask.bed: line 3: expected a BED line `chrom start end` | - |
+| `W0600` | keys of the registry entry that are not read (`align_index`, `index_dir`, `indexes`, `source`, ...) | | - |
+| `W0601` | an invalid target was skipped (`--continue-invalid`) | | the target |
+| `W0602` | `transcripts: mane` used the `Ensembl_canonical` transcript of a gene without `MANE_Select` | | the target |
+
 ### Execution (`upl-exec`, `uprobe-upl run`, `E0740`-`E0799`, `W0740`-`W0799`)
 
 `E0740`-`E0743` are reported before any work, one per plan node that cannot be executed; the
@@ -292,9 +315,9 @@ place in the source.
 
 | Code | Meaning | Example message | Fix |
 |---|---|---|---|
-| `E0740` | source or target kind not executable yet | node 0, `site = windows(mrna(...))`: not executable yet (missing: reference-backed sources, i.e. FASTA and annotation readers and transcript models); this executor runs `literal()` with `sequence` targets only; targets that are not literal sequences: GAPDH | use literal sequence targets |
+| `E0740` | reserved (until the reference readers existed: a source other than `literal()`); no longer reported | | |
 | `E0741` | measurement not executable yet | node 6, measurement `target_mapped_genes` (`mapped_genes`): not executable yet (missing: a transcriptome index and an alignment back end); a registered plugin can provide it as an external measurement | declare it in a registered plugin |
-| `E0742` | select step not executable yet | | |
+| `E0742` | select step not executable yet: `pool_limit`, `avoid_clusters`, `cross_hybridization`, and `isoform_coverage` on gene targets | node 9, select step `isoform_coverage`: not executable yet on gene targets (missing: the transcriptome index that says which isoforms a probe binds) | |
 | `E0743` | external function needs the bound reference | | |
 | `E0744` | a build, measurement or filter failed while running | | |
 | `E0745` | a plugin failed while running (transport, a wrong result, or an item error under `on_error: fail`) | measure `skew`: no G or C in sequence | |
@@ -358,6 +381,9 @@ behaviours that UPL does not reproduce") that the code covers.
 | `M0034` | warning / error | **not expressible**: a 0.7.0 feature that UPL cannot state and `yaml-mapping.md` does not list (see `migrate-corpus.md`) | |
 | `M0035` | note | a `meta` entry is kept as a header comment (a parameter source that matches no single value) or not carried (free-form notes) | |
 | `M0036` | note | legacy `overlap` written as `step: (length - overlap) nt` | |
+| `M0037` | note | `genome` is not carried: every target is a literal sequence and no measurement or step reads the reference, so the UPL needs no `reference` (0.7.0 requires the key even then) | |
+| `M0038` | note | targets reordered: gene and region targets are written before the literal sequences, the order 0.7.0 extracts them in whatever the order of `targets` | |
+| `M0039` | warning | `mask` without `masked: drop` is not read by 0.7.0 and is dropped (UPL: `E0505`) | |
 | `M0099` | error | the generated UPL does not pass `check`; the checker's message is quoted. This is how limits that need static lengths are caught (a slice beyond the window, a modification position beyond the oligo, a target kind that does not fit the source) | 11, 22 |
 
 Rows 1-32 of `yaml-mapping.md` section 2 are all covered: 1 `M0011`; 2 `M0003`; 3 `M0004`,

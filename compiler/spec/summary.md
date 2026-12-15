@@ -41,6 +41,11 @@ the three the executor adds):
 | `site.<part>` | one per part of the window layout, in layout order (an empty part is an empty cell) |
 | `start`, `end` | 1-based inclusive position of the window on the target |
 | `index` | number of the unit within its target, from 1, along the target |
+| `transcripts` | RNA sources: ids of the transcripts the window lies on, sorted, joined by `;` (empty for a literal target) |
+| `segment` | RNA sources: the annotation segment(s) the window is cut from, `chrom:start-end(strand)` with the chromosome name of the GTF, joined by `;` in 5'->3' order when a spliced transcript is tiled |
+| `segment_start`, `segment_end` | RNA sources: 1-based inclusive position of the window within `segment` (pieces joined) |
+| `chrom`, `strand` | `genome` and RNA sources: the sequence name as the FASTA has it, and `+` / `-` (`genome`: always `+`) |
+| `genome_start`, `genome_end` | `genome` and RNA sources: smallest and largest reference coordinate the window covers, 1-based inclusive (a window over a junction spans the intron) |
 | one per `oligo` | in `emit` order |
 | one per `part` | in declaration order |
 | one per measurement that is read or reported | in declaration order; a measurement nothing reads has no column in an optimised plan (`plan.md` 8.1) |
@@ -73,7 +78,10 @@ changes to the fields UPL adds.
 
 | Key | Content |
 |---|---|
-| `schema_version`, `upl_summary_version` | `1`, `1` |
+| `schema_version`, `upl_summary_version` | `1`, `2` (2: `reference`, `inputs.transcripts`, `targets.<t>.transcripts`, `output_files.lock`, status `no_valid_targets`) |
+| `reference` | `null` without a reference; else `name`, `registry`, and for `fasta` and `gtf`: `path`, `size`, `sha256`, `checksum_scope` (`lock.md`) |
+| `inputs.transcripts`, `targets.<t>.transcripts` | as 0.7.0: the `transcripts` setting, and per gene target `{selection, chosen_by, ids}`; `null` when the run stopped before extraction |
+| `inputs.valid_targets`, `inputs.invalid_targets`, warning `invalid_targets` | as 0.7.0; with `--continue-invalid` the skipped targets are absent from `targets` and the status is `partial`, or `no_valid_targets` (exit 3) when none is left |
 | `generator` | `uprobe-upl VERSION` |
 | `protocol_name` | the protocol name |
 | `status` | `ok`, `partial`, `no_probes`, `no_target_sequences`, `error` |
@@ -120,13 +128,30 @@ Minimum genome entry for running 0.7.0 on literal targets: the protocol needs
 Both paths must exist but are never opened (empty files do); without the key `align_index`
 0.7.0 stops with `KeyError`.
 
+## 4a. Running against a reference
+
+`uprobe-upl run FILE.upl --genomes genomes.yaml [--continue-invalid] [--cache-dir DIR] -o OUT`.
+`--genomes` names a 0.7.0 `genomes.yaml`; of an entry only `fasta` and `gtf` are read, other keys
+are noted (`W0600`). Relative paths of the registry are relative to the registry file, a relative
+`mask:` to the directory of the protocol. The FASTA is read through its `.fai` (created next to
+it when missing or older; never loaded whole); gzip / bgzip FASTA is rejected (`E0602`:
+decompress it). The GTF may be `.gz`; its parsed model is cached in `<gtf>.uplgtf`, or under
+`--cache-dir`, keyed by size, mtime and a hash of the first and last MiB. `uprobe-upl reference
+NAME --genomes FILE` prints what a reference holds and the parse and cache-load times.
+Outputs: the table, `summary.json` and `<protocol>.lock.json` (`lock.md`).
+
+The differential test `crates/upl-exec/tests/reference.rs` runs the 103 protocols of
+`tests/ref_corpus/` against the golden output of `uprobe run` 0.7.0
+(`tools/gen_ref_golden.py`): 87 exact, 16 documented differences
+(`python-behaviours.md` 19-21), none excluded; floats within 1e-6 (largest seen 5.7e-14).
+
 ## 5. Not executable yet
 
 Checked before any work; one diagnostic per plan node, naming the node and what is missing.
 
 | Code | Node |
 |---|---|
-| `E0740` | a source other than `literal()`, or a target that is not a literal sequence: needs the reference readers |
+| `E0740` | reserved (was: sources other than `literal()`; every source is executable now) |
 | `E0741` | `mapped_genes`, `mapped_sites` (aligner and index), `kmer_count` (k-mer index), `fold` (ViennaRNA) |
 | `E0742` | `pool_limit`, `avoid_clusters`, `cross_hybridization` |
 | `E0743` | an external function that asks for the reference |

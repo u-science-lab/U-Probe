@@ -1,0 +1,10 @@
+[package]
+name = "upl-ref"
+description = "Reference data of the U-Probe compiler: indexed FASTA, GTF transcript models with an on-disk cache, repeat masks, and the reference registry (0.7.0 genomes.yaml)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+sha2.workspace = true
+flate2 = "1"

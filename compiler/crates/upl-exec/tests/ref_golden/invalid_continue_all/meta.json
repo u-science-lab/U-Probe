@@ -1,0 +1,13 @@
+{
+  "exit_code": 3,
+  "seconds": 0.701,
+  "probes_tsv": false,
+  "args": [
+    "--continue-invalid"
+  ],
+  "errors": [
+    "No valid targets remaining after validation.",
+    "Workflow halted due to target validation failure.",
+    "No probes designed (status no_valid_targets): No valid targets remained after validation against the genome annotation. See /private/var/folders/tq/285915z105g568z0ss3ll7_w0000gn/T/uprobe-ref-golden-s8n36x33/out/invalid_continue_all/summary.json."
+  ]
+}

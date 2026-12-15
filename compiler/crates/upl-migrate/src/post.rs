@@ -2221,7 +2221,35 @@ impl Mig<'_> {
             }
         }
         self.read_meta();
+        self.drop_unread_reference();
         Ok(self.assemble())
+    }
+
+    /// `reference` is optional in UPL when every target is a literal sequence and nothing
+    /// reads the reference (`upl.md` 5, check 31); 0.7.0 requires `genome` even then
+    /// (`python-behaviours.md` 16). It is kept only when needed.
+    fn drop_unread_reference(&mut self) {
+        if !self.all_literal {
+            return;
+        }
+        let body = self.assemble();
+        let reads = [
+            "mapped_genes(",
+            "mapped_sites(",
+            "kmer_count(",
+            "avoid_clusters(",
+            "isoform_coverage(",
+        ];
+        if reads.iter().any(|call| body.contains(call)) {
+            return;
+        }
+        self.reference = Decl::default();
+        self.note(
+            "M0037",
+            "genome",
+            0,
+            "every target is a literal sequence and nothing reads the reference: `genome` is not carried (UPL needs no `reference` here; 0.7.0 requires the key)",
+        );
     }
 
     fn assemble(&self) -> String {
@@ -2230,8 +2258,11 @@ impl Mig<'_> {
             out.push_str(&format!("// {}\n", ascii(line)));
         }
         out.push_str(&format!("{}\n\n", self.protocol));
-        out.push_str(&self.reference.render(""));
-        out.push_str("\ntargets {\n");
+        if !self.reference.text.is_empty() {
+            out.push_str(&self.reference.render(""));
+            out.push('\n');
+        }
+        out.push_str("targets {\n");
         for t in &self.target_decls {
             out.push_str(&t.render("  "));
         }

@@ -1692,6 +1692,74 @@ pub fn check(file: &ast::File) -> Checked {
 }
 
 impl<'a> Checker<'a> {
+    /// Check 31: a protocol without `reference` may not read the reference. `reference` is
+    /// optional exactly when every target is a `sequence`, the source is `literal()`, and no
+    /// measurement, select step or external function needs the reference (the last is `E0713`).
+    fn reference_needed(
+        &mut self,
+        protocol: Span,
+        measures: &Option<Vec<hir::Measure>>,
+        select: &[hir::Step],
+    ) {
+        let mut why: Vec<(Span, String)> = Vec::new();
+        if let Some(t) = self
+            .targets
+            .iter()
+            .find(|t| t.kind != hir::TargetKind::Sequence)
+        {
+            let what = match t.kind {
+                hir::TargetKind::Gene => "is looked up in the annotation of the reference",
+                _ => "is read from the genome of the reference",
+            };
+            why.push((
+                t.span,
+                format!("the `{}` target `{}` {what}", t.kind.as_str(), t.name),
+            ));
+        }
+        if let Some(s) = self.site.as_ref().filter(|s| s.source != "literal") {
+            why.push((
+                s.span,
+                format!(
+                    "the source `{}` takes its windows from the reference; `literal()` does not",
+                    s.source
+                ),
+            ));
+        }
+        for m in measures.iter().flatten() {
+            if !m.call.is_external() && m.call.needs_reference() {
+                why.push((
+                    m.span,
+                    format!(
+                        "the measurement `{}` (`{}`) searches the reference",
+                        m.name, m.call.name
+                    ),
+                ));
+            }
+        }
+        for s in select {
+            if !s.call.is_external() && s.call.needs_reference() {
+                why.push((
+                    s.call.span,
+                    format!("the select step `{}` reads the reference", s.call.name),
+                ));
+            }
+        }
+        let Some((_, first)) = why.first() else {
+            return;
+        };
+        self.error(
+            codes::REFERENCE_NEEDED,
+            protocol,
+            format!(
+                "the protocol has no `reference` declaration, but {first}; add `reference NAME` \
+                 (a key of the reference registry)"
+            ),
+        );
+        for (span, text) in why {
+            self.label(span, text);
+        }
+    }
+
     fn run(&mut self, file: &'a ast::File) -> Option<hir::Protocol> {
         // Pass 1: the protocol namespace.
         let mut counts = [0usize; 3];
@@ -1934,17 +2002,25 @@ impl<'a> Checker<'a> {
             })
             .collect();
         let header = file.protocol.as_ref()?;
-        let DeclKind::Reference(reference) = &find("reference")?.kind else {
-            return None;
+        let reference = match find("reference").map(|d| &d.kind) {
+            Some(DeclKind::Reference(r)) => Some(hir::Reference {
+                name: r.name.text().to_string(),
+                from: froms(&r.from),
+            }),
+            _ => None,
         };
+        if reference.is_none() {
+            self.reference_needed(
+                header.name.span,
+                &measures,
+                select.as_deref().unwrap_or(&[]),
+            );
+        }
         emit_decl?;
         Some(hir::Protocol {
             name: header.name.name.clone(),
             description: header.description.as_ref().map(|d| d.value.clone()),
-            reference: hir::Reference {
-                name: reference.name.text().to_string(),
-                from: froms(&reference.from),
-            },
+            reference,
             plugins,
             targets: std::mem::take(&mut self.targets),
             tables: std::mem::take(&mut self.tables),

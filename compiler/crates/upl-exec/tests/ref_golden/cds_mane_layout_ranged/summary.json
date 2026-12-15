@@ -1,0 +1,180 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "cds_mane_layout_ranged",
+  "status": "ok",
+  "message": "4103 probes designed for all 4 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T16:16:25-08:00",
+  "finished_at": "2026-12-14T16:16:25-08:00",
+  "duration_seconds": 0.607,
+  "inputs": {
+    "genome": "synth",
+    "extract_source": "CDS",
+    "transcripts": "mane",
+    "target_length": [
+      36,
+      42
+    ],
+    "step": 13,
+    "requested_targets": [
+      "GPLUS",
+      "GMINUS",
+      "GMULTI",
+      "GMM"
+    ],
+    "valid_targets": [
+      "GPLUS",
+      "GMINUS",
+      "GMULTI",
+      "GMM"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": {
+      "tm_left": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 2.6,
+        "formamide_pct": 30.0
+      },
+      "tm_right": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 2.6,
+        "formamide_pct": 30.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 4,
+    "valid_targets": 4,
+    "candidate_windows": 4103,
+    "probes_constructed": 4103,
+    "final_probes": 4103,
+    "targets_with_probes": 4
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 4103,
+      "after": 4103,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "GPLUS": {
+      "candidate_windows": 1286,
+      "probes_constructed": 1286,
+      "after_stage": {
+        "Filters": 1286
+      },
+      "final": 1286,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "mane",
+        "chosen_by": "MANE_Select",
+        "ids": [
+          "GPLUS-201"
+        ]
+      }
+    },
+    "GMINUS": {
+      "candidate_windows": 658,
+      "probes_constructed": 658,
+      "after_stage": {
+        "Filters": 658
+      },
+      "final": 658,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "mane",
+        "chosen_by": "Ensembl_canonical",
+        "ids": [
+          "GMINUS-201"
+        ]
+      }
+    },
+    "GMULTI": {
+      "candidate_windows": 972,
+      "probes_constructed": 972,
+      "after_stage": {
+        "Filters": 972
+      },
+      "final": 972,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "mane",
+        "chosen_by": "MANE_Select",
+        "ids": [
+          "ENSTS00000010.3"
+        ]
+      }
+    },
+    "GMM": {
+      "candidate_windows": 1187,
+      "probes_constructed": 1187,
+      "after_stage": {
+        "Filters": 1187
+      },
+      "final": 1187,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "mane",
+        "chosen_by": "Ensembl_canonical",
+        "ids": [
+          "GMM-201"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 4103,
+      "min": 0.2927,
+      "median": 0.5,
+      "max": 0.7105
+    },
+    "tm_left": {
+      "count": 4103,
+      "min": 21.9313,
+      "median": 35.7738,
+      "max": 54.4152
+    },
+    "tm_right": {
+      "count": 4103,
+      "min": 17.5463,
+      "median": 35.8599,
+      "max": 53.6794
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "cds_mane_layout_ranged_20261214_161625.xlsx",
+    "raw_xlsx": null,
+    "tsv": "cds_mane_layout_ranged_20261214_161625_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

@@ -243,7 +243,7 @@ pub fn after_binding(p: &Protocol) -> Vec<Fact> {
             text,
         })
     };
-    let reference = p.reference.name.as_str();
+    let reference = p.reference.as_ref().map_or("(none)", |r| r.name.as_str());
     let mut needs = vec!["the sequence and annotation"];
     if has_measure(p, "mapped_genes") {
         needs.push("a transcriptome search index (`mapped_genes`)");
@@ -368,7 +368,7 @@ pub fn to_json(p: &Protocol) -> Json {
     json!({
         "explain_version": SCHEMA_VERSION,
         "protocol": { "name": p.name, "description": p.description },
-        "reference": { "name": p.reference.name, "from": p.reference.from },
+        "reference": p.reference.as_ref().map(|r| json!({ "name": r.name, "from": r.from })),
         "plugins": p.plugins.iter().map(|plugin| json!({
             "name": plugin.name,
             "functions": plugin.functions.iter().map(|f| json!({
@@ -434,10 +434,9 @@ fn args_text(call: &hir::Call, out: &mut String) {
 /// The resolved protocol as text, in dependency order.
 pub fn to_text(p: &Protocol) -> String {
     let mut out = format!("protocol {}\n", p.name);
-    out.push_str(&format!(
-        "reference {}\n",
-        hir::name_text(&p.reference.name)
-    ));
+    if let Some(r) = &p.reference {
+        out.push_str(&format!("reference {}\n", hir::name_text(&r.name)));
+    }
     for plugin in &p.plugins {
         out.push_str(&format!(
             "plugin {}    [external; must be registered: `uprobe-upl plugin add {} -- COMMAND`]\n",

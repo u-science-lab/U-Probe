@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "genome_masked_drop_layout",
+  "status": "ok",
+  "message": "429 probes designed for all 1 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T16:16:27-08:00",
+  "finished_at": "2026-12-14T16:16:27-08:00",
+  "duration_seconds": 0.051,
+  "inputs": {
+    "genome": "synth",
+    "extract_source": "genome",
+    "transcripts": null,
+    "target_length": [
+      36,
+      42
+    ],
+    "step": 8,
+    "requested_targets": [
+      "chr1:4901-5500"
+    ],
+    "valid_targets": [
+      "chr1:4901-5500"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": {
+      "tm_left": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 2.6,
+        "formamide_pct": 30.0
+      },
+      "tm_right": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 2.6,
+        "formamide_pct": 30.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 1,
+    "valid_targets": 1,
+    "candidate_windows": 429,
+    "probes_constructed": 429,
+    "final_probes": 429,
+    "targets_with_probes": 1
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 429,
+      "after": 429,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "chr1:4901-5500": {
+      "candidate_windows": 429,
+      "probes_constructed": 429,
+      "after_stage": {
+        "Filters": 429
+      },
+      "final": 429,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 429,
+      "min": 0.3784,
+      "median": 0.4878,
+      "max": 0.6111
+    },
+    "tm_left": {
+      "count": 429,
+      "min": 25.3893,
+      "median": 34.8944,
+      "max": 44.777
+    },
+    "tm_right": {
+      "count": 429,
+      "min": 26.9615,
+      "median": 34.9893,
+      "max": 45.6262
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "genome_masked_drop_layout_20261214_161627.xlsx",
+    "raw_xlsx": null,
+    "tsv": "genome_masked_drop_layout_20261214_161627_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

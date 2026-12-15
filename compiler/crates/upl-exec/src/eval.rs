@@ -1,5 +1,7 @@
-//! Row-wise operations: `extract` for literal targets, `build`, native `measure`, `filter`.
+//! Row-wise operations: `extract` over the tiles of the bound plan, `build`, native `measure`,
+//! `filter`.
 
+use crate::bind::{Bound, Provenance};
 use crate::table::{Cells, Seq, Table};
 use crate::{RunError, RUNTIME};
 use std::collections::HashMap;
@@ -47,18 +49,14 @@ fn layouts(parts: &[(u64, u64)], total: u64) -> Vec<Vec<u64>> {
     out
 }
 
-/// The candidates of literal targets, in the order of 0.7.0 (`api.generate_target_seqs`,
-/// `sampling.iter_target_windows`, `layout.expand_layout_candidates`): by target, start,
-/// window length, layout.
-pub fn extract(plan: &Plan, x: &Extract) -> Result<Table, RunError> {
-    let mut t = Table::new(plan.columns.len());
+/// The window lengths that have a layout, shortest first, each with its layouts.
+pub fn window_lengths(x: &Extract) -> Vec<(usize, Vec<Vec<u64>>)> {
     let bounds: Vec<(u64, u64)> = x
         .parts
         .iter()
         .map(|p| (p.declared.min, p.declared.max))
         .collect();
-    // Window lengths that have a layout, with their layouts.
-    let mut by_len: Vec<(usize, Vec<Vec<u64>>)> = Vec::new();
+    let mut by_len = Vec::new();
     for len in x.length.min..=x.length.max {
         let l = if bounds.is_empty() {
             vec![Vec::new()]
@@ -69,44 +67,82 @@ pub fn extract(plan: &Plan, x: &Extract) -> Result<Table, RunError> {
             by_len.push((len as usize, l));
         }
     }
+    by_len
+}
+
+/// The candidates, in the order of 0.7.0 (`api.generate_target_seqs`,
+/// `sampling.iter_target_windows`, `layout.expand_layout_candidates`): by target, tile
+/// (`bind`), start, window length, layout. This is the only place rows are created.
+pub fn extract(plan: &Plan, x: &Extract, bound: &Bound) -> Result<Table, RunError> {
+    let mut t = Table::new(plan.columns.len());
+    let by_len = window_lengths(x);
     let mut site: Vec<Seq> = Vec::new();
     let (mut start, mut end): (Vec<Option<i64>>, Vec<Option<i64>>) = (Vec::new(), Vec::new());
     let mut parts: Vec<Vec<Seq>> = vec![Vec::new(); x.parts.len()];
     let mut part_start: Vec<Vec<i64>> = vec![Vec::new(); x.parts.len()];
+    // Provenance (`upl.md` 11): text and number columns, empty for a literal target.
+    let transcript = bound.provenance == Provenance::Transcript;
+    let genomic = bound.provenance != Provenance::None;
+    let (mut transcripts, mut segment, mut chrom, mut strand) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (mut segment_start, mut segment_end, mut genome_start, mut genome_end) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     if let (Some(first), Some(last)) = (by_len.first(), by_len.last()) {
         let (lower, upper) = (first.0, last.0);
-        for (ti, target) in plan.targets.iter().enumerate() {
-            let Some(text) = &target.sequence else {
-                return Err(err(format!(
-                    "target `{}` is not a literal sequence",
-                    target.name
-                )));
-            };
-            let seq = text.as_bytes();
-            let n = seq.len();
-            if n < lower {
-                continue;
-            }
+        for ti in 0..plan.targets.len() {
             let mut number = 0i64;
-            for s in (0..=n - lower).step_by(x.step.max(1) as usize) {
-                for (len, combos) in &by_len {
-                    if *len > upper.min(n - s) {
-                        break;
-                    }
-                    let window: Seq = Rc::from(&seq[s..s + len]);
-                    for combo in combos {
-                        number += 1;
-                        t.target.push(ti);
-                        t.candidate.push(number);
-                        site.push(window.clone());
-                        start.push(Some(s as i64 + 1));
-                        end.push(Some((s + len) as i64));
-                        let mut offset = 0usize;
-                        for (p, size) in combo.iter().enumerate() {
-                            let size = *size as usize;
-                            parts[p].push(Rc::from(&window[offset..offset + size]));
-                            part_start[p].push((s + offset) as i64 + 1);
-                            offset += size;
+            for tile in bound.tiles.get(ti).map_or(&[][..], Vec::as_slice) {
+                let seq = tile.seq.as_slice();
+                let n = seq.len();
+                if n < lower {
+                    continue;
+                }
+                for s in (0..=n - lower).step_by(x.step.max(1) as usize) {
+                    for (len, combos) in &by_len {
+                        if *len > upper.min(n - s) {
+                            break;
+                        }
+                        if tile.masked.as_ref().is_some_and(|m| m[s + len] != m[s]) {
+                            continue;
+                        }
+                        let window: Seq = Rc::from(&seq[s..s + len]);
+                        let place = if genomic { tile.place(s, *len) } else { None };
+                        for combo in combos {
+                            number += 1;
+                            t.target.push(ti);
+                            t.candidate.push(number);
+                            site.push(window.clone());
+                            start.push(Some(tile.offset + s as i64 + 1));
+                            end.push(Some(tile.offset + (s + len) as i64));
+                            let mut offset = 0usize;
+                            for (p, size) in combo.iter().enumerate() {
+                                let size = *size as usize;
+                                parts[p].push(Rc::from(&window[offset..offset + size]));
+                                part_start[p].push(tile.offset + (s + offset) as i64 + 1);
+                                offset += size;
+                            }
+                            if genomic {
+                                let text = |on: bool, v: &str| {
+                                    if on {
+                                        v.to_string()
+                                    } else {
+                                        String::new()
+                                    }
+                                };
+                                let on = place.is_some();
+                                chrom.push(text(on, &tile.chrom));
+                                strand.push(text(on, &(tile.strand as char).to_string()));
+                                genome_start.push(place.as_ref().map(|p| p.genome_start));
+                                genome_end.push(place.as_ref().map(|p| p.genome_end));
+                                if transcript {
+                                    transcripts.push(text(on, &tile.transcripts));
+                                    segment.push(
+                                        place.as_ref().map_or(String::new(), |p| p.segment.clone()),
+                                    );
+                                    segment_start.push(place.as_ref().map(|p| p.segment_start));
+                                    segment_end.push(place.as_ref().map(|p| p.segment_end));
+                                }
+                            }
                         }
                     }
                 }
@@ -120,6 +156,23 @@ pub fn extract(plan: &Plan, x: &Extract) -> Result<Table, RunError> {
     for ((p, cells), starts) in x.parts.iter().zip(parts).zip(part_start) {
         t.cols[p.column] = Some(Cells::Seq(cells));
         t.part_start.push((p.column, starts));
+    }
+    if transcript {
+        t.provenance
+            .push(("transcripts".into(), Cells::Text(transcripts)));
+        t.provenance.push(("segment".into(), Cells::Text(segment)));
+        t.provenance
+            .push(("segment_start".into(), Cells::Int(segment_start)));
+        t.provenance
+            .push(("segment_end".into(), Cells::Int(segment_end)));
+    }
+    if genomic {
+        t.provenance.push(("chrom".into(), Cells::Text(chrom)));
+        t.provenance.push(("strand".into(), Cells::Text(strand)));
+        t.provenance
+            .push(("genome_start".into(), Cells::Int(genome_start)));
+        t.provenance
+            .push(("genome_end".into(), Cells::Int(genome_end)));
     }
     Ok(t)
 }

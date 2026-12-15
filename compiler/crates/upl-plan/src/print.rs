@@ -269,7 +269,7 @@ impl Plan {
             out,
             "plan {}: reference {}, {} target(s), {passes}",
             self.protocol,
-            self.reference,
+            self.reference.as_deref().unwrap_or("none"),
             self.targets.len()
         );
         if !self.params.is_empty() {

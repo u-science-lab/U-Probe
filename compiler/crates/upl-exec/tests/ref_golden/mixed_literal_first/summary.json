@@ -1,0 +1,126 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "mixed_literal_first",
+  "status": "ok",
+  "message": "96 probes designed for all 2 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T16:16:35-08:00",
+  "finished_at": "2026-12-14T16:16:35-08:00",
+  "duration_seconds": 0.029,
+  "inputs": {
+    "genome": "synth",
+    "extract_source": "CDS",
+    "transcripts": "canonical",
+    "target_length": 30,
+    "step": 5,
+    "requested_targets": [
+      "GMINUS",
+      "reporter"
+    ],
+    "valid_targets": [
+      "GMINUS",
+      "reporter"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 2.6,
+        "formamide_pct": 30.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 2,
+    "valid_targets": 2,
+    "candidate_windows": 98,
+    "probes_constructed": 98,
+    "final_probes": 96,
+    "targets_with_probes": 2
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 98,
+      "after": 96,
+      "removed": 2
+    }
+  ],
+  "targets": {
+    "GMINUS": {
+      "candidate_windows": 65,
+      "probes_constructed": 65,
+      "after_stage": {
+        "Filters": 65
+      },
+      "final": 65,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "canonical",
+        "chosen_by": "Ensembl_canonical",
+        "ids": [
+          "GMINUS-201"
+        ]
+      }
+    },
+    "reporter": {
+      "candidate_windows": 33,
+      "probes_constructed": 33,
+      "after_stage": {
+        "Filters": 31
+      },
+      "final": 31,
+      "requested_probes": null,
+      "top_removal_stage": "Filters",
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 96,
+      "min": 0.3,
+      "median": 0.5,
+      "max": 0.7667
+    },
+    "tm": {
+      "count": 96,
+      "min": 38.9978,
+      "median": 50.2151,
+      "max": 64.0132
+    },
+    "hp": {
+      "count": 96,
+      "min": 2.0,
+      "median": 3.0,
+      "max": 6.0
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "mixed_literal_first_20261214_161635.xlsx",
+    "raw_xlsx": null,
+    "tsv": "mixed_literal_first_20261214_161635_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}
