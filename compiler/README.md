@@ -36,6 +36,9 @@ uprobe-upl run -p protocol.yaml -g genomes.yaml -o results
   no attribute searches the genome; `-g` also when `genomes.yaml` is in the current directory.
 - `--continue-invalid`, `-t/--threads`, `--json` as in `uprobe run`; `--raw` writes
   `results/<name>_raw.tsv`, the candidates before post-processing. Exit codes: 0 probes designed, 1 error, 2 usage, 3 no probes.
+- The run log ends every step with its wall-clock seconds (and the parts of an alignment
+  measurement); `--timings` also writes them to `results/timings.json` (`spec/summary.md` 4c).
+  A large synthetic reference for timing: `tools/gen_perf_ref.py` (writes `.perf/`).
 - Indexes are not built during a run:
   `uprobe-upl reference build NAME -g genomes.yaml --protocol protocol.yaml`.
 

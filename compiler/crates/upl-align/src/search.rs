@@ -19,7 +19,7 @@ use crate::tools::Tools;
 use crate::{AlignError, ErrorKind};
 use std::cell::Cell;
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Instant;
@@ -178,7 +178,7 @@ pub struct Hits {
 
 impl Hits {
     /// Reference names become sorted indexes; `sort`: the hits of each query are sorted too.
-    fn finish(names: HashMap<String, u32>, mut by_query: Vec<Vec<Hit>>, sort: bool) -> Hits {
+    fn finish(names: Names, mut by_query: Vec<Vec<Hit>>, sort: bool) -> Hits {
         let mut order: Vec<(String, u32)> = names.into_iter().collect();
         order.sort();
         let mut remap = vec![0u32; order.len()];
@@ -205,6 +205,10 @@ impl Hits {
 pub struct Clock {
     seconds: Cell<f64>,
     calls: Cell<u64>,
+    /// Of `seconds`: writing the queries to the program (a second thread, concurrent).
+    write: Cell<f64>,
+    /// Of `seconds`: reading the program's lines into hits (this process, not the program).
+    parse: Cell<f64>,
 }
 
 impl Clock {
@@ -214,10 +218,22 @@ impl Clock {
     pub fn calls(&self) -> u64 {
         self.calls.get()
     }
+    /// Seconds the writer thread spent sending the queries (within `seconds`, concurrent).
+    pub fn write_seconds(&self) -> f64 {
+        self.write.get()
+    }
+    /// Seconds this process spent turning output lines into hits (within `seconds`).
+    pub fn parse_seconds(&self) -> f64 {
+        self.parse.get()
+    }
     pub(crate) fn add(&self, started: Instant) {
         self.seconds
             .set(self.seconds.get() + started.elapsed().as_secs_f64());
         self.calls.set(self.calls.get() + 1);
+    }
+    pub(crate) fn add_stream(&self, write: f64, parse: f64) {
+        self.write.set(self.write.get() + write);
+        self.parse.set(self.parse.get() + parse);
     }
 }
 
@@ -250,10 +266,23 @@ pub trait KmerCounter {
 /// standard output is read line by line; a non-zero exit is an error with the end of its
 /// standard error.
 pub(crate) fn stream(
+    command: Command,
+    what: &str,
+    input: impl FnOnce(&mut dyn Write) -> std::io::Result<()> + Send,
+    on_line: impl FnMut(&[u8]) -> Result<(), AlignError>,
+) -> Result<(), AlignError> {
+    stream_timed(command, what, input, on_line, None)
+}
+
+/// [`stream`], adding to `clock` the seconds of the writer thread and the seconds spent in
+/// `on_line` (the time of the reading loop less the time it waited for the program; measured
+/// per block read, not per line).
+pub(crate) fn stream_timed(
     mut command: Command,
     what: &str,
     input: impl FnOnce(&mut dyn Write) -> std::io::Result<()> + Send,
     mut on_line: impl FnMut(&[u8]) -> Result<(), AlignError>,
+    clock: Option<&Clock>,
 ) -> Result<(), AlignError> {
     let mut child = command
         .stdin(Stdio::piped())
@@ -267,34 +296,73 @@ pub(crate) fn stream(
     let (result, log) = std::thread::scope(|scope| {
         let writer = scope.spawn(move || {
             let mut out = std::io::BufWriter::with_capacity(1 << 16, stdin);
+            let started = Instant::now();
             // A closed pipe means the program stopped early; its exit status tells why.
             let _ = input(&mut out).and_then(|()| out.flush());
+            started.elapsed().as_secs_f64()
         });
         let errors = scope.spawn(move || {
             let mut text = Vec::new();
             let _ = stderr.read_to_end(&mut text);
             text
         });
-        let mut reader = BufReader::with_capacity(1 << 16, stdout);
-        let mut line = Vec::new();
-        let mut result = Ok(());
-        loop {
-            line.clear();
-            match reader.read_until(b'\n', &mut line) {
-                Ok(0) => break,
-                Ok(_) => {
-                    if result.is_ok() {
-                        result = on_line(line.trim_ascii_end());
-                    }
-                }
-                Err(e) => {
-                    result = Err(AlignError::failed(format!("reading from {what}: {e}")));
-                    break;
+        // A third thread empties the program's standard output into blocks, so that the
+        // program goes on while the lines of the previous block are read here (a pipe holds
+        // only 64 KiB). The channel is bounded: at most `BLOCKS` blocks wait.
+        const BLOCK: u64 = 1 << 18;
+        const BLOCKS: usize = 64;
+        let (send, blocks) = std::sync::mpsc::sync_channel::<Vec<u8>>(BLOCKS);
+        let drain = scope.spawn(move || -> std::io::Result<()> {
+            let mut stdout = stdout;
+            loop {
+                let mut block = Vec::with_capacity(BLOCK as usize);
+                if stdout.by_ref().take(BLOCK).read_to_end(&mut block)? == 0
+                    || send.send(block).is_err()
+                {
+                    return Ok(());
                 }
             }
+        });
+        // The start of a line that the next block continues.
+        let mut carry: Vec<u8> = Vec::new();
+        let mut result = Ok(());
+        let reading = Instant::now();
+        let mut waited = 0.0f64;
+        loop {
+            let asked = Instant::now();
+            let block = blocks.recv();
+            waited += asked.elapsed().as_secs_f64();
+            let Ok(block) = block else {
+                break;
+            };
+            let mut rest = &block[..];
+            while let Some(end) = rest.iter().position(|b| *b == b'\n') {
+                if result.is_ok() {
+                    result = if carry.is_empty() {
+                        on_line(rest[..end].trim_ascii_end())
+                    } else {
+                        carry.extend_from_slice(&rest[..end]);
+                        on_line(carry.trim_ascii_end())
+                    };
+                }
+                carry.clear();
+                rest = &rest[end + 1..];
+            }
+            carry.extend_from_slice(rest);
         }
-        drop(reader);
-        let _ = writer.join();
+        if !carry.is_empty() && result.is_ok() {
+            result = on_line(carry.trim_ascii_end());
+        }
+        let parsed = reading.elapsed().as_secs_f64() - waited;
+        if let Ok(Err(e)) = drain.join() {
+            if result.is_ok() {
+                result = Err(AlignError::failed(format!("reading from {what}: {e}")));
+            }
+        }
+        let wrote = writer.join().unwrap_or(0.0);
+        if let Some(clock) = clock {
+            clock.add_stream(wrote, parsed.max(0.0));
+        }
         (result, errors.join().unwrap_or_default())
     });
     let status = child
@@ -320,7 +388,42 @@ fn text(bytes: &[u8]) -> &str {
     std::str::from_utf8(bytes).unwrap_or("")
 }
 
-fn intern(names: &mut HashMap<String, u32>, name: &str) -> u32 {
+/// An unsigned decimal number of only digits.
+fn digits(bytes: &[u8]) -> Option<u64> {
+    if bytes.is_empty() || bytes.len() > 18 {
+        return None;
+    }
+    bytes.iter().try_fold(0u64, |n, b| {
+        b.is_ascii_digit().then(|| n * 10 + u64::from(b - b'0'))
+    })
+}
+
+/// FNV-1a: reference names are hashed once per alignment line, and the default hasher of
+/// the standard library costs several times the rest of the line.
+#[derive(Clone, Copy)]
+pub(crate) struct Fnv(u64);
+
+impl Default for Fnv {
+    fn default() -> Fnv {
+        Fnv(0xcbf2_9ce4_8422_2325)
+    }
+}
+
+impl std::hash::Hasher for Fnv {
+    fn write(&mut self, bytes: &[u8]) {
+        for b in bytes {
+            self.0 = (self.0 ^ u64::from(*b)).wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    }
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
+
+/// Reference name -> its number in order of first appearance.
+pub(crate) type Names = HashMap<String, u32, std::hash::BuildHasherDefault<Fnv>>;
+
+fn intern(names: &mut Names, name: &str) -> u32 {
     if let Some(id) = names.get(name) {
         return *id;
     }
@@ -359,7 +462,7 @@ impl Searcher for Bowtie {
         };
         let mut by_query: Vec<Vec<Hit>> = vec![Vec::new(); queries.len()];
         if queries.iter().all(|q| q.is_empty()) {
-            return Ok(Hits::finish(HashMap::new(), by_query, true));
+            return Ok(Hits::finish(Names::default(), by_query, true));
         }
         let mut command = self.tools.command(&self.path);
         command
@@ -368,10 +471,10 @@ impl Searcher for Bowtie {
             .args(["--suppress", "5,6,7"]);
         command.args(params.strand.option());
         command.arg(index).arg("-");
-        let mut names: HashMap<String, u32> = HashMap::new();
+        let mut names = Names::default();
         let lengths: Vec<u64> = queries.iter().map(|q| q.len() as u64).collect();
         let started = Instant::now();
-        let result = stream(
+        let result = stream_timed(
             command,
             "bowtie",
             |out| {
@@ -389,14 +492,10 @@ impl Searcher for Bowtie {
                 let mut fields = line.split(|b| *b == b'\t');
                 let bad =
                     || AlignError::failed(format!("unexpected bowtie output: {}", text(line)));
-                let query: usize = text(fields.next().ok_or_else(bad)?)
-                    .parse()
-                    .map_err(|_| bad())?;
+                let query = digits(fields.next().ok_or_else(bad)?).ok_or_else(bad)? as usize;
                 let forward = fields.next().ok_or_else(bad)? == b"+";
                 let reference = text(fields.next().ok_or_else(bad)?);
-                let start: u64 = text(fields.next().ok_or_else(bad)?)
-                    .parse()
-                    .map_err(|_| bad())?;
+                let start = digits(fields.next().ok_or_else(bad)?).ok_or_else(bad)?;
                 let found = match fields.next() {
                     Some(d) if !d.is_empty() => d.split(|b| *b == b',').count() as u8,
                     _ => 0,
@@ -411,6 +510,7 @@ impl Searcher for Bowtie {
                 });
                 Ok(())
             },
+            Some(&self.clock),
         );
         self.clock.add(started);
         result?;
@@ -474,7 +574,7 @@ impl Searcher for Bowtie2 {
             }
         }
         if first.is_empty() {
-            return Ok(Hits::finish(HashMap::new(), by_query, false));
+            return Ok(Hits::finish(Names::default(), by_query, false));
         }
         let mut command = self.tools.command(&self.path);
         command.arg("-x").arg(index).args([
@@ -487,7 +587,7 @@ impl Searcher for Bowtie2 {
         ]);
         command.args(params.strand.option());
         command.arg("-p").arg(params.threads.max(1).to_string());
-        let mut names: HashMap<String, u32> = HashMap::new();
+        let mut names = Names::default();
         let started = Instant::now();
         let mut order: Vec<(&[u8], usize)> = first.iter().map(|(q, i)| (*q, *i)).collect();
         order.sort_by_key(|(_, i)| *i);
@@ -497,7 +597,7 @@ impl Searcher for Bowtie2 {
             .zip(&order)
             .map(|(name, (_, i))| (name.as_slice(), *i))
             .collect();
-        let result = stream(
+        let result = stream_timed(
             command,
             "bowtie2",
             |out| {
@@ -538,6 +638,7 @@ impl Searcher for Bowtie2 {
                 });
                 Ok(())
             },
+            Some(&self.clock),
         );
         self.clock.add(started);
         result?;
@@ -621,7 +722,7 @@ impl KmerCounter for Jellyfish {
         let (mut query, mut left) = (0usize, 0u64);
         let mut lines = 0u64;
         let started = Instant::now();
-        let result = stream(
+        let result = stream_timed(
             command,
             "jellyfish query",
             |out| {
@@ -661,6 +762,7 @@ impl KmerCounter for Jellyfish {
                 }
                 Ok(())
             },
+            Some(&self.clock),
         );
         self.clock.add(started);
         result?;
@@ -708,7 +810,7 @@ mod tests {
 
     #[test]
     fn reference_names_are_sorted_whatever_the_arrival_order() {
-        let mut names = HashMap::new();
+        let mut names = Names::default();
         let (b, a) = (intern(&mut names, "b"), intern(&mut names, "a"));
         let hit = |reference, start| Hit {
             reference,

@@ -897,11 +897,36 @@ fn the_reference_is_resolved_before_any_work() {
         .unwrap()
         .starts_with("uprobe-upl "));
     assert_eq!(outcome.lock_name(), "bound.lock.json");
-    // The registry entry has `align_index`, which this version does not read: a note.
-    assert!(outcome
+    // The registry entry has `align_index`: understood (it has no effect here), no note.
+    assert!(!outcome
         .notes
         .iter()
         .any(|d| d.code == bind::NOTE_IGNORED_KEYS));
+    // An unknown key is noted, and the note says which keys are read.
+    let dir = std::env::temp_dir().join(format!("upl-ref-keys-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let registry = dir.join("genomes.yaml");
+    let refs = genomes.parent().unwrap().join("synth");
+    std::fs::write(
+        &registry,
+        format!(
+            "synth:\n  fasta: {0}/synth.fa\n  gtf: {0}/synth.gtf\n  align_index: [bowtie]\n  \
+             jellyfish: true\n  source: ensembl\n",
+            refs.display()
+        ),
+    )
+    .unwrap();
+    let outcome = bound_run(&src, Some(&registry), false).unwrap();
+    let notes: Vec<&str> = outcome
+        .notes
+        .iter()
+        .filter(|d| d.code == bind::NOTE_IGNORED_KEYS)
+        .map(|d| d.message.as_str())
+        .collect();
+    assert_eq!(notes.len(), 1);
+    assert!(notes[0].contains("`source`") && notes[0].contains("`index_dir`"));
+    assert!(!notes[0].contains("`align_index`, ") && !notes[0].contains("used yet"));
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Aligner-based measurements are bound to their back end before anything runs: this

@@ -15,7 +15,7 @@
 use crate::bind::Bound;
 use crate::eval::arg;
 use crate::select::Kept;
-use crate::table::{Cells, Seq, Table};
+use crate::table::{Cells, Later, Seq, Table, TextSource};
 use crate::{
     RunError, BACKEND_FAILED, EXPRESSION_TABLE, MISSING_INDEX, MISSING_PROGRAM,
     NOTE_UNVERIFIED_INDEX, STALE_INDEX, STEP_FAILED,
@@ -24,6 +24,7 @@ use serde_json::{json, Map, Value as Json};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::Instant;
 use upl_align::gtf::GeneTable;
 use upl_align::index::{self, FileId, Freshness, Kind, Reference};
 use upl_align::search::{Bowtie, Bowtie2, Jellyfish, KmerCounter, Mode, Params, Searcher, Strand};
@@ -462,6 +463,198 @@ fn parse_gene_hits(text: &str) -> Vec<String> {
         .collect()
 }
 
+/// The detail columns of `mapped_genes`, in the order of their handles.
+const DETAILS: [&str; 4] = ["off_targets", "unexpressed", "copies", "hit_transcripts"];
+
+/// What one `mapped_genes` evaluation found, kept to count the genes of every (sequence,
+/// target) and to write the lists of the rows whose detail columns are read.
+struct GeneLists {
+    genes: Rc<GeneTable>,
+    /// Gene keys by gene number, sorted.
+    names: Vec<String>,
+    /// Per distinct sequence or unit: (gene, fewest mismatches), by gene.
+    gene_hits: Vec<Vec<(u32, Option<u8>)>>,
+    /// Per distinct sequence or unit: (record, fewest mismatches), by record. Held, with
+    /// `record_gene` and `records`, only for an expression sample of level `transcripts`.
+    record_hits: Vec<Vec<(u32, Option<u8>)>>,
+    record_gene: Vec<u32>,
+    records: Vec<String>,
+    /// Per target, its own genes.
+    own: BTreeMap<usize, Vec<u32>>,
+    /// (target, gene) of the exempt copies, with the share of k-mers.
+    copies: HashMap<(usize, u32), f64>,
+    expression: Option<Rc<Expression>>,
+    thresholds: BTreeMap<usize, f64>,
+    /// (sequence or unit, target) by handle / 4.
+    pairs: Vec<(usize, usize)>,
+}
+
+/// The genes of one (sequence, target) by what happens to them.
+#[derive(Default)]
+struct Classified {
+    count: i64,
+    counted: Vec<(u32, Option<u8>)>,
+    below: Vec<(u32, Option<u8>)>,
+    copies: Vec<(u32, Option<u8>)>,
+    valued: Vec<Valued>,
+}
+
+/// Genes seen while counting, by gene number, for the statistics of `summary.json`.
+struct Seen {
+    hit: Vec<bool>,
+    ignored: Vec<bool>,
+    below_fraction: Vec<bool>,
+    missing: Vec<bool>,
+    copied: Vec<bool>,
+    missing_transcripts: BTreeSet<String>,
+}
+
+impl Seen {
+    fn new(genes: usize) -> Seen {
+        Seen {
+            hit: vec![false; genes],
+            ignored: vec![false; genes],
+            below_fraction: vec![false; genes],
+            missing: vec![false; genes],
+            copied: vec![false; genes],
+            missing_transcripts: BTreeSet::new(),
+        }
+    }
+}
+
+impl GeneLists {
+    /// 0.7.0 `annotate` for one (sequence, target): the count and, with `lists`, the genes
+    /// counted, ruled out by the expression sample, and exempt as copies.
+    fn classify(
+        &self,
+        key: usize,
+        t: usize,
+        mut seen: Option<&mut Seen>,
+        lists: bool,
+    ) -> Classified {
+        let own = &self.own[&t];
+        let hits = &self.gene_hits[key];
+        let mut c = Classified {
+            count: i64::from(hits.iter().any(|(g, _)| own.contains(g))),
+            ..Classified::default()
+        };
+        let by_transcript = self.expression.as_ref().is_some_and(|e| e.transcripts);
+        // Per gene: the hit transcripts with their values (level `transcripts`).
+        let mut hit_values: BTreeMap<u32, Vec<(String, Option<f64>)>> = BTreeMap::new();
+        if let (true, Some(e)) = (by_transcript, &self.expression) {
+            for (record, _) in &self.record_hits[key] {
+                let name = &self.records[*record as usize];
+                let transcript = self.genes.transcript_id(name);
+                let value = e.transcript_value(&transcript);
+                hit_values
+                    .entry(self.record_gene[*record as usize])
+                    .or_default()
+                    .push((transcript, value));
+            }
+        }
+        for (number, mismatches) in hits {
+            if own.contains(number) {
+                continue;
+            }
+            let g = *number as usize;
+            if let Some(seen) = seen.as_deref_mut() {
+                seen.hit[g] = true;
+            }
+            if !self.copies.is_empty() && self.copies.contains_key(&(t, *number)) {
+                if let Some(seen) = seen.as_deref_mut() {
+                    seen.copied[g] = true;
+                }
+                if lists {
+                    c.copies.push((*number, *mismatches));
+                }
+                continue;
+            }
+            let Some(e) = &self.expression else {
+                c.count += 1;
+                if lists {
+                    c.counted.push((*number, *mismatches));
+                }
+                continue;
+            };
+            let gene = &self.names[g];
+            let (value, unlisted) = if by_transcript {
+                let listed = hit_values.get(number).cloned().unwrap_or_default();
+                let known: Vec<f64> = listed.iter().filter_map(|(_, v)| *v).collect();
+                let mut any_unlisted = false;
+                for (transcript, _) in listed.iter().filter(|(_, v)| v.is_none()) {
+                    any_unlisted = true;
+                    if let Some(seen) = seen.as_deref_mut() {
+                        seen.missing_transcripts.insert(transcript.clone());
+                    }
+                }
+                if lists {
+                    c.valued.push((gene.clone(), *mismatches, listed));
+                }
+                (
+                    (!known.is_empty()).then(|| known.iter().sum::<f64>()),
+                    any_unlisted,
+                )
+            } else {
+                let name = self.genes.names.get(gene).and_then(|n| n.as_deref());
+                let value = e.value(gene, name);
+                (value, value.is_none())
+            };
+            if unlisted {
+                if let Some(seen) = seen.as_deref_mut() {
+                    seen.missing[g] = true;
+                }
+            }
+            let ruled_out = if unlisted && !e.absent_ignore {
+                false
+            } else if let Some(v) = value {
+                let out = v < self.thresholds[&t];
+                if out {
+                    if let Some(seen) = seen.as_deref_mut() {
+                        if v < e.min_value {
+                            seen.ignored[g] = true;
+                        } else {
+                            seen.below_fraction[g] = true;
+                        }
+                    }
+                }
+                out
+            } else {
+                true
+            };
+            if !ruled_out {
+                c.count += 1;
+            }
+            if lists {
+                if ruled_out {
+                    c.below.push((*number, *mismatches));
+                } else {
+                    c.counted.push((*number, *mismatches));
+                }
+            }
+        }
+        c
+    }
+
+    fn named(&self, hits: &[(u32, Option<u8>)]) -> Vec<(String, Option<u8>)> {
+        hits.iter()
+            .map(|(g, m)| (self.names[*g as usize].clone(), *m))
+            .collect()
+    }
+}
+
+impl TextSource for GeneLists {
+    fn text(&self, handle: u32) -> String {
+        let (key, t) = self.pairs[(handle / 4) as usize];
+        let c = self.classify(key, t, None, true);
+        match handle % 4 {
+            0 => format_gene_hits(&self.named(&c.counted), &self.genes),
+            1 => format_gene_hits(&self.named(&c.below), &self.genes),
+            2 => format_gene_hits(&self.named(&c.copies), &self.genes),
+            _ => format_hit_transcripts(&c.valued, &self.genes),
+        }
+    }
+}
+
 /// The 2-bit codes of the k-mers of only `ACGT`/`U` (either case) of a sequence.
 fn kmer_codes(seq: &[u8], k: usize, mut f: impl FnMut(u64)) {
     let mask = if k >= 32 {
@@ -533,6 +726,8 @@ pub struct Context {
     used: BTreeMap<Kind, Used>,
     stats: Map<String, Json>,
     expression_report: Option<Json>,
+    /// Wall-clock seconds of the parts of the measurements since [`Context::take_parts`].
+    parts: Vec<(&'static str, f64)>,
     /// Notes of the binding (`W0750`).
     pub notes: Vec<Diagnostic>,
     /// Warnings of `summary.json` with the codes of 0.7.0, from the first evaluation of each
@@ -601,6 +796,7 @@ impl Context {
             used: BTreeMap::new(),
             stats: Map::new(),
             expression_report: None,
+            parts: Vec::new(),
             notes: Vec::new(),
             warnings: Vec::new(),
         };
@@ -733,6 +929,46 @@ impl Context {
         )
     }
 
+    /// Adds the time since `started` to a part of the current measurement.
+    fn part(&mut self, name: &'static str, started: Instant) {
+        self.add_part(name, started.elapsed().as_secs_f64());
+    }
+
+    fn add_part(&mut self, name: &'static str, seconds: f64) {
+        match self.parts.iter_mut().find(|(n, _)| *n == name) {
+            Some(entry) => entry.1 += seconds,
+            None => self.parts.push((name, seconds)),
+        }
+    }
+
+    /// (wall, writing the reads, parsing the output) seconds of the external programs so far.
+    fn program_seconds(&self) -> (f64, f64, f64) {
+        let mut total = (0.0, 0.0, 0.0);
+        let mut add = |c: &upl_align::search::Clock| {
+            total.0 += c.seconds();
+            total.1 += c.write_seconds();
+            total.2 += c.parse_seconds();
+        };
+        if let Some(b) = &self.bowtie {
+            add(b.clock());
+        }
+        if let Some(b) = &self.bowtie2 {
+            add(b.clock());
+        }
+        if let Some(j) = &self.jellyfish {
+            add(j.clock());
+        }
+        total
+    }
+
+    /// The breakdown of the alignment measurements evaluated since the last call, in seconds
+    /// of wall clock (`spec/summary.md`, "Timings"): `aligner_process` is the time the search
+    /// waited for the program, `parse_hits` the time this process spent on its output lines,
+    /// `write_reads` the time of the thread that feeds it (concurrent with the two).
+    pub fn take_parts(&mut self) -> Vec<(&'static str, f64)> {
+        std::mem::take(&mut self.parts)
+    }
+
     /// Seconds spent inside the external programs, and the number of calls.
     pub fn external_seconds(&self) -> (f64, u64) {
         let mut total = (0.0, 0);
@@ -853,6 +1089,7 @@ impl Context {
                 .search(&path, &queries, &params),
         }
         .map_err(backend)?;
+        let started = Instant::now();
         let ids: Vec<u32> = hits.references.iter().map(|r| self.record_id(r)).collect();
         let known = self.transcript_sites.entry(key).or_default();
         for (seq, found) in todo.into_iter().zip(hits.by_query) {
@@ -867,6 +1104,7 @@ impl Context {
                 .collect();
             known.insert(seq, Rc::new(sites));
         }
+        self.part("store_hits", started);
         Ok(())
     }
 
@@ -1071,21 +1309,67 @@ impl Context {
         if targets.is_empty() {
             return Ok(());
         }
-        let scan =
+        // One table of the k-mers of all targets (0.7.0 `_TargetKmers`): a transcript is
+        // read once, whatever the number of targets, and a k-mer that no target holds costs
+        // one bit of `filter`. `entries` lists (k-mer, target) by k-mer; `stamp` marks the
+        // entries already counted for the transcript being read.
+        let mut entries: Vec<(u64, u32)> = Vec::new();
+        for (i, (_, set, _)) in targets.iter().enumerate() {
+            entries.extend(set.iter().map(|code| (*code, i as u32)));
+        }
+        entries.sort_unstable();
+        let mut ranges: HashMap<u64, (u32, u32)> = HashMap::new();
+        for (at, (code, _)) in entries.iter().enumerate() {
+            ranges.entry(*code).or_insert((at as u32, 0)).1 += 1;
+        }
+        const FILTER_BITS: u32 = 24;
+        let slot =
+            |code: u64| (code.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> (64 - FILTER_BITS)) as usize;
+        let mut filter = vec![0u64; 1 << (FILTER_BITS - 6)];
+        for (code, _) in &entries {
+            filter[slot(*code) >> 6] |= 1 << (slot(*code) & 63);
+        }
+        // Gene -> the targets it is a candidate of.
+        let mut targets_of: HashMap<&str, Vec<u32>> = HashMap::new();
+        for (i, (_, _, todo)) in targets.iter().enumerate() {
+            for gene in todo {
+                targets_of.entry(gene.as_str()).or_default().push(i as u32);
+            }
+        }
+        let sizes: Vec<usize> = targets.iter().map(|(_, set, _)| set.len()).collect();
+        let names: Vec<&String> = targets
+            .iter()
+            .map(|(t, _, _)| &plan.targets[*t].name)
+            .collect();
+        let mut stamp: Vec<u32> = vec![0; entries.len()];
+        let mut shared: Vec<u32> = vec![0; targets.len()];
+        let mut serial = 0u32;
+        let mut scan =
             |gene: &str, seq: &[u8], shares: &mut HashMap<(usize, String, String), Option<f64>>| {
-                for (t, set, todo) in &targets {
-                    if !todo.iter().any(|g| g == gene) {
-                        continue;
+                let Some(wanted) = targets_of.get(gene) else {
+                    return;
+                };
+                serial += 1;
+                shared.iter_mut().for_each(|n| *n = 0);
+                kmer_codes(seq, k, |code| {
+                    let at = slot(code);
+                    if filter[at >> 6] & (1 << (at & 63)) == 0 {
+                        return;
                     }
-                    let mut shared: HashSet<u64> = HashSet::new();
-                    kmer_codes(seq, k, |c| {
-                        if set.contains(&c) {
-                            shared.insert(c);
+                    if let Some((first, count)) = ranges.get(&code) {
+                        for entry in *first..*first + *count {
+                            if stamp[entry as usize] != serial {
+                                stamp[entry as usize] = serial;
+                                shared[entries[entry as usize].1 as usize] += 1;
+                            }
                         }
-                    });
-                    let share = shared.len() as f64 / set.len() as f64;
+                    }
+                });
+                for target in wanted {
+                    let i = *target as usize;
+                    let share = shared[i] as f64 / sizes[i] as f64;
                     let entry = shares
-                        .entry((k, plan.targets[*t].name.clone(), gene.to_string()))
+                        .entry((k, names[i].clone(), gene.to_string()))
                         .or_insert(Some(0.0));
                     if share > entry.unwrap_or(0.0) {
                         *entry = Some(share);
@@ -1128,7 +1412,10 @@ impl Context {
 
     /// Evaluates one alignment measurement and its detail columns.
     pub fn measure(&mut self, plan: &Plan, table: &mut Table, m: &Measure) -> Result<(), RunError> {
-        match m.function.as_str() {
+        let started = Instant::now();
+        let before = self.program_seconds();
+        let listed: f64 = self.parts.iter().map(|p| p.1).sum();
+        let result = match m.function.as_str() {
             "mapped_genes" => self.mapped_genes(plan, table, m),
             "mapped_sites" => self.mapped_sites(plan, table, m),
             "kmer_count" => self.kmer_count(plan, table, m),
@@ -1136,7 +1423,16 @@ impl Context {
                 BACKEND_FAILED,
                 format!("`{other}` is not an alignment measurement"),
             )),
-        }
+        };
+        // The program's share: its wall time less the time this process spent on its output.
+        let after = self.program_seconds();
+        let (wall, write, parse) = (after.0 - before.0, after.1 - before.1, after.2 - before.2);
+        self.add_part("write_reads", write);
+        self.add_part("aligner_process", (wall - parse).max(0.0));
+        self.add_part("parse_hits", parse);
+        let known: f64 = self.parts.iter().map(|p| p.1).sum::<f64>() - listed - write;
+        self.add_part("other", (started.elapsed().as_secs_f64() - known).max(0.0));
+        result
     }
 
     fn seqs<'a>(plan: &Plan, table: &'a Table, v: Option<&Value>) -> Result<&'a [Seq], RunError> {
@@ -1183,8 +1479,10 @@ impl Context {
         let kind = kind_of(m).expect("mapped_genes");
         let (mode, strand) = (mode_of(m), strand_of(m));
         let key = (kind, mode, strand);
+        let started = Instant::now();
         let genes = self.genes()?;
         let expression = self.sample(m)?;
+        self.part("gene_table", started);
         let by_transcript = expression.as_ref().is_some_and(|e| e.transcripts);
         let rows = table.rows();
 
@@ -1207,10 +1505,13 @@ impl Context {
             }
         }
         self.search_transcripts(kind, mode, strand, &to_search)?;
+        let started = Instant::now();
 
-        // Per row: the index of its distinct key, and per key the records hit.
+        // Per row: the index of its distinct key, and per key the records hit, by record,
+        // each with the fewest mismatches of its sites (the sites of one search are all
+        // end to end or all local).
         let mut key_of_row: Vec<usize> = Vec::with_capacity(rows);
-        let mut record_hits: Vec<BTreeMap<u32, Option<u8>>> = Vec::new();
+        let mut record_hits: Vec<Vec<(u32, Option<u8>)>> = Vec::new();
         let binding = match arg(&m.args, "binding") {
             Some(Value::List(items)) => Some(items),
             _ => None,
@@ -1229,42 +1530,74 @@ impl Context {
                 let next = record_hits.len();
                 let index = *seen.entry(unit.clone()).or_insert(next);
                 if index == next {
-                    record_hits.push(self.unit_hits(key, &unit, max_gap));
+                    record_hits.push(self.unit_hits(key, &unit, max_gap).into_iter().collect());
                 }
                 key_of_row.push(index);
             }
         } else {
             let cells = Self::seqs(plan, table, arg(&m.args, "s"))?;
+            let known = &self.transcript_sites[&key];
             let mut seen: HashMap<&[u8], usize> = HashMap::new();
             for seq in cells {
                 let next = record_hits.len();
                 let index = *seen.entry(&seq[..]).or_insert(next);
                 if index == next {
-                    let mut map: BTreeMap<u32, Option<u8>> = BTreeMap::new();
-                    for site in self.sites_of(key, seq).iter() {
-                        let entry = map.entry(site.record).or_insert(site.mismatches);
-                        if let (Some(a), Some(b)) = (*entry, site.mismatches) {
-                            *entry = Some(a.min(b));
-                        }
-                    }
-                    record_hits.push(map);
+                    let mut list: Vec<(u32, Option<u8>)> = known[seq]
+                        .iter()
+                        .map(|site| (site.record, site.mismatches))
+                        .collect();
+                    list.sort_unstable();
+                    list.dedup_by_key(|hit| hit.0);
+                    record_hits.push(list);
                 }
                 key_of_row.push(index);
             }
         }
+        self.part("group_hits", started);
+        let started = Instant::now();
+        // Genes as numbers: the rank of the gene key among the genes of the records hit, so
+        // that number order is key order. The gene of a record is looked up once.
+        let (gene_names, record_gene) = {
+            let mut used = vec![false; self.records.len()];
+            for (record, _) in record_hits.iter().flatten() {
+                used[*record as usize] = true;
+            }
+            let of_record: Vec<&str> = self
+                .records
+                .iter()
+                .zip(&used)
+                .map(|(record, used)| if *used { genes.gene_of(record) } else { "" })
+                .collect();
+            let names: BTreeSet<&str> = of_record
+                .iter()
+                .zip(&used)
+                .filter(|(_, used)| **used)
+                .map(|(gene, _)| *gene)
+                .collect();
+            let rank: HashMap<&str, u32> = names
+                .iter()
+                .enumerate()
+                .map(|(i, name)| (*name, i as u32))
+                .collect();
+            let record_gene: Vec<u32> = of_record
+                .iter()
+                .zip(&used)
+                .map(|(gene, used)| if *used { rank[gene] } else { u32::MAX })
+                .collect();
+            let names: Vec<String> = names.into_iter().map(String::from).collect();
+            (names, record_gene)
+        };
         // Genes of each key: the fewest mismatches over the gene's records.
-        let gene_hits: Vec<BTreeMap<String, Option<u8>>> = record_hits
+        let gene_hits: Vec<Vec<(u32, Option<u8>)>> = record_hits
             .iter()
             .map(|records| {
-                let mut map: BTreeMap<String, Option<u8>> = BTreeMap::new();
-                for (record, mismatches) in records {
-                    let gene = genes.gene_of(&self.records[*record as usize]).to_string();
-                    let entry = map.entry(gene).or_insert(*mismatches);
-                    if let (Some(a), Some(b)) = (*entry, *mismatches) {
-                        *entry = Some(a.min(b));
-                    }
-                }
-                map
+                let mut list: Vec<(u32, Option<u8>)> = records
+                    .iter()
+                    .map(|(record, mismatches)| (record_gene[*record as usize], *mismatches))
+                    .collect();
+                list.sort_unstable();
+                list.dedup_by_key(|hit| hit.0);
+                list
             })
             .collect();
 
@@ -1276,7 +1609,23 @@ impl Context {
             .iter()
             .map(|t| (*t, genes.target_keys(&plan.targets[*t].name)))
             .collect();
+        // The gene numbers of each target's own genes (those that were hit at all).
+        let own_genes: BTreeMap<usize, Vec<u32>> = {
+            let number: HashMap<&str, u32> = gene_names
+                .iter()
+                .enumerate()
+                .map(|(i, name)| (name.as_str(), i as u32))
+                .collect();
+            target_keys
+                .iter()
+                .map(|(t, keys)| {
+                    let own = keys.iter().filter_map(|k| number.get(k.as_str()).copied());
+                    (*t, own.collect())
+                })
+                .collect()
+        };
         let first = !self.stats.contains_key(&name);
+        self.part("gene_aggregation", started);
 
         // Thresholds per target (0.7.0 `_thresholds`).
         let mut thresholds: BTreeMap<usize, f64> = BTreeMap::new();
@@ -1331,6 +1680,7 @@ impl Context {
         }
 
         // Copies (0.7.0 `_copies`).
+        let started = Instant::now();
         let exempt = match arg(&m.args, "exempt") {
             Some(Value::Record { fields, .. }) => Some((
                 field(fields, "kmer")
@@ -1342,19 +1692,38 @@ impl Context {
             )),
             _ => None,
         };
-        let mut copies: HashMap<(usize, String), f64> = HashMap::new();
+        let mut copies: HashMap<(usize, u32), f64> = HashMap::new();
         let mut not_exempt: Vec<(usize, String, f64, String)> = Vec::new();
         let mut without_sequence: Vec<String> = Vec::new();
         if let Some((k, min_shared)) = exempt {
-            let mut candidates: BTreeMap<usize, BTreeSet<String>> = BTreeMap::new();
+            // Per target, the genes hit by one of its keys that are not its own.
+            let mut flags: BTreeMap<usize, Vec<bool>> = BTreeMap::new();
             for (key, t) in &pairs {
-                for gene in gene_hits[*key].keys() {
-                    if !target_keys[t].contains(gene) {
-                        candidates.entry(*t).or_default().insert(gene.clone());
+                let own = &own_genes[t];
+                for (gene, _) in &gene_hits[*key] {
+                    if !own.contains(gene) {
+                        flags
+                            .entry(*t)
+                            .or_insert_with(|| vec![false; gene_names.len()])
+                            [*gene as usize] = true;
                     }
                 }
             }
-            self.copy_shares(k, kind, plan, &candidates)?;
+            let candidates: BTreeMap<usize, Vec<u32>> = flags
+                .into_iter()
+                .map(|(t, flags)| {
+                    let hit = (0..flags.len() as u32).filter(|g| flags[*g as usize]);
+                    (t, hit.collect())
+                })
+                .collect();
+            let named: BTreeMap<usize, BTreeSet<String>> = candidates
+                .iter()
+                .map(|(t, hit)| {
+                    let names = hit.iter().map(|g| gene_names[*g as usize].clone());
+                    (*t, names.collect())
+                })
+                .collect();
+            self.copy_shares(k, kind, plan, &named)?;
             for (t, genes_hit) in &candidates {
                 let target = &plan.targets[*t].name;
                 let mut any_kmer = false;
@@ -1364,7 +1733,8 @@ impl Context {
                 if !any_kmer {
                     without_sequence.push(target.clone());
                 }
-                for gene in genes_hit {
+                for number in genes_hit {
+                    let gene = &gene_names[*number as usize];
                     let Some(Some(share)) = self
                         .copy_shares
                         .get(&(k, target.clone(), gene.clone()))
@@ -1377,7 +1747,7 @@ impl Context {
                     }
                     match genes.biotypes.get(gene) {
                         Some(b) if !coding_biotype(b) => {
-                            copies.insert((*t, gene.clone()), share);
+                            copies.insert((*t, *number), share);
                         }
                         other => not_exempt.push((
                             *t,
@@ -1391,123 +1761,72 @@ impl Context {
             without_sequence.sort();
         }
 
-        // Counts and lists per (key, target) (0.7.0 `annotate`).
-        let mut results: HashMap<(usize, usize), (i64, String, String, String, String)> =
-            HashMap::new();
-        let (mut hit, mut ignored, mut below_fraction, mut missing, mut copied) = (
-            BTreeSet::new(),
-            BTreeSet::new(),
-            BTreeSet::new(),
-            BTreeSet::new(),
-            BTreeSet::new(),
-        );
-        let mut missing_transcripts: BTreeSet<String> = BTreeSet::new();
-        for (key, t) in &pairs {
-            let own = &target_keys[t];
-            let mut count = i64::from(gene_hits[*key].keys().any(|g| own.contains(g)));
-            let (mut counted, mut below, mut copy_hits) = (Vec::new(), Vec::new(), Vec::new());
-            let mut valued: Vec<Valued> = Vec::new();
-            // Per gene: the hit transcripts with their values (level `transcripts`).
-            let mut hit_values: BTreeMap<String, Vec<(String, Option<f64>)>> = BTreeMap::new();
-            if let (true, Some(e)) = (by_transcript, &expression) {
-                for record in record_hits[*key].keys() {
-                    let record = &self.records[*record as usize];
-                    let transcript = genes.transcript_id(record);
-                    let value = e.transcript_value(&transcript);
-                    hit_values
-                        .entry(genes.gene_of(record).to_string())
-                        .or_default()
-                        .push((transcript, value));
-                }
-            }
-            for (gene, mismatches) in &gene_hits[*key] {
-                if own.contains(gene) {
-                    continue;
-                }
-                hit.insert(gene.clone());
-                if copies.contains_key(&(*t, gene.clone())) {
-                    copy_hits.push((gene.clone(), *mismatches));
-                    copied.insert(gene.clone());
-                    continue;
-                }
-                let Some(e) = &expression else {
-                    count += 1;
-                    counted.push((gene.clone(), *mismatches));
-                    continue;
-                };
-                let (value, unlisted) = if by_transcript {
-                    let listed = hit_values.get(gene).cloned().unwrap_or_default();
-                    let known: Vec<f64> = listed.iter().filter_map(|(_, v)| *v).collect();
-                    let unlisted: Vec<&String> = listed
-                        .iter()
-                        .filter(|(_, v)| v.is_none())
-                        .map(|(t, _)| t)
-                        .collect();
-                    missing_transcripts.extend(unlisted.iter().map(|t| (*t).clone()));
-                    let any_unlisted = !unlisted.is_empty();
-                    valued.push((gene.clone(), *mismatches, listed.clone()));
-                    (
-                        (!known.is_empty()).then(|| known.iter().sum::<f64>()),
-                        any_unlisted,
-                    )
-                } else {
-                    let value = e.value(gene, genes.names.get(gene).and_then(|n| n.as_deref()));
-                    (value, value.is_none())
-                };
-                if unlisted {
-                    missing.insert(gene.clone());
-                }
-                let ruled_out = if unlisted && !e.absent_ignore {
-                    false
-                } else if let Some(v) = value {
-                    let out = v < thresholds[t];
-                    if out {
-                        if v < e.min_value {
-                            ignored.insert(gene.clone());
-                        } else {
-                            below_fraction.insert(gene.clone());
-                        }
-                    }
-                    out
-                } else {
-                    true
-                };
-                if ruled_out {
-                    below.push((gene.clone(), *mismatches));
-                } else {
-                    count += 1;
-                    counted.push((gene.clone(), *mismatches));
-                }
-            }
-            results.insert(
-                (*key, *t),
-                (
-                    count,
-                    format_gene_hits(&counted, &genes),
-                    format_gene_hits(&below, &genes),
-                    format_gene_hits(&copy_hits, &genes),
-                    format_hit_transcripts(&valued, &genes),
-                ),
-            );
-        }
-        let row_result = |r: usize| &results[&(key_of_row[r], table.target[r])];
-        let counts: Vec<Option<i64>> = (0..rows).map(|r| Some(row_result(r).0)).collect();
-        let texts = |pick: fn(&(i64, String, String, String, String)) -> &String| -> Cells {
-            Cells::Text((0..rows).map(|r| pick(row_result(r)).clone()).collect())
-        };
-        let details = [
-            ("off_targets", texts(|r| &r.1)),
-            ("unexpressed", texts(|r| &r.2)),
-            ("copies", texts(|r| &r.3)),
-            ("hit_transcripts", texts(|r| &r.4)),
-        ];
+        self.part("copies", started);
+        let started = Instant::now();
+        // Counts per (key, target) (0.7.0 `annotate`). The lists of a row are written when
+        // something reads them (`Cells::Later`): most rows are removed first.
+        let pairs: Vec<(usize, usize)> = pairs.into_iter().collect();
+        let lists = Rc::new(GeneLists {
+            genes: genes.clone(),
+            names: gene_names,
+            gene_hits,
+            record_hits: if by_transcript {
+                record_hits
+            } else {
+                Vec::new()
+            },
+            record_gene: if by_transcript {
+                record_gene
+            } else {
+                Vec::new()
+            },
+            records: if by_transcript {
+                self.records.clone()
+            } else {
+                Vec::new()
+            },
+            own: own_genes,
+            copies,
+            expression: expression.clone(),
+            thresholds,
+            pairs,
+        });
+        let mut seen = Seen::new(lists.names.len());
+        let pair_counts: Vec<i64> = lists
+            .pairs
+            .iter()
+            .map(|(key, t)| lists.classify(*key, *t, Some(&mut seen), false).count)
+            .collect();
+        let pair_of: HashMap<(usize, usize), u32> = lists
+            .pairs
+            .iter()
+            .enumerate()
+            .map(|(i, pair)| (*pair, i as u32))
+            .collect();
+        let row_pair: Vec<u32> = (0..rows)
+            .map(|r| pair_of[&(key_of_row[r], table.target[r])])
+            .collect();
+        let counts: Vec<Option<i64>> = row_pair
+            .iter()
+            .map(|p| Some(pair_counts[*p as usize]))
+            .collect();
         table.cols[m.out] = Some(Cells::Int(counts));
-        for (suffix, cells) in details {
+        for (which, suffix) in DETAILS.iter().enumerate() {
             if let Some(column) = Self::detail(plan, m, suffix) {
-                table.cols[column] = Some(cells);
+                table.cols[column] = Some(Cells::Later(Later {
+                    handles: row_pair.iter().map(|p| p * 4 + which as u32).collect(),
+                    source: lists.clone(),
+                }));
             }
         }
+        let (copies, genes) = (&lists.copies, &lists.genes);
+        let count_of = |flags: &[bool]| flags.iter().filter(|f| **f).count();
+        let missing: Vec<&String> = (0..lists.names.len())
+            .filter(|g| seen.missing[*g])
+            .map(|g| &lists.names[g])
+            .collect();
 
+        self.part("details", started);
         // Statistics of the first evaluation, as 0.7.0 reports them for all candidates.
         if !first {
             return Ok(());
@@ -1518,14 +1837,20 @@ impl Context {
         };
         let mut stats = json!({
             "aligner": kind.aligner(), "max_mismatches": max_mismatches,
-            "strand": strand.as_str(), "off_target_genes": hit.len(),
+            "strand": strand.as_str(), "off_target_genes": count_of(&seen.hit),
         });
         if let Some((k, min_shared)) = exempt {
             let label = |g: &str| genes.label(g);
             let mut by_target: Map<String, Json> = Map::new();
             let mut listed: Vec<(&String, f64, String)> = copies
                 .iter()
-                .map(|((t, g), share)| (&plan.targets[*t].name, *share, label(g)))
+                .map(|((t, g), share)| {
+                    (
+                        &plan.targets[*t].name,
+                        *share,
+                        label(&lists.names[*g as usize]),
+                    )
+                })
                 .collect();
             listed.sort_by(|a, b| {
                 (a.0, -a.1)
@@ -1538,7 +1863,7 @@ impl Context {
                 entry[label] = json!(round3(share));
             }
             stats["exempt_copies"] = json!({"kmer": k, "min_shared": min_shared});
-            stats["copy_genes"] = json!(copied.len());
+            stats["copy_genes"] = json!(count_of(&seen.copied));
             stats["copies"] = Json::Object(by_target);
             let mut kept: Map<String, Json> = Map::new();
             let mut listed: Vec<(&String, f64, String, &String)> = not_exempt
@@ -1571,16 +1896,16 @@ impl Context {
         if let Some(e) = &expression {
             let mut labels: Vec<String> = missing.iter().map(|g| genes.label(g)).collect();
             labels.sort();
-            stats["below_min_value"] = json!(ignored.len());
+            stats["below_min_value"] = json!(count_of(&seen.ignored));
             stats["missing_from_table"] = json!(missing.len());
             stats["absent"] = json!(if e.absent_ignore { "ignore" } else { "count" });
             stats["missing_from_table_examples"] =
                 json!(labels.iter().take(20).collect::<Vec<_>>());
             if by_transcript {
-                stats["missing_transcripts"] = json!(missing_transcripts.len());
+                stats["missing_transcripts"] = json!(seen.missing_transcripts.len());
             }
             if e.min_fraction.is_some() {
-                stats["below_target_fraction"] = json!(below_fraction.len());
+                stats["below_target_fraction"] = json!(count_of(&seen.below_fraction));
             }
             if !missing.is_empty() {
                 self.warnings.push(

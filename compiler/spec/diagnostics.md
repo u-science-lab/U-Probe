@@ -303,7 +303,7 @@ targets are skipped and listed in `inputs.invalid_targets` and the warning `inva
 | `E0604` | a `region` names a sequence the FASTA does not have, or starts or ends past it (never clipped); a gene lies on a sequence the FASTA does not have, or its features end past it | region `chr1:90001-120000` ends at 120000, after the end of `chr1` (100000 bases) | the target |
 | `E0605` | `transcripts:` does not fit: no transcript with the tag, a listed id that is unknown, ambiguous without its version or of a gene that is not a target, a target without a listed transcript | no transcript of `LNC1` is tagged `Ensembl_canonical` in the annotation; list its transcript ids or use `transcripts: all` | the target, when one is concerned |
 | `E0606` | the `mask` file is missing or malformed | the mask cannot be read: mask.bed: line 3: expected a BED line `chrom start end` | - |
-| `W0600` | keys of the registry entry that are not read (`align_index`, `jellyfish`, `source`, ...) | | - |
+| `W0600` | unknown keys of the registry entry (`source`, ...). `fasta`, `gtf`, `index_dir` and `indexes` are read; `align_index` and `jellyfish` are accepted without a note and have no effect (a run uses the indexes that exist, `reference build` builds them) | reference `hg38`: the registry key(s) `source` are not read (read: `fasta`, `gtf`, `index_dir`, `indexes`; ...) | - |
 | `W0601` | an invalid target was skipped (`--continue-invalid`) | | the target |
 | `W0602` | `transcripts: mane` used the `Ensembl_canonical` transcript of a gene without `MANE_Select` | | the target |
 | `W0603` | the annotation gives the name of a gene target to several genes or loci, which are extracted together as one target; also `duplicate_gene_names` in `summary.json`, with the loci | | the target |

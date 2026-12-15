@@ -134,6 +134,11 @@ enum Command {
         /// not depend on it
         #[arg(short, long, default_value_t = 1)]
         threads: usize,
+        /// Write `timings.json` into the output directory: wall-clock seconds of every
+        /// schedule step and, for alignment measurements, of their parts (the run log shows
+        /// the same times; they are never part of summary.json or the lock file)
+        #[arg(long)]
+        timings: bool,
     },
     /// Translate a U-Probe 0.7.0 protocol YAML into UPL; the migration report goes to standard
     /// error (exit 0 when translated, exactly or with warnings; 1 when it could not be)
@@ -529,6 +534,7 @@ fn reference_build(
 
 struct RunArgs<'a> {
     threads: usize,
+    timings: bool,
     output: Option<&'a Path>,
     json: bool,
     no_opt: bool,
@@ -672,6 +678,14 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
     for file in &written {
         eprintln!("wrote {}", file.display());
     }
+    if args.timings {
+        let path = output.join("timings.json");
+        std::fs::write(&path, format!("{:#}\n", outcome.timings)).map_err(|e| {
+            eprintln!("error: cannot write {}: {e}", path.display());
+            ExitCode::from(1)
+        })?;
+        eprintln!("wrote {}", path.display());
+    }
     let message = outcome.summary["message"].as_str().unwrap_or("");
     eprintln!("{}: {message}", outcome.status.as_str());
     if json {
@@ -798,6 +812,7 @@ fn main() -> ExitCode {
             json,
             no_opt,
             threads,
+            timings,
         } => run(
             file.as_deref()
                 .or(protocol.as_deref())
@@ -808,6 +823,7 @@ fn main() -> ExitCode {
                 raw: *raw,
                 front,
                 threads: *threads,
+                timings: *timings,
                 output: output.as_deref(),
                 json: *json,
                 no_opt: *no_opt,

@@ -47,6 +47,8 @@ pub const TRANSCRIPT_SELECTION: &str = "E0605";
 pub const MASK_FILE: &str = "E0606";
 /// Keys of the registry entry that are not read.
 pub const NOTE_IGNORED_KEYS: &str = "W0600";
+/// Registry keys of U-Probe that are accepted without a note and have no effect here.
+const UNDERSTOOD_KEYS: &[&str] = &["align_index", "jellyfish"];
 /// Invalid targets skipped under `--continue-invalid`.
 pub const NOTE_SKIPPED_TARGET: &str = "W0601";
 /// `transcripts: mane` fell back to the `Ensembl_canonical` transcript.
@@ -791,19 +793,26 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
         contigs: fasta.contigs().len(),
         ..ReferenceInfo::default()
     };
-    if !entry.ignored.is_empty() {
+    // `align_index` and `jellyfish` tell U-Probe which indexes to build during a run. They
+    // are understood and have no effect here: a run searches the indexes its measurements
+    // need, found under `index_dir` / `indexes` or next to the FASTA, and never builds one
+    // (`uprobe-upl reference build` does). Any other key is unknown.
+    let unknown: Vec<String> = entry
+        .ignored
+        .iter()
+        .filter(|k| !UNDERSTOOD_KEYS.contains(&k.as_str()))
+        .map(|k| format!("`{k}`"))
+        .collect();
+    if !unknown.is_empty() {
         b.bound.notes.push(Diagnostic::warning(
             NOTE_IGNORED_KEYS,
             Span::default(),
             format!(
-                "reference `{name}`: the registry keys {} are not read by this version (no \
-                 aligner index is used yet)",
-                entry
-                    .ignored
-                    .iter()
-                    .map(|k| format!("`{k}`"))
-                    .collect::<Vec<_>>()
-                    .join(", ")
+                "reference `{name}`: the registry key(s) {} are not read (read: `fasta`, `gtf`, \
+                 `index_dir`, `indexes`; `align_index` and `jellyfish` are accepted and have no \
+                 effect: a run uses the indexes that exist and `uprobe-upl reference build` \
+                 builds them)",
+                unknown.join(", ")
             ),
         ));
     }

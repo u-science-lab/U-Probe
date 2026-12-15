@@ -4,11 +4,13 @@
 //! hg38:
 //!   fasta: /data/hg38/genome.fa
 //!   gtf: /data/hg38/genes.gtf
-//!   align_index: [bowtie2]      # ignored here, with a note
+//!   align_index: [bowtie2]      # no effect here: indexes are found on disk
+//!   index_dir: /data/hg38/index # where the index folders are, instead of next to the FASTA
 //! ```
 //!
-//! One top-level key per reference; `fasta` and `gtf` are read, every other key of an entry
-//! (`align_index`, `index_dir`, `indexes`, `source`, ...) is listed in [`Entry::ignored`].
+//! One top-level key per reference; `fasta`, `gtf`, `index_dir` and `indexes` are read, every
+//! other key of an entry (`align_index`, `jellyfish`, `source`, ...) is listed in
+//! [`Entry::ignored`] (a run notes the ones it does not know, `W0600`).
 //! A relative path is taken relative to the directory of the registry file (0.7.0: relative
 //! to the working directory). The reader understands the subset of YAML such files use:
 //! block mappings, one-line flow mappings, quoted scalars, comments.

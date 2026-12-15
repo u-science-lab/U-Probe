@@ -27,6 +27,7 @@ pub mod uprobe;
 
 use external::Plugins;
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 use table::Table;
 use upl_plan::{Action, Op, Plan, Rows};
 use upl_plugin::Registry;
@@ -223,6 +224,9 @@ pub struct Outcome {
     pub table: Table,
     /// The content of `<name>.lock.json` (`compiler/spec/lock.md`).
     pub lock: serde_json::Value,
+    /// Wall-clock seconds of the run by phase and schedule step (`timings.json`,
+    /// `compiler/spec/summary.md`). Not reproducible: never part of the summary or the lock.
+    pub timings: serde_json::Value,
 }
 
 impl Outcome {
@@ -428,6 +432,11 @@ pub fn preflight(plan: &Plan) -> Vec<Diagnostic> {
     out
 }
 
+/// Seconds rounded to the millisecond.
+fn millis(seconds: f64) -> f64 {
+    (seconds * 1000.0).round() / 1000.0
+}
+
 struct Run<'a> {
     bound: &'a bind::Bound,
     plan: &'a Plan,
@@ -442,6 +451,8 @@ struct Run<'a> {
     align: Option<align::Context>,
     /// RNAfold, blastn and the optimiser reports, when the plan needs them.
     programs: Option<optimise::Programs>,
+    /// One object per schedule step run, for `timings.json`.
+    timings: Vec<serde_json::Value>,
 }
 
 impl Run<'_> {
@@ -475,8 +486,24 @@ impl Run<'_> {
         let mut tsv = None;
         let mut counts_noted = false;
         for step in plan.schedule() {
+            let started = Instant::now();
             let before = self.table.rows();
             let action = plan.action(&step);
+            // Text written on demand (`table::Cells::Later`) is written now for the steps
+            // that read whole text columns or hand the table on; rows removed before that
+            // never get theirs.
+            let reads_text = match action {
+                Action::Emit(_) => true,
+                Action::Measure(m) => m.external.is_some(),
+                Action::Select(s) => {
+                    s.external.is_some()
+                        || matches!(s.function.as_str(), "pool_limit" | "avoid_clusters")
+                }
+                _ => false,
+            };
+            if reads_text {
+                self.table.settle();
+            }
             if !counts_noted
                 && self.align.is_some()
                 && matches!(action, Action::Filter(_) | Action::Select(_))
@@ -631,14 +658,41 @@ impl Run<'_> {
                     tsv = (self.table.rows() > 0).then(|| output::tsv(plan, &self.table, e));
                 }
             }
+            let seconds = started.elapsed().as_secs_f64();
+            let parts = self
+                .align
+                .as_mut()
+                .map(align::Context::take_parts)
+                .unwrap_or_default();
             self.log(&format!(
-                "{:>3} {:<12} {:<28} rows {} -> {}",
+                "{:>3} {:<12} {:<28} rows {} -> {}  {seconds:.3} s",
                 step.seq,
                 step.action,
                 self.doing,
                 before,
                 self.table.rows()
             ));
+            if !parts.is_empty() {
+                let listed: Vec<String> = parts
+                    .iter()
+                    .map(|(name, s)| format!("{name} {s:.3}"))
+                    .collect();
+                self.log(&format!("{:17}({} s)", "", listed.join(", ")));
+            }
+            let mut entry = serde_json::json!({
+                "seq": step.seq, "action": step.action, "step": self.doing,
+                "rows_before": before, "rows_after": self.table.rows(),
+                "seconds": millis(seconds),
+            });
+            if !parts.is_empty() {
+                entry["parts"] = serde_json::Value::Object(
+                    parts
+                        .iter()
+                        .map(|(name, s)| (name.to_string(), serde_json::json!(millis(*s))))
+                        .collect(),
+                );
+            }
+            self.timings.push(entry);
             if step.action != "emit" {
                 for c in 0..self.table.cols.len() {
                     if !step.alive.contains(&c) && !protected.contains(&c) {
@@ -647,6 +701,7 @@ impl Run<'_> {
                 }
             }
         }
+        self.table.settle();
         Ok(tsv)
     }
 }
@@ -655,6 +710,7 @@ impl Run<'_> {
 /// bind); nothing was computed. `Ok`: the run happened; a failure while running gives an
 /// outcome with status `error`, whose summary names the step and the error.
 pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
+    let run_started = Instant::now();
     let unsupported = preflight(plan);
     if !unsupported.is_empty() {
         return Err(unsupported);
@@ -686,6 +742,7 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
         target_spans: options.target_spans,
     };
     // Binding: the reference, the targets, the transcripts, the sequences to tile.
+    let bind_started = Instant::now();
     let (bound, stopped) = match bind::bind(plan, &inputs) {
         Ok(bound) => (bound, None),
         Err(bind::Failure::Fatal(diagnostics)) => {
@@ -714,7 +771,9 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
             r.gtf_seconds
         ));
     }
+    let bind_seconds = bind_started.elapsed().as_secs_f64();
     // Binding of the alignment back ends: programs installed, indexes built and fresh.
+    let backends_started = Instant::now();
     let align = if stopped.is_some() {
         None
     } else {
@@ -744,6 +803,7 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
             }
         }
     };
+    let backends_seconds = backends_started.elapsed().as_secs_f64();
     let identities = plugins.identities.clone();
     let none_valid = !bound.invalid.is_empty() && bound.invalid.iter().all(|i| *i);
     let mut run = Run {
@@ -758,7 +818,9 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
         doing: String::new(),
         align,
         programs,
+        timings: Vec::new(),
     };
+    let walk_started = Instant::now();
     let mut bind_diagnostics = Vec::new();
     let (result, ran) = match stopped {
         Some((step, diagnostics)) => {
@@ -784,8 +846,11 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
         doing,
         align,
         programs,
+        timings,
         ..
     } = run;
+    let walk_seconds = walk_started.elapsed().as_secs_f64();
+    let report_started = Instant::now();
     plugins.shutdown();
     let error_free = result.is_ok();
     let (tsv, error) = match result {
@@ -805,6 +870,7 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
         notes: Vec::new(),
         table,
         lock: output::lock(plan, &bound, &identities),
+        timings: serde_json::Value::Null,
     };
     let file = outcome.tsv_name();
     let (status, summary) = output::summary(
@@ -872,5 +938,17 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
     outcome.status = status;
     outcome.summary = summary;
     outcome.notes = notes;
+    outcome.timings = serde_json::json!({
+        "unit": "seconds (wall clock)",
+        "threads": options.threads.max(1),
+        "total": millis(run_started.elapsed().as_secs_f64()),
+        "phases": {
+            "bind_reference": millis(bind_seconds),
+            "bind_backends": millis(backends_seconds),
+            "schedule": millis(walk_seconds),
+            "report": millis(report_started.elapsed().as_secs_f64()),
+        },
+        "steps": timings,
+    });
     Ok(outcome)
 }

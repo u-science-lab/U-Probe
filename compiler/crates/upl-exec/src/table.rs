@@ -19,6 +19,43 @@ pub enum Cells {
     Num(Vec<f64>),
     Bool(Vec<Option<bool>>),
     Text(Vec<String>),
+    /// Text that is written when it is read (the off-target lists of `mapped_genes`: most
+    /// rows are removed before anything reads theirs). [`Table::settle`] makes it `Text`.
+    Later(Later),
+}
+
+/// Where the text of a [`Cells::Later`] column comes from.
+pub trait TextSource {
+    /// The text behind a handle; the same text at every call.
+    fn text(&self, handle: u32) -> String;
+}
+
+/// A column of handles into a [`TextSource`], one per row.
+#[derive(Clone)]
+pub struct Later {
+    pub handles: Vec<u32>,
+    pub source: Rc<dyn TextSource>,
+}
+
+impl Later {
+    pub fn text(&self, row: usize) -> String {
+        self.source.text(self.handles[row])
+    }
+}
+
+impl std::fmt::Debug for Later {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Later")
+            .field("handles", &self.handles)
+            .finish_non_exhaustive()
+    }
+}
+
+impl PartialEq for Later {
+    fn eq(&self, other: &Later) -> bool {
+        self.handles.len() == other.handles.len()
+            && (0..self.handles.len()).all(|row| self.text(row) == other.text(row))
+    }
 }
 
 fn pick<T: Clone>(v: &[T], order: &[usize]) -> Vec<T> {
@@ -43,6 +80,7 @@ impl Cells {
             Cells::Num(v) => v.len(),
             Cells::Bool(v) => v.len(),
             Cells::Text(v) => v.len(),
+            Cells::Later(l) => l.handles.len(),
         }
     }
     pub fn is_empty(&self) -> bool {
@@ -55,6 +93,10 @@ impl Cells {
             Cells::Num(v) => Cells::Num(pick(v, order)),
             Cells::Bool(v) => Cells::Bool(pick(v, order)),
             Cells::Text(v) => Cells::Text(pick(v, order)),
+            Cells::Later(l) => Cells::Later(Later {
+                handles: pick(&l.handles, order),
+                source: l.source.clone(),
+            }),
         }
     }
     /// The value as a number; NaN when undefined or not numeric.
@@ -80,11 +122,12 @@ impl Cells {
             Cells::Num(v) => float_text(v[row]),
             Cells::Bool(v) => v[row].map_or(String::new(), |b| b.to_string()),
             Cells::Text(v) => v[row].replace(['\t', '\r', '\n'], " "),
+            Cells::Later(l) => l.text(row).replace(['\t', '\r', '\n'], " "),
         }
     }
     pub fn json(&self, row: usize) -> serde_json::Value {
         match self {
-            Cells::Seq(_) | Cells::Text(_) => self.text(row).into(),
+            Cells::Seq(_) | Cells::Text(_) | Cells::Later(_) => self.text(row).into(),
             Cells::Int(v) => v[row].into(),
             Cells::Num(v) => serde_json::Number::from_f64(v[row])
                 .map_or(serde_json::Value::Null, serde_json::Value::Number),
@@ -140,6 +183,18 @@ impl Table {
     pub fn rows(&self) -> usize {
         self.target.len()
     }
+    /// Writes the text of every [`Cells::Later`] column: afterwards the table holds none.
+    pub fn settle(&mut self) {
+        for cells in self.cols.iter_mut().flatten() {
+            if let Cells::Later(later) = cells {
+                let texts = (0..later.handles.len())
+                    .map(|row| later.text(row))
+                    .collect();
+                *cells = Cells::Text(texts);
+            }
+        }
+    }
+
     pub fn col(&self, id: ColumnId) -> Option<&Cells> {
         self.cols.get(id).and_then(Option::as_ref)
     }

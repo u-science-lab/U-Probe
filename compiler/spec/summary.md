@@ -142,7 +142,8 @@ Both paths must exist but are never opened (empty files do); without the key `al
 ## 4a. Running against a reference
 
 `uprobe-upl run FILE.upl --genomes genomes.yaml [--continue-invalid] [--cache-dir DIR] -o OUT`.
-`--genomes` names a 0.7.0 `genomes.yaml`; of an entry only `fasta` and `gtf` are read, other keys
+`--genomes` names a 0.7.0 `genomes.yaml`; of an entry `fasta`, `gtf`, `index_dir` and `indexes` are read, `align_index` and `jellyfish` are
+accepted without effect (indexes are found on disk, never built by a run), other keys
 are noted (`W0600`). Relative paths of the registry are relative to the registry file, a relative
 `mask:` to the directory of the protocol. The FASTA is read through its `.fai` (created next to
 it when missing or older; never loaded whole); a bgzip FASTA
@@ -197,6 +198,30 @@ exact, none excluded. `mapped_sites` reads carry the names U-Probe gives them si
 (`s` + 20 hex digits of the SHA-1 of the sequence), so the lists of sites are equal in content
 and order (`python-behaviours.md` 30). `spec/parity.md` (`tools/parity_report.py`) lists every
 suite per U-Probe feature.
+
+## 4c. Timings
+
+Times are not reproducible, so they are never part of `summary.json` (apart from the
+`external_programs.seconds` it always had) or of the lock file. The run log (standard error)
+ends every schedule step with its wall-clock seconds, and an alignment measurement is followed
+by a line with its parts. `uprobe-upl run --timings` also writes `timings.json` into the output
+directory:
+
+```json
+{"unit": "seconds (wall clock)", "threads": 8, "total": 9.1,
+ "phases": {"bind_reference": 0.2, "bind_backends": 0.1, "schedule": 8.7, "report": 0.1},
+ "steps": [{"seq": 6, "action": "measure", "step": "measure `target_mapped_genes`",
+            "rows_before": 61493, "rows_after": 61493, "seconds": 8.6,
+            "parts": {"aligner_process": 6.9, "parse_hits": 0.8, "...": 0}}]}
+```
+
+Parts of an alignment measurement: `gene_table` (reading the annotation's genes, the expression
+table), `write_reads` (the thread that feeds the reads to the program; concurrent with the next
+two, so it is not part of the sum), `aligner_process` (wall time of the search less
+`parse_hits`: what the program itself costs), `parse_hits` (this process reading the program's
+lines), `store_hits`, `group_hits` (hits per distinct sequence or unit), `gene_aggregation`,
+`copies` (`exempt: copies(...)`: reading `transcript.fa` and sharing k-mers), `details` (counts
+and the off-target lists), `other`.
 
 ## 5. Not executable yet
 

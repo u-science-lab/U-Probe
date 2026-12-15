@@ -294,6 +294,27 @@ fn run_writes_table_and_summary_with_the_exit_codes_of_0_7_0() {
     let table = std::fs::read_to_string(dir.join("cli_run_probes.tsv")).unwrap();
     assert!(table.starts_with("target\tsite\tstart\tend\tindex\tprobe\tg\n"));
     assert!(String::from_utf8(done.stderr).unwrap().contains("wrote "));
+    // Times: in the log and, with --timings, in timings.json; never in the summary or lock.
+    assert!(!dir.join("timings.json").exists());
+    let timed = run(&["run", &file, "-o", &out, "--timings"]);
+    assert_eq!(timed.status.code(), Some(0));
+    let log = String::from_utf8(timed.stderr).unwrap();
+    assert!(log
+        .lines()
+        .any(|l| l.contains("extract") && l.ends_with(" s")));
+    let timings: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join("timings.json")).unwrap()).unwrap();
+    let steps = timings["steps"].as_array().unwrap();
+    assert_eq!(steps[0]["action"], "extract");
+    assert!(steps.iter().all(|s| s["seconds"].is_number()));
+    assert!(timings["total"].is_number() && timings["phases"]["schedule"].is_number());
+    assert_eq!(
+        printed,
+        std::fs::read_to_string(dir.join("summary.json")).unwrap(),
+        "the summary does not change with --timings"
+    );
+    let lock = std::fs::read_to_string(dir.join("cli_run.lock.json")).unwrap();
+    assert!(!printed.contains("timings") && !lock.contains("seconds"));
     // --no-opt: the same table.
     let lowered = run(&["run", &file, "-o", &out, "--no-opt"]);
     assert_eq!(lowered.status.code(), Some(0));
