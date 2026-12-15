@@ -216,14 +216,37 @@ def _gtf_attribute(info: str, key: str):
     return (match.group(1).strip() or None) if match else None
 
 
+def gene_of_record(record: str, genes) -> str:
+    """The gene of a transcript.fa record ``{gene_id}_{transcript_id}``, given the gene ids.
+
+    The longest known gene id that the record starts with, followed by '_': ids may hold
+    underscores themselves (PF3D7_0100100, ENSG00000182378.15_PAR_Y). A record of no known
+    gene reads up to its first underscore, which is exact for ids without one.
+    """
+    cut = record.rfind('_')
+    while cut > 0:
+        if record[:cut] in genes:
+            return record[:cut]
+        cut = record.rfind('_', 0, cut)
+    return record.split('_')[0]
+
+
+def _nested_ids(genes) -> bool:
+    """Whether one gene id continues another after an underscore (A and A_B): then a record
+    name alone may not tell its gene, and the GTF's own (gene, transcript) pairs are read."""
+    return any(gene[:cut] in genes for gene in genes for cut in
+               (i for i, char in enumerate(gene) if char == '_'))
+
+
 @functools.lru_cache(maxsize=4)
 def _read_genes(path: str, mtime: int, size: int, transcripts: bool = False) -> tuple:
     """(gene key -> gene name, gene key -> {transcript.fa record: transcript id}, gene key -> biotype)
     from the GTF's exon lines.
 
-    Gene keys are as in transcript.fa records ``{gene_id}_{transcript_id}``:
-    the gene id falls back as in gen.fun.read_gtf, which names the records,
-    and the name falls back to the `gene` attribute. The biotype is the
+    The gene key is the gene id as transcript.fa records ``{gene_id}_{transcript_id}``
+    write it, whole (it was cut at its first underscore, which merged UND_X1 and UND_X2
+    into UND and lost their names): the gene id falls back as in gen.fun.read_gtf, which
+    names the records, and the name falls back to the `gene` attribute. The biotype is the
     `gene_biotype` attribute (Ensembl) or `gene_type` (GENCODE); genes with
     neither are left out. The transcripts are read only when asked for
     (otherwise {}).
@@ -242,7 +265,7 @@ def _read_genes(path: str, mtime: int, size: int, transcripts: bool = False) -> 
                                                           or _gtf_attribute(info, 'gene'))
             if gene_id is None:
                 continue
-            key = gene_id.split('_')[0]  # as attributes.transcript_gene
+            key = gene_id
             if not names.get(key):
                 names[key] = _gtf_attribute(info, 'gene_name') or _gtf_attribute(info, 'gene')
             if key not in biotypes:
@@ -260,10 +283,13 @@ class GeneAnnotation:
     """Names, biotypes (and, if read, transcripts) of the transcriptome's genes, to label off-targets,
     recognize the target and tell which copies exempt_copies may exempt."""
 
-    def __init__(self, names: dict, transcripts: dict = None, biotypes: dict = None):
+    def __init__(self, names: dict, transcripts: dict = None, biotypes: dict = None, records: dict = None):
         self.names = names
         self.transcripts = transcripts or {}  # gene key -> {transcript.fa record: transcript id}
         self.biotypes = biotypes or {}  # gene key -> GTF gene_biotype / gene_type
+        # transcript.fa record -> gene key, where the GTF's pairs were read (else gene_of_record).
+        self.records = {record: key for key, found in (records or self.transcripts).items() for record in found}
+        self._gene_of = {}
         self.keys_by_name = defaultdict(set)
         for key, name in names.items():
             if name:
@@ -275,12 +301,35 @@ class GeneAnnotation:
         if path is None or not path.is_file():
             return cls({})
         stat = path.stat()
-        return cls(*_read_genes(str(path.resolve()), stat.st_mtime_ns, stat.st_size, transcripts))
+        stamp = (str(path.resolve()), stat.st_mtime_ns, stat.st_size)
+        names, found, biotypes = _read_genes(*stamp, transcripts)
+        records = None
+        if not transcripts and _nested_ids(names):
+            records = _read_genes(*stamp, True)[1]  # only to tell the genes of the records apart
+        return cls(names, found, biotypes, records)
+
+    @property
+    def underscored(self) -> bool:
+        """Whether a gene id holds an underscore: then a record's gene is not its first piece."""
+        return any('_' in key for key in self.names)
+
+    def gene_of(self, record: str) -> str:
+        """Gene key of a transcript.fa record ``{gene_id}_{transcript_id}`` (see gene_of_record)."""
+        key = self._gene_of.get(record)
+        if key is None:
+            key = self.records.get(record)
+            if key is None:
+                key = gene_of_record(record, self.names)
+            self._gene_of[record] = key
+        return key
 
     def transcript_id(self, record: str) -> str:
         """Transcript id of a transcript.fa record ``{gene_id}_{transcript_id}``."""
-        found = self.transcripts.get(record.split('_')[0], {}).get(record)
-        return found if found is not None else record.split('_', 1)[-1]
+        key = self.gene_of(record)
+        found = self.transcripts.get(key, {}).get(record)
+        if found is not None:
+            return found
+        return record[len(key) + 1:] if record.startswith(key + '_') else record.split('_', 1)[-1]
 
     def gene_transcripts(self, key: str) -> list:
         """Transcript ids of a gene."""
@@ -325,18 +374,19 @@ def _inspect_names(tool: str, prefix: str, stamp: tuple) -> tuple:
 def record_gene_problem(names, genes, what: str, remedy: str) -> str:
     """Why the record names of a transcriptome index do not give the genes ``genes`` ('' if they do).
 
-    mapped_genes reads a hit's gene from its record name, ``<gene_id>_<transcript_id>``, up to the
-    first '_' (attributes.transcript_gene). A record named otherwise counts as a gene of its own (an
-    isoform of the target becomes an off-target gene) or is merged with others (NM_000003.1 -> NM).
+    mapped_genes reads a hit's gene from its record name, ``<gene_id>_<transcript_id>``: the gene id
+    of the annotation that the name starts with (gene_of_record). A record named otherwise counts as
+    a gene of its own (an isoform of the target becomes an off-target gene) or is merged with others
+    (NM_000003.1 -> NM).
     """
     names = list(names)
-    wrong = [name for name in names if name.split('_')[0] not in genes]
+    wrong = [name for name in names if gene_of_record(name, genes) not in genes]
     if not wrong:
         return ''
-    examples = ', '.join(f"{name} -> gene {name.split('_')[0]!r}" for name in wrong[:4])
+    examples = ', '.join(f"{name} -> gene {gene_of_record(name, genes)!r}" for name in wrong[:4])
     return (f'{what}: {len(wrong):,} of {len(names):,} records are not named <gene_id>_<transcript_id> after the '
-            f"genome's annotation (e.g. {examples}). mapped_genes reads each hit's gene from the record name up to "
-            f"the first '_', so it would count wrong off-target genes. {remedy}")
+            f"genome's annotation (e.g. {examples}). mapped_genes reads each hit's gene from the record name, "
+            f"so it would count wrong off-target genes. {remedy}")
 
 
 def transcript_index_problem(genome: dict, aligner: str, prefix) -> tuple:
@@ -409,6 +459,11 @@ class OffTargetCounter:
         block = protocol.get('gene_expression')
         # A table of transcripts values each off-target gene by the transcripts a sequence hits.
         self.transcript_level = isinstance(block, dict) and block.get('level') == 'transcript'
+
+    def gene_annotation(self) -> 'GeneAnnotation':
+        """The genes of the genome's GTF (read once), which give the gene of a transcript.fa record."""
+        self._load()
+        return self.annotation
 
     def _load(self):
         if self.annotation is not None:
@@ -528,7 +583,7 @@ class OffTargetCounter:
         if not candidates:
             return {}, {'not_exempt': {}, 'targets_without_sequence': [], 'seconds': 0.0}
         return find_copies(df, candidates, self._transcript_fasta(settings['aligner']), options,
-                           self.annotation.biotypes)
+                           self.annotation.biotypes, gene_of=self.annotation.gene_of)
 
     def _copy_stats(self, attr_name: str, options: dict, copies: dict, copied: set, report: dict) -> dict:
         """summary.json entries of exempt_copies: the exempt copies of each target with their shares, and the
@@ -576,7 +631,7 @@ class OffTargetCounter:
         """
         by_gene = defaultdict(list)
         for record in records:
-            by_gene[record.split('_')[0]].append(self.annotation.transcript_id(record))  # as transcript_gene
+            by_gene[self.annotation.gene_of(record)].append(self.annotation.transcript_id(record))
         values = {}
         for key, transcripts in by_gene.items():
             listed = [(transcript, self.expression.transcript_value(transcript)) for transcript in transcripts]

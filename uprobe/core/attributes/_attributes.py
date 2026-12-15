@@ -181,14 +181,17 @@ def cal_kmer_count(outdir: str,
     return seq_kmer_counts 
 
 def transcript_gene(ref_name: str) -> str:
-    """Gene of a ``transcript.fa`` record named ``{gene_id}_{transcript_id}``."""
+    """Gene of a ``transcript.fa`` record named ``{gene_id}_{transcript_id}``, read without the annotation:
+    the name up to its first underscore. Exact only for gene ids without an underscore; the workflow
+    passes ``gene_of`` (offtarget.GeneAnnotation.gene_of), which reads the gene ids from the GTF."""
     return ref_name.split("_")[0]
 
-def gene_hits_of(transcript_hits: t.Mapping[str, t.Optional[int]]) -> t.Dict[str, t.Optional[int]]:
+def gene_hits_of(transcript_hits: t.Mapping[str, t.Optional[int]],
+                 gene_of: t.Callable[[str], str] = transcript_gene) -> t.Dict[str, t.Optional[int]]:
     """{gene: fewest mismatches} of one query's {transcript.fa record: fewest mismatches} (None for Bowtie2)."""
     genes = {}
     for ref_name, mismatches in transcript_hits.items():
-        gene = transcript_gene(ref_name)
+        gene = gene_of(ref_name)
         if gene not in genes or (mismatches is not None and mismatches < genes[gene]):
             genes[gene] = mismatches
     return genes
@@ -200,8 +203,13 @@ def bowtie2_gene_hits(
         index_prefix: str,
         threads: int = 10,
         strand: str = 'both',
+        gene_of: t.Callable[[str], str] = transcript_gene,
         ) -> t.Dict[str, t.Dict[str, None]]:
     """Genes hit by each query among Bowtie2's local alignments (up to ``-k 100``).
+
+    Every local alignment counts, whatever its length, score or MAPQ (``--very-sensitive-local``),
+    and ``-k 100`` is also the most transcripts seen per query: a sequence in more than 100
+    transcripts is under-counted.
 
     The Bowtie2 index must be built from ``transcript.fa`` whose record names
     follow the ``{gene_id}_{transcript_id}`` convention.  Multiple
@@ -209,7 +217,7 @@ def bowtie2_gene_hits(
     Returns query -> {gene: None}: local alignments may be clipped, so they
     carry no mismatch count comparable to :func:`bowtie_gene_hits`.
     """
-    return _bowtie2_hits(outdir, recname2seq, name, index_prefix, threads, strand, transcript_gene)
+    return _bowtie2_hits(outdir, recname2seq, name, index_prefix, threads, strand, gene_of)
 
 def bowtie2_transcript_hits(
         outdir: str,
@@ -255,6 +263,7 @@ def bowtie_gene_hits(
         max_mismatches: int = 2,
         threads: int = 10,
         strand: str = 'both',
+        gene_of: t.Callable[[str], str] = transcript_gene,
         ) -> t.Dict[str, t.Dict[str, int]]:
     """Genes with a site within ``max_mismatches`` substitutions of each query.
 
@@ -263,7 +272,7 @@ def bowtie_gene_hits(
     mismatches, so no such site is missed; indels are not considered.
     Returns query -> {gene: fewest mismatches over the gene's sites}.
     """
-    return _bowtie_hits(outdir, recname2seq, name, index_prefix, max_mismatches, threads, strand, transcript_gene)
+    return _bowtie_hits(outdir, recname2seq, name, index_prefix, max_mismatches, threads, strand, gene_of)
 
 def bowtie_transcript_hits(
         outdir: str,
