@@ -73,3 +73,20 @@ def test_normalize_transcript_names():
     assert cells[:3] == [['T1', 'T2'], ['a', 'b'], ['custom']] and cells[4] == ['x']
     assert isinstance(cells[3], float)  # no transcript column for that row (region targets)
     assert df.transcript_names.tolist()[0] == 'T2, T1'  # the input table is not modified
+
+
+def test_short_cds_pieces_and_positions_as_the_readme_states(tmp_path):
+    # README, "How targets are read from the reference": CDS pieces of 100, 10 and 100 nt, 40-nt windows.
+    rng = random.Random(4)
+    (tmp_path / 'c.fa').write_text('>1\n' + ''.join(rng.choice('ACGT') for _ in range(700)) + '\n')
+    (tmp_path / 'c.gtf').write_text(''.join(
+        f'1\ttest\t{feature}\t{start}\t{end}\t.\t+\t.\tgene_id "GC"; transcript_id "TC"; gene_name "C"; '
+        'tag "Ensembl_canonical";\n'
+        for feature, start, end in [('exon', 101, 600), ('CDS', 201, 300), ('CDS', 401, 410), ('CDS', 501, 600)]))
+    fasta, gtf = str(tmp_path / 'c.fa'), str(tmp_path / 'c.gtf')
+    merged = generate_target_seqs('CDS', ['C'], fasta, gtf, min_length=40, step=40)
+    third = merged[merged.exon_name == '1_501_600_+']
+    assert third.target_start.min() == 101 and '1_401_410_+' not in set(merged.exon_name)
+    spliced = generate_target_seqs('CDS', ['C'], fasta, gtf, min_length=40, step=10, transcripts='canonical')
+    assert spliced[spliced.exon_name == '1_501_600_+'].target_start.min() == 111
+    assert spliced.exon_name.str.contains(';').any()  # windows across the junctions
