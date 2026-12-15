@@ -14,7 +14,7 @@ pub enum Verdict {
     /// The same bytes (or no table on either side).
     Identical,
     /// Same header and rows; only floats differ, at most by this (relative to magnitude 1).
-    FloatDigits(f64, usize),
+    FloatDigits(f64, usize, Vec<String>),
     Different(String),
 }
 
@@ -62,6 +62,7 @@ pub fn verdict(golden: Option<&str>, ours: Option<&str>) -> Verdict {
         ));
     }
     let (mut worst, mut cells) = (0f64, 0usize);
+    let mut columns: Vec<String> = Vec::new();
     for (row, (gl, ol)) in grows.iter().zip(&orows).enumerate() {
         if gl == ol {
             continue;
@@ -84,6 +85,12 @@ pub fn verdict(golden: Option<&str>, ours: Option<&str>) -> Verdict {
                     }
                     worst = worst.max(e);
                     cells += 1;
+                    if !columns
+                        .iter()
+                        .any(|c| c.starts_with(&format!("{} (", gh[i])))
+                    {
+                        columns.push(format!("{} (row {}: `{a}` / `{b}`)", gh[i], row + 1));
+                    }
                 }
                 _ => {
                     return Verdict::Different(format!(
@@ -95,7 +102,7 @@ pub fn verdict(golden: Option<&str>, ours: Option<&str>) -> Verdict {
             }
         }
     }
-    Verdict::FloatDigits(worst, cells)
+    Verdict::FloatDigits(worst, cells, columns)
 }
 
 /// The UPL the front end checked for a YAML protocol read with the `upl` profile, and the
@@ -121,6 +128,15 @@ pub struct Env<'a> {
 /// Runs a YAML protocol with the `uprobe` profile through the front end: the table, or the
 /// first error of the front end or the run.
 pub fn uprobe_run(path: &Path, env: &Env) -> Result<Option<String>, String> {
+    uprobe_table(path, env, false)
+}
+
+/// The raw table (`uprobe run --raw`) of a YAML protocol.
+pub fn uprobe_raw(path: &Path, env: &Env) -> Result<Option<String>, String> {
+    uprobe_table(path, env, true)
+}
+
+fn uprobe_table(path: &Path, env: &Env, raw: bool) -> Result<Option<String>, String> {
     let source =
         upl_front::load(path, &upl_front::Options::default()).map_err(|e| e.to_string())?;
     assert_eq!(source.profile, upl_front::Profile::Uprobe);
@@ -150,6 +166,7 @@ pub fn uprobe_run(path: &Path, env: &Env) -> Result<Option<String>, String> {
         continue_invalid: env.continue_invalid,
         target_spans: &spans,
         threads: env.threads,
+        raw,
         ..upl_exec::Options::default()
     };
     let outcome = upl_exec::run(&plan, &options).map_err(|d| {
@@ -158,11 +175,11 @@ pub fn uprobe_run(path: &Path, env: &Env) -> Result<Option<String>, String> {
             .collect::<Vec<_>>()
             .join("; ")
     })?;
-    Ok(upl_exec::uprobe::table(
-        &plan,
-        &outcome,
-        &source.uprobe_spec(),
-    ))
+    let spec = upl_exec::uprobe::Spec {
+        raw,
+        ..source.uprobe_spec()
+    };
+    Ok(upl_exec::uprobe::table(&plan, &outcome, &spec))
 }
 
 /// The tally of a suite in YAML mode with the `uprobe` profile.
@@ -201,10 +218,13 @@ impl Tally {
                     self.identical += 1;
                     "byte-identical".to_string()
                 }
-                (Verdict::FloatDigits(worst, cells), None) => {
+                (Verdict::FloatDigits(worst, cells, columns), None) => {
                     self.float_digits += 1;
                     self.worst = self.worst.max(worst);
-                    format!("identical but for the last digits of {cells} float(s) (largest relative difference {worst:e})")
+                    format!(
+                        "identical but for the last digits of {cells} float(s) (largest relative difference {worst:e}) in {}",
+                        columns.join(", ")
+                    )
                 }
                 (Verdict::Different(d), Some(what)) if d.contains(what) => {
                     self.documented += 1;

@@ -1,11 +1,10 @@
-exit 1
+exit 0
 --- stdout
-difference_mixed.yaml: 1 error(s), 0 warning(s)
+difference_mixed.yaml: ok, 1 warning(s)
 --- stderr
-error[E0514]: attributes.d: `difference` needs attributes of one type: `tm` is a temperature, `gc` a float
+warning[W0011]: attributes.d: `tm` is a temperature and `gc` a float: their difference subtracts quantities of different kinds and units
   --> difference_mixed.yaml:31:3
     |
  31 |   d:
     |   ^
 
-note: 3 informational note(s) of the YAML translation not shown (--notes)

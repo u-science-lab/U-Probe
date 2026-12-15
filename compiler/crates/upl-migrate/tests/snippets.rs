@@ -857,7 +857,7 @@ fn unreadable_and_incomplete_protocols_fail_with_a_line() {
     let m = migrate("probes: {p: {template: ACGT}}\n", &Options::default());
     assert!(m.diagnostics[0]
         .message
-        .contains("genome, targets, extracts, encoding"));
+        .contains("targets, extracts, encoding"));
     let json = m.to_json();
     assert!(json["output"].is_null() && json["exact"] == false);
     assert_eq!(json["diagnostics"][0]["code"], "M0002");

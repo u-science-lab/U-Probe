@@ -302,6 +302,7 @@ impl Machine<'_> {
         match e {
             IntExpr::Const(v) => *v,
             IntExpr::Param(p) => values[*p].int().unwrap(),
+            IntExpr::Candidate => panic!("the reference machine has no provisional numbering"),
             IntExpr::Index => {
                 let c = self.index.expect("index read before Finalize");
                 row.cells[c]

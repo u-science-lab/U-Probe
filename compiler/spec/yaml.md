@@ -69,7 +69,7 @@ error[E0402]: probes.probe.bind: position 45 is outside `target_region`, whose l
 - `check --json` gives each diagnostic `path` (YAML key path) and `span` (`from`/`to` line
   and column in the YAML), and each file its `format`.
 
-Snapshots of 25 mistakes: `crates/uprobe-cli/tests/yaml_snapshots/`.
+Snapshots of 24 mistakes: `crates/uprobe-cli/tests/yaml_snapshots/`.
 
 ## 3. Output of the `uprobe` profile
 
@@ -79,8 +79,8 @@ Snapshots of 25 mistakes: `crates/uprobe-cli/tests/yaml_snapshots/`.
 |---|---|
 | `<name>_<YYYYmmdd_HHMMSS>_probes.tsv` | `<name>_probes.tsv` (reproducible: the same protocol gives the same file). With `--python-names`: `<name>_<YYYYmmdd_HHMMSS>_probes.tsv`, local time, as Python. The names differ only by the time stamp. |
 | `summary.json` | `summary.json` (section "summary.json" below) |
-| `<name>_<time>.xlsx`, the HTML report | not written |
-| `--raw`: `<name>_<time>_raw.tsv`, `_raw.xlsx` | not written; `--raw` is accepted with a warning |
+| `<name>_<time>.xlsx`, the HTML report | not written (out of scope: binary and presentation formats) |
+| `--raw`: `<name>_<time>_raw.xlsx`; `<name>_<time>_raw.tsv` only when the table has more rows than an Excel worksheet | `--raw`: `<name>_raw.tsv` (with `--python-names`: `<name>_<time>_raw.tsv`), always. Its content is byte for byte the raw TSV U-Probe writes: every candidate before post-processing, probes that read `probe_index` built with provisional numbers, no `probe_index` column. Not written: `_raw.xlsx`, and the raw table U-Probe saves unasked when no candidate passes. |
 | - | `<name>.lock.json` (`lock.md`) |
 
 Default output directory: `./results` for YAML input (as `uprobe run`), `.` for UPL input.
@@ -113,7 +113,11 @@ Same names, same set, same order as 0.7.0. All are produced; none is left out.
   cell.
 - Integers as digits; a column of whole numbers that has undefined cells in the final table,
   or had one in a candidate that was removed after the column was measured, is written with
-  `.0`, as a pandas float column.
+  `.0`, as a pandas float column. A `kmer_count` column is also written so when a candidate
+  that was already removed when the column was measured would have had no value (0.7.0
+  measures every attribute before its filters): the executor looks at the pending count
+  columns before the first candidate is removed.
+- A `fold_score` of 0 is `-0.0`: 0.7.0 writes the negated energy.
 - Booleans `True` / `False`.
 - Sequences keep the letter case of the input (section 5).
 
@@ -121,26 +125,39 @@ Same names, same set, same order as 0.7.0. All are produced; none is left out.
 
 Measured by the three differential suites in YAML mode (`yaml_mode_uprobe_profile_writes_the_table_of_u_probe`
 in `crates/upl-exec/tests/{differential,reference,align}.rs`; numbers in `parity.md` 1b):
-of 409 protocols, 293 tables are byte-identical to the golden TSV of U-Probe, 111 have the
-same header, rows and text in every cell except last digits of floats (largest relative
-difference 1.4e-14; the test asserts <= 1e-9), 3 are documented differences and 2 are
-excluded (section 5). The float differences are in `annealing_temperature` with formamide
-through the primer3 formula (the reference suite sets `formamide_pct: 30` throughout) and in
-a few `tm_diff` / free-energy sums: a different order of floating-point additions, not a
-different formula.
+all 415 protocols give a table byte-identical to the golden TSV of U-Probe (for the two
+protocols U-Probe stops with exit 1: no table and exit 1 on both sides). No protocol is a
+documented difference or excluded. The raw table is compared byte for byte for 8 protocols
+(`yaml_mode_raw_table_is_the_raw_table_of_u_probe`).
+
+Floats are bit-identical, not close: the Tm kernels perform the IEEE operations of the Python
+path in the same order (`kernels.md` 1 and 5.1). The 111 tables that differed in last digits
+before did so through primer3: primer3-py's `oligotm.c` is compiled with floating-point
+contraction, so its three `a + b * c` (salt correction of dS, `dS + R ln(C/4)`, formamide
+term; four in the GC% formula above 60 nt) are fused multiply-adds with one rounding. The
+kernel uses `mul_add` at the same places. This matches the arm64 build of primer3-py (the
+reference platform); an x86-64 build of primer3-py compiled without FMA instructions rounds
+twice and can differ from both in the last digit. `log` and `log10` come from the platform
+libm on both sides.
 
 ### `summary.json`
 
 Schema 1 of 0.7.0 (`summary.md` 3): the same keys with the same meaning for `status`,
-`message`, `stopped_at`, `error`, `inputs` (targets, transcripts, source, length, step),
-`counts`, `stages`, `targets`, `attributes`, `warnings`, `flags.no_filtered_probes`,
-`output_files.tsv`, `output_files.summary`. In the `uprobe` profile `output_files` also has
-`xlsx`, `html`, `raw_tsv`, `raw_xlsx` (always `null`: not written) and `flags.raw_file`
-(`null`). Not present: `started_at`, `finished_at`, `duration_seconds` (clock; the file is
-reproducible), `uprobe_version` (`generator` names the compiler instead), `off_targets`,
-`inputs.hybridization`, `inputs.hybridization_conditions`, `inputs.genome_source`. Added by
-the compiler: `generator`, `upl_summary_version`, `reference`, `execution`, `notes`,
-`output_files.lock`. The exit codes are those of `uprobe run` (0, 1, 2, 3).
+`message`, `stopped_at`, `error`, `inputs` (targets, transcripts, source, length, step,
+`hybridization`: the block as written, `hybridization_conditions`: the conditions in effect
+per Tm and fold attribute), `counts`, `stages`, `targets`, `attributes`, `warnings`
+(including `provisional_probe_index_values` with U-Probe's `filters`, `sorts` and message),
+`flags.no_filtered_probes`, `output_files.tsv`, `output_files.raw_tsv` (with `--raw`),
+`output_files.summary`. `output_files.xlsx`, `.html`, `.raw_xlsx` are always `null` (not
+written); `flags.raw_file` names the raw TSV when `--raw` was given and no candidate passed,
+else `null`. Not present: `started_at`, `finished_at`, `duration_seconds` (clock; the file is
+reproducible), `uprobe_version` (`generator` names the compiler instead) and
+`inputs.genome_source`. `off_targets` is the 0.7.0 object under the YAML attribute names
+(`summary.md` 4; compared with U-Probe in `tests/align.rs`), with one documented difference:
+its counts describe the candidates that reached the measurement
+(`off_targets.attributes.<name>.candidates_measured`), which in an optimised plan are fewer
+than all candidates; `--no-opt` gives the numbers of 0.7.0. Added by the compiler: `generator`, `upl_summary_version`, `reference`,
+`execution`, `notes`, `output_files.lock`. The exit codes are those of `uprobe run` (0, 1, 2, 3).
 
 ## 4. Command line: the flags of `uprobe run`
 
@@ -151,7 +168,7 @@ the compiler: `generator`, `upl_summary_version`, `reference`, `execution`, `not
 | `-p`, `--protocol FILE` (required) | `-p`, `--protocol FILE`, or `FILE` as positional argument | same |
 | `-g`, `--genomes FILE` (optional) | `-g`, `--genomes FILE` | same; in addition, without `-g`, `genomes.yaml` of the current directory is used when it exists (see below) |
 | `-o`, `--output DIR` (default `./results`) | `-o`, `--output DIR` | same; default `./results` for YAML, `.` for UPL |
-| `--raw` | `--raw` | accepted, warning: the raw table is not written |
+| `--raw` | `--raw` | writes the raw table as TSV (section 3); costs a second pass over the candidates |
 | `--continue-invalid` | `--continue-invalid` | same |
 | `-t`, `--threads N` (default 10) | `-t`, `--threads N` (default 1) | same meaning; the default differs, results do not depend on it |
 | `--json` | `--json` | same: `summary.json` on standard output, the log on standard error |
@@ -171,7 +188,9 @@ that create it. So: `-g FILE` when given; otherwise `./genomes.yaml` when it exi
 superset of Python, which would stop with "No genome is configured"); otherwise no registry,
 which is an error only when the protocol needs a reference (`E0600`, shown at `genome`).
 A protocol whose targets are all literal sequences and that has no genome-searching
-attribute runs without a registry, as in Python. Entries are read as 0.7.0 reads them
+attribute runs without a registry and without a `genome:` key, as in Python since #58
+(`ng_*` in the literal suite: goldens of `uprobe run` without `-g`); when such a protocol
+does need a genome and has no `genome:` key, the error is `E0517` at the protocol. Entries are read as 0.7.0 reads them
 (`fasta`, `gtf`, `index_dir`, `indexes`; `align.md`). Indexes are not built during `run`:
 `uprobe-upl reference build NAME -g genomes.yaml --protocol protocol.yaml` builds what the
 protocol searches (PB-37).
@@ -183,21 +202,26 @@ protocol searches (PB-37).
 | Lower-case and mixed-case literal targets | output keeps the case; attributes ignore it (#57) | `uprobe` profile: `target_region`, the layout parts and every part and probe built from them (`rc`, slices, templates) keep the case of the YAML; attributes are computed case-insensitively. The table is byte-identical (`edge_lowercase`, `edge_mixed_case`, `sp_case_insensitive`); `M0026` is not reported for such a target. The UPL profile and UPL input upper-case (`M0026`). | **implemented** |
 | Lower case in `encoding` values and template text; `U`; spaces inside a sequence | kept as written | upper-cased DNA, warning `M0026` | difference, warned |
 | Soft-masked reference sequence | upper-cased on extraction | same | same |
-| Filter or sort key on an attribute of a part that reads `probe_index`, before selection | allowed; evaluated under extraction-order numbering; warning `provisional_probe_index_values` | the filter or sort key is left out with warning `M0014` at its YAML key; the run goes on, so other probes can be kept (`pi_sort_on_indexed_part`, `pi_attribute_on_indexed_part`) | **not implemented**: the plan numbers units in `finalize`, after selection; a provisional numbering needs a second index column and a second build of every index-dependent part before selection (a plan change, not a front-end one). Kept as a warning, not silent. |
-| `base_fraction` with `positions` of mixed sign (`[5, -5]`) | accepted unchecked (PB-12) | error `E0208` at the attribute | **not implemented**: clear error. The range depends on the length of each sequence; the checker's static range type has no such form. |
-| `difference` of attributes of different kinds (a Tm and a GC fraction) | computed, with a warning (PB-13) | error `E0514` at the attribute | **not implemented**: clear error (the typed `spread` takes one type). |
-| Filter on a column that does not exist | fails at post_process, exit 1 | fails before anything runs, exit 1: `M0002` at `post_process.filters.<name>`: "U-Probe fails the run on this filter: no column ..." | **implemented** (earlier, same exit code) |
+| Filter or sort key on an attribute of a part that reads `probe_index`, before selection | allowed; evaluated under extraction-order numbering; warning `provisional_probe_index_values` | the same: the plan holds index-free shadow columns (`tm_r1 (provisional)`) built with the candidate's number within its target in extraction order (`IntExpr::Candidate`, `plan.md` "Provisional index"); filters, sort keys and sequence filters read them; `Finalize` then numbers the kept probes and recomputes. Warning `M0014` at the YAML key and U-Probe's warning in `summary.json`. UPL input and `--profile upl` keep the rule (`E0506`; `migrate` leaves the key out with `M0014`). | **implemented** (`pi_sort_on_indexed_part`, `pi_attribute_on_indexed_part` byte-identical) |
+| `base_fraction` (also `max_homopolymer`, `max_window_count`) with `positions` of mixed sign (`[5, -5]`) | accepted: from the 5th base to the 5th from the 3' end (PB-12) | the same (`check_dialect`); UPL input: `E0208` | **implemented** (`m_base_fraction_mixed_positions`) |
+| `difference` of attributes of different kinds (a Tm and a GC fraction) | computed, with a warning (PB-13) | computed (the difference of the plain numbers, a float), warning `W0011` at the attribute with U-Probe's wording; UPL input: `E0514` | **implemented** (`m_difference_mixed_types`) |
+| `cross_hybridization` `oligos` naming a probe that reads `probe_index` | aligns the sequences built under provisional numbering | the sequence is left out of `oligos` with warning `M0014` (error `M0034` when none is left) | **not implemented** (no corpus protocol) |
+| Filter on a column that does not exist | fails at post_process, exit 1 | fails before anything runs, exit 1: `M0002` at `post_process.filters.<name>`: "U-Probe fails the run on this filter: no column ..." | **implemented** (earlier, same exit code; no table on either side). U-Probe also writes a `summary.json` with `status: error`, `stopped_at: post_process`; the compiler stops before the run and writes none. |
 | Unknown top-level keys, unknown steps, unknown attribute options (also the removed `blocks`) | ignored | warning `M0003` naming the YAML key; ignored | same behaviour, said aloud |
 | Not expressible (`M0034`: an empty template, an `avoid_otp` range not around the hit; `M0024`/`M0025`: Python expressions without a typed form) | accepted | one error at the YAML key | error |
-| A count column (`kmer_count`) where a candidate had no value (a window with `N`) | pandas keeps the column as floats (`5.0`), also after the filters removed that candidate | the same when the compiler measured the column before the candidate was removed; a column the optimised plan measures only after a filter removed the candidate never sees it and is written as integers (`4`) | difference in one protocol (`kmer_n_filtered`, column `k12`): the value is equal, the text is not |
-| `summary.json` clock fields, XLSX, HTML report, raw table | written | not written | difference (section 3) |
+| A count column (`kmer_count`) where a candidate had no value (a window with `N`) | pandas keeps the column as floats (`5.0`), also after the filters removed that candidate | the same, also for a column the optimised plan measures after that candidate was removed (section 3, cell formats) | **implemented** (`kmer_n_filtered`) |
+| `summary.json` clock fields, `uprobe_version`, `inputs.genome_source`; XLSX (final and raw); HTML report; the raw table saved unasked when no candidate passes | written | not written | difference (section 3) |
+| `summary.json` `off_targets` counts | over all candidates | over the candidates that reached the measurement in the optimised plan (`candidates_measured`); equal with `--no-opt` | difference, documented (`summary.md` 4) |
 
 ## 6. Tests
 
 | What | Where |
 |---|---|
-| 409 YAML protocols through the front end, both profiles, against Python | `crates/upl-exec/tests/{differential,reference,align}.rs` (UPL profile: the existing comparisons; `uprobe` profile: byte comparison) |
-| 25 YAML mistakes with snapshots at YAML positions | `crates/uprobe-cli/tests/yaml.rs`, `tests/yaml_cases/`, `tests/yaml_snapshots/` |
+| 415 YAML protocols through the front end, both profiles, against Python | `crates/upl-exec/tests/{differential,reference,align}.rs` (UPL profile: the existing comparisons; `uprobe` profile: byte comparison) |
+| 24 YAML mistakes with snapshots at YAML positions | `crates/uprobe-cli/tests/yaml.rs`, `tests/yaml_cases/`, `tests/yaml_snapshots/` |
+| The raw table (`--raw`) of 8 protocols against the raw TSV of U-Probe (`tools/gen_raw_golden.py`) | `crates/upl-exec/tests/differential.rs`, `tests/raw_golden/` |
+| `summary.json`: `inputs.hybridization*` and `warnings` equal to U-Probe's, provisional `probe_index` | `crates/uprobe-cli/tests/yaml.rs` |
+| The rules of U-Probe YAML in the checker (`check_dialect`) | `crates/upl-check/tests/negative.rs` |
 | Format detection, `--show-upl`, `--notes`, the flags of `uprobe run`, profiles, `--python-names`, `./genomes.yaml` | `crates/uprobe-cli/tests/yaml.rs` |
 | The shipped templates and `tests/data` check cleanly | `crates/uprobe-cli/tests/yaml.rs` (table below) |
 

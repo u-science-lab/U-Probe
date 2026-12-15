@@ -7,7 +7,9 @@ use crate::yaml::{self, Node, Val};
 use crate::{MDiag, Migration, Options, Severity};
 use std::collections::{HashMap, HashSet};
 
-pub(crate) const REQUIRED_KEYS: &[&str] = &["genome", "targets", "extracts", "encoding", "probes"];
+/// `genome` is required only when the protocol reads a genome (gene or region targets, an
+/// attribute that searches one): the checker reports that (`E0517`), as U-Probe does since #58.
+pub(crate) const REQUIRED_KEYS: &[&str] = &["targets", "extracts", "encoding", "probes"];
 const OPTIONAL_KEYS: &[&str] = &[
     "name",
     "description",
@@ -445,7 +447,7 @@ impl<'a> Mig<'a> {
         }
         for (key, k, _) in root.entries() {
             let key = key.as_str();
-            if REQUIRED_KEYS.contains(&key) || OPTIONAL_KEYS.contains(&key) {
+            if key == "genome" || REQUIRED_KEYS.contains(&key) || OPTIONAL_KEYS.contains(&key) {
                 continue;
             }
             self.warn(
@@ -508,7 +510,9 @@ impl<'a> Mig<'a> {
             Some(d) => format!("protocol {name} {}", quote(&d)),
             None => format!("protocol {name}"),
         };
-        let genome = root.get("genome").unwrap();
+        let Some(genome) = root.get("genome") else {
+            return Ok(());
+        };
         let genome_name = genome.key_text();
         if genome_name.is_empty() || genome.as_map().is_some() || genome.as_seq().is_some() {
             return self.fatal(
@@ -2046,7 +2050,7 @@ pub fn migrate(yaml_text: &str, options: &Options) -> Migration {
             return fail(diags);
         }
     };
-    let analysis = upl_check::analyze(&formatted);
+    let analysis = upl_check::analyze_dialect(&formatted, options.uprobe);
     if analysis.has_errors() {
         for d in analysis.diagnostics.iter().filter(|d| d.is_error()).take(5) {
             let line = formatted[..d.span.start.min(formatted.len())]

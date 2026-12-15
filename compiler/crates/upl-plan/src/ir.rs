@@ -303,6 +303,12 @@ pub enum IntExpr {
     Param(ParamId),
     /// The unit number; only inside `Finalize`.
     Index,
+    /// The provisional number of a candidate: its 1-based number within its target in
+    /// extraction order, known from `Extract` on. Only in plans of U-Probe YAML protocols
+    /// (`plan.md`, "Provisional index"): where 0.7.0 filters or sorts on an attribute of a
+    /// part that reads `probe_index`, the shadow columns those steps read use it in place
+    /// of `index`.
+    Candidate,
     Add(Box<IntExpr>, Box<IntExpr>),
     Neg(Box<IntExpr>),
     /// Element `index` (1-based) of an `int` list parameter.
@@ -351,6 +357,7 @@ impl IntExpr {
     pub fn reads_index(&self) -> bool {
         match self {
             IntExpr::Index => true,
+            IntExpr::Candidate => false,
             IntExpr::Add(a, b) => a.reads_index() || b.reads_index(),
             IntExpr::Neg(a) => a.reads_index(),
             IntExpr::Cycle { k, .. } => k.reads_index(),
@@ -369,7 +376,7 @@ impl IntExpr {
                 out.push(*list);
                 k.params(out);
             }
-            IntExpr::Const(_) | IntExpr::Index => {}
+            IntExpr::Const(_) | IntExpr::Index | IntExpr::Candidate => {}
         }
     }
 }

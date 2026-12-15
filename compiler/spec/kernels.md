@@ -44,29 +44,49 @@ under the whole grid of the fields the method reads.
 | formamide | 0, 10, 30, 50 % |
 
 Result of `cargo test -p upl-seq` (macOS arm64, rustc 1.94). Integers, booleans and sequences
-are compared for equality; floating-point values by absolute error. Every float kernel is
-asserted within the bound in the last column, all of them below the required 1e-6.
+are compared for equality, and so are floating-point values: every float kernel is asserted
+**bit-identical** to the value U-Probe computed (`to_bits` equality, not a tolerance).
 
-| Kernel | Cases | Largest absolute error | Asserted |
+| Kernel | Cases | Result | libm functions called |
 |---|---|---|---|
-| `rc` (0.7.0 form and UPL form), `length`, `self_match` | 2,540 each | exact | equality |
-| `reverse` / `concat` / slice | 2,441 / 2,356 / 7,320 | exact | equality |
-| `gc` | 2,539 (+ the empty sequence) | 0 | 1e-12 |
-| `base_fraction` | 4,982 | 0 | 1e-12 |
-| `max_homopolymer` / `max_window_count` | 5,161 / 5,097 | exact | equality |
-| `matches` | 99,021 (39 patterns x 2,539 sequences) | exact | equality |
-| `spread` | 1,646 | 0 | 1e-12 |
-| `rna_dna_dg37` | 7,521 | 0 | 1e-12 |
-| `tm` `primer3` | 24,112 | 1.14e-13 C | 1e-9 |
-| `tm` `multi_padlock_design` | 14,960 | 0 | 1e-9 |
-| `tm` `merfish_design` | 10,560 | 0 | 1e-9 |
-| `tm` `oligominer` | 11,760 | 0 | 1e-9 |
+| `rc` (0.7.0 form and UPL form), `length`, `self_match` | 2,540 each | exact | - |
+| `reverse` / `concat` / slice | 2,441 / 2,356 / 7,320 | exact | - |
+| `gc` | 2,539 (+ the empty sequence) | bit-identical | none |
+| `base_fraction` | 4,982 | bit-identical | none |
+| `max_homopolymer` / `max_window_count` | 5,161 / 5,097 | exact | - |
+| `matches` | 99,021 (39 patterns x 2,539 sequences) | exact | - |
+| `spread` | 1,646 | bit-identical | none |
+| `rna_dna_dg37` | 7,521 | bit-identical | `log` |
+| `tm` `primer3` | 24,560 | bit-identical | `log`; `log10` above 60 nt |
+| `tm` `multi_padlock_design` | 14,960 | bit-identical | `log`, `log10` |
+| `tm` `merfish_design` | 10,560 | bit-identical | `log` |
+| `tm` `oligominer` | 11,760 | bit-identical | `log` |
 
-The three formula methods and `rna_dna_dg37` repeat Python's operations in the same order and
-are bit-identical here. `primer3` is compared with compiled C (`oligotm.c`), where the compiler
-may fuse a multiplication and an addition; the difference seen is one or two units in the last
-place. The asserted 1e-9 leaves room for a platform whose `log`/`log10` differ in the last
-place from the one the golden files were made on.
+The Tm cases cross sodium, magnesium, dNTP, probe concentration and formamide (the grid above
+and continuous random conditions). DMSO is not a case: `cal_temp` always passes
+`dmso_conc=0`, and `Tm - 0 * dmso_fact` is `Tm` exactly.
+
+Every kernel performs the IEEE 754 operations of the Python path in the same order, and
+`sqrt` is correctly rounded on every platform. What IEEE 754 does not fix is libm: `log`
+(natural logarithm) and `log10`. Python (`math.log`, `math.log10`, and the C code of
+primer3) and Rust (`f64::ln`, `f64::log10`) both call the platform libm, so on one machine
+the two sides agree; the golden files, however, were written on macOS arm64. On that
+platform the test asserts bit equality for every kernel. On another platform bit equality is
+asserted for the kernels that call no libm function, and the five that call `log` / `log10`
+are allowed 16 units in the last place against the golden files (`LIBM_ULPS` in
+`tests/golden.rs`): one unit in the last place of a logarithm reaches the Tm through a
+division and the subtraction of 273.15.
+
+`primer3` is compiled C (`oligotm.c`). primer3-py's arm64 wheels are built with
+floating-point contraction (the C default `-ffp-contract=on`), so each `a + b * c` of the
+formula is one fused multiply-add: `dS + 0.368 (N-1) ln(salt)`, `dS + 1.987 ln(C/4e9)` and
+`Tm + (0.453 GC/N - 2.88) [formamide]`; in the GC% formula above 60 nt the formamide term,
+`16.6 log10(salt)` and `41 (GC/N)`. The kernel calls `mul_add` at exactly these places (found
+by trying all combinations against 40,000 primer3-py results: only all-fused matches every
+one). Without them 111 of the 409 tables differed in the last digit of a Tm (up to 1.1e-13 C;
+most visibly with formamide, where the third fused term is not zero). A primer3-py build
+without FMA instructions (x86-64 baseline) rounds twice at those places and can differ from
+this kernel in the last digit.
 
 ## 2. Sequence operations
 

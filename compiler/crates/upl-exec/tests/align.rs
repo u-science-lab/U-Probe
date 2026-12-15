@@ -979,17 +979,7 @@ fn indexes_are_checked_and_recorded() {
 
 /// Protocols whose `uprobe` table is not the table of U-Probe: (name, a text the difference
 /// or the error contains). `compiler/spec/yaml.md` explains each.
-const STRICT_EXPECTED: &[(&str, &str)] = &[
-    // pandas keeps a count column as floats (`4.0`) once a candidate had no value, also
-    // when the filters removed that candidate. The compiler does the same for a column it
-    // measured before the candidate was removed (`kmers` here); `k12` is measured after
-    // the filter on `kmers` (pass `filters`), never sees the candidate, and is written as
-    // integers (yaml.md 5).
-    (
-        "kmer_n_filtered",
-        "column `k12`, row 1: U-Probe `4.0`, compiler `4`",
-    ),
-];
+const STRICT_EXPECTED: &[(&str, &str)] = &[];
 
 /// YAML mode: every protocol through the front end with the `uprobe` profile; the table
 /// equals the golden TSV of U-Probe byte for byte, or but for last digits of floats.

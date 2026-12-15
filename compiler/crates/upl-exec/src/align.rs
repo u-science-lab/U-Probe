@@ -1661,6 +1661,43 @@ impl Context {
         Ok(())
     }
 
+    /// Before the first candidate is removed: the `kmer_count` columns not measured yet in
+    /// which a present candidate has no value (a k-mer with `N`). 0.7.0 measures every
+    /// attribute on every candidate before its filters, so pandas holds such a column as
+    /// floats whichever rows survive; the `uprobe` profile writes it so
+    /// (`Table::undefined_seen`).
+    pub fn note_undefined_counts(plan: &Plan, table: &mut Table) {
+        let mut pending: Vec<&Measure> = Vec::new();
+        for n in &plan.nodes {
+            match &n.op {
+                Op::Measure(m) => pending.push(m),
+                Op::Finalize(f) => pending.extend(f.measures.iter()),
+                _ => {}
+            }
+        }
+        for m in pending {
+            if m.function != "kmer_count"
+                || table.cols[m.out].is_some()
+                || table.undefined_seen.contains(&m.out)
+            {
+                continue;
+            }
+            let Some(Kind::Jellyfish { k, .. }) = kind_of(m) else {
+                continue;
+            };
+            let k = k as usize;
+            let Ok(cells) = Self::seqs(plan, table, arg(&m.args, "s")) else {
+                continue;
+            };
+            let undefined = cells.iter().any(|s| {
+                upl_align::search::valid_kmers(s, k) != (s.len() + 1).saturating_sub(k) as u64
+            });
+            if undefined {
+                table.undefined_seen.push(m.out);
+            }
+        }
+    }
+
     fn kmer_count(&mut self, plan: &Plan, table: &mut Table, m: &Measure) -> Result<(), RunError> {
         let Some(Kind::Jellyfish { k, canonical }) = kind_of(m) else {
             unreachable!("kmer_count has a k-mer index");

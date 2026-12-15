@@ -176,6 +176,10 @@ fn p3_divalent_to_monovalent(divalent: f64, dntp: f64) -> Option<f64> {
 /// - More than [`PRIMER3_MAX_NN_LENGTH`] nt: `81.5 + 16.6 log10[Na+] + 41 GC - 600 / N` plus
 ///   the formamide term, without the probe concentration.
 /// - Otherwise SantaLucia 1998 nearest neighbours with the SantaLucia salt correction.
+///
+/// Bit-identical to primer3-py 2.4.0 on arm64 (macOS and Linux wheels built by clang/gcc with
+/// floating-point contraction): the same IEEE operations in the same order, including the
+/// fused multiply-adds. `ln` and `log10` come from the platform libm, as in Python.
 pub fn tm_primer3(seq: &[u8], conditions: &Conditions) -> f64 {
     let Some(upper) = clean_dna(seq) else {
         return f64::NAN;
@@ -195,12 +199,12 @@ pub fn tm_primer3(seq: &[u8], conditions: &Conditions) -> f64 {
     let len = n as f64;
 
     if n > PRIMER3_MAX_NN_LENGTH {
-        // long_seq_tm; dmso_conc * dmso_fact is 0.
-        return 81.5
-            + (0.453 * gc_count / len - 2.88) * formamide
-            + 16.6 * (salt / 1000.0).log10()
-            + 41.0 * (gc_count / len)
-            - 600.0 / len;
+        // long_seq_tm; dmso_conc * dmso_fact is 0. Every `a + b * c` is one fused
+        // multiply-add, as in the reference build (see `tm_primer3`).
+        let tm = (0.453 * gc_count / len - 2.88).mul_add(formamide, 81.5);
+        let tm = 16.6_f64.mul_add((salt / 1000.0).log10(), tm);
+        let tm = 41.0_f64.mul_add(gc_count / len, tm);
+        return tm - 600.0 / len;
     }
     if n < 2 {
         return PRIMER3_ERROR_TM;
@@ -226,18 +230,20 @@ pub fn tm_primer3(seq: &[u8], conditions: &Conditions) -> f64 {
     }
     let delta_h = f64::from(dh) * -100.0;
     let mut delta_s = f64::from(ds) * -0.1;
-    delta_s += 0.368 * (len - 1.0) * (salt / 1000.0).ln();
+    // The three `a + b * c` below are fused multiply-adds (one rounding instead of two):
+    // primer3-py's arm64 build of `oligotm.c` is compiled with C's default
+    // `-ffp-contract=on`, which contracts exactly these expressions.
+    delta_s = (0.368 * (len - 1.0)).mul_add((salt / 1000.0).ln(), delta_s);
     // Equation A for a self-complementary oligo, B otherwise.
     let divisor = if symmetric {
         1_000_000_000.0
     } else {
         4_000_000_000.0
     };
-    let mut tm = delta_h / (delta_s + 1.987 * (conditions.probe_nm / divisor).ln()) - T_KELVIN;
+    let tm = delta_h / 1.987_f64.mul_add((conditions.probe_nm / divisor).ln(), delta_s) - T_KELVIN;
     // GC is counted only when there is formamide; without, the term is 0 either way.
     let gc_count = if formamide != 0.0 { gc_count } else { 0.0 };
-    tm += (0.453 * gc_count / len - 2.88) * formamide;
-    tm
+    (0.453 * gc_count / len - 2.88).mul_add(formamide, tm)
 }
 
 // ---------------------------------------------------------------------------------------------

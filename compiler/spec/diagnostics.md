@@ -261,6 +261,7 @@ Warnings do not fail `check` (exit code 0) and do not prevent `explain`.
 | `W0008` | `strand: both` or `antisense` on a sense sequence | `strand: both` on a sense sequence counts sites that a probe for it cannot bind | `sense` |
 | `W0009` | concentration with an implausible unit | `sodium: 390 nM` is outside the plausible range (1 mM to 5 M); did you mean `390 mM`? | `390 mM` |
 | `W0010` | plugin declared but never called | plugin `lab` is declared but none of its functions is called; the declaration still has to match the installed plugin |  |
+| `W0011` | difference of attributes of different kinds (YAML protocols) | `tm_left` is a temperature and `gc_left` a float: their difference subtracts quantities of different kinds and units | YAML input with the `uprobe` profile only (U-Probe computes it and warns); in UPL the same `spread` is `E0514` |
 
 `W0001` is not reported for a numeric measurement when `summary` or its `columns:` is left
 out: the default `columns` lists it. A `conditions` declaration that no measurement names is
@@ -379,7 +380,7 @@ behaviours that UPL does not reproduce") that the code covers.
 | `M0011` | warning | a sort key or summary attribute names a column that does not exist: U-Probe skips it silently, the other sort keys keep their own direction; it is left out. Also a filter comparison on `target_start` / `target_end` when every target is a literal sequence, which U-Probe leaves out with a warning. A filter on any other column that does not exist stops U-Probe: `M0002` | 1, 10 |
 | `M0012` | error | an expression fails at run time in 0.7.0, which then builds an empty probe: a missing `encoding` key or row, a list index out of range, a remainder by zero | 11 |
 | `M0013` | note / error | an `encoding` value that a typed table cannot hold (a label, a mapping, values of different types or list lengths, a key that some target lacks): dropped with a note when no expression reads it, an error when one does | 12 |
-| `M0014` | warning | a filter, sort key or `cross_hybridization` sequence depends on `probe_index`: 0.7.0 reads it under extraction-order numbering, UPL cannot read it before selection; it is left out | 13 |
+| `M0014` | warning | a filter, sort key or `cross_hybridization` sequence depends on `probe_index`: 0.7.0 reads it under extraction-order numbering, UPL cannot read it before selection; it is left out. YAML input with the `uprobe` profile: a filter, sequence filter or sort key is kept and applied to provisional values as in 0.7.0, and the warning says so (`yaml.md` 5); only a `cross_hybridization` sequence is still left out | 13 |
 | `M0015` | note | `source: exon` is written `cds` (the same windows in 0.7.0) | 14 |
 | `M0016` | note | an option that 0.7.0 ignores for this source is dropped (`transcripts` with `source: genome`, `masked` with gene targets, the source of a protocol whose targets are all literal sequences) | 15 |
 | `M0017` | note | `gene_expression` applies to every `mapped_genes` implicitly; `expression: SAMPLE` is written on each | 16 |

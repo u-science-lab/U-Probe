@@ -20,7 +20,7 @@ Every protocol is run as
 
     uprobe run -p corpus/NAME.yaml -g TMP/genomes.yaml -o TMP/out/NAME --threads 1
 
-in an empty working directory of its own (0.7.0 creates `.uprobe-tmp-*` in the working directory).
+(the `ng_*` protocols, which have no `genome:` key, without `-g`) in an empty working directory of its own (0.7.0 creates `.uprobe-tmp-*` in the working directory).
 Exit status: 0 probes designed, 1 the run failed, 3 the run finished without any probe.
 
 The genome entry.  0.7.0 needs `genome: NAME` in the protocol and, in genomes.yaml, an entry NAME
@@ -991,10 +991,28 @@ def performance():
          summary={'report_name': '', 'attributes': ['gc', 'tm_left', 'tm_right', 'tm_gap']})
 
 
+def no_genome():
+    """Protocols without a `genome:` key, run without `-g`: since #58 U-Probe needs no genome entry when
+    every target is a literal sequence and no attribute searches a genome. Each is an existing case
+    without the key, so the two tables must be equal as well."""
+    for name, source, note in (
+            ('ng_gc_filter', 'm_gc_filter', 'gc_content and a range filter'),
+            ('ng_tm_conditions', 'tm_temperature_only', 'Tm under protocol hybridization conditions'),
+            ('ng_layout_two_probes', 'm_difference_mixed_types', 'layout parts, two probes, difference, tm_diff'),
+            ('ng_probe_index', 'pi_filters_overlap', 'probe_index readouts, filters, remove_overlap'),
+            ('ng_source_genome', 'w_source_genome', 'source: genome with literal targets'),
+            ('ng_unknown_column', 'f_unknown_column', 'a run U-Probe stops at post_process (exit 1)')):
+        assert name not in CASES, name
+        protocol = copy.deepcopy(CASES[source][0])
+        protocol['name'] = name
+        del protocol['genome']
+        CASES[name] = (protocol, f'no genome entry and no -g ({source} without `genome:`): {note}')
+
+
 def build_cases():
     CASES.clear()
     for group in (measures, tm_methods, sampling, layouts_and_probes, probe_index, filters, selection, homogeneity,
-                  sorts, panels_and_combinations, repeats, edges, from_tests_data, performance):
+                  sorts, panels_and_combinations, repeats, edges, from_tests_data, performance, no_genome):
         group()
 
 
@@ -1028,6 +1046,8 @@ def run_reference(name, genomes, work, check):
     cwd.mkdir(parents=True)
     command = [str(Path(sys.executable).parent / 'uprobe'), 'run', '-p', str(CORPUS / f'{name}.yaml'),
                '-g', str(genomes), '-o', str(out), '--threads', '1']
+    if 'genome' not in CASES[name][0]:  # the `ng_*` cases: no genome entry, no registry
+        del command[command.index('-g'):command.index('-g') + 2]
     started = time.perf_counter()
     done = subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=RUN_TIMEOUT)
     seconds = round(time.perf_counter() - started, 3)

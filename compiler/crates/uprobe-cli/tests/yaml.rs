@@ -46,7 +46,6 @@ const CHECK_CASES: &[&str] = &[
     "bad_filter_expression",
     "bad_layout",
     "bad_source",
-    "base_fraction_mixed",
     "blocks",
     "difference_mixed",
     "encoding_missing_key",
@@ -133,7 +132,10 @@ fn yaml_mistakes_are_reported_at_yaml_positions() {
             ran.code, ran.stdout
         );
         // The position is in the YAML file, and the generated UPL never shows.
-        if !matches!(*name, "blocks" | "unknown_step" | "unknown_top_key") {
+        if !matches!(
+            *name,
+            "blocks" | "unknown_step" | "unknown_top_key" | "difference_mixed"
+        ) {
             assert_eq!(ran.code, 1, "{name}: {shown}");
         }
         assert!(shown.contains(&format!("--> {file}")), "{name}: {shown}");
@@ -263,9 +265,33 @@ fn run_takes_the_flags_of_uprobe_run_and_writes_its_table() {
         ],
     );
     assert_eq!(ran.code, 0, "{}", ran.stderr);
-    assert!(ran.stderr.contains("warning: --raw"));
+    // `--raw`: the candidates before post-processing, as U-Probe writes them.
+    assert_eq!(
+        std::fs::read_to_string(dir.join("out/edge_mixed_case_raw.tsv")).unwrap(),
+        std::fs::read_to_string(here().join("../upl-exec/tests/raw_golden/edge_mixed_case.tsv"))
+            .unwrap()
+    );
     let summary: serde_json::Value = serde_json::from_str(&ran.stdout).unwrap();
     assert_eq!(summary["status"], "ok");
+    assert_eq!(
+        summary["output_files"]["raw_tsv"],
+        "edge_mixed_case_raw.tsv"
+    );
+    // The fields `uprobe run` reads from the protocol file, as in its summary.json.
+    let reference: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(
+            here().join("../upl-exec/tests/golden/edge_mixed_case/summary.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    for field in ["hybridization", "hybridization_conditions"] {
+        assert_eq!(
+            summary["inputs"][field], reference["inputs"][field],
+            "{field}"
+        );
+    }
+    assert_eq!(summary["warnings"], reference["warnings"]);
     let table = std::fs::read_to_string(dir.join("out/edge_mixed_case_probes.tsv")).unwrap();
     assert_eq!(
         table, golden,
@@ -426,4 +452,42 @@ fn shipped_templates_and_test_protocols_check_cleanly() {
     }
     println!("{table}");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// A filter and a sort key on an attribute of a part that reads `probe_index`: the table and
+/// the warning of `uprobe run` (provisional numbering), and no genome entry is needed.
+#[test]
+fn provisional_probe_index_values_are_used_and_reported_as_by_uprobe_run() {
+    let dir = scratch("provisional");
+    for name in [
+        "pi_attribute_on_indexed_part",
+        "pi_sort_on_indexed_part",
+        "ng_probe_index",
+    ] {
+        let golden = here().join("../upl-exec/tests/golden").join(name);
+        let file = format!("{name}.yaml");
+        std::fs::copy(
+            here().join(format!("../upl-exec/tests/corpus/{file}")),
+            dir.join(&file),
+        )
+        .unwrap();
+        let ran = run_in(&dir, &["run", "-p", &file, "-o", name, "--json"]);
+        assert_eq!(ran.code, 0, "{}", ran.stderr);
+        assert_eq!(
+            std::fs::read_to_string(dir.join(name).join(format!("{name}_probes.tsv"))).unwrap(),
+            std::fs::read_to_string(golden.join("probes.tsv")).unwrap()
+        );
+        let summary: serde_json::Value = serde_json::from_str(&ran.stdout).unwrap();
+        let reference: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(golden.join("summary.json")).unwrap())
+                .unwrap();
+        assert_eq!(summary["warnings"], reference["warnings"], "{name}");
+        assert_eq!(
+            summary["inputs"]["hybridization_conditions"],
+            reference["inputs"]["hybridization_conditions"]
+        );
+        if name.starts_with("pi_") {
+            assert!(ran.stderr.contains("warning[M0014]"), "{}", ran.stderr);
+        }
+    }
 }

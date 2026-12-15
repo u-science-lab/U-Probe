@@ -273,7 +273,7 @@ impl<'a> Verifier<'a> {
                     self.err("index", "`index` is read outside `Finalize`");
                 }
             }
-            IntExpr::Const(_) => {}
+            IntExpr::Const(_) | IntExpr::Candidate => {}
         }
     }
 

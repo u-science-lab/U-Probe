@@ -188,6 +188,11 @@ pub struct Options<'a> {
     pub threads: usize,
     /// Where the back-end programs are (`UPL_TOOLS_DIR`, then `PATH`, when `None`).
     pub tools_dir: Option<&'a Path>,
+    /// The raw table of `uprobe run --raw`: every candidate with every attribute and no
+    /// `require` or select step applied; oligos that read `index` are built with the
+    /// provisional number of the candidate (its number within its target in extraction
+    /// order), as 0.7.0 builds them before post-processing.
+    pub raw: bool,
 }
 
 /// One row-removing or reordering step, for `summary.json`.
@@ -468,9 +473,18 @@ impl Run<'_> {
             _ => Vec::new(),
         };
         let mut tsv = None;
+        let mut counts_noted = false;
         for step in plan.schedule() {
             let before = self.table.rows();
-            match plan.action(&step) {
+            let action = plan.action(&step);
+            if !counts_noted
+                && self.align.is_some()
+                && matches!(action, Action::Filter(_) | Action::Select(_))
+            {
+                counts_noted = true;
+                align::Context::note_undefined_counts(plan, &mut self.table);
+            }
+            match action {
                 Action::Extract(x) => {
                     self.doing = "extract".into();
                     self.table = eval::extract(plan, x, self.bound)?;
@@ -516,6 +530,9 @@ impl Run<'_> {
                     } else {
                         eval::measure(plan, &mut self.table, m)?;
                     }
+                }
+                Action::Filter(_) | Action::Select(_) if self.options.raw => {
+                    self.doing = "skipped (raw table)".into();
                 }
                 Action::Filter(f) => {
                     self.doing = "filter".into();
@@ -602,7 +619,11 @@ impl Run<'_> {
                 }
                 Action::AssignIndex(column) => {
                     self.doing = "number the units".into();
-                    let index = select::assign_index(plan, &self.table);
+                    let index = if self.options.raw {
+                        self.table.candidate.iter().map(|c| Some(*c)).collect()
+                    } else {
+                        select::assign_index(plan, &self.table)
+                    };
                     self.table.cols[column] = Some(table::Cells::Int(index));
                 }
                 Action::Emit(e) => {

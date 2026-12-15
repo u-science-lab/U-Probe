@@ -37,7 +37,7 @@ pub fn int_value(e: &IntExpr, target: &Target) -> Option<i64> {
     Some(match e {
         IntExpr::Const(v) => *v,
         IntExpr::Param(p) => target.values.get(*p)?.int()?,
-        IntExpr::Index => return None,
+        IntExpr::Index | IntExpr::Candidate => return None,
         IntExpr::Add(a, b) => int_value(a, target)?.checked_add(int_value(b, target)?)?,
         IntExpr::Neg(a) => int_value(a, target)?.checked_neg()?,
         IntExpr::Element { list, index } => target
@@ -160,6 +160,12 @@ struct Lowerer<'a> {
     /// Every build in creation order, with whether it is index-dependent.
     builds: Vec<Build>,
     measures: Vec<Measure>,
+    /// Lowering a `require` or a select step: an index-dependent name read there (only a
+    /// protocol checked with the rules of U-Probe YAML has one) is lowered a second time as
+    /// an index-free shadow column that reads `IntExpr::Candidate` for `index`.
+    provisional: bool,
+    shadow_seqs: Vec<Option<ColumnId>>,
+    shadow_measures: Vec<Option<ColumnId>>,
 }
 
 /// Lowers a checked protocol to the unoptimised plan.
@@ -203,6 +209,9 @@ pub fn lower(p: &Protocol) -> Res<Plan> {
         part_cols: Vec::new(),
         builds: Vec::new(),
         measures: Vec::new(),
+        provisional: false,
+        shadow_seqs: vec![None; p.sequences.len()],
+        shadow_measures: vec![None; p.measures.len()],
     };
     lw.run()?;
     Ok(lw.plan)
@@ -258,6 +267,7 @@ impl Lowerer<'_> {
                 self.measure(i)?;
             }
         }
+        self.provisional = true;
         let filter = self.filter()?;
         let steps = match &p.select {
             Some(steps) => steps
@@ -266,6 +276,7 @@ impl Lowerer<'_> {
                 .collect::<Res<Vec<_>>>()?,
             None => Vec::new(),
         };
+        self.provisional = false;
         let index = self.column("index", Type::Int, Origin::Index, true, Vec::new());
         let emit = self.emit(index, &steps)?;
 
@@ -436,6 +447,7 @@ impl Lowerer<'_> {
         Ok(match &e.kind {
             ExprKind::Int(v, _) => IntExpr::Const(*v),
             ExprKind::Cell { table, column, .. } => IntExpr::Param(self.param(*table, *column)?),
+            ExprKind::Index if self.provisional => IntExpr::Candidate,
             ExprKind::Index => IntExpr::Index,
             ExprKind::Neg(a) => IntExpr::Neg(Box::new(self.int_expr(a)?)),
             ExprKind::Add(a, b) => {
@@ -471,10 +483,7 @@ impl Lowerer<'_> {
             ExprKind::Ref {
                 decl: DeclRef::Sequence(i),
                 name,
-            } => SeqExpr::Column(
-                self.seq_cols[*i]
-                    .ok_or_else(|| LowerError(format!("`{name}` is read before it is declared")))?,
-            ),
+            } => SeqExpr::Column(self.seq_col(*i, name)?),
             ExprKind::Site => SeqExpr::Column(self.site),
             ExprKind::SitePart(i, _) => SeqExpr::Column(self.part_cols[*i]),
             ExprKind::Cell { table, column, .. } => SeqExpr::Param(self.param(*table, *column)?),
@@ -544,10 +553,40 @@ impl Lowerer<'_> {
         Ok(out)
     }
 
+    /// The column of sequence `i` for the reader being lowered: its shadow when a `require`
+    /// or a select step reads an index-dependent sequence.
+    fn seq_col(&mut self, i: usize, name: &str) -> Res<ColumnId> {
+        if self.provisional && self.p.sequences[i].index_dependent {
+            if self.shadow_seqs[i].is_none() {
+                self.sequence(i)?;
+            }
+            return Ok(self.shadow_seqs[i].expect("shadow built"));
+        }
+        self.seq_cols[i]
+            .ok_or_else(|| LowerError(format!("`{name}` is read before it is declared")))
+    }
+
+    fn measure_col(&mut self, i: usize, name: &str) -> Res<ColumnId> {
+        if self.provisional && self.p.measures[i].index_dependent {
+            if self.shadow_measures[i].is_none() {
+                self.measure(i)?;
+            }
+            return Ok(self.shadow_measures[i].expect("shadow measured"));
+        }
+        self.measure_cols[i]
+            .ok_or_else(|| LowerError(format!("`{name}` is read before it is declared")))
+    }
+
     fn sequence(&mut self, i: usize) -> Res<()> {
         let p = self.p;
         let s = &p.sequences[i];
         let expr = self.seq_expr(&s.expr)?;
+        if self.provisional && s.index_dependent {
+            let name = format!("{} (provisional)", s.name);
+            let out = self.build(name, Origin::Temp, expr, false, s.len, &s.from)?;
+            self.shadow_seqs[i] = Some(out);
+            return Ok(());
+        }
         let origin = if s.oligo { Origin::Oligo } else { Origin::Part };
         let out = self.build(
             s.name.clone(),
@@ -565,6 +604,14 @@ impl Lowerer<'_> {
     fn seq_column(&mut self, e: &hir::Expr) -> Res<ColumnId> {
         match self.seq_expr(e)? {
             SeqExpr::Column(c) => Ok(c),
+            expr if self.provisional && e.index_dependent => self.build(
+                format!("{} (provisional)", e.text()),
+                Origin::Temp,
+                expr,
+                false,
+                e.len,
+                &[],
+            ),
             expr => self.build(e.text(), Origin::Temp, expr, e.index_dependent, e.len, &[]),
         }
     }
@@ -584,12 +631,8 @@ impl Lowerer<'_> {
         let p = self.p;
         Ok(match &e.kind {
             ExprKind::Ref { decl, name } => match *decl {
-                DeclRef::Measure(i) => Value::Column(self.measure_cols[i].ok_or_else(|| {
-                    LowerError(format!("`{name}` is read before it is declared"))
-                })?),
-                DeclRef::Sequence(i) => Value::Column(self.seq_cols[i].ok_or_else(|| {
-                    LowerError(format!("`{name}` is read before it is declared"))
-                })?),
+                DeclRef::Measure(i) => Value::Column(self.measure_col(i, name)?),
+                DeclRef::Sequence(i) => Value::Column(self.seq_col(i, name)?),
                 DeclRef::Conditions(i) => self.record("conditions", &p.conditions[i])?,
                 DeclRef::Sample(i) => self.record("sample", &p.samples[i])?,
                 DeclRef::Table(_) => return unsupported(format!("table `{name}` as a value")),
@@ -638,8 +681,7 @@ impl Lowerer<'_> {
                 name,
                 descending,
             } => Value::SortKey {
-                column: self.measure_cols[*measure]
-                    .ok_or_else(|| LowerError(format!("`{name}` is read before it is declared")))?,
+                column: self.measure_col(*measure, name)?,
                 descending: *descending,
             },
             ValueKind::List(items) => Value::List(
@@ -653,8 +695,8 @@ impl Lowerer<'_> {
                 for (k, item) in entries {
                     let key = if measure_keys {
                         let i = self.p.measures.iter().position(|m| &m.name == k);
-                        match i.and_then(|i| self.measure_cols[i]) {
-                            Some(c) => Key::Column(c),
+                        match i {
+                            Some(i) => Key::Column(self.measure_col(i, k)?),
                             None => return unsupported(format!("the map key `{k}`")),
                         }
                     } else {
@@ -730,14 +772,25 @@ impl Lowerer<'_> {
         let c = &m.call;
         let args = self.args(c)?;
         let ty = scalar_type(&m.ty)?;
+        let shadow = self.provisional && m.index_dependent;
+        let index_dependent = m.index_dependent && !shadow;
+        let column_name = if shadow {
+            format!("{} (provisional)", m.name)
+        } else {
+            m.name.clone()
+        };
         let out = self.column(
-            m.name.clone(),
+            column_name.clone(),
             ty,
             Origin::Measure,
-            m.index_dependent,
+            index_dependent,
             vec![],
         );
-        self.measure_cols[i] = Some(out);
+        if shadow {
+            self.shadow_measures[i] = Some(out);
+        } else {
+            self.measure_cols[i] = Some(out);
+        }
 
         let mut detail_names: Vec<&str> = Vec::new();
         if !c.is_external() && c.name == "mapped_genes" {
@@ -761,10 +814,10 @@ impl Lowerer<'_> {
             .into_iter()
             .map(|d| {
                 self.column(
-                    format!("{}.{d}", m.name),
+                    format!("{column_name}.{d}"),
                     Type::Text,
                     Origin::Detail { of: out },
-                    m.index_dependent,
+                    index_dependent,
                     vec![],
                 )
             })
@@ -821,10 +874,7 @@ impl Lowerer<'_> {
             ExprKind::Ref {
                 decl: DeclRef::Measure(i),
                 name,
-            } => Operand::Column(
-                self.measure_cols[*i]
-                    .ok_or_else(|| LowerError(format!("`{name}` is read before it is declared")))?,
-            ),
+            } => Operand::Column(self.measure_col(*i, name)?),
             ExprKind::Cell { table, column, .. } => Operand::Param(self.param(*table, *column)?),
             _ => match e.constant() {
                 Some(value) => Operand::Number {

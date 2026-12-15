@@ -120,6 +120,7 @@ codes! {
     STRAND_ON_SENSE = "W0008", "`strand: both` or `antisense` on a sense sequence";
     IMPLAUSIBLE_UNIT = "W0009", "concentration with an implausible unit";
     UNUSED_PLUGIN = "W0010", "plugin declared but never called";
+    MIXED_SPREAD = "W0011", "difference of attributes of different kinds (YAML protocols)";
 }
 
 /// Binding an `extern` block to an installed plugin (`uprobe-upl plugin check`, later `run`).

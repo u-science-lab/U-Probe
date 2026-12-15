@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "ng_source_genome",
+  "status": "ok",
+  "message": "53 probes designed for all 1 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T23:13:03-08:00",
+  "finished_at": "2026-12-14T23:13:03-08:00",
+  "duration_seconds": 0.012,
+  "inputs": {
+    "genome": null,
+    "extract_source": "genome",
+    "transcripts": null,
+    "target_length": 30,
+    "step": 4,
+    "requested_targets": [
+      "seq1"
+    ],
+    "valid_targets": [
+      "seq1"
+    ],
+    "invalid_targets": [],
+    "hybridization": null,
+    "hybridization_conditions": null,
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 1,
+    "valid_targets": 1,
+    "candidate_windows": 56,
+    "probes_constructed": 56,
+    "final_probes": 53,
+    "targets_with_probes": 1
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 56,
+      "after": 53,
+      "removed": 3
+    }
+  ],
+  "targets": {
+    "seq1": {
+      "candidate_windows": 56,
+      "probes_constructed": 56,
+      "after_stage": {
+        "Filters": 53
+      },
+      "final": 53,
+      "requested_probes": null,
+      "top_removal_stage": "Filters",
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 53,
+      "min": 0.2,
+      "median": 0.4667,
+      "max": 0.7667
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "ng_source_genome_20261214_231303.xlsx",
+    "raw_xlsx": null,
+    "tsv": "ng_source_genome_20261214_231303_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

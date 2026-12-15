@@ -207,6 +207,7 @@ impl Ctx<'_> {
                 .param(row, *p)
                 .int()
                 .ok_or_else(|| err("a per-target parameter is not an integer"))?,
+            IntExpr::Candidate => self.table.candidate[row],
             IntExpr::Index => self
                 .index
                 .and_then(|i| i[row])

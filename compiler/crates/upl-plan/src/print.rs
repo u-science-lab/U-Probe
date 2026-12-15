@@ -52,6 +52,7 @@ impl Plan {
             IntExpr::Const(v) => v.to_string(),
             IntExpr::Param(p) => self.par(*p).to_string(),
             IntExpr::Index => "index".into(),
+            IntExpr::Candidate => "candidate".into(),
             IntExpr::Add(a, b) => format!("{} + {}", self.int_text(a), self.int_text(b)),
             IntExpr::Neg(a) => match **a {
                 IntExpr::Add(..) => format!("-({})", self.int_text(a)),

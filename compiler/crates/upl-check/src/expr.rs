@@ -450,7 +450,12 @@ impl Checker<'_> {
                 let hi = self.expr(end, false);
                 self.coerce(&hi, &want, what);
                 self.number_cell(&hi, what);
-                self.reversed(&lo, &hi, v.span);
+                // U-Probe reads `[5, -5]` as "from the 5th base to the 5th from the end".
+                let from_each_end = self.python
+                    && matches!((lo.constant(), hi.constant()), (Some(a), Some(b)) if a > 0.0 && b < 0.0);
+                if !from_each_end {
+                    self.reversed(&lo, &hi, v.span);
+                }
                 Value {
                     span: v.span,
                     ty: Type::Range(Box::new(want)),
@@ -848,7 +853,8 @@ impl Checker<'_> {
             }
             d.index |= index_dependent;
         }
-        if index_dependent && self.ctx.pre_selection {
+        // U-Probe reads such a value under provisional numbering (`check_dialect`).
+        if index_dependent && self.ctx.pre_selection && !self.python {
             self.error(
                 codes::INDEX_DEPENDENT,
                 span,

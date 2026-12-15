@@ -146,6 +146,32 @@ The unoptimised plan follows `upl.md` sections 9-11 literally:
    build of U-Probe 0.7.0); the index-dependent ones are computed here for the first time;
 7. `emit`.
 
+### Provisional index (U-Probe YAML only)
+
+U-Probe lets a filter, a sequence filter or a sort key read an attribute of a part that
+reads `probe_index`; the value it sees is computed with a provisional number, the
+candidate's rank within its target in extraction order. UPL forbids the read (`E0506`). A
+protocol checked with the rules of U-Probe YAML (`upl_check::check_dialect`, used by the
+front end for YAML input with the `uprobe` profile) may contain it, and lowering gives it
+this meaning without a new node kind:
+
+- While a `require` or a select step is lowered, a read of an index-dependent sequence or
+  measurement is lowered a second time as a **shadow**: a column named `NAME (provisional)`,
+  not index-dependent, whose expression has `IntExpr::Candidate` wherever the original has
+  `IntExpr::Index`. Shadows of the sequences and measurements it reads are made the same way.
+- `IntExpr::Candidate` is the 1-based number of the candidate within its target in extraction
+  order. It is known from `Extract` on and is not changed by filters, so a shadow is an
+  ordinary index-free `Build` / `Measure` of the candidate stage: every pass and the verifier
+  treat it as such (`index` rule: only `IntExpr::Index` makes a column index-dependent).
+- `Finalize` is unchanged: it numbers the kept units and builds and measures the
+  index-dependent columns, which are the ones `Emit` writes. Shadows are never emitted.
+
+A plan lowered from UPL input has no shadow and no `IntExpr::Candidate`.
+
+The executor has one more mode for the `uprobe` profile, outside the plan: `Options::raw`
+(the raw table of `uprobe run --raw`) skips every `Filter` and `Select` and lets `Finalize`
+number each candidate with its candidate number.
+
 ## 4. Passes
 
 Each pass is a function `fn(Plan) -> Plan` in `upl_plan::passes`, switchable on its own. They

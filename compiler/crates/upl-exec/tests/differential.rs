@@ -88,6 +88,19 @@ const EXPECTED: &[(&str, Class, &str, &str)] = &[
         "M0002",
         "no column `no_such_column`",
     ),
+    // The same two protocols without a `genome:` key (`ng_*`: run without a registry).
+    (
+        "ng_layout_two_probes",
+        Class::Excluded,
+        "M0099/E0514",
+        "E0514",
+    ),
+    (
+        "ng_unknown_column",
+        Class::Excluded,
+        "M0002",
+        "no column `no_such_column`",
+    ),
     // A filter and a sort key on an attribute of a part that reads `probe_index`: U-Probe
     // evaluates them under extraction-order numbering and says so
     // (`provisional_probe_index_values`); UPL cannot read an index-dependent measurement
@@ -545,17 +558,9 @@ fn every_protocol_matches_u_probe_or_is_explained() {
 }
 
 /// Protocols whose `uprobe` table is not the table of U-Probe: (name, a text the difference
-/// or the error contains). `compiler/spec/yaml.md` explains each.
-const STRICT_EXPECTED: &[(&str, &str)] = &[
-    // Accepted unchecked by U-Probe, rejected by the checker (PB-12, PB-13; yaml.md 5).
-    ("m_base_fraction_mixed_positions", "E0208"),
-    ("m_difference_mixed_types", "E0514"),
-    // A filter or sort key on an attribute of a part that reads `probe_index`: U-Probe
-    // evaluates it under provisional numbering; the compiler leaves it out with a warning
-    // (M0014; yaml.md 5), so other probes are kept.
-    ("pi_sort_on_indexed_part", "column `probe_id`"),
-    ("pi_attribute_on_indexed_part", "column `probe_id`"),
-];
+/// or the error contains). None: `compiler/spec/yaml.md` 5 says how each former difference
+/// is reproduced.
+const STRICT_EXPECTED: &[(&str, &str)] = &[];
 
 /// YAML mode: every protocol through the front end with the `uprobe` profile; the table
 /// equals the golden TSV of U-Probe byte for byte, or but for last digits of floats.
@@ -599,4 +604,34 @@ fn yaml_mode_uprobe_profile_writes_the_table_of_u_probe() {
         tally.record(name, golden.as_deref(), ours, expected);
     }
     tally.finish("literal targets (tests/corpus)");
+}
+
+/// `uprobe run --raw`: the candidates before post-processing. The golden files are the raw
+/// TSV U-Probe itself writes (`tools/gen_raw_golden.py`); the comparison is byte for byte.
+#[test]
+fn yaml_mode_raw_table_is_the_raw_table_of_u_probe() {
+    let dir = root();
+    let mut names: Vec<String> = std::fs::read_dir(dir.join("raw_golden"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|x| x == "tsv"))
+        .map(|p| p.file_stem().unwrap().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    assert!(names.len() >= 8, "{names:?}");
+    let mut tally = strict::Tally::default();
+    for name in &names {
+        let golden =
+            std::fs::read_to_string(dir.join("raw_golden").join(format!("{name}.tsv"))).unwrap();
+        let env = strict::Env {
+            genomes: None,
+            base: None,
+            cache: upl_ref::CacheMode::Off,
+            continue_invalid: false,
+            threads: 1,
+        };
+        let ours = strict::uprobe_raw(&dir.join("corpus").join(format!("{name}.yaml")), &env);
+        tally.record(name, Some(&golden), ours, None);
+    }
+    assert_eq!(tally.identical, names.len(), "{}", tally.lines);
 }

@@ -108,9 +108,12 @@ Stage names are those of 0.7.0: `Filters`, `Remove overlap` (`spacing`), `Equal 
 optimised; everything else, and the table, is the same for both.
 
 0.7.0 fields that are left out: `started_at`, `finished_at`, `duration_seconds` (clock),
-`uprobe_version` (see `generator`), `off_targets`, `inputs.genome_source`,
-`inputs.hybridization*`, `inputs.transcripts`, `flags.raw_file`, and the `html`, `xlsx` and
-raw entries of `output_files` (those files are not written).
+`uprobe_version` (see `generator`), `inputs.genome_source`, `inputs.transcripts`, and, in the
+`upl` profile, `inputs.hybridization*`, `flags.raw_file` and the `html`, `xlsx` and raw
+entries of `output_files`. The `uprobe` profile (YAML input) has `inputs.hybridization` and
+`inputs.hybridization_conditions` as 0.7.0 writes them, the 0.7.0 warning
+`provisional_probe_index_values`, `output_files.raw_tsv` and `flags.raw_file` for `--raw`,
+and `null` for the files it does not write (`yaml.md` 3).
 
 ## 4. What is checked against U-Probe
 

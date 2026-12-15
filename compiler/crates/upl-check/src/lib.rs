@@ -26,7 +26,7 @@ mod externs;
 pub mod hir;
 pub mod util;
 
-pub use check::{check, Checked, KEYWORDS};
+pub use check::{check, check_dialect, Checked, KEYWORDS};
 pub use explicit::explicit;
 use upl_syntax::diagnostic::has_errors;
 use upl_syntax::{ast, Diagnostic};
@@ -49,6 +49,11 @@ impl Analysis {
 
 /// Parses and checks a source text.
 pub fn analyze(src: &str) -> Analysis {
+    analyze_dialect(src, false)
+}
+
+/// [`analyze`] with the rules of [`check_dialect`].
+pub fn analyze_dialect(src: &str, python: bool) -> Analysis {
     let parsed = upl_syntax::parse(src);
     if has_errors(&parsed.diagnostics) {
         return Analysis {
@@ -61,7 +66,7 @@ pub fn analyze(src: &str) -> Analysis {
     let mut diagnostics = parsed.diagnostics;
     diagnostics.extend(upl_syntax::check_structure(&parsed.file));
     let structure_ok = !has_errors(&diagnostics);
-    let mut checked = check(&parsed.file);
+    let mut checked = check_dialect(&parsed.file, python);
     diagnostics.append(&mut checked.diagnostics);
     diagnostics.sort_by_key(|d| (d.span.start, d.span.end));
     Analysis {

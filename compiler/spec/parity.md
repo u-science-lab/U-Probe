@@ -18,10 +18,10 @@ The YAML protocol is read by the front end with `--profile upl`: the table has t
 
 | Suite | What | Protocols | Exact | Documented difference | Excluded | Other |
 |---|---|---|---|---|---|---|
-| literal | protocols with literal sequence targets | 150 | 142 | 5 | 3 | 0 |
+| literal | protocols with literal sequence targets | 156 | 146 | 5 | 5 | 0 |
 | reference | gene and region targets on FASTA + GTF | 113 | 113 | 0 | 0 | 0 |
 | alignment | Bowtie, Bowtie 2, Jellyfish, RNAfold, blastn; optimisers; the shipped templates | 146 | 146 | 0 | 0 | 0 |
-| **all** | | **409** | **401** | **5** | **3** | **0** |
+| **all** | | **415** | **405** | **5** | **5** | **0** |
 
 ## 1b. Suites, YAML mode (profile `uprobe`)
 
@@ -31,18 +31,13 @@ other cell; floats differ in their last digits only (asserted within the relativ
 
 | Suite | Protocols | Byte-identical | Float last digits | Largest relative difference | Documented difference | Excluded |
 |---|---|---|---|---|---|---|
-| literal | 150 | 140 | 6 | 1.4e-14 (bound 1e-9) | 2 | 2 |
-| reference | 113 | 21 | 92 | 1.4e-14 (bound 1e-9) | 0 | 0 |
-| alignment | 146 | 132 | 13 | 1.8e-15 (bound 1e-9) | 1 | 0 |
-| **all** | **409** | **293** (71.6 %) | **111** | | **3** | **2** |
+| literal | 156 | 156 | 0 | 0.0e+00 (bound 1e-9) | 0 | 0 |
+| reference | 113 | 113 | 0 | 0.0e+00 (bound 1e-9) | 0 | 0 |
+| alignment | 146 | 146 | 0 | 0.0e+00 (bound 1e-9) | 0 | 0 |
+| **all** | **415** | **415** (100.0 %) | **0** | | **0** | **0** |
 
 | Suite | Protocol | YAML mode | What |
 |---|---|---|---|
-| literal | `m_base_fraction_mixed_positions` | excluded | E0208: the range is reversed: `5` is above `-5` |
-| literal | `m_difference_mixed_types` | excluded | E0514: `difference` needs attributes of one type: `tm_left` is a temperature, `gc_left` a float |
-| literal | `pi_attribute_on_indexed_part` | documented difference | column `probe_id`, row 2: U-Probe `geneA_141`, compiler `geneB_6` |
-| literal | `pi_sort_on_indexed_part` | documented difference | column `probe_id`, row 1: U-Probe `geneB_59`, compiler `geneA_40` |
-| alignment | `kmer_n_filtered` | documented difference | column `k12`, row 1: U-Probe `4.0`, compiler `4` |
 
 Reference run: U-Probe 0.7.0 at commit 1c0e89c (main, 0.7.0 with #57 and #58), Python 3.12.13, NumPy 1.26.4, pandas 3.0.6, arm64; bowtie 1.3.1, bowtie-build 1.3.1, bowtie2 2.5.5, bowtie2-build 2.5.5, jellyfish 2.3.1, RNAfold 2.8.0, blastn 2.17.0.
 
@@ -52,14 +47,14 @@ Reference run: U-Probe 0.7.0 at commit 1c0e89c (main, 0.7.0 with #57 and #58), P
 |---|---|---|
 | `matches` | 99021 | exact |
 | `max_window_count` | 5097 | exact |
-| `base_fraction` | 4982 | max abs error 0e0  (asserted <= 1e-12) |
-| `tm multi_padlock_design` | 14960 | max abs error 0e0  (asserted <= 1e-9) |
-| `tm merfish_design` | 10560 | max abs error 0e0  (asserted <= 1e-9) |
-| `tm oligominer` | 11760 | max abs error 0e0  (asserted <= 1e-9) |
+| `base_fraction` | 4982 | bit-identical (asserted) |
+| `tm multi_padlock_design` | 14960 | bit-identical (asserted; calls libm `log`, `log10`) |
+| `tm merfish_design` | 10560 | bit-identical (asserted; calls libm `log`) |
+| `tm oligominer` | 11760 | bit-identical (asserted; calls libm `log`) |
 | `length` | 2540 | exact |
 | `self_match` | 2540 | exact |
-| `rna_dna_dg37` | 7521 | max abs error 0e0  (asserted <= 1e-12) |
-| `gc` | 2539 | max abs error 0e0  (asserted <= 1e-12) |
+| `rna_dna_dg37` | 7521 | bit-identical (asserted; calls libm `log`) |
+| `gc` | 2539 | bit-identical (asserted) |
 | `reverse` | 2441 | exact |
 | `concat` | 2356 | exact |
 
@@ -73,8 +68,8 @@ itself; **not supported**; **not exercised** when no corpus protocol uses it.
 
 | U-Probe feature | Protocols | Exact | Other | Status |
 |---|---|---|---|---|
-| extract `layout` | 44 | 43 | 1 | exact |
-| extract `length: [min, max]` | 61 | 59 | 2 | exact |
+| extract `layout` | 45 | 43 | 2 | exact |
+| extract `length: [min, max]` | 62 | 59 | 3 | exact |
 | extract `mask` | 4 | 4 | 0 | exact |
 | extract `masked` | 10 | 10 | 0 | exact |
 | extract `transcripts: [ids]` | 11 | 11 | 0 | exact |
@@ -83,45 +78,45 @@ itself; **not supported**; **not exercised** when no corpus protocol uses it.
 | extract `transcripts: mane` | 21 | 21 | 0 | exact |
 | extract source `CDS` | 21 | 21 | 0 | exact |
 | extract source `UTR` | 14 | 14 | 0 | exact |
-| extract source `exon` | 152 | 144 | 8 | exact |
-| extract source `genome` | 37 | 37 | 0 | exact |
+| extract source `exon` | 157 | 147 | 10 | exact |
+| extract source `genome` | 38 | 38 | 0 | exact |
 | extract source `mRNA` | 185 | 185 | 0 | exact |
 | target: gene name | 224 | 224 | 0 | exact |
-| target: literal sequence | 154 | 146 | 8 | exact |
+| target: literal sequence | 160 | 150 | 10 | exact |
 | target: region `chr:start-end` | 35 | 35 | 0 | exact |
 
 ### Probe
 
 | U-Probe feature | Protocols | Exact | Other | Status |
 |---|---|---|---|---|
-| `encoding` table | 32 | 30 | 2 | exact |
-| probe expressions reading `probe_index` | 13 | 11 | 2 | exact |
-| several oligos per unit | 45 | 44 | 1 | exact |
+| `encoding` table | 33 | 31 | 2 | exact |
+| probe expressions reading `probe_index` | 14 | 12 | 2 | exact |
+| several oligos per unit | 46 | 44 | 2 | exact |
 
 ### Attribute
 
 | U-Probe feature | Protocols | Exact | Other | Status |
 |---|---|---|---|---|
 | Tm method `merfish_design` | 6 | 6 | 0 | exact |
-| Tm method `multi_padlock_design` | 7 | 7 | 0 | exact |
+| Tm method `multi_padlock_design` | 8 | 8 | 0 | exact |
 | Tm method `oligominer` | 7 | 7 | 0 | exact |
-| Tm method `primer3` | 235 | 229 | 6 | exact |
+| Tm method `primer3` | 239 | 231 | 8 | exact |
 | `gene_expression` table | 11 | 11 | 0 | exact |
-| attribute `annealing_temperature` | 248 | 242 | 6 | exact |
-| attribute `base_fraction` | 16 | 13 | 3 | exact |
+| attribute `annealing_temperature` | 252 | 244 | 8 | exact |
+| attribute `base_fraction` | 17 | 13 | 4 | exact |
 | attribute `blocks` | 0 | 0 | 0 | **not supported**: legacy attribute, removed (PB-40; yaml-mapping.md difference 25) |
-| attribute `difference` | 8 | 6 | 2 | exact |
+| attribute `difference` | 9 | 6 | 3 | exact |
 | attribute `fold_score` | 17 | 17 | 0 | exact |
-| attribute `gc_content` | 381 | 375 | 6 | exact |
+| attribute `gc_content` | 386 | 378 | 8 | exact |
 | attribute `kmer_count` | 13 | 13 | 0 | exact |
-| attribute `length` | 30 | 29 | 1 | exact |
+| attribute `length` | 32 | 30 | 2 | exact |
 | attribute `mapped_genes` | 79 | 79 | 0 | exact |
 | attribute `mapped_sites` | 11 | 11 | 0 | exact |
-| attribute `max_homopolymer` | 153 | 147 | 6 | exact |
-| attribute `max_window_count` | 15 | 13 | 2 | exact |
-| attribute `rna_dna_dg37` | 28 | 26 | 2 | exact |
-| attribute `self_match` | 79 | 76 | 3 | exact |
-| attribute-level `hybridization` override | 25 | 25 | 0 | exact |
+| attribute `max_homopolymer` | 155 | 147 | 8 | exact |
+| attribute `max_window_count` | 16 | 13 | 3 | exact |
+| attribute `rna_dna_dg37` | 29 | 26 | 3 | exact |
+| attribute `self_match` | 80 | 76 | 4 | exact |
+| attribute-level `hybridization` override | 26 | 26 | 0 | exact |
 | mapped_genes `exempt_copies` | 10 | 10 | 0 | exact |
 | mapped_genes `max_gap` | 2 | 2 | 0 | exact |
 | mapped_genes aligner `bowtie2` | 18 | 18 | 0 | exact |
@@ -131,8 +126,8 @@ itself; **not supported**; **not exercised** when no corpus protocol uses it.
 
 | U-Probe feature | Protocols | Exact | Other | Status |
 |---|---|---|---|---|
-| filter condition: comparison | 321 | 315 | 6 | exact |
-| filter condition: conjunction `&` | 258 | 255 | 3 | exact |
+| filter condition: comparison | 326 | 318 | 8 | exact |
+| filter condition: conjunction `&` | 261 | 257 | 4 | exact |
 | filter condition: equality | 4 | 4 | 0 | exact |
 | filter key `exclude_patterns` | 9 | 8 | 1 | exact |
 | filter key `target` | 9 | 8 | 1 | exact |
@@ -144,10 +139,10 @@ itself; **not supported**; **not exercised** when no corpus protocol uses it.
 |---|---|---|---|---|
 | step `avoid_otp` | 5 | 5 | 0 | exact |
 | step `equal_space` | 44 | 44 | 0 | exact |
-| step `filters` | 328 | 321 | 7 | exact |
+| step `filters` | 333 | 324 | 9 | exact |
 | step `off_target_pool` | 6 | 6 | 0 | exact |
-| step `remove_overlap` | 109 | 106 | 3 | exact |
-| step `sorts` | 77 | 75 | 2 | exact |
+| step `remove_overlap` | 110 | 107 | 3 | exact |
+| step `sorts` | 78 | 76 | 2 | exact |
 
 ### Optimiser
 
@@ -176,8 +171,8 @@ itself; **not supported**; **not exercised** when no corpus protocol uses it.
 | U-Probe feature | Protocols | Exact | Other | Status |
 |---|---|---|---|---|
 | `base_fraction` positions of mixed sign | 1 | 0 | 1 | **not supported** (rejected by the checker): M0099/E0208 |
-| `difference` of attributes of different kinds | 1 | 0 | 1 | **not supported** (rejected by the checker): M0099/E0514 |
-| filter on a column that does not exist | 1 | 0 | 1 | **error on both sides** (U-Probe stops the run, `migrate` refuses): M0002 |
+| `difference` of attributes of different kinds | 2 | 0 | 2 | **not supported** (rejected by the checker): M0099/E0514 |
+| filter on a column that does not exist | 2 | 0 | 2 | **error on both sides** (U-Probe stops the run, `migrate` refuses): M0002 |
 | filter or sort on an attribute of a part that reads `probe_index` | 2 | 0 | 2 | **documented difference**: M0014 |
 | lower-case target sequence | 3 | 0 | 3 | **documented difference**: M0026 |
 
@@ -190,6 +185,8 @@ itself; **not supported**; **not exercised** when no corpus protocol uses it.
 | literal | `f_unknown_column` | excluded | M0002 | M0002): M0002: U-Probe fails the run on this filter: no column `no_such_column` to compare with >= 5 (filters read attributes and other columns of the |
 | literal | `m_base_fraction_mixed_positions` | excluded | M0099/E0208 | M0099/E0208): M0099: the translation is rejected by the UPL checker: the range is reversed: `5` is above `-5` [E0208] at `measure c_mid = base_fractio |
 | literal | `m_difference_mixed_types` | excluded | M0099/E0514 | M0099/E0514): M0099: the translation is rejected by the UPL checker: `spread` needs measurements of one type: `tm_left` is a temperature, `gc_left` a  |
+| literal | `ng_layout_two_probes` | excluded | M0099/E0514 | M0099/E0514): M0099: the translation is rejected by the UPL checker: `spread` needs measurements of one type: `tm_left` is a temperature, `gc_left` a  |
+| literal | `ng_unknown_column` | excluded | M0002 | M0002): M0002: U-Probe fails the run on this filter: no column `no_such_column` to compare with >= 5 (filters read attributes and other columns of the |
 | literal | `pi_attribute_on_indexed_part` | documented difference | M0014 | M0014): summary warnings: U-Probe ["provisional_probe_index_values"], UPL [] \| U-Probe columns without counterpart: probe_id (bookkeeping); sub_region |
 | literal | `pi_sort_on_indexed_part` | documented difference | M0014 | M0014): summary warnings: U-Probe ["provisional_probe_index_values"], UPL [] \| U-Probe columns without counterpart: probe_id (bookkeeping); sub_region |
 | literal | `sp_case_insensitive` | documented difference | M0026 | M0026): column `target_region`, row 1: U-Probe `aggtccagcagggactacgccaaatgcctt`, UPL `AGGTCCAGCAGGGACTACGCCAAATGCCTT` \| U-Probe columns without counte |

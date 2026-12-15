@@ -1073,6 +1073,11 @@ impl Mig<'_> {
     /// A numeric measurement usable before selection, for an option that names a column.
     fn numeric(&mut self, name: &str, path: &str, line: usize, what: &str) -> Option<String> {
         match self.column(name) {
+            // The `uprobe` profile does as 0.7.0: the value under provisional numbering.
+            Some(i) if self.measures[i].index_dep && self.uprobe => {
+                self.warn("M0014", path, line, format!("{what} `{name}` reads an attribute that depends on `probe_index`: it is applied to provisional values (each candidate numbered in extraction order within its target); the final table holds the values recomputed with the final probe numbers, which the filters did not check"));
+                Some(self.measures[i].upl.clone())
+            }
             Some(i) if self.measures[i].index_dep => {
                 let upl = self.measures[i].upl.clone();
                 self.warn("M0014", path, line, format!("{what} `{name}` depends on `probe_index`: 0.7.0 reads the value under extraction-order numbering, UPL cannot read `{upl}` before selection; it is left out"));
@@ -1249,7 +1254,9 @@ impl Mig<'_> {
                 "a sequence filter requires non-empty exclude_patterns",
             );
         }
-        if dep {
+        if dep && self.uprobe {
+            self.warn("M0014", path, line, format!("the filter reads `{target}`, which depends on `probe_index`: it is applied to the sequence built with provisional numbers (each candidate numbered in extraction order within its target), not to the final one"));
+        } else if dep {
             self.warn("M0014", path, line, format!("the filter reads `{target}`, which depends on `probe_index`; UPL cannot read it before selection and the filter is left out"));
             return Ok(());
         }

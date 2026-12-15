@@ -186,7 +186,8 @@ pub fn load_text(name: &str, text: &str, format: Format, options: &Options) -> S
             source.origins = migration.origins;
             source.columns = migration.columns;
             if let Some(upl) = migration.output {
-                source.analysis = Some(upl_check::analyze(&upl));
+                source.analysis =
+                    Some(upl_check::analyze_dialect(&upl, profile == Profile::Uprobe));
                 source.upl = Some(upl);
             }
         }
@@ -231,6 +232,164 @@ impl Source {
             mapped_sites: c.mapped_sites.clone(),
             literals: c.literals.clone(),
             probe_index: c.probe_index,
+            raw: false,
+        }
+    }
+
+    /// Adds to `summary.json` the fields `uprobe run` derives from the protocol file itself
+    /// (`spec/yaml.md` 3): `inputs.hybridization` (the block as written),
+    /// `inputs.hybridization_conditions` (the conditions in effect per Tm and fold attribute,
+    /// 0.7.0 `hybridization.effective_conditions`), the YAML names of the attributes in
+    /// `off_targets` and, when a table was written, the warning
+    /// `provisional_probe_index_values` (0.7.0 `process/provisional.py`).
+    pub fn python_summary(&self, summary: &mut serde_json::Value, has_table: bool) {
+        use serde_json::{json, Map, Value};
+        use upl_migrate::yaml::{Node, Val};
+        fn to_json(n: &Node) -> Value {
+            match &n.val {
+                Val::Null => Value::Null,
+                Val::Bool(b) => json!(b),
+                Val::Int(i) => json!(i),
+                Val::Float(f) => json!(f),
+                Val::Str(s) => json!(s),
+                Val::Seq(items) => Value::Array(items.iter().map(to_json).collect()),
+                Val::Map(entries) => Value::Object(
+                    entries
+                        .iter()
+                        .map(|(k, v)| (k.key_text(), to_json(v)))
+                        .collect(),
+                ),
+            }
+        }
+        let Some(root) = &self.yaml else { return };
+        let declared = |block: Option<&Node>, into: &mut Vec<(String, f64)>| {
+            for (key, _, value) in block.map(Node::entries).unwrap_or_default() {
+                if let Some(v) = value.as_number() {
+                    into.retain(|(k, _)| *k != key);
+                    into.push((key, v));
+                }
+            }
+        };
+        let mut conditions = Map::new();
+        for (name, _, attr) in root
+            .get("attributes")
+            .map(Node::entries)
+            .unwrap_or_default()
+        {
+            let kind = attr
+                .get("type")
+                .and_then(Node::as_str)
+                .unwrap_or("")
+                .to_lowercase();
+            let defaults: &[(&str, f64)] = match kind.as_str() {
+                "annealing_temperature" => &[
+                    ("na_mM", 50.0),
+                    ("mg_mM", 0.0),
+                    ("dntp_mM", 0.6),
+                    ("probe_nM", 50.0),
+                    ("formamide_pct", 0.0),
+                ],
+                "fold_score" => &[("temperature_c", 37.0)],
+                _ => continue,
+            };
+            let mut values = Vec::new();
+            declared(root.get("hybridization"), &mut values);
+            declared(attr.get("hybridization"), &mut values);
+            let effective: Map<String, Value> = defaults
+                .iter()
+                .map(|(key, default)| {
+                    let v = values
+                        .iter()
+                        .find(|(k, _)| k == key)
+                        .map_or(*default, |e| e.1);
+                    (key.to_string(), json!(v))
+                })
+                .collect();
+            conditions.insert(name, Value::Object(effective));
+        }
+        if let Some(inputs) = summary["inputs"].as_object_mut() {
+            inputs.insert(
+                "hybridization".into(),
+                root.get("hybridization").map_or(Value::Null, to_json),
+            );
+            inputs.insert(
+                "hybridization_conditions".into(),
+                if conditions.is_empty() {
+                    Value::Null
+                } else {
+                    Value::Object(conditions)
+                },
+            );
+        }
+        // `off_targets.attributes`: under the YAML names of the attributes.
+        if let Some(attributes) = summary["off_targets"]["attributes"].as_object_mut() {
+            let renamed: Map<String, Value> = std::mem::take(attributes)
+                .into_iter()
+                .map(|(upl, stats)| {
+                    let name = self.columns.attributes.iter().find(|(_, u)| *u == upl);
+                    (name.map_or(upl.clone(), |(py, _)| py.clone()), stats)
+                })
+                .collect();
+            *attributes = renamed;
+        }
+        // Filters and sort keys the translation kept on provisional values (`M0014`).
+        let mut filters: Vec<(String, Vec<String>)> = Vec::new();
+        let mut sorts: Vec<String> = Vec::new();
+        for d in self.migration.iter().filter(|d| d.code == "M0014") {
+            let Some(column) = d.message.split('`').nth(1).map(str::to_string) else {
+                continue;
+            };
+            if let Some(rest) = d.path.strip_prefix("post_process.filters.") {
+                let name = rest.split('.').next().unwrap_or(rest).to_string();
+                match filters.iter_mut().find(|(n, _)| *n == name) {
+                    Some((_, columns)) if columns.contains(&column) => {}
+                    Some((_, columns)) => columns.push(column),
+                    None => filters.push((name, vec![column])),
+                }
+            } else if d.path.starts_with("post_process.sorts") && !sorts.contains(&column) {
+                sorts.push(column);
+            }
+        }
+        if !has_table || self.profile != Profile::Uprobe || (filters.is_empty() && sorts.is_empty())
+        {
+            return;
+        }
+        let mut entry = Map::new();
+        entry.insert("code".into(), json!("provisional_probe_index_values"));
+        let mut parts = Vec::new();
+        if !filters.is_empty() {
+            let listed: Vec<String> = filters
+                .iter()
+                .map(|(name, columns)| format!("{name} ({})", columns.join(", ")))
+                .collect();
+            parts.push(format!("Filter(s) {}", listed.join(", ")));
+            entry.insert(
+                "filters".into(),
+                Value::Object(
+                    filters
+                        .iter()
+                        .map(|(name, columns)| (name.clone(), json!(columns)))
+                        .collect(),
+                ),
+            );
+        }
+        if !sorts.is_empty() {
+            let word = if parts.is_empty() { "Sort" } else { "sort" };
+            parts.push(format!("{word} key(s) {}", sorts.join(", ")));
+            entry.insert("sorts".into(), json!(sorts));
+        }
+        entry.insert(
+            "message".into(),
+            json!(format!(
+                "{} read attributes that depend on probe_index: they were applied to provisional \
+                 values (each candidate numbered in extraction order within its target); the final \
+                 table holds the values recomputed with the final probe numbers, which the filters \
+                 did not check.",
+                parts.join(" and ")
+            )),
+        );
+        if let Some(warnings) = summary["warnings"].as_array_mut() {
+            warnings.push(Value::Object(entry));
         }
     }
 

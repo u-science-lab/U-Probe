@@ -558,11 +558,8 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
         return Ok(ExitCode::from(1));
     };
     report_front(&source, args.front);
-    if args.raw {
-        eprintln!(
-            "warning: --raw: the unfiltered raw table of `uprobe run` is not written by this \
-             compiler (compiler/spec/yaml.md)"
-        );
+    if args.raw && source.profile != upl_front::Profile::Uprobe {
+        eprintln!("warning: --raw: the raw table belongs to the `uprobe` profile; none is written");
     }
     let passes = source.passes(no_opt);
     let plan = upl_plan::compile(protocol, passes.as_deref()).map_err(|e| {
@@ -586,6 +583,7 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
         target_spans: &target_spans,
         threads: args.threads,
         tools_dir: None,
+        raw: false,
     };
     let outcome = match upl_exec::run(&plan, &options) {
         Ok(outcome) => outcome,
@@ -596,6 +594,23 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
         }
     };
     eprint!("{}", source.render(&source.later(&outcome.notes)));
+    // `--raw`: the candidates before post-processing, from a second pass over the plan.
+    let raw_table = if args.raw && source.profile == upl_front::Profile::Uprobe {
+        let raw_options = upl_exec::Options {
+            raw: true,
+            log: None,
+            ..options
+        };
+        let spec = upl_exec::uprobe::Spec {
+            raw: true,
+            ..source.uprobe_spec()
+        };
+        upl_exec::run(&plan, &raw_options)
+            .ok()
+            .and_then(|raw| upl_exec::uprobe::table(&plan, &raw, &spec))
+    } else {
+        None
+    };
     let output: PathBuf = match (args.output, yaml) {
         (Some(dir), _) => dir.to_path_buf(),
         (None, true) => PathBuf::from("results"),
@@ -622,9 +637,31 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
         }
     }
     if source.profile == upl_front::Profile::Uprobe {
+        source.python_summary(&mut outcome.summary, table.is_some());
         if let Some(flags) = outcome.summary["flags"].as_object_mut() {
             flags.insert("raw_file".into(), serde_json::Value::Null);
         }
+    }
+    // As `uprobe run` names it; 0.7.0 writes `_raw.xlsx` and this TSV only for a table too
+    // long for Excel, the compiler always the TSV (`spec/yaml.md` 3).
+    let raw_name = name.replace("_probes.tsv", "_raw.tsv");
+    if let Some(raw) = &raw_table {
+        if let Some(files) = outcome.summary["output_files"].as_object_mut() {
+            files.insert("raw_tsv".into(), serde_json::json!(raw_name));
+        }
+        if table.is_none() {
+            if let Some(flags) = outcome.summary["flags"].as_object_mut() {
+                flags.insert("raw_file".into(), serde_json::json!(raw_name));
+            }
+        }
+        let path = output.join(&raw_name);
+        std::fs::create_dir_all(&output)
+            .and_then(|()| std::fs::write(&path, raw))
+            .map_err(|e| {
+                eprintln!("error: cannot write {}: {e}", path.display());
+                ExitCode::from(1)
+            })?;
+        eprintln!("wrote {}", path.display());
     }
     let written = outcome
         .write_table(&output, table.as_deref(), &name)

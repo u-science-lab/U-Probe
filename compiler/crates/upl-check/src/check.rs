@@ -76,6 +76,8 @@ pub(crate) struct Deps {
 }
 
 pub(crate) struct Checker<'a> {
+    /// The rules of U-Probe YAML where they are wider than UPL's ([`check_dialect`]).
+    pub python: bool,
     pub diags: Vec<Diagnostic>,
     pub names: HashMap<&'a str, (DeclRef, Span)>,
     a_seqs: Vec<(&'a ast::Decl, &'a ast::SeqDef, bool)>,
@@ -555,7 +557,24 @@ impl<'a> Checker<'a> {
                 if let Some(first) = args.first() {
                     let ty = first.value.ty.clone();
                     for a in &args[1..] {
-                        if a.value.ty != ty && a.value.ty != Type::Error && ty != Type::Error {
+                        if a.value.ty != ty
+                            && a.value.ty != Type::Error
+                            && ty != Type::Error
+                            && self.python
+                        {
+                            self.diags.push(Diagnostic::warning(
+                                codes::MIXED_SPREAD,
+                                a.value.span,
+                                format!(
+                                    "`{}` is a {} and `{}` a {}: their difference subtracts quantities of different kinds and units",
+                                    first.value.text(),
+                                    ty.scalar(),
+                                    a.value.text(),
+                                    a.value.ty.scalar()
+                                ),
+                            ));
+                        } else if a.value.ty != ty && a.value.ty != Type::Error && ty != Type::Error
+                        {
                             self.error(
                                 codes::BAD_SPREAD,
                                 a.value.span,
@@ -1653,7 +1672,17 @@ pub struct Checked {
 
 /// Checks a file that parsed without errors and passed `check_structure`.
 pub fn check(file: &ast::File) -> Checked {
+    check_dialect(file, false)
+}
+
+/// [`check`], or with `python` the rules of a protocol translated from U-Probe YAML for the
+/// `uprobe` profile, where two things U-Probe accepts are accepted with its meaning:
+/// a `positions` range from a positive to a negative position (`5..-5`: from the 5th base to
+/// the 5th from the end; `E0208` otherwise) and a `spread` of measurements of different
+/// types (the difference of the plain numbers, with warning `W0011`; `E0514` otherwise).
+pub fn check_dialect(file: &ast::File, python: bool) -> Checked {
     let mut c = Checker {
+        python,
         diags: Vec::new(),
         names: HashMap::new(),
         a_seqs: Vec::new(),

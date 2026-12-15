@@ -32,10 +32,10 @@ uprobe-upl run -p protocol.yaml -g genomes.yaml -o results
   order and number format), `results/summary.json` (schema 1), `results/<name>.lock.json`.
   The file name has no time stamp so that a run is reproducible; `--python-names` gives
   `<name>_<YYYYmmdd_HHMMSS>_probes.tsv` as Python does.
-- `-g` may be left out when `genomes.yaml` is in the current directory, or when every target
-  is a literal sequence and no attribute searches the genome.
-- `--continue-invalid`, `-t/--threads`, `--json` as in `uprobe run`; `--raw` is accepted but
-  no raw table is written. Exit codes: 0 probes designed, 1 error, 2 usage, 3 no probes.
+- `-g` (and the `genome:` key) may be left out when every target is a literal sequence and
+  no attribute searches the genome; `-g` also when `genomes.yaml` is in the current directory.
+- `--continue-invalid`, `-t/--threads`, `--json` as in `uprobe run`; `--raw` writes
+  `results/<name>_raw.tsv`, the candidates before post-processing. Exit codes: 0 probes designed, 1 error, 2 usage, 3 no probes.
 - Indexes are not built during a run:
   `uprobe-upl reference build NAME -g genomes.yaml --protocol protocol.yaml`.
 
@@ -88,6 +88,7 @@ cargo fmt --check
 .ref-venv/bin/python tools/parity_report.py --check     # spec/parity.md is up to date
 ```
 
-The differential suites (`crates/upl-exec/tests/{differential,reference,align}.rs`) run 409
+The differential suites (`crates/upl-exec/tests/{differential,reference,align}.rs`) run 415
 YAML protocols through the front end in both profiles and compare with golden output of the
-Python implementation.
+Python implementation; with the `uprobe` profile all 415 tables are byte-identical
+(`spec/parity.md` 1b; what still differs from `uprobe run`: `spec/yaml.md` 3 and 5).

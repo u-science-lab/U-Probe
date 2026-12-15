@@ -12,15 +12,17 @@ use upl_seq::{
     rna_dna_dg37, self_match, spread, tm, Bases, Conditions, Pattern, Positions, Seq, TmMethod,
 };
 
-/// The bound asked of every floating-point kernel.
-const TOLERANCE: f64 = 1e-6;
-/// What the kernels reach. primer3's C code and Rust may contract or order a few operations
-/// differently, and both use the platform `log`; the others repeat Python's operations in
-/// order and are expected to be bit-identical on this platform, so they are held to a bound
-/// that only allows for a different `log`/`log10` in the last place.
-const TM_PRIMER3_BOUND: f64 = 1e-9;
-const TM_FORMULA_BOUND: f64 = 1e-9;
-const EXACT_BOUND: f64 = 1e-12;
+/// The platform of the reference run (`spec/parity.md`): golden values were computed there.
+const REFERENCE_PLATFORM: bool = cfg!(all(target_os = "macos", target_arch = "aarch64"));
+/// Every floating-point kernel repeats the IEEE operations of the Python path in the same
+/// order (for `primer3`: of primer3-py's `oligotm.c` with its fused multiply-adds), so the
+/// results are asserted **bit-identical**. The only operations IEEE 754 does not fix are the
+/// libm functions a kernel calls (`log`, `log10`; `sqrt` is correctly rounded everywhere): on
+/// the reference platform Python and Rust call the same libm and the assertion is bit
+/// equality as well; on another platform a kernel that calls one may differ from the golden
+/// file, and one unit in the last place of `log` reaches the Tm (through a division and the
+/// subtraction of 273.15) as at most this many.
+const LIBM_ULPS: u64 = 16;
 
 struct Table {
     columns: Vec<String>,
@@ -78,22 +80,38 @@ fn float(text: &str) -> f64 {
     }
 }
 
-/// Largest absolute error of one kernel over its cases.
+/// Position of a finite double on the line of doubles (adjacent doubles differ by 1).
+fn ordinal(v: f64) -> i64 {
+    let magnitude = (v.to_bits() & (u64::MAX >> 1)) as i64;
+    if v.is_sign_negative() {
+        -magnitude
+    } else {
+        magnitude
+    }
+}
+
+/// Largest distance, in units in the last place, of one kernel over its cases.
 struct Errors {
     kernel: &'static str,
-    bound: f64,
+    /// The libm functions the kernel calls; `None`: none, bit equality on every platform.
+    libm: Option<&'static str>,
+    bound: u64,
     cases: usize,
-    max: f64,
+    max: u64,
 }
 
 impl Errors {
-    fn new(kernel: &'static str, bound: f64) -> Errors {
-        assert!(bound <= TOLERANCE);
+    fn new(kernel: &'static str, libm: Option<&'static str>) -> Errors {
         Errors {
             kernel,
-            bound,
+            libm,
+            bound: if libm.is_none() || REFERENCE_PLATFORM {
+                0
+            } else {
+                LIBM_ULPS
+            },
             cases: 0,
-            max: 0.0,
+            max: 0,
         }
     }
 
@@ -108,25 +126,35 @@ impl Errors {
             );
             return;
         }
-        let error = (got - want).abs();
+        let distance = ordinal(got).abs_diff(ordinal(want));
         assert!(
-            error <= self.bound,
-            "{}: got {got}, golden {want}, error {error:e} > {:e}: {}",
+            distance <= self.bound && (self.bound > 0 || got.to_bits() == want.to_bits()),
+            "{}: got {got:?}, golden {want:?}, {distance} ulp apart (allowed {}): {}",
             self.kernel,
             self.bound,
             context()
         );
-        self.max = self.max.max(error);
+        self.max = self.max.max(distance);
     }
 }
 
 impl Drop for Errors {
     fn drop(&mut self) {
         if !std::thread::panicking() {
-            println!(
-                "golden {:<22} {:>6} cases  max abs error {:e}  (asserted <= {:e})",
-                self.kernel, self.cases, self.max, self.bound
-            );
+            let libm = self
+                .libm
+                .map_or(String::new(), |f| format!("; calls libm {f}"));
+            if self.bound == 0 {
+                println!(
+                    "golden {:<22} {:>6} cases  bit-identical (asserted{libm})",
+                    self.kernel, self.cases
+                );
+            } else {
+                println!(
+                    "golden {:<22} {:>6} cases  at most {} ulp apart (asserted <= {}{libm})",
+                    self.kernel, self.cases, self.max, self.bound
+                );
+            }
         }
     }
 }
@@ -148,8 +176,8 @@ fn scalars() {
         table.column("rna_dna_dg37_probe"),
         table.column("rna_dna_dg37_target"),
     );
-    let mut gc_errors = Errors::new("gc", EXACT_BOUND);
-    let mut dg_errors = Errors::new("rna_dna_dg37", EXACT_BOUND);
+    let mut gc_errors = Errors::new("gc", None);
+    let mut dg_errors = Errors::new("rna_dna_dg37", Some("`log`"));
     let mut iupac_rc = 0;
     for (row, (kind, seq)) in table.rows.iter().zip(&seqs) {
         let bytes = seq.as_bytes();
@@ -209,7 +237,7 @@ fn scalars() {
 fn composition() {
     let seqs = sequences();
     let table = Table::read("composition.tsv");
-    let mut fractions = Errors::new("base_fraction", EXACT_BOUND);
+    let mut fractions = Errors::new("base_fraction", None);
     let (mut runs, mut windows) = (0, 0);
     for row in &table.rows {
         let [id, kind, bases, start, end, window, value] = row.as_slice() else {
@@ -264,10 +292,10 @@ fn melting_temperature() {
     let seqs = sequences();
     let table = Table::read("tm.tsv");
     let mut errors = [
-        Errors::new("tm primer3", TM_PRIMER3_BOUND),
-        Errors::new("tm multi_padlock_design", TM_FORMULA_BOUND),
-        Errors::new("tm merfish_design", TM_FORMULA_BOUND),
-        Errors::new("tm oligominer", TM_FORMULA_BOUND),
+        Errors::new("tm primer3", Some("`log`, `log10`")),
+        Errors::new("tm multi_padlock_design", Some("`log`, `log10`")),
+        Errors::new("tm merfish_design", Some("`log`")),
+        Errors::new("tm oligominer", Some("`log`")),
     ];
     let (mut sentinel, mut long, mut undefined) = (0, 0, 0);
     for row in &table.rows {
@@ -328,7 +356,7 @@ fn base_patterns() {
 #[test]
 fn spreads() {
     let table = Table::read("spread.tsv");
-    let mut errors = Errors::new("spread", EXACT_BOUND);
+    let mut errors = Errors::new("spread", None);
     for row in &table.rows {
         let values: Vec<f64> = row[1].split(',').map(float).collect();
         match row[0].as_str() {

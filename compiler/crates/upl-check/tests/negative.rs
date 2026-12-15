@@ -413,14 +413,56 @@ fn every_case_reports_its_code_at_its_span() {
     );
 }
 
+/// Codes only the rules of U-Probe YAML give (`check_dialect`): tested below.
+const DIALECT_ONLY: &[&str] = &["W0011"];
+
 #[test]
 fn every_code_has_a_case() {
     for (code, _) in upl_check::codes::ALL {
         assert!(
-            CASES.iter().any(|c| c.code == *code),
+            DIALECT_ONLY.contains(code) || CASES.iter().any(|c| c.code == *code),
             "no negative test for {code}"
         );
     }
+}
+
+/// What U-Probe accepts and UPL does not is accepted, with U-Probe's meaning, only under
+/// the rules of U-Probe YAML: a `positions` range from each end, a difference of
+/// measurements of different types (warning `W0011`), an index-dependent measurement read
+/// before selection (evaluated under provisional numbering).
+#[test]
+fn yaml_dialect_accepts_what_u_probe_accepts() {
+    let src = "protocol p
+targets { sequence a = \"ACGTACGTAGCTAGCTAGGATCGATCGTAGCTAGCTAGCATCGATCGACTAGCTAGCATCGAC\" with encoding a }
+table encoding(readouts: seq[2]) { a = [[\"ACGTAC\", \"TTGCAA\"]] }
+conditions hyb(sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM)
+site = windows(literal(), length: 30 nt, step: 2 nt)
+part tag = cycle(encoding.readouts, index + 1)
+oligo probe = rc(site) + tag
+measure mid = base_fraction(site, bases: \"C\", positions: 5 .. -5)
+measure t = tm(site, at: hyb)
+measure g = gc(site)
+measure d = spread(t, g)
+measure tag_gc = gc(tag)
+require tag_gc <= 1.0
+emit probe";
+    let upl = upl_check::analyze(src);
+    let codes = |a: &upl_check::Analysis| -> Vec<&'static str> {
+        a.diagnostics
+            .iter()
+            .filter(|d| ["E0208", "E0514", "E0506", "W0011"].contains(&d.code))
+            .map(|d| d.code)
+            .collect()
+    };
+    assert_eq!(
+        codes(&upl),
+        ["E0208", "E0514", "E0506"],
+        "{:?}",
+        upl.diagnostics
+    );
+    let yaml = upl_check::analyze_dialect(src, true);
+    assert_eq!(codes(&yaml), ["W0011"], "{:?}", yaml.diagnostics);
+    assert!(yaml.protocol.is_some(), "{:?}", yaml.diagnostics);
 }
 
 #[test]

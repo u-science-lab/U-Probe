@@ -23,6 +23,9 @@ pub struct Spec {
     pub literals: Vec<(String, String)>,
     /// The protocol reads `probe_index`: 0.7.0 then writes the column (from 0).
     pub probe_index: bool,
+    /// The table is the raw table (`Options::raw`): the columns 0.7.0 adds during
+    /// post-processing (`avoid_otp`, `n_sites`, `probe_index`) are not part of it.
+    pub raw: bool,
 }
 
 /// `repr(float)` of Python, which pandas writes: the shortest digits that round-trip, fixed
@@ -407,6 +410,25 @@ pub fn table(plan: &Plan, outcome: &Outcome, spec: &Spec) -> Option<String> {
         pandas_numbers(&mut cells);
         // An integer column that had an undefined value in a removed row is a float
         // column in pandas as well.
+        // 0.7.0 writes `-mfe`: an energy of 0 is the float `-0.0`.
+        let folded = plan.emit().is_some_and(|e| {
+            e.columns.iter().any(|c| {
+                c.name == *u
+                    && plan.nodes.iter().any(|n| match &n.op {
+                        Op::Measure(m) => m.out == c.column && m.function == "fold",
+                        Op::Finalize(f) => f
+                            .measures
+                            .iter()
+                            .any(|m| m.out == c.column && m.function == "fold"),
+                        _ => false,
+                    })
+            })
+        });
+        if folded {
+            for c in cells.iter_mut().filter(|c| *c == "0.0") {
+                *c = "-0.0".into();
+            }
+        }
         let was_float = plan.emit().is_some_and(|e| {
             e.columns
                 .iter()
@@ -446,6 +468,9 @@ pub fn table(plan: &Plan, outcome: &Outcome, spec: &Spec) -> Option<String> {
     }
     // `avoid_otp` adds its counts and ratio.
     for name in ["on_target", "off_target", "target_ratio"] {
+        if spec.raw {
+            break;
+        }
         if let Some(mut cells) = col(name) {
             for c in &mut cells {
                 *c = python_cell(c);
@@ -453,7 +478,7 @@ pub fn table(plan: &Plan, outcome: &Outcome, spec: &Spec) -> Option<String> {
             out.push((name.to_string(), cells));
         }
     }
-    if t.sites.len() == rows && t.sites.iter().any(Option::is_some) {
+    if !spec.raw && t.sites.len() == rows && t.sites.iter().any(Option::is_some) {
         let count: Vec<String> = (0..rows)
             .map(|r| {
                 t.sites[r]
@@ -479,7 +504,7 @@ pub fn table(plan: &Plan, outcome: &Outcome, spec: &Spec) -> Option<String> {
         out.push(("n_sites".into(), count));
         out.push(("oligo_sites".into(), sites));
     }
-    if spec.probe_index {
+    if spec.probe_index && !spec.raw {
         if let Some(index) = col("index") {
             let zero_based = index
                 .iter()
