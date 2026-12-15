@@ -58,6 +58,20 @@ impl Decl {
         }
     }
 
+    /// `render`, preceded by the origin mark of the declaration when `mark` is set.
+    pub fn render_marked(&self, indent: &str, mark: bool) -> String {
+        if mark && !self.key.is_empty() {
+            format!(
+                "{indent}{}{}\n{}",
+                crate::ORIGIN_MARK,
+                self.key,
+                self.render(indent)
+            )
+        } else {
+            self.render(indent)
+        }
+    }
+
     pub fn render(&self, indent: &str) -> String {
         let mut out = String::new();
         for c in &self.comments {
@@ -195,6 +209,13 @@ pub(crate) struct Mig<'a> {
     pub emit: Vec<String>,
     pub summary: Option<Decl>,
     pub renamed_columns: Vec<String>,
+    /// `Options::uprobe`.
+    pub uprobe: bool,
+    /// Attribute columns of 0.7.0 in order: (0.7.0 name, UPL name).
+    pub py_attributes: Vec<(String, String)>,
+    pub py_mapped_sites: Vec<String>,
+    /// Literal targets as written: (name, sequence).
+    pub py_literals: Vec<(String, String)>,
 }
 
 pub(crate) fn is_ident(s: &str) -> bool {
@@ -590,6 +611,8 @@ impl<'a> Mig<'a> {
                             "the sequence of a target must be a string",
                         );
                     };
+                    self.py_literals
+                        .push((name.clone(), text.trim().to_string()));
                     match self.seq_text(text, &path, line) {
                         Ok(s) => TargetKind::Literal(s),
                         Err(why) => {
@@ -1346,6 +1369,11 @@ impl<'a> Mig<'a> {
                 }
             }
         }
+        if self.uprobe {
+            for node in &mut self.nodes {
+                node.declared = true;
+            }
+        }
         // Oligos take their names first, then the parts.
         for top in [true, false] {
             for i in 0..self.nodes.len() {
@@ -1823,6 +1851,42 @@ impl<'a> Mig<'a> {
         Ok(())
     }
 
+    /// The 0.7.0 columns with their UPL counterparts (`PyColumns`).
+    fn py_columns(&self) -> crate::PyColumns {
+        // Children before their parent, siblings and probes in YAML order.
+        fn visit(nodes: &[PNode], at: usize, out: &mut Vec<(String, String)>) {
+            let prefix = format!("{}.", nodes[at].path);
+            for (i, n) in nodes.iter().enumerate() {
+                if n.path
+                    .strip_prefix(&prefix)
+                    .is_some_and(|r| !r.contains('.'))
+                {
+                    visit(nodes, i, out);
+                }
+            }
+            if nodes[at].declared {
+                out.push((nodes[at].path.clone(), nodes[at].upl.clone()));
+            }
+        }
+        let mut probes = Vec::new();
+        for i in 0..self.nodes.len() {
+            if self.nodes[i].top {
+                visit(&self.nodes, i, &mut probes);
+            }
+        }
+        crate::PyColumns {
+            layout: self.layout.clone(),
+            probes,
+            attributes: self.py_attributes.clone(),
+            mapped_sites: self.py_mapped_sites.clone(),
+            probe_index: self
+                .nodes
+                .iter()
+                .any(|n| n.done.as_ref().is_some_and(|d| d.2)),
+            literals: self.py_literals.clone(),
+        }
+    }
+
     fn run(&mut self) -> R<String> {
         self.top_level()?;
         let region = self.region()?;
@@ -1886,6 +1950,8 @@ pub fn migrate(yaml_text: &str, options: &Options) -> Migration {
         output: None,
         diagnostics: diags,
         exact: false,
+        origins: Vec::new(),
+        columns: crate::PyColumns::default(),
     };
     let root = match yaml::parse(yaml_text) {
         Ok(root) => root,
@@ -1935,15 +2001,34 @@ pub fn migrate(yaml_text: &str, options: &Options) -> Migration {
         emit: Vec::new(),
         summary: None,
         renamed_columns: Vec::new(),
+        uprobe: options.uprobe,
+        py_attributes: Vec::new(),
+        py_mapped_sites: Vec::new(),
+        py_literals: Vec::new(),
     };
     let text = mig.run();
     let mut diags = std::mem::take(&mut mig.diags);
     let Ok(text) = text else {
         return fail(diags);
     };
+    let columns = mig.py_columns();
+    let mut origins: Vec<(usize, String)> = Vec::new();
     // The safety net: canonical form, and nothing is returned that does not check.
     let formatted = match upl_syntax::format(&text) {
-        Ok(f) => f,
+        Ok(f) => {
+            let (clean, found) = split_origins(&f);
+            // The marks must not change the canonical form; if they would, go without a map.
+            match upl_syntax::format(&clean) {
+                Ok(again) if again == clean => {
+                    origins = found;
+                    clean
+                }
+                _ => match upl_syntax::format(&split_origins(&text).0) {
+                    Ok(plain) => plain,
+                    Err(_) => clean,
+                },
+            }
+        }
         Err(errors) => {
             let first = errors
                 .first()
@@ -1969,10 +2054,15 @@ pub fn migrate(yaml_text: &str, options: &Options) -> Migration {
                 .count()
                 .max(1);
             let source_line = formatted.lines().nth(line - 1).unwrap_or("").trim();
+            let origin = origins
+                .iter()
+                .rev()
+                .find(|(offset, _)| *offset <= d.span.start)
+                .map_or(String::new(), |(_, path)| path.clone());
             diags.push(MDiag {
                 code: "M0099",
                 severity: Severity::Error,
-                path: String::new(),
+                path: origin,
                 line: 0,
                 message: format!(
                     "the translation is rejected by the UPL checker: {} [{}] at `{source_line}`",
@@ -1987,5 +2077,26 @@ pub fn migrate(yaml_text: &str, options: &Options) -> Migration {
         output: Some(formatted),
         diagnostics: diags,
         exact,
+        origins,
+        columns,
     }
+}
+
+/// Removes the origin marks from formatted UPL: the text without them, and for each mark the
+/// offset (in that text) of the line that followed it with the YAML path it names.
+fn split_origins(marked: &str) -> (String, Vec<(usize, String)>) {
+    let mut clean = String::with_capacity(marked.len());
+    let mut origins = Vec::new();
+    for line in marked.split_inclusive('\n') {
+        match line.trim().strip_prefix(crate::ORIGIN_MARK.trim_end()) {
+            Some(path) => origins.push((clean.len(), path.trim().to_string())),
+            None => clean.push_str(line),
+        }
+    }
+    // Each entry points at the first character of its declaration, past the indentation.
+    for (offset, _) in &mut origins {
+        let rest = &clean[*offset..];
+        *offset += rest.len() - rest.trim_start_matches(' ').len();
+    }
+    (clean, origins)
 }

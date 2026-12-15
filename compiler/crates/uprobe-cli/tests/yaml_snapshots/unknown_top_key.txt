@@ -1,0 +1,10 @@
+exit 0
+--- stdout
+unknown_top_key.yaml: ok, 1 warning(s)
+--- stderr
+warning[M0003]: colour: unknown top-level key `colour` is ignored by 0.7.0 and is not translated
+  --> unknown_top_key.yaml:39:1
+    |
+ 39 | colour: blue
+    | ^^^^^^
+

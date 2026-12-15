@@ -1,0 +1,10 @@
+exit 1
+--- stdout
+encoding_missing_key.yaml: 1 error(s), 0 warning(s)
+--- stderr
+error[M0013]: probes.probe.parts.barcode.expr: cannot translate `encoding[target]['barcode']`: the encoding key 'barcode' cannot be a table column: target `lit1` has no `barcode`
+  --> encoding_missing_key.yaml:23:9
+    |
+ 23 |         expr: encoding[target]['barcode']
+    |         ^^^^
+

@@ -23,6 +23,7 @@ pub mod optimise;
 mod output;
 pub mod select;
 pub mod table;
+pub mod uprobe;
 
 use external::Plugins;
 use std::path::{Path, PathBuf};
@@ -251,13 +252,32 @@ impl Outcome {
     /// (created if missing). A probes table of an earlier run is removed when this run has
     /// none. Returns the files written.
     pub fn write(&self, dir: &Path) -> Result<Vec<PathBuf>, RunError> {
+        self.write_table(dir, self.tsv.as_deref(), &self.tsv_name())
+    }
+
+    /// The probes table of a profile under its file name: `<protocol>_probes.tsv`, or with
+    /// `stamp` (a time stamp) `<protocol>_<stamp>_probes.tsv` as 0.7.0 names it.
+    pub fn table_name(&self, stamp: Option<&str>) -> String {
+        match stamp {
+            Some(stamp) => format!("{}_{stamp}_probes.tsv", self.stem()),
+            None => self.tsv_name(),
+        }
+    }
+
+    /// [`Outcome::write`] with the probes table given (the table of another output profile).
+    pub fn write_table(
+        &self,
+        dir: &Path,
+        table: Option<&str>,
+        name: &str,
+    ) -> Result<Vec<PathBuf>, RunError> {
         let fail = |what: &Path, e: std::io::Error| {
             RunError::new(OUTPUT, format!("cannot write {}: {e}", what.display()))
         };
         std::fs::create_dir_all(dir).map_err(|e| fail(dir, e))?;
         let mut written = Vec::new();
-        let tsv = dir.join(self.tsv_name());
-        match &self.tsv {
+        let tsv = dir.join(name);
+        match table {
             Some(text) => {
                 std::fs::write(&tsv, text).map_err(|e| fail(&tsv, e))?;
                 written.push(tsv);

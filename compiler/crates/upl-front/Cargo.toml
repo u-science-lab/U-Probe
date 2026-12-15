@@ -1,0 +1,13 @@
+[package]
+name = "upl-front"
+description = "Front ends of the U-Probe compiler: reads a protocol written in UPL or as U-Probe YAML, yields the checked protocol with a source map back to the file the user wrote and the output profile"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+upl-syntax = { path = "../upl-syntax" }
+upl-check = { path = "../upl-check" }
+upl-migrate = { path = "../upl-migrate" }
+upl-exec = { path = "../upl-exec" }
+serde_json.workspace = true

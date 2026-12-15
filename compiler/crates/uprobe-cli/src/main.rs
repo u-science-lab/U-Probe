@@ -55,6 +55,8 @@ enum Command {
         /// Print one JSON object: {"files": [{"path", "valid", "diagnostics"}]}
         #[arg(long)]
         json: bool,
+        #[command(flatten)]
+        front: FrontArgs,
     },
     /// Print the resolved protocol: declarations in dependency order, every argument with its
     /// value and whether it was written or defaulted, static lengths, and what only binding to
@@ -64,6 +66,8 @@ enum Command {
         /// Print JSON (schema: compiler/spec/explain.md)
         #[arg(long)]
         json: bool,
+        #[command(flatten)]
+        front: FrontArgs,
     },
     /// Print the design plan: the dataflow over the candidate table after optimisation, one
     /// node per line (text) or as JSON with the execution schedule
@@ -78,25 +82,48 @@ enum Command {
         /// Apply only these passes (comma-separated: fold, dead, cse, finalize, filters, batch)
         #[arg(long, value_delimiter = ',')]
         passes: Option<Vec<String>>,
+        #[command(flatten)]
+        front: FrontArgs,
     },
     /// Run a protocol: binds it to its reference (gene and region targets need --genomes),
     /// writes NAME_probes.tsv, summary.json and NAME.lock.json (exit 0 probes designed,
     /// 1 error, 2 usage, 3 no probes)
     Run {
-        file: PathBuf,
+        /// The protocol: UPL (`.upl`) or U-Probe YAML (`.yaml`, `.yml`)
+        #[arg(required_unless_present = "protocol", conflicts_with = "protocol")]
+        file: Option<PathBuf>,
+        /// The protocol, as `uprobe run -p` takes it (the same as the positional argument)
+        #[arg(short, long)]
+        protocol: Option<PathBuf>,
         /// The reference registry: a genomes.yaml as U-Probe 0.7.0 reads it
-        /// (`NAME: {fasta: PATH, gtf: PATH}`); `reference NAME` is looked up there
+        /// (`NAME: {fasta: PATH, gtf: PATH}`); the `genome` of a YAML protocol and
+        /// `reference NAME` of UPL are looked up there. Without it, `genomes.yaml` of the
+        /// current directory is used when the protocol needs a reference
         #[arg(short, long)]
         genomes: Option<PathBuf>,
+        /// What to write: `uprobe` (the table of `uprobe run`; default for YAML) or `upl`
+        /// (default for UPL)
+        #[arg(long, value_parser = ["upl", "uprobe"])]
+        profile: Option<String>,
+        /// Name the table `<name>_<YYYYmmdd_HHMMSS>_probes.tsv` as `uprobe run` does, instead
+        /// of the reproducible `<name>_probes.tsv`
+        #[arg(long)]
+        python_names: bool,
+        /// Accepted for `uprobe run` compatibility; the unfiltered raw table is not written
+        #[arg(long)]
+        raw: bool,
+        #[command(flatten)]
+        front: FrontArgs,
         /// Skip targets that are not in the reference instead of stopping
         #[arg(long)]
         continue_invalid: bool,
         /// Keep the cache of the parsed annotation here instead of next to the GTF
         #[arg(long)]
         cache_dir: Option<PathBuf>,
-        /// Output directory (created if missing)
-        #[arg(short, long, default_value = ".")]
-        output: PathBuf,
+        /// Output directory (created if missing) [default: `.` for UPL, `./results` for YAML
+        /// as `uprobe run`]
+        #[arg(short, long)]
+        output: Option<PathBuf>,
         /// Print summary.json to standard output; the log goes to standard error
         #[arg(long)]
         json: bool,
@@ -153,6 +180,89 @@ enum Command {
     },
 }
 
+/// How a protocol file is read; shared by `check`, `explain`, `plan` and `run`.
+#[derive(clap::Args, Clone, Default)]
+struct FrontArgs {
+    /// The language of the protocol, instead of the file extension (`.upl`; `.yaml`, `.yml`)
+    #[arg(long, value_parser = ["upl", "yaml"])]
+    format: Option<String>,
+    /// YAML input: print the UPL the protocol was translated to (standard error)
+    #[arg(long)]
+    show_upl: bool,
+    /// YAML input: also print the informational notes of the translation
+    #[arg(long)]
+    notes: bool,
+}
+
+/// Reads a protocol through the front end. `profile`: the `--profile` of `run`; the other
+/// commands read a YAML protocol as it is run (profile `uprobe`).
+fn load(
+    path: &Path,
+    front: &FrontArgs,
+    profile: Option<&str>,
+    genomes: Option<&Path>,
+) -> Result<upl_front::Source, ExitCode> {
+    let options = upl_front::Options {
+        format: front.format.as_deref().and_then(upl_front::Format::parse),
+        profile: profile.and_then(upl_front::Profile::parse),
+        genomes: genomes.and_then(|g| std::fs::read_to_string(g).ok()),
+    };
+    let source = upl_front::load(path, &options).map_err(|e| {
+        eprintln!("error: {e}");
+        ExitCode::from(2)
+    })?;
+    if source.detected == upl_front::Detected::Content {
+        eprintln!(
+            "note: {}: the extension is neither .upl nor .yaml/.yml; read as {} by its content \
+             (--format upl|yaml decides)",
+            source.name,
+            source.format.as_str()
+        );
+    }
+    if front.show_upl {
+        match (&source.format, &source.upl) {
+            (upl_front::Format::Yaml, Some(upl)) => {
+                eprintln!("// {}: the UPL this protocol is translated to", source.name);
+                eprint!("{upl}");
+                eprintln!("// end of the translation");
+            }
+            (upl_front::Format::Yaml, None) => {}
+            (upl_front::Format::Upl, _) => {
+                eprintln!("note: --show-upl: {} is UPL already", source.name);
+            }
+        }
+    }
+    Ok(source)
+}
+
+/// The front end's diagnostics on standard error, and the count of hidden notes.
+fn report_front(source: &upl_front::Source, front: &FrontArgs) {
+    eprint!("{}", source.render(&source.front(front.notes)));
+    let hidden = source.hidden_notes();
+    if hidden > 0 && !front.notes && source.has_errors() {
+        eprintln!(
+            "note: {hidden} informational note(s) of the YAML translation not shown (--notes)"
+        );
+    }
+}
+
+/// `YYYYmmdd_HHMMSS` in local time, as 0.7.0 stamps its file names.
+fn time_stamp() -> String {
+    std::process::Command::new("date")
+        .arg("+%Y%m%d_%H%M%S")
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| {
+            let seconds = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs());
+            format!("t{seconds}")
+        })
+}
+
 /// Writes to standard output; a closed pipe is not an error.
 fn emit(text: &str) {
     let _ = std::io::stdout().write_all(text.as_bytes());
@@ -189,24 +299,28 @@ fn parse(path: &Path, json: bool) -> Result<ExitCode, ExitCode> {
     Ok(ExitCode::from(u8::from(failed)))
 }
 
-fn check(files: &[PathBuf], json: bool) -> Result<ExitCode, ExitCode> {
+fn check(files: &[PathBuf], json: bool, front: &FrontArgs) -> Result<ExitCode, ExitCode> {
     let mut failed = false;
     let mut reports = Vec::new();
     for path in files {
-        let src = read(path)?;
-        let name = path.display().to_string();
-        let analysis = upl_check::analyze(&src);
-        failed |= analysis.has_errors();
+        let source = load(path, front, None, None)?;
+        let name = source.name.clone();
+        let shown = source.front(front.notes);
+        failed |= source.has_errors();
         if json {
             reports.push(serde_json::json!({
                 "path": name,
-                "valid": !analysis.has_errors(),
-                "diagnostics": to_json(&analysis.diagnostics, &name, &src),
+                "format": source.format.as_str(),
+                "valid": !source.has_errors(),
+                "diagnostics": source.json(&shown),
             }));
         } else {
-            eprint!("{}", render_text(&analysis.diagnostics, &name, &src));
-            let errors = analysis.diagnostics.iter().filter(|d| d.is_error()).count();
-            let warnings = analysis.diagnostics.len() - errors;
+            report_front(&source, front);
+            let errors = shown.iter().filter(|d| d.is_error()).count();
+            let warnings = shown
+                .iter()
+                .filter(|d| d.severity == upl_syntax::diagnostic::Severity::Warning && !d.is_note())
+                .count();
             let verdict = match (errors, warnings) {
                 (0, 0) => "ok".to_string(),
                 (0, w) => format!("ok, {w} warning(s)"),
@@ -221,12 +335,10 @@ fn check(files: &[PathBuf], json: bool) -> Result<ExitCode, ExitCode> {
     Ok(ExitCode::from(u8::from(failed)))
 }
 
-fn explain(path: &Path, json: bool) -> Result<ExitCode, ExitCode> {
-    let src = read(path)?;
-    let name = path.display().to_string();
-    let analysis = upl_check::analyze(&src);
-    let Some(protocol) = &analysis.protocol else {
-        eprint!("{}", render_text(&analysis.diagnostics, &name, &src));
+fn explain(path: &Path, json: bool, front: &FrontArgs) -> Result<ExitCode, ExitCode> {
+    let source = load(path, front, None, None)?;
+    let Some(protocol) = source.protocol() else {
+        report_front(&source, front);
         return Ok(ExitCode::from(1));
     };
     if json {
@@ -242,30 +354,31 @@ fn plan(
     json: bool,
     no_opt: bool,
     passes: Option<&[String]>,
+    front: &FrontArgs,
 ) -> Result<ExitCode, ExitCode> {
-    let src = read(path)?;
-    let name = path.display().to_string();
-    let analysis = upl_check::analyze(&src);
-    let Some(protocol) = &analysis.protocol else {
-        eprint!("{}", render_text(&analysis.diagnostics, &name, &src));
+    let source = load(path, front, None, None)?;
+    let name = source.name.clone();
+    let Some(protocol) = source.protocol() else {
+        report_front(&source, front);
         return Ok(ExitCode::from(1));
     };
-    let names: Option<Vec<&str>> = match (no_opt, passes) {
-        (true, _) => Some(Vec::new()),
-        (false, Some(list)) => Some(list.iter().map(String::as_str).collect()),
-        (false, None) => None,
+    let profile_passes = source.passes(no_opt);
+    let names: Option<Vec<&str>> = match passes {
+        Some(list) if !no_opt => Some(list.iter().map(String::as_str).collect()),
+        _ => profile_passes,
     };
     let plan = upl_plan::compile(protocol, names.as_deref()).map_err(|e| {
         eprintln!("error: {e}");
         ExitCode::from(2)
     })?;
+    let notes = source.later(&plan.notes);
     if json {
         let mut out = plan.to_json();
         out["file"] = serde_json::json!(name);
-        out["diagnostics"] = to_json(&plan.notes, &name, &src);
+        out["diagnostics"] = source.json(&notes);
         emit(&format!("{out:#}\n"));
     } else {
-        eprint!("{}", render_text(&plan.notes, &name, &src));
+        eprint!("{}", source.render(&notes));
         emit(&plan.to_text());
     }
     Ok(ExitCode::SUCCESS)
@@ -353,13 +466,10 @@ fn reference_build(
     let reference = index::Reference::from_entry(entry).map_err(|e| fail(e.message))?;
     let mut kinds: Vec<Kind> = Vec::new();
     if let Some(path) = protocol {
-        let src = read(path)?;
-        let analysis = upl_check::analyze(&src);
-        let Some(checked) = &analysis.protocol else {
-            eprint!(
-                "{}",
-                render_text(&analysis.diagnostics, &path.display().to_string(), &src)
-            );
+        let front = FrontArgs::default();
+        let source = load(path, &front, None, Some(genomes))?;
+        let Some(checked) = source.protocol() else {
+            report_front(&source, &front);
             return Ok(ExitCode::from(1));
         };
         let plan = upl_plan::compile(checked, None).map_err(|e| fail(e.to_string()))?;
@@ -419,36 +529,54 @@ fn reference_build(
 
 struct RunArgs<'a> {
     threads: usize,
-    output: &'a Path,
+    output: Option<&'a Path>,
     json: bool,
     no_opt: bool,
     genomes: Option<&'a Path>,
     continue_invalid: bool,
     cache_dir: Option<&'a Path>,
+    profile: Option<&'a str>,
+    python_names: bool,
+    raw: bool,
+    front: &'a FrontArgs,
 }
 
 fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
-    let (output, json, no_opt) = (args.output, args.json, args.no_opt);
-    let src = read(path)?;
-    let name = path.display().to_string();
-    let analysis = upl_check::analyze(&src);
-    let Some(protocol) = &analysis.protocol else {
-        eprint!("{}", render_text(&analysis.diagnostics, &name, &src));
+    let (json, no_opt) = (args.json, args.no_opt);
+    // `uprobe run` takes -g; without it, the genomes.yaml of the current directory (where
+    // `uprobe genome` writes it) serves a protocol that needs a reference.
+    let local = PathBuf::from("genomes.yaml");
+    let genomes: Option<&Path> = match args.genomes {
+        Some(g) => Some(g),
+        None if local.is_file() => Some(local.as_path()),
+        None => None,
+    };
+    let source = load(path, args.front, args.profile, genomes)?;
+    let yaml = source.format == upl_front::Format::Yaml;
+    let Some(protocol) = source.protocol() else {
+        report_front(&source, args.front);
         return Ok(ExitCode::from(1));
     };
-    let passes: Option<&[&str]> = if no_opt { Some(&[]) } else { None };
-    let plan = upl_plan::compile(protocol, passes).map_err(|e| {
+    report_front(&source, args.front);
+    if args.raw {
+        eprintln!(
+            "warning: --raw: the unfiltered raw table of `uprobe run` is not written by this \
+             compiler (compiler/spec/yaml.md)"
+        );
+    }
+    let passes = source.passes(no_opt);
+    let plan = upl_plan::compile(protocol, passes.as_deref()).map_err(|e| {
         eprintln!("error: {e}");
         ExitCode::from(1)
     })?;
-    eprint!("{}", render_text(&plan.notes, &name, &src));
+    eprint!("{}", source.render(&source.later(&plan.notes)));
     let log = |line: &str| eprintln!("{line}");
-    let target_spans: Vec<upl_syntax::Span> = protocol.targets.iter().map(|t| t.span).collect();
+    let target_spans = source.target_spans();
     let options = upl_exec::Options {
         registry: None,
         batch_size: 0,
         log: Some(&log),
-        genomes: args.genomes,
+        genomes,
         continue_invalid: args.continue_invalid,
         base_dir: path.parent(),
         gtf_cache: match args.cache_dir {
@@ -463,15 +591,47 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
         Ok(outcome) => outcome,
         Err(diagnostics) => {
             // Nothing ran: unsupported nodes or plugins that do not bind.
-            eprint!("{}", render_text(&diagnostics, &name, &src));
+            eprint!("{}", source.render(&source.later(&diagnostics)));
             return Ok(ExitCode::from(1));
         }
     };
-    eprint!("{}", render_text(&outcome.notes, &name, &src));
-    let written = outcome.write(output).map_err(|e| {
-        eprintln!("{e}");
-        ExitCode::from(1)
-    })?;
+    eprint!("{}", source.render(&source.later(&outcome.notes)));
+    let output: PathBuf = match (args.output, yaml) {
+        (Some(dir), _) => dir.to_path_buf(),
+        (None, true) => PathBuf::from("results"),
+        (None, false) => PathBuf::from("."),
+    };
+    let stamp = args.python_names.then(time_stamp);
+    let name = outcome.table_name(stamp.as_deref());
+    let table = match source.profile {
+        upl_front::Profile::Upl => outcome.tsv.clone(),
+        upl_front::Profile::Uprobe => {
+            upl_exec::uprobe::table(&plan, &outcome, &source.uprobe_spec())
+        }
+    };
+    let mut outcome = outcome;
+    if let Some(files) = outcome.summary["output_files"].as_object_mut() {
+        if table.is_some() {
+            files.insert("tsv".into(), serde_json::json!(name));
+        }
+        if source.profile == upl_front::Profile::Uprobe {
+            // The files of `uprobe run` this compiler does not write (spec/yaml.md 3).
+            for absent in ["xlsx", "html", "raw_tsv", "raw_xlsx"] {
+                files.insert(absent.into(), serde_json::Value::Null);
+            }
+        }
+    }
+    if source.profile == upl_front::Profile::Uprobe {
+        if let Some(flags) = outcome.summary["flags"].as_object_mut() {
+            flags.insert("raw_file".into(), serde_json::Value::Null);
+        }
+    }
+    let written = outcome
+        .write_table(&output, table.as_deref(), &name)
+        .map_err(|e| {
+            eprintln!("{e}");
+            ExitCode::from(1)
+        })?;
     for file in &written {
         eprintln!("wrote {}", file.display());
     }
@@ -488,6 +648,13 @@ fn fmt(files: &[PathBuf], check: bool, write: bool, explicit: bool) -> Result<Ex
     for path in files {
         let src = read(path)?;
         let name = path.display().to_string();
+        if upl_front::detect(path, &src, None).0 == upl_front::Format::Yaml {
+            eprintln!(
+                "error: {name}: `fmt` formats UPL only, and this is a YAML protocol; \
+                 `uprobe-upl migrate {name}` writes its UPL translation"
+            );
+            return Err(ExitCode::from(2));
+        }
         let formatted = if explicit {
             upl_check::format_explicit(&src)
         } else {
@@ -527,6 +694,7 @@ fn migrate(
     let src = read(protocol)?;
     let options = upl_migrate::Options {
         genomes: genomes.map(read).transpose()?,
+        uprobe: false,
     };
     let migration = upl_migrate::migrate(&src, &options);
     let name = protocol.display().to_string();
@@ -570,16 +738,22 @@ fn main() -> ExitCode {
             write,
             explicit,
         } => fmt(files, *check, *write, *explicit),
-        Command::Check { files, json } => check(files, *json),
-        Command::Explain { file, json } => explain(file, *json),
+        Command::Check { files, json, front } => check(files, *json, front),
+        Command::Explain { file, json, front } => explain(file, *json, front),
         Command::Plan {
             file,
             json,
             no_opt,
             passes,
-        } => plan(file, *json, *no_opt, passes.as_deref()),
+            front,
+        } => plan(file, *json, *no_opt, passes.as_deref(), front),
         Command::Run {
             file,
+            protocol,
+            profile,
+            python_names,
+            raw,
+            front,
             genomes,
             continue_invalid,
             cache_dir,
@@ -588,10 +762,16 @@ fn main() -> ExitCode {
             no_opt,
             threads,
         } => run(
-            file,
+            file.as_deref()
+                .or(protocol.as_deref())
+                .expect("clap: one of them"),
             &RunArgs {
+                profile: profile.as_deref(),
+                python_names: *python_names,
+                raw: *raw,
+                front,
                 threads: *threads,
-                output,
+                output: output.as_deref(),
                 json: *json,
                 no_opt: *no_opt,
                 genomes: genomes.as_deref(),

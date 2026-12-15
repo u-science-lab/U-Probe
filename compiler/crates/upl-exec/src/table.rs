@@ -108,6 +108,14 @@ pub struct Table {
     /// 1-based number of the candidate within its target, in extraction order (0.7.0's
     /// provisional `probe_index` + 1).
     pub candidate: Vec<i64>,
+    /// Per row: the 1-based number of its window within its target in extraction order and
+    /// the 1-based number of its layout among the layouts of that window length (0 without
+    /// a layout); 0.7.0 `probe_id` is `<target>_<window>[__layout<n>]`.
+    pub origin: Vec<(i64, i64)>,
+    /// Integer columns (by plan column id) that held an undefined value in a row that was
+    /// then removed: pandas keeps such a column as floats, so the `uprobe` profile writes
+    /// its integers as `5.0`.
+    pub undefined_seen: Vec<ColumnId>,
     /// Columns by plan column id; `None` when not computed or already freed.
     pub cols: Vec<Option<Cells>>,
     /// 1-based start of each site part along the target, by the part's column id
@@ -137,8 +145,20 @@ impl Table {
     }
     /// Keeps the rows `order`, in that order.
     pub fn take(&mut self, order: &[usize]) {
+        if order.len() < self.target.len() {
+            for (id, c) in self.cols.iter().enumerate() {
+                if let Some(Cells::Int(v)) = c {
+                    if v.iter().any(Option::is_none) && !self.undefined_seen.contains(&id) {
+                        self.undefined_seen.push(id);
+                    }
+                }
+            }
+        }
         self.target = pick(&self.target, order);
         self.candidate = pick(&self.candidate, order);
+        if !self.origin.is_empty() {
+            self.origin = pick(&self.origin, order);
+        }
         self.sites = pick(&self.sites, order);
         for c in self.cols.iter_mut().flatten() {
             *c = c.take(order);

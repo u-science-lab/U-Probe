@@ -1,0 +1,10 @@
+exit 1
+--- stdout
+negative_step.yaml: 1 error(s), 0 warning(s)
+--- stderr
+error[M0002]: extracts.target_region.step: step must be a positive integer
+  --> negative_step.yaml:15:5
+    |
+ 15 |     step: -5
+    |     ^^^^
+

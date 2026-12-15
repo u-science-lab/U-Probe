@@ -18,5 +18,6 @@ upl-plan = { path = "../upl-plan" }
 upl-exec = { path = "../upl-exec" }
 upl-ref = { path = "../upl-ref" }
 upl-align = { path = "../upl-align" }
+upl-front = { path = "../upl-front" }
 clap.workspace = true
 serde_json.workspace = true

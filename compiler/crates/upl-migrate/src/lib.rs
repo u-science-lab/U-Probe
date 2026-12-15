@@ -66,6 +66,28 @@ pub struct MDiag {
 pub struct Options {
     /// The text of `genomes.yaml`, when given (`--genomes`).
     pub genomes: Option<String>,
+    /// Translate for the `uprobe` output profile (YAML as a first-class input): every part of
+    /// a probe gets a name (0.7.0 writes one column per part) and the automatic `tm_diff`
+    /// column is always declared.
+    pub uprobe: bool,
+}
+
+/// The columns 0.7.0 writes for the protocol, in its order, each with the UPL column that
+/// holds the same values (the reverse of the `M0031` / `M0033` renames).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PyColumns {
+    /// Layout parts: 0.7.0 name (`target_parts.<name>`) and UPL name (`site.<name>`).
+    pub layout: Vec<(String, String)>,
+    /// Probes and their parts, children before their parent (`probe.bind`, `probe`).
+    pub probes: Vec<(String, String)>,
+    /// Attributes in declaration order, generated ones included, then `tm_diff`.
+    pub attributes: Vec<(String, String)>,
+    /// `mapped_sites` attributes: 0.7.0 writes `<name>` (the sites) and `<name>_num`.
+    pub mapped_sites: Vec<String>,
+    /// Literal targets as written (0.7.0 keeps their case in its output).
+    pub literals: Vec<(String, String)>,
+    /// A probe or part reads `probe_index`: 0.7.0 then writes the `probe_index` column.
+    pub probe_index: bool,
 }
 
 /// The result of a migration.
@@ -76,6 +98,12 @@ pub struct Migration {
     pub diagnostics: Vec<MDiag>,
     /// The output exists and every diagnostic is a note.
     pub exact: bool,
+    /// The source map: for each declaration, target and select step of `output`, the byte
+    /// offset where it starts and the YAML path it was generated from, by offset. A span of
+    /// the UPL belongs to the last entry at or before its start.
+    pub origins: Vec<(usize, String)>,
+    /// The 0.7.0 columns of the protocol.
+    pub columns: PyColumns,
 }
 
 impl Migration {
@@ -112,6 +140,9 @@ impl Migration {
 }
 
 pub use migrate::migrate;
+
+/// The comment that carries a YAML path through the formatter (removed from the output).
+pub(crate) const ORIGIN_MARK: &str = "//@origin ";
 
 /// The migration diagnostic codes with their one-line meaning (`diagnostics.md`).
 pub const CODES: &[(&str, &str)] = &[

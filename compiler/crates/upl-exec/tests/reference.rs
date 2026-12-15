@@ -11,6 +11,9 @@
 //! line per protocol (exact / documented difference / excluded) and fails on anything
 //! [`EXPECTED`] does not explain.
 
+#[path = "common/strict.rs"]
+mod strict;
+
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -632,11 +635,13 @@ fn reference_protocols_match_u_probe_or_are_explained() {
         let continue_invalid = meta["args"]
             .as_array()
             .is_some_and(|a| a.iter().any(|v| v == "--continue-invalid"));
-        let migration = upl_migrate::migrate(&yaml, &upl_migrate::Options::default());
+        // Through the front end, as `uprobe-upl run NAME.yaml --profile upl` reads it.
+        let _ = &yaml;
+        let (front_upl, front_diagnostics) =
+            strict::front_upl(&dir.join("ref_corpus").join(format!("{name}.yaml")));
         let want = EXPECTED.iter().find(|e| e.0 == name).map(|e| (e.1, e.2));
-        let outcome: Result<Report, String> = match &migration.output {
-            None => Err(migration
-                .diagnostics
+        let outcome: Result<Report, String> = match &front_upl {
+            None => Err(front_diagnostics
                 .iter()
                 .find(|d| d.severity == upl_migrate::Severity::Error)
                 .map_or("migrate failed".into(), |d| {
@@ -644,7 +649,7 @@ fn reference_protocols_match_u_probe_or_are_explained() {
                 })),
             Some(upl) => run_upl(upl, true, continue_invalid).and_then(|optimised| {
                 let literal = run_upl(upl, false, continue_invalid)?;
-                let renamed = renames(&migration.diagnostics);
+                let renamed = renames(&front_diagnostics);
                 let source = optimised.summary["inputs"]["extract_source"]
                     .as_str()
                     .unwrap_or("")
@@ -922,4 +927,55 @@ fn aligner_measurements_need_their_back_end() {
             "{diagnostics:?}"
         );
     }
+}
+
+/// Protocols whose `uprobe` table is not the table of U-Probe: (name, a text the difference
+/// or the error contains). `compiler/spec/yaml.md` explains each.
+const STRICT_EXPECTED: &[(&str, &str)] = &[];
+
+/// YAML mode: every protocol through the front end with the `uprobe` profile; the table
+/// equals the golden TSV of U-Probe byte for byte, or but for last digits of floats.
+#[test]
+fn yaml_mode_uprobe_profile_writes_the_table_of_u_probe() {
+    let dir = root();
+    let mut names: Vec<String> = std::fs::read_dir(dir.join("ref_corpus"))
+        .unwrap()
+        .filter_map(|e| {
+            let p = e.unwrap().path();
+            (p.extension()? == "yaml")
+                .then(|| p.file_stem().unwrap().to_string_lossy().into_owned())
+        })
+        .collect();
+    names.sort();
+    let only = std::env::var("UPL_DIFF_ONLY").ok();
+    let genomes = dir.join("refs/genomes.yaml");
+    let mut tally = strict::Tally::default();
+    for name in &names {
+        if only.as_ref().is_some_and(|o| !name.contains(o.as_str())) {
+            continue;
+        }
+        let golden_dir = dir.join("ref_golden").join(name);
+        let golden = std::fs::read_to_string(golden_dir.join("probes.tsv")).ok();
+        let meta: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(golden_dir.join("meta.json")).unwrap())
+                .unwrap();
+        let env = strict::Env {
+            genomes: Some(&genomes),
+            base: Some(&dir),
+            cache: upl_ref::CacheMode::Dir(cache_dir()),
+            continue_invalid: meta["args"]
+                .as_array()
+                .is_some_and(|a| a.iter().any(|v| v == "--continue-invalid")),
+            threads: 1,
+        };
+        let ours = strict::uprobe_run(&dir.join("ref_corpus").join(format!("{name}.yaml")), &env);
+        // A run U-Probe stops with an error writes no table: the same on both sides.
+        let ours = match ours {
+            Err(_) if golden.is_none() && meta["exit_code"] == 1 => Ok(None),
+            other => other,
+        };
+        let expected = STRICT_EXPECTED.iter().find(|e| e.0 == name).map(|e| e.1);
+        tally.record(name, golden.as_deref(), ours, expected);
+    }
+    tally.finish("reference-backed targets (tests/ref_corpus)");
 }

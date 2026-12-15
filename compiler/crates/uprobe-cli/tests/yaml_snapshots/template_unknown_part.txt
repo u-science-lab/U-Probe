@@ -1,0 +1,10 @@
+exit 1
+--- stdout
+template_unknown_part.yaml: 1 error(s), 0 warning(s)
+--- stderr
+error[M0002]: probes.probe.template: the template names `{spacer}`, which is not in `parts`
+  --> template_unknown_part.yaml:18:5
+    |
+ 18 |     template: '{bind}{spacer}'
+    |     ^^^^^^^^
+

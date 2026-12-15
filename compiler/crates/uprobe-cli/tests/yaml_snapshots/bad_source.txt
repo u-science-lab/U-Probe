@@ -1,0 +1,10 @@
+exit 1
+--- stdout
+bad_source.yaml: 1 error(s), 0 warning(s)
+--- stderr
+error[M0002]: extracts.target_region.source: unknown source `protein`; 0.7.0 knows genome, mRNA, exon, CDS, UTR
+  --> bad_source.yaml:13:5
+    |
+ 13 |     source: protein
+    |     ^^^^^^
+

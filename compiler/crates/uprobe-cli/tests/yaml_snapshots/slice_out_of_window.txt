@@ -1,0 +1,11 @@
+exit 1
+--- stdout
+slice_out_of_window.yaml: 1 error(s), 0 warning(s)
+--- stderr
+error[E0402]: probes.probe.bind: position 45 is outside `target_region`, whose length is 30 nt
+  --> slice_out_of_window.yaml:20:7
+    |
+ 20 |       bind:
+    |       ^^^^
+
+note: 3 informational note(s) of the YAML translation not shown (--notes)

@@ -1,0 +1,11 @@
+exit 1
+--- stdout
+filter_unknown_column.yaml: 1 error(s), 0 warning(s)
+--- stderr
+error[M0002]: post_process.filters.gc: U-Probe fails the run on this filter: no column `gcc` to compare with >= 0.3 (filters read attributes and other columns of the candidate table)
+  --> filter_unknown_column.yaml:33:5
+    |
+ 33 |     gc:
+    |     ^^
+
+note: 2 informational note(s) of the YAML translation not shown (--notes)

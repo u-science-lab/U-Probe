@@ -1,0 +1,11 @@
+exit 1
+--- stdout
+unknown_attribute_target.yaml: 1 error(s), 0 warning(s)
+--- stderr
+error[M0002]: attributes.tm.target: attribute target `probe.binding` is not target_region, a target part, a probe or a probe part
+  --> unknown_attribute_target.yaml:29:5
+    |
+ 29 |     target: probe.binding
+    |     ^^^^^^
+
+note: 1 informational note(s) of the YAML translation not shown (--notes)

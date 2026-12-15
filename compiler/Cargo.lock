@@ -545,11 +545,23 @@ dependencies = [
  "sha2",
  "upl-align",
  "upl-check",
+ "upl-front",
  "upl-migrate",
  "upl-plan",
  "upl-plugin",
  "upl-ref",
  "upl-seq",
+ "upl-syntax",
+]
+
+[[package]]
+name = "upl-front"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "upl-check",
+ "upl-exec",
+ "upl-migrate",
  "upl-syntax",
 ]
 
@@ -614,6 +626,7 @@ dependencies = [
  "upl-align",
  "upl-check",
  "upl-exec",
+ "upl-front",
  "upl-migrate",
  "upl-plan",
  "upl-plugin",

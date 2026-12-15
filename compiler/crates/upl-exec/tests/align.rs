@@ -17,6 +17,9 @@
 //! The external programs are looked up in `UPL_TOOLS_DIR`, then on `PATH`. Without them the
 //! tests print a message on standard error (not captured by the test harness) and pass.
 
+#[path = "common/strict.rs"]
+mod strict;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::io::Write as _;
@@ -96,10 +99,17 @@ fn corpus() -> Vec<String> {
     names
 }
 
+/// The protocol through the front end, as `uprobe-upl run NAME.yaml --profile upl` reads it.
 fn migrate(name: &str) -> upl_migrate::Migration {
-    let yaml =
-        std::fs::read_to_string(root().join("align_corpus").join(format!("{name}.yaml"))).unwrap();
-    upl_migrate::migrate(&yaml, &upl_migrate::Options::default())
+    let (output, diagnostics) =
+        strict::front_upl(&root().join("align_corpus").join(format!("{name}.yaml")));
+    upl_migrate::Migration {
+        exact: output.is_some(),
+        output,
+        diagnostics,
+        origins: Vec::new(),
+        columns: upl_migrate::PyColumns::default(),
+    }
 }
 
 fn plan_of(src: &str, optimise: bool) -> Result<(upl_plan::Plan, Vec<upl_syntax::Span>), String> {
@@ -965,4 +975,46 @@ fn indexes_are_checked_and_recorded() {
     std::fs::remove_file(&stamp).unwrap();
     let run = run_upl(&elsewhere, &upl, true, 1).unwrap();
     assert_eq!(run.lock["backends"][0]["index_verified"], false);
+}
+
+/// Protocols whose `uprobe` table is not the table of U-Probe: (name, a text the difference
+/// or the error contains). `compiler/spec/yaml.md` explains each.
+const STRICT_EXPECTED: &[(&str, &str)] = &[
+    // pandas keeps a count column as floats (`4.0`) once a candidate had no value, also
+    // when the filters removed that candidate. The compiler does the same for a column it
+    // measured before the candidate was removed (`kmers` here); `k12` is measured after
+    // the filter on `kmers` (pass `filters`), never sees the candidate, and is written as
+    // integers (yaml.md 5).
+    (
+        "kmer_n_filtered",
+        "column `k12`, row 1: U-Probe `4.0`, compiler `4`",
+    ),
+];
+
+/// YAML mode: every protocol through the front end with the `uprobe` profile; the table
+/// equals the golden TSV of U-Probe byte for byte, or but for last digits of floats.
+#[test]
+fn yaml_mode_uprobe_profile_writes_the_table_of_u_probe() {
+    let Some(setup) = setup() else { return };
+    let dir = root();
+    let only = std::env::var("UPL_DIFF_ONLY").ok();
+    let mut tally = strict::Tally::default();
+    for name in &corpus() {
+        if only.as_ref().is_some_and(|o| !name.contains(o.as_str())) {
+            continue;
+        }
+        let golden_dir = dir.join("align_golden").join(name);
+        let golden = std::fs::read_to_string(golden_dir.join("probes.tsv")).ok();
+        let env = strict::Env {
+            genomes: Some(&setup.genomes),
+            base: Some(&dir),
+            cache: upl_ref::CacheMode::Dir(setup.dir.join("gtf-cache-yaml")),
+            continue_invalid: false,
+            threads: 2,
+        };
+        let ours = strict::uprobe_run(&dir.join("align_corpus").join(format!("{name}.yaml")), &env);
+        let expected = STRICT_EXPECTED.iter().find(|e| e.0 == name).map(|e| e.1);
+        tally.record(name, golden.as_deref(), ours, expected);
+    }
+    tally.finish("alignment attributes (tests/align_corpus)");
 }

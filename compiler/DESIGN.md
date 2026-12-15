@@ -1,7 +1,15 @@
 # U-Probe as a probe compiler: design proposal
 
 Status: draft for discussion (branch `Nanguage/probe-compiler`, started from release 0.7.0).
-Nothing here is implemented. Sections marked **Open** need a decision.
+Sections marked **Open** need a decision.
+
+**Decided: two front ends.** U-Probe protocol YAML and UPL are both supported for good. The
+compiler has one entry for protocols (crate `upl-front`) that reads either and yields the same
+checked protocol; a YAML user runs `uprobe-upl run -p protocol.yaml` as a replacement for
+`uprobe run` and gets the table Python writes, with diagnostics at the YAML file, without
+seeing UPL. Section 4.0 and `spec/yaml.md` describe it; where the text below says "the YAML is
+migrated", read: the YAML front end translates it on every run, and `migrate` remains the
+explicit translation for those who want to move to UPL.
 
 ## 1. Why a compiler
 
@@ -182,6 +190,33 @@ indentation-sensitive syntax is a common source of agent errors when text is re-
  probes.tsv, summary.json, lock file
 ```
 
+### 4.0 Two front ends
+
+```
+ protocol.upl ─── parse ─────────────────────────────────────┐
+                                                             ├─► checked protocol (HIR) ─► plan ─► ...
+ protocol.yaml ── translate (upl-migrate) ─► UPL text ─ parse ┘
+                    │                                          diagnostics are mapped back to the
+                    ├─ source map: UPL offset → YAML key path  file the user wrote (YAML key, line,
+                    └─ the 0.7.0 column list of the protocol   column; YAML vocabulary)
+```
+
+- `upl_front::load(path, options)` decides the format (extension; `--format`; the content as a
+  last resort, with a note), and returns the checked protocol, the source map and the output
+  profile. `check`, `explain`, `plan` and `run` take either format; `fmt` is for UPL;
+  `migrate` prints the translation.
+- The YAML front end is a translation to UPL text, not a second checker: one language
+  definition, one set of rules. What makes it a front end and not a converter is that the
+  generated text is never the user's problem: every declaration it writes carries the YAML
+  path it came from, and every diagnostic of a later stage is shown at that YAML key.
+- The output profile belongs to the front end: `upl` (the table of `spec/summary.md`) for UPL
+  input, `uprobe` (the table of `uprobe run`: its column names, set, order and number
+  format) for YAML input. The executor is the same; only the table writer differs
+  (`upl_exec::uprobe`).
+- Where Python and UPL disagree (letter case of the output, attributes nothing reads), the
+  `uprobe` profile follows Python and the `upl` profile follows UPL; the remaining
+  differences are listed in `spec/yaml.md` 5.
+
 ### 4.1 The design plan (IR)
 
 A typed dataflow graph over a table of candidates. Node kinds:
@@ -258,7 +293,11 @@ work is done.
 
 ## 7. Compatibility and testing
 
-- `uprobe migrate protocol.yaml` writes the equivalent `.upl`. The nine bundled templates are the
+- YAML protocols are a permanent input (`spec/yaml.md`): `uprobe-upl run -p protocol.yaml -g
+  genomes.yaml -o DIR` takes the flags of `uprobe run` and writes its table. The differential
+  suites run every protocol in both modes; in YAML mode the table is compared with Python's
+  byte for byte (`spec/parity.md` 1b).
+- `uprobe-upl migrate protocol.yaml` writes the equivalent `.upl`. The nine bundled templates are the
   first test of the language: each must translate without loss.
 - **Differential tests**: for every template and every test protocol, on the test genomes in
   `tests/examples/`, the Rust output must equal the 0.7.0 output (probe sequences, order, and
@@ -282,8 +321,11 @@ compiler/
     upl-seq        sequence type, rc, thermodynamics, composition measures
     upl-ref        FASTA/GTF readers, transcript models, window extraction
     upl-backends   aligner, k-mer and folding back ends
-    upl-exec       execution, selection algorithms, output writers
-    uprobe-cli     check, fmt, explain, run, migrate
+    upl-exec       execution, selection algorithms, output writers (profiles upl and uprobe)
+    upl-migrate    U-Probe YAML -> UPL text, with the source map and the 0.7.0 column list
+    upl-front      the entry for protocols: format detection, both front ends, diagnostics
+                   mapped to the user's file, output profile
+    uprobe-cli     check, fmt, explain, plan, run (YAML or UPL), migrate
 ```
 
 ## 9. Milestones

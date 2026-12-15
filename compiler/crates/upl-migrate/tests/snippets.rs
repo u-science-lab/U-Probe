@@ -740,6 +740,7 @@ fn missing_attributes_are_generated_for_rna() {
     // The genome entry settles it when it has no Bowtie 1 index.
     let options = Options {
         genomes: Some("hg38: {fasta: a.fa, align_index: [bowtie2]}".into()),
+        uprobe: false,
     };
     let m = migrate(&doc(&sections), &options);
     assert_has(

@@ -14,6 +14,10 @@ protocol gives the same bytes. With `--json` the text of `summary.json` is also 
 standard output; the log (one line per schedule step, diagnostics, the files written) goes to
 standard error in every mode. `--no-opt` runs the plan as lowered (no passes).
 
+This file describes the `upl` output profile, the default for UPL input. A YAML protocol is
+run with the `uprobe` profile by default: the table of `uprobe run` (column names, set, order,
+number format), described in `yaml.md` 3; `--profile upl|uprobe` chooses.
+
 Only protocols whose targets are literal sequences run in this version (section 5).
 
 ## 1. Exit codes

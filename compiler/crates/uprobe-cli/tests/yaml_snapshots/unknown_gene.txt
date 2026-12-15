@@ -1,0 +1,16 @@
+exit 1
+--- stdout
+--- stderr
+warning[W0600]: genome: genome `synth`: the registry keys `align_index` are not read by this version (no aligner index is used yet)
+  --> unknown_gene.yaml:2:1
+   |
+ 2 | genome: synth
+   | ^^^^^^
+
+error[E0603]: targets.GPLUSS: gene `GPLUSS` is not in the annotation of genome `synth` (targets are matched against the GTF `gene_name`, case-sensitively); did you mean `GPLUS`?; fix the targets, or pass `--continue-invalid` to skip them and design the others
+  --> unknown_gene.yaml:4:3
+   |
+ 4 | - GPLUSS
+   |   ^^^^^^
+
+error: Run failed during validate_targets: gene `GPLUSS` is not in the annotation of reference `synth` (targets are matched against the GTF `gene_name`, case-sensitively); did you mean `GPLUS`?; fix the targets, or pass `--continue-invalid` to skip them and design the others

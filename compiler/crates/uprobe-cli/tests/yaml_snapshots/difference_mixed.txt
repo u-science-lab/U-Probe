@@ -1,0 +1,11 @@
+exit 1
+--- stdout
+difference_mixed.yaml: 1 error(s), 0 warning(s)
+--- stderr
+error[E0514]: attributes.d: `difference` needs attributes of one type: `tm` is a temperature, `gc` a float
+  --> difference_mixed.yaml:31:3
+    |
+ 31 |   d:
+    |   ^
+
+note: 3 informational note(s) of the YAML translation not shown (--notes)

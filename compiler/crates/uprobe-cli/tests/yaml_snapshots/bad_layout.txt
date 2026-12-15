@@ -1,0 +1,10 @@
+exit 1
+--- stdout
+bad_layout.yaml: 1 error(s), 0 warning(s)
+--- stderr
+error[M0002]: extracts.target_region.layout: layout.template must reference every part exactly once and the part lengths must be able to sum to the window length
+  --> bad_layout.yaml:16:5
+    |
+ 16 |     layout:
+    |     ^^^^^^
+

@@ -247,6 +247,12 @@ impl Mig<'_> {
             index_dep,
             kind: kind.to_string(),
         });
+        if decl.key.starts_with("attributes.") {
+            self.py_attributes.push((
+                yaml_name.to_string(),
+                self.measures[self.measures.len() - 1].upl.clone(),
+            ));
+        }
         self.measure_decls.push(decl);
         let i = self.measures.len() - 1;
         self.columns.insert(yaml_name.to_string(), Some(i));
@@ -873,6 +879,7 @@ impl Mig<'_> {
             );
             let i = self.add_measure(name, decl, ty, dep, &kind);
             if kind == "mapped_sites" {
+                self.py_mapped_sites.push(name.clone());
                 self.columns.insert(name.clone(), None);
                 self.columns.insert(format!("{name}_num"), Some(i));
                 self.renamed_columns.push(format!(
@@ -905,12 +912,13 @@ impl Mig<'_> {
                     .iter()
                     .filter_map(|(n, _, _)| self.columns.get(n).copied().flatten())
                     .any(|i| self.measures[i].index_dep);
-                if self.column_is_read("tm_diff") {
+                if self.column_is_read("tm_diff") || self.uprobe {
                     let upl = self.fresh("tm_diff");
                     let decl = Decl::new(
                         "columns.tm_diff",
                         format!("measure {upl} = spread({})", names.join(", ")),
                     );
+                    self.py_attributes.push(("tm_diff".into(), upl.clone()));
                     self.add_measure("tm_diff", decl, MType::Temp, dep, "difference");
                     self.note("M0018", "attributes", line, "the automatic `tm_diff` column is read by the protocol and is declared as a `spread` measurement");
                 } else {
@@ -2287,12 +2295,12 @@ impl Mig<'_> {
         }
         out.push_str(&format!("{}\n\n", self.protocol));
         if !self.reference.text.is_empty() {
-            out.push_str(&self.reference.render(""));
+            out.push_str(&self.reference.render_marked("", true));
             out.push('\n');
         }
         out.push_str("targets {\n");
         for t in &self.target_decls {
-            out.push_str(&t.render("  "));
+            out.push_str(&t.render_marked("  ", true));
         }
         out.push_str("}\n\n");
         for d in self
@@ -2301,10 +2309,11 @@ impl Mig<'_> {
             .chain(&self.conditions)
             .chain(&self.sample_decl)
         {
-            out.push_str(&d.render(""));
+            out.push_str(&d.render_marked("", true));
             out.push('\n');
         }
         // site = windows(args) with a source per argument.
+        out.push_str(&format!("{}extracts.target_region\n", crate::ORIGIN_MARK));
         for c in &self.site.comments {
             out.push_str(&format!("// {}\n", ascii(c)));
         }
@@ -2332,19 +2341,19 @@ impl Mig<'_> {
             .chain(&self.measure_decls)
             .chain(&self.requires)
         {
-            out.push_str(&d.render(""));
+            out.push_str(&d.render_marked("", true));
         }
         if !self.steps.is_empty() {
             out.push_str("\nselect {\n");
             for s in &self.steps {
-                out.push_str(&s.render("  "));
+                out.push_str(&s.render_marked("  ", true));
             }
             out.push_str("}\n");
         }
         out.push_str(&format!("\nemit {}\n", self.emit.join(", ")));
         if let Some(s) = &self.summary {
             out.push('\n');
-            out.push_str(&s.render(""));
+            out.push_str(&s.render_marked("", true));
         }
         out
     }

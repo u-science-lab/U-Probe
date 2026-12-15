@@ -1,0 +1,10 @@
+exit 0
+--- stdout
+blocks.yaml: ok, 1 warning(s)
+--- stderr
+warning[M0003]: attributes.tm.blocks: unknown option `blocks` is ignored by 0.7.0
+  --> blocks.yaml:31:5
+    |
+ 31 |     blocks: [a, b]
+    |     ^^^^^^
+

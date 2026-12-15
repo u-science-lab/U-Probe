@@ -18,3 +18,4 @@ serde_json.workspace = true
 
 [dev-dependencies]
 upl-migrate = { path = "../upl-migrate" }
+upl-front = { path = "../upl-front" }

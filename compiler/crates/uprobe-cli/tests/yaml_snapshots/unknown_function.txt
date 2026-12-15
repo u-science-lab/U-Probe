@@ -1,0 +1,10 @@
+exit 1
+--- stdout
+unknown_function.yaml: 1 error(s), 0 warning(s)
+--- stderr
+error[M0002]: probes.probe.parts.bind.expr: 0.7.0 rejects the expression `revcomp(target_region)`: call to 'revcomp()' is not allowed (allowed functions: rc())
+  --> unknown_function.yaml:21:9
+    |
+ 21 |         expr: revcomp(target_region)
+    |         ^^^^
+

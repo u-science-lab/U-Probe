@@ -1,0 +1,9 @@
+exit 1
+--- stdout
+--- stderr
+error[E0600]: genome: `genome: synth` needs the genome configuration (genomes.yaml): pass `--genomes FILE` (a genomes.yaml as U-Probe 0.7.0 reads it: `synth: {fasta: PATH, gtf: PATH}`)
+  --> no_genomes_file.yaml:2:1
+   |
+ 2 | genome: synth
+   | ^^^^^^
+

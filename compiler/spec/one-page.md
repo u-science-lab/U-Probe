@@ -3,6 +3,12 @@
 UPL describes an oligonucleotide probe design. A file is a list of declarations in any order;
 line breaks do not matter; `//` starts a comment. Full specification: `upl.md`.
 
+The compiler has two front ends: it reads UPL (`.upl`) and U-Probe protocol YAML (`.yaml`,
+`.yml`) alike. `uprobe-upl check|explain|plan|run` take either; a YAML protocol is checked by
+the same rules, its diagnostics point at the YAML file, and `run` writes the table of
+`uprobe run` (`yaml.md`). This page is about UPL; `uprobe-upl migrate FILE.yaml` shows the UPL
+of a YAML protocol.
+
 ```ebnf
 File   = "protocol" IDENT [STRING] { Decl } .
 Decl   = "reference" Name

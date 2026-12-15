@@ -9,6 +9,9 @@
 //! on any mismatch that [`EXPECTED`] does not explain, and on any entry of [`EXPECTED`] that
 //! no longer applies.
 
+#[path = "common/strict.rs"]
+mod strict;
+
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -443,11 +446,13 @@ fn every_protocol_matches_u_probe_or_is_explained() {
         let yaml =
             std::fs::read_to_string(dir.join("corpus").join(format!("{name}.yaml"))).unwrap();
         let golden = dir.join("golden").join(name);
-        let migration = upl_migrate::migrate(&yaml, &upl_migrate::Options::default());
+        // Through the front end, as `uprobe-upl run NAME.yaml --profile upl` reads it.
+        let _ = &yaml;
+        let (front_upl, front_diagnostics) =
+            strict::front_upl(&dir.join("corpus").join(format!("{name}.yaml")));
         let want = expected(name);
-        let outcome: Result<Report, String> = match &migration.output {
-            None => Err(migration
-                .diagnostics
+        let outcome: Result<Report, String> = match &front_upl {
+            None => Err(front_diagnostics
                 .iter()
                 .find(|d| d.severity == upl_migrate::Severity::Error)
                 .map_or("migrate failed".into(), |d| {
@@ -455,7 +460,7 @@ fn every_protocol_matches_u_probe_or_is_explained() {
                 })),
             Some(upl) => run_upl(upl, true).and_then(|optimised| {
                 let literal = run_upl(upl, false)?;
-                let renamed = renames(&migration.diagnostics);
+                let renamed = renames(&front_diagnostics);
                 // Both plans against U-Probe: the plan as lowered also computes the
                 // measurements nothing reads, which the optimised plan leaves out.
                 let mut report = compare(&golden, upl, &renamed, &literal);
@@ -537,4 +542,61 @@ fn every_protocol_matches_u_probe_or_is_explained() {
         failures.len(),
         failures.join("\n")
     );
+}
+
+/// Protocols whose `uprobe` table is not the table of U-Probe: (name, a text the difference
+/// or the error contains). `compiler/spec/yaml.md` explains each.
+const STRICT_EXPECTED: &[(&str, &str)] = &[
+    // Accepted unchecked by U-Probe, rejected by the checker (PB-12, PB-13; yaml.md 5).
+    ("m_base_fraction_mixed_positions", "E0208"),
+    ("m_difference_mixed_types", "E0514"),
+    // A filter or sort key on an attribute of a part that reads `probe_index`: U-Probe
+    // evaluates it under provisional numbering; the compiler leaves it out with a warning
+    // (M0014; yaml.md 5), so other probes are kept.
+    ("pi_sort_on_indexed_part", "column `probe_id`"),
+    ("pi_attribute_on_indexed_part", "column `probe_id`"),
+];
+
+/// YAML mode: every protocol through the front end with the `uprobe` profile; the table
+/// equals the golden TSV of U-Probe byte for byte, or but for last digits of floats.
+#[test]
+fn yaml_mode_uprobe_profile_writes_the_table_of_u_probe() {
+    let dir = root();
+    let mut names: Vec<String> = std::fs::read_dir(dir.join("corpus"))
+        .unwrap()
+        .filter_map(|e| {
+            let p = e.unwrap().path();
+            (p.extension()? == "yaml")
+                .then(|| p.file_stem().unwrap().to_string_lossy().into_owned())
+        })
+        .collect();
+    names.sort();
+    let only = std::env::var("UPL_DIFF_ONLY").ok();
+    let mut tally = strict::Tally::default();
+    for name in &names {
+        if only.as_ref().is_some_and(|o| !name.contains(o.as_str())) {
+            continue;
+        }
+        let golden = std::fs::read_to_string(dir.join("golden").join(name).join("probes.tsv")).ok();
+        let env = strict::Env {
+            genomes: None,
+            base: None,
+            cache: upl_ref::CacheMode::Off,
+            continue_invalid: false,
+            threads: 1,
+        };
+        let ours = strict::uprobe_run(&dir.join("corpus").join(format!("{name}.yaml")), &env);
+        // A protocol U-Probe stops on (exit 1, no table) must be an error here as well.
+        let meta: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(dir.join("golden").join(name).join("meta.json")).unwrap(),
+        )
+        .unwrap();
+        let ours = match ours {
+            Err(_) if golden.is_none() && meta["exit_code"] == 1 => Ok(None),
+            other => other,
+        };
+        let expected = STRICT_EXPECTED.iter().find(|e| e.0 == name).map(|e| e.1);
+        tally.record(name, golden.as_deref(), ours, expected);
+    }
+    tally.finish("literal targets (tests/corpus)");
 }

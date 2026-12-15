@@ -1,0 +1,10 @@
+exit 1
+--- stdout
+self_cycle.yaml: 1 error(s), 0 warning(s)
+--- stderr
+error[M0002]: probes.probe.parts.barcode.expr: cannot translate `rc(barcode)`: unknown name 'barcode' (0.7.0 rejects it)
+  --> self_cycle.yaml:23:9
+    |
+ 23 |         expr: rc(barcode)
+    |         ^^^^
+

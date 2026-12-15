@@ -91,6 +91,7 @@ pub fn extract(plan: &Plan, x: &Extract, bound: &Bound) -> Result<Table, RunErro
         let (lower, upper) = (first.0, last.0);
         for ti in 0..plan.targets.len() {
             let mut number = 0i64;
+            let mut window_number = 0i64;
             for tile in bound.tiles.get(ti).map_or(&[][..], Vec::as_slice) {
                 let seq = tile.seq.as_slice();
                 let n = seq.len();
@@ -102,15 +103,25 @@ pub fn extract(plan: &Plan, x: &Extract, bound: &Bound) -> Result<Table, RunErro
                         if *len > upper.min(n - s) {
                             break;
                         }
+                        // 0.7.0 numbers every window, also one the mask then drops.
+                        window_number += 1;
                         if tile.masked.as_ref().is_some_and(|m| m[s + len] != m[s]) {
                             continue;
                         }
                         let window: Seq = Rc::from(&seq[s..s + len]);
                         let place = if genomic { tile.place(s, *len) } else { None };
-                        for combo in combos {
+                        for (layout, combo) in combos.iter().enumerate() {
                             number += 1;
                             t.target.push(ti);
                             t.candidate.push(number);
+                            t.origin.push((
+                                window_number,
+                                if x.parts.is_empty() {
+                                    0
+                                } else {
+                                    layout as i64 + 1
+                                },
+                            ));
                             site.push(window.clone());
                             start.push(Some(tile.offset + s as i64 + 1));
                             end.push(Some(tile.offset + (s + len) as i64));
@@ -181,6 +192,8 @@ struct Ctx<'a> {
     plan: &'a Plan,
     table: &'a Table,
     index: Option<&'a [Option<i64>]>,
+    /// Reverse-complement as 0.7.0 does on raw text: the case of each letter is kept.
+    keep_case: bool,
 }
 
 impl Ctx<'_> {
@@ -252,12 +265,16 @@ impl Ctx<'_> {
             }
             SeqExpr::Rc(a) => {
                 let s = self.seq(a, row)?;
-                Rc::from(
-                    s.iter()
-                        .rev()
-                        .map(|b| upl_seq::complement(*b))
-                        .collect::<Vec<u8>>(),
-                )
+                if self.keep_case {
+                    Rc::from(upl_seq::reverse_complement_text(&s))
+                } else {
+                    Rc::from(
+                        s.iter()
+                            .rev()
+                            .map(|b| upl_seq::complement(*b))
+                            .collect::<Vec<u8>>(),
+                    )
+                }
             }
             SeqExpr::Reverse(a) => {
                 let s = self.seq(a, row)?;
@@ -295,12 +312,31 @@ pub fn build(plan: &Plan, table: &mut Table, b: &Build) -> Result<(), RunError> 
         plan,
         table,
         index: index_of(plan, table),
+        keep_case: false,
     };
     let cells = (0..table.rows())
         .map(|row| ctx.seq(&b.expr, row))
         .collect::<Result<Vec<Seq>, RunError>>()?;
     table.cols[b.out] = Some(Cells::Seq(cells));
     Ok(())
+}
+
+/// Builds a column again from columns that hold sequences in the letter case of the input
+/// (the `uprobe` output profile: 0.7.0 keeps the case through `rc`, slices and templates).
+/// A column whose inputs are gone is left as it is.
+pub fn rebuild_keeping_case(plan: &Plan, table: &mut Table, b: &Build) {
+    let ctx = Ctx {
+        plan,
+        table,
+        index: index_of(plan, table),
+        keep_case: true,
+    };
+    let cells = (0..table.rows())
+        .map(|row| ctx.seq(&b.expr, row))
+        .collect::<Result<Vec<Seq>, RunError>>();
+    if let Ok(cells) = cells {
+        table.cols[b.out] = Some(Cells::Seq(cells));
+    }
 }
 
 /// The value of a sequence expression for one row at a given unit number.
@@ -315,6 +351,7 @@ pub fn seq_at(
         plan,
         table,
         index: Some(index),
+        keep_case: false,
     }
     .seq(e, row)
 }

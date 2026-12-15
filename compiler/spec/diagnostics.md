@@ -335,6 +335,18 @@ place in the source.
 | `W0740` | `isoform_coverage` has nothing to evaluate on literal targets; every candidate passes | | |
 | `W0741` | candidates dropped by `on_error: drop`, with the count and the first error | | |
 
+## Diagnostics on a YAML protocol
+
+`check`, `explain`, `plan` and `run` read YAML through the front end (`yaml.md` 2). Every
+diagnostic of this file then appears at the YAML file: `severity[CODE]: <YAML key path>:
+message`, then `--> FILE:LINE:COLUMN` of that key with the source line. The codes are the same.
+The translation's errors and warnings (`M....`, next section) are errors and warnings of the
+YAML file; its notes are shown with `--notes`. A checker error on the translation, which
+`migrate` reports as `M0099`, is shown under the checker's own code. In the `uprobe` profile
+`W0001` is not reported (0.7.0 writes every attribute) and `M0026` is not reported for a
+literal target whose letter case the profile keeps. In JSON each diagnostic has `path` and a
+`span` of line and column in the YAML.
+
 ## Migration (`upl-migrate`, `uprobe-upl migrate`)
 
 `uprobe-upl migrate PROTOCOL.yaml` translates a U-Probe 0.7.0 protocol into UPL
