@@ -117,6 +117,12 @@ pub fn front_upl(path: &Path) -> (Option<String>, Vec<upl_migrate::MDiag>) {
     (source.upl.clone(), source.migration.clone())
 }
 
+thread_local! {
+    /// The back end of the runs of this thread (`--backend`); external unless a test sets it.
+    pub static BACKEND: std::cell::Cell<upl_align::Backend> =
+        const { std::cell::Cell::new(upl_align::Backend::External) };
+}
+
 pub struct Env<'a> {
     pub genomes: Option<&'a Path>,
     pub base: Option<&'a Path>,
@@ -169,6 +175,7 @@ fn uprobe_table(path: &Path, env: &Env, raw: bool) -> Result<Option<String>, Str
         raw,
         // As the command line sets it for the `uprobe` profile.
         build_missing: true,
+        backend: BACKEND.with(|b| b.get()),
         ..upl_exec::Options::default()
     };
     let outcome = upl_exec::run(&plan, &options).map_err(|d| {

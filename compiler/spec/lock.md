@@ -24,7 +24,7 @@ One JSON object, keys sorted, two-space indent. `uprobe-upl run --locked` reads 
 | `reference.fasta`, `reference.gtf` | `path` (as the registry gives it, relative ones resolved against the registry file), `size` (bytes), `sha256`, `checksum_scope` |
 | `reference.transcripts` | per gene target: `{selection, chosen_by, ids}`, the transcripts the windows were cut from |
 | `plugins` | one entry per bound plugin: `name`, `version`, `sha256` of its executable |
-| `backends` | one entry per index searched (empty list when none; `kmer_count(scope: locus)` has an entry with `index.scope: "locus"`, `index.path: null` and the FASTA identity, `align.md` 2): `backend` (`transcriptome/end_to_end`, `transcriptome/local`, `genome/local`, `kmer/<k>`), `measures`, `program`, `version` (as the program reports it), `index` (`path`, `files` with sizes, `sha256` over the index files, `built_from`: the FASTA / GTF identity recorded in `<index>.upl.json`, or null), `index_verified` (the record matches the bound reference). `fold` (`RNAfold`) and `cross_hybridization` (`blastn`) have entries with `backend`, `program`, `version`, `parameters`, and `index: null` |
+| `backends` | one entry per index searched (empty list when none; `kmer_count(scope: locus)` has an entry with `index.scope: "locus"`, `index.path: null` and the FASTA identity, `align.md` 2): `backend` (`transcriptome/end_to_end`, `transcriptome/local`, `genome/local`, `kmer/<k>`), `measures`, `program`, `version` (as the program reports it), `index` (`path`, `files` with sizes, `sha256` over the index files, `built_from`: the FASTA / GTF identity recorded in `<index>.upl.json`, or null), `index_verified` (the record matches the bound reference). `fold` (`RNAfold`) and `cross_hybridization` (`blastn`) have entries with `backend`, `program`, `version`, `parameters`, and `index: null`. A search answered in process (`--backend native` or `auto`, `native-index.md`) has `program: "upl-index"`, `version: "<crate version> (index format <N>)"`, and for the FM-index an `index` object with, besides the keys above, `index: "native"`, `format_version`, `parameters` (`sa_rate`, `rank_block_rows`, `bases`, `records`, `fragments`) and `source` (size and SHA-256 of the FASTA indexed, read from the index header); an in-process k-mer count has `index: {index: "native-kmer:<K>[:stranded][:locus]", scope: "genome" or "locus", command, path: null, built_from: {fasta}}` |
 | `output` | the probe table as written: `table` (file name, `null` when no probe was designed), `sha256` (of the file's bytes, `null` without a table), `rows` (data rows, the header not counted), `profile` (`upl` or `uprobe`: which table, `summary.md`). `null` as for `source` |
 | `platform` | `os` and `arch` of the machine that ran (`macos`, `linux`; `aarch64`, `x86_64`): a note for the reader, never an error (section 3) |
 
@@ -34,7 +34,10 @@ One JSON object, keys sorted, two-space indent. `uprobe-upl run --locked` reads 
 without `transcripts` and `registry` is repeated in `summary.json` `reference`.
 
 Two runs with equal `source`, `plan.sha256`, reference checksums, back ends and plugin hashes
-give the same table on one platform; `output.sha256` says whether they did.
+give the same table on one platform; `output.sha256` says whether they did. The table does
+not depend on which back end (`program`) answered the searches of Bowtie 1 and Jellyfish: the
+in-process back ends return the same hits and counts (`native-index.md` 5). The lock records
+which one ran all the same, and `--locked` holds a run to it (section 3).
 
 The lock is deterministic: the same inputs on the same machine give the same bytes. Not
 recorded, on purpose: the thread count (`--threads`; the results do not depend on it), clock
@@ -65,7 +68,11 @@ usage error, exit 2).
    with the lock.
 3. *Back ends*, once the programs and indexes are bound and still before any window is cut:
    `backends` (program versions, index files and hashes, what the index was built from,
-   parameters). With the `uprobe` profile or `--build-missing` a missing index is built in
+   parameters; for a search answered in process the `upl-index` version, the index format
+   version, its parameters and the identity of the FASTA indexed). `--backend` is not
+   recorded by itself: what it selected is, entry by entry, so a locked run needs the
+   `--backend` of the run that wrote the lock (or `auto` resolving to the same back ends).
+   With the `uprobe` profile or `--build-missing` a missing index is built in
    this step, before the comparison, as in every run; it then differs from the locked one only
    if its files do.
 4. If step 2 or 3 found a difference of class *error* (section 3): every difference of the
@@ -136,7 +143,7 @@ hashed (section 1). Nothing is run and no reference is needed.
 | `plan.sha256`, `plan.passes` | error | `E0761` | another plan was executed (`--no-opt` included) |
 | `reference`: present on one side only, `name`, `fasta` / `gtf` `size`, `sha256`, `checksum_scope`, `transcripts` | error | `E0761` | other reference data, or other transcripts chosen (`--continue-invalid` shows here too) |
 | `plugins`: one added or removed, `version`, `sha256` | error | `E0761` | other code measured |
-| `backends`: one added or removed, `program`, `version`, `measures`, `parameters`, `index.files`, `index.sha256`, `index.built_from`, `index_verified`, other `index` fields | error | `E0761` | another program or another index searched |
+| `backends`: one added or removed, `program`, `version`, `measures`, `parameters`, `index.files`, `index.sha256`, `index.built_from`, `index_verified`, other `index` fields | error | `E0761` | another program or another index searched. A change of back end is one: `program` `bowtie` / `jellyfish` against `upl-index` (`--backend`, or `auto` finding another index ready), and for the in-process index `index.format_version`, `index.parameters`, `index.source`, `index.index` (`native-index.md`). The table would be the same; the lock holds the run to what was recorded |
 | `output.profile` | error | `E0761` | another table is written; known before the run |
 | `output.sha256`, `output.rows` | error | `E0762` | the result differs although the inputs agree |
 | `platform.os`, `platform.arch` | note | `W0760` | the last digits of floats can differ across architectures (`real-genome.md`); if they do, `output.sha256` says so |

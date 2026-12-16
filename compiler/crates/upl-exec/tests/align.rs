@@ -203,6 +203,8 @@ fn setup() -> Option<&'static Setup> {
             let registry = upl_ref::Registry::load(&genomes).unwrap();
             let entry = index::Reference::from_entry(registry.resolve("offt").unwrap()).unwrap();
             let started = std::time::Instant::now();
+            // The in-process index too: the suites run a second time on it.
+            kinds.insert(Kind::NativeTranscript);
             for kind in &kinds {
                 index::build(&entry, *kind, &tools, 2).unwrap_or_else(|e| panic!("{}: {e}", kind.word()));
             }
@@ -222,6 +224,8 @@ fn setup() -> Option<&'static Setup> {
 }
 
 struct Run {
+    /// Codes and messages of the notes of the run.
+    notes: Vec<String>,
     tsv: Option<String>,
     summary: serde_json::Value,
     lock: serde_json::Value,
@@ -239,6 +243,7 @@ fn run_upl(setup: &Setup, src: &str, optimise: bool, threads: usize) -> Result<R
         threads,
         build_missing: setup.build_missing,
         work_dir: Some(&setup.dir),
+        backend: strict::BACKEND.with(|b| b.get()),
         ..upl_exec::Options::default()
     };
     let outcome = upl_exec::run(&plan, &options).map_err(|d| {
@@ -248,6 +253,11 @@ fn run_upl(setup: &Setup, src: &str, optimise: bool, threads: usize) -> Result<R
             .join("; ")
     })?;
     Ok(Run {
+        notes: outcome
+            .notes
+            .iter()
+            .map(|n| format!("{}: {}", n.code, n.message))
+            .collect(),
         exit: outcome.status.exit_code(),
         tsv: outcome.tsv,
         summary: outcome.summary,
@@ -751,6 +761,33 @@ fn judge(setup: &Setup, name: &str) -> Verdict {
 
 #[test]
 fn alignment_protocols_match_u_probe_or_are_explained() {
+    alignment_protocols(upl_align::Backend::External);
+}
+
+/// The same suite with `--backend native`: `mapped_genes(method: end_to_end)` on the
+/// in-process FM-index and `kmer_count` by the in-process scan (Bowtie 2 searches stay
+/// external). Every table must equal the golden output exactly as with the programs.
+#[test]
+fn alignment_protocols_match_u_probe_on_the_native_back_end() {
+    alignment_protocols(upl_align::Backend::Native);
+}
+
+/// The lock file of a run names the back end that answered each search.
+fn programs_used(lock: &serde_json::Value) -> BTreeSet<(String, String)> {
+    lock["backends"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|b| {
+            (
+                b["backend"].as_str().unwrap_or("").to_string(),
+                b["program"].as_str().unwrap_or("").to_string(),
+            )
+        })
+        .collect()
+}
+
+fn alignment_protocols(backend: upl_align::Backend) {
     let Some(setup) = setup() else { return };
     let names = corpus();
     assert!(
@@ -769,6 +806,7 @@ fn alignment_protocols_match_u_probe_or_are_explained() {
             .map(|worker| {
                 let names = &names;
                 scope.spawn(move || {
+                    strict::BACKEND.with(|b| b.set(backend));
                     names
                         .iter()
                         .enumerate()
@@ -838,6 +876,13 @@ fn alignment_protocols_match_u_probe_or_are_explained() {
     if std::env::var("UPL_DIFF_TABLE").is_ok() {
         announce(&table);
     }
+    announce(&format!(
+        "alignment suite, --backend {}: {} protocols, {exact} exact, {documented} documented, \
+         {excluded} excluded, {} unexplained; {alignment} alignment cells",
+        backend.as_str(),
+        names.len(),
+        failures.len()
+    ));
     assert!(failures.is_empty(), "\n{table}\n{}", failures.join("\n"));
     assert!(
         only.is_some() || alignment > 20_000,
@@ -1136,7 +1181,74 @@ const STRICT_EXPECTED: &[(&str, &str)] = &[];
 /// equals the golden TSV of U-Probe byte for byte, or but for last digits of floats.
 #[test]
 fn yaml_mode_uprobe_profile_writes_the_table_of_u_probe() {
+    yaml_mode(upl_align::Backend::External);
+}
+
+/// The same with `--backend native`.
+#[test]
+fn yaml_mode_uprobe_profile_writes_the_table_of_u_probe_on_the_native_back_end() {
+    yaml_mode(upl_align::Backend::Native);
+}
+
+/// With `--backend native` the lock file names the in-process back end for the searches it
+/// answers and the program for the others; `auto` takes the native index that exists.
+#[test]
+fn the_lock_file_names_the_back_end() {
     let Some(setup) = setup() else { return };
+    let run = |name: &str, backend| {
+        strict::BACKEND.with(|b| b.set(backend));
+        let upl = migrate(name).output.expect("migrates");
+        let run = run_upl(setup, &upl, true, 2).unwrap_or_else(|e| panic!("{name}: {e}"));
+        strict::BACKEND.with(|b| b.set(upl_align::Backend::External));
+        run
+    };
+    let external = run("bt1_v2_both", upl_align::Backend::External);
+    let native = run("bt1_v2_both", upl_align::Backend::Native);
+    let auto = run("bt1_v2_both", upl_align::Backend::Auto);
+    assert_eq!(external.tsv, native.tsv);
+    assert_eq!(external.tsv, auto.tsv);
+    let program = |run: &Run| {
+        programs_used(&run.lock)
+            .into_iter()
+            .find(|(b, _)| b == "transcriptome/end_to_end")
+            .map(|(_, p)| p)
+    };
+    assert_eq!(program(&external).as_deref(), Some("bowtie"));
+    assert_eq!(program(&native).as_deref(), Some("upl-index"));
+    assert_eq!(program(&auto).as_deref(), Some("upl-index"));
+    let entry = &native.lock["backends"][0];
+    assert_eq!(entry["index"]["format_version"], 1, "{entry}");
+    assert_eq!(entry["index"]["index"], "native");
+    assert_eq!(entry["index_verified"], true);
+    assert!(entry["index"]["parameters"]["sa_rate"].is_number());
+    assert!(entry["version"]
+        .as_str()
+        .unwrap()
+        .contains("index format 1"));
+    // Bowtie 2 searches stay external, with a note.
+    let local = run("bt2_both", upl_align::Backend::Native);
+    assert!(programs_used(&local.lock)
+        .iter()
+        .any(|(_, p)| p == "bowtie2"));
+    assert!(
+        local.notes.iter().any(|n| n.contains("W0751")),
+        "{:?}",
+        local.notes
+    );
+    // k-mer counts in process: no Jellyfish.
+    let kmers = run("copies_k20", upl_align::Backend::Native);
+    assert!(
+        !programs_used(&kmers.lock)
+            .iter()
+            .any(|(_, p)| p == "jellyfish"),
+        "{}",
+        kmers.lock["backends"]
+    );
+}
+
+fn yaml_mode(backend: upl_align::Backend) {
+    let Some(setup) = setup() else { return };
+    strict::BACKEND.with(|b| b.set(backend));
     let dir = root();
     let only = std::env::var("UPL_DIFF_ONLY").ok();
     let mut tally = strict::Tally::default();
@@ -1164,5 +1276,9 @@ fn yaml_mode_uprobe_profile_writes_the_table_of_u_probe() {
         let expected = STRICT_EXPECTED.iter().find(|e| e.0 == name).map(|e| e.1);
         tally.record(name, golden.as_deref(), ours, expected);
     }
-    tally.finish("alignment attributes (tests/align_corpus)");
+    strict::BACKEND.with(|b| b.set(upl_align::Backend::External));
+    tally.finish(&format!(
+        "alignment attributes (tests/align_corpus), --backend {}",
+        backend.as_str()
+    ));
 }

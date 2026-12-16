@@ -160,6 +160,14 @@ enum Command {
         /// The lock file of `--locked`
         #[arg(long, requires = "locked")]
         lock: Option<PathBuf>,
+        /// Which implementation answers the searches that have an in-process one
+        /// (`mapped_genes` end to end, `kmer_count`): `external` (Bowtie 1 and Jellyfish, the
+        /// default), `native` (the FM-index and k-mer scan built into this program), or
+        /// `auto` (whichever is ready: the native index when it exists, else the external
+        /// one, else the native one is built). The tables are the same; Bowtie 2 searches are
+        /// always external
+        #[arg(long, value_parser = ["external", "native", "auto"], default_value = "external")]
+        backend: String,
     },
     /// Translate a U-Probe 0.7.0 protocol YAML into UPL; the migration report goes to standard
     /// error (exit 0 when translated, exactly or with warnings; 1 when it could not be)
@@ -189,7 +197,9 @@ enum Command {
         #[arg(long)]
         cache_dir: Option<PathBuf>,
         /// `build`: the indexes, comma-separated: bowtie, bowtie2 (transcriptome),
-        /// bowtie2-genome, jellyfish[:K[:stranded]] [default: bowtie,bowtie2,bowtie2-genome]
+        /// bowtie2-genome, jellyfish[:K[:stranded]], native[:transcriptome|genome] (the
+        /// in-process FM-index) [default: bowtie,bowtie2,bowtie2-genome; with `--backend
+        /// native` or `auto`: native,bowtie2,bowtie2-genome]
         #[arg(long, value_delimiter = ',')]
         index: Vec<String>,
         /// `build`: the indexes this protocol's measurements search, instead of --index
@@ -198,6 +208,10 @@ enum Command {
         /// `build`: threads of the index builders
         #[arg(short, long, default_value_t = 1)]
         threads: usize,
+        /// `build`: the back end the indexes are for: with `native` or `auto` the in-process
+        /// index replaces the Bowtie 1 index, and k-mer counts need none
+        #[arg(long, value_parser = ["external", "native", "auto"], default_value = "external")]
+        backend: String,
     },
     /// Manage the plugins that implement external measurements and selection steps
     Plugin {
@@ -507,6 +521,7 @@ fn reference_build(
     index: &[String],
     protocol: Option<&Path>,
     threads: usize,
+    backend: upl_align::Backend,
 ) -> Result<ExitCode, ExitCode> {
     use upl_align::index::{self, Kind};
     let fail = |e: String| {
@@ -536,6 +551,31 @@ fn reference_build(
             Kind::Bowtie2Transcript,
             Kind::Bowtie2Genome,
         ];
+    }
+    if backend != upl_align::Backend::External {
+        // The in-process index stands in for Bowtie 1's; k-mers are counted without one.
+        for kind in &mut kinds {
+            if *kind == Kind::BowtieTranscript {
+                *kind = Kind::NativeTranscript;
+            }
+        }
+        if kinds.iter().any(|k| matches!(k, Kind::Jellyfish { .. })) {
+            eprintln!(
+                "note: `kmer_count` is counted in process with --backend {}: no Jellyfish \
+                 table is built",
+                backend.as_str()
+            );
+            kinds.retain(|k| !matches!(k, Kind::Jellyfish { .. }));
+        }
+        if kinds
+            .iter()
+            .any(|k| matches!(k, Kind::Bowtie2Transcript | Kind::Bowtie2Genome))
+        {
+            eprintln!(
+                "note: Bowtie 2 local alignment (`mapped_genes(method: local)`, `mapped_sites`) \
+                 has no in-process back end: its indexes are built with bowtie2-build"
+            );
+        }
     }
     for word in index {
         kinds.push(Kind::parse(word).map_err(fail)?);
@@ -580,6 +620,7 @@ fn reference_build(
 }
 
 struct RunArgs<'a> {
+    backend: upl_align::Backend,
     build_missing: bool,
     threads: usize,
     timings: bool,
@@ -673,6 +714,7 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
         raw: false,
         build_missing: args.build_missing || source.profile == upl_front::Profile::Uprobe,
         work_dir: Some(&output),
+        backend: args.backend,
     };
     let outcome = match upl_exec::run(&plan, &options) {
         Ok(outcome) => outcome,
@@ -908,11 +950,13 @@ fn main() -> ExitCode {
             build_missing,
             locked,
             lock,
+            backend,
         } => run(
             file.as_deref()
                 .or(protocol.as_deref())
                 .expect("clap: one of them"),
             &RunArgs {
+                backend: upl_align::Backend::parse(backend).expect("clap: one of the three"),
                 build_missing: *build_missing,
                 locked: *locked,
                 lock: lock.as_deref(),
@@ -938,10 +982,16 @@ fn main() -> ExitCode {
             index,
             protocol,
             threads,
+            backend,
         } => match name.as_slice() {
-            [word, name] if word == "build" => {
-                reference_build(name, genomes, index, protocol.as_deref(), *threads)
-            }
+            [word, name] if word == "build" => reference_build(
+                name,
+                genomes,
+                index,
+                protocol.as_deref(),
+                *threads,
+                upl_align::Backend::parse(backend).expect("clap: one of the three"),
+            ),
             [name] => reference(name, genomes, cache_dir.as_deref()),
             _ => {
                 eprintln!("error: expected `reference NAME` or `reference build NAME`");

@@ -16,15 +16,54 @@
 //!   `cross_hybridization`).
 //! - [`search`]: the [`search::Searcher`] and [`search::KmerCounter`] traits and their
 //!   process-backed implementations.
+//! - [`native`]: the same traits answered in process by `upl-index` (the hit set of Bowtie 1
+//!   and the counts of Jellyfish, `compiler/spec/native-index.md`), and [`Backend`], the
+//!   choice between the two.
 
 pub mod blast;
 pub mod fold;
 pub mod gtf;
 pub mod index;
+pub mod native;
 pub mod search;
 pub mod tools;
 
 use std::fmt;
+
+/// Which implementation answers the searches that have an in-process one
+/// (`--backend`): `mapped_genes(method: end_to_end)` and `kmer_count`. Bowtie 2 local
+/// alignment (`mapped_genes(method: local)`, `mapped_sites`) is external whatever is asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Backend {
+    /// The external programs, as U-Probe 0.7.0 (the default).
+    #[default]
+    External,
+    /// The in-process back ends.
+    Native,
+    /// Per search, whichever is ready: the native index when it exists, else the external
+    /// index when it exists and its program is installed, else the native one (built when
+    /// building is allowed). k-mer counts: in process, except a genome-wide count whose
+    /// Jellyfish table exists.
+    Auto,
+}
+
+impl Backend {
+    pub fn parse(word: &str) -> Option<Backend> {
+        match word {
+            "external" => Some(Backend::External),
+            "native" => Some(Backend::Native),
+            "auto" => Some(Backend::Auto),
+            _ => None,
+        }
+    }
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Backend::External => "external",
+            Backend::Native => "native",
+            Backend::Auto => "auto",
+        }
+    }
+}
 
 /// What went wrong in a back end.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

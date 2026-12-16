@@ -456,6 +456,141 @@ fn a_changed_reference_fasta_is_refused() {
     );
 }
 
+/// Whether a program of the alignment back ends is in `UPL_TOOLS_DIR` or on `PATH`.
+fn has_program(name: &str) -> bool {
+    let mut dirs: Vec<PathBuf> = std::env::var_os("UPL_TOOLS_DIR")
+        .map(PathBuf::from)
+        .into_iter()
+        .collect();
+    if let Some(path) = std::env::var_os("PATH") {
+        dirs.extend(std::env::split_paths(&path));
+    }
+    dirs.iter().any(|d| d.join(name).is_file())
+}
+
+/// A lock written with the external back end holds a run to it: `--backend native` answers
+/// the same search in process, which is another program and another index (`lock.md` 3),
+/// although the table would be the same. A lock written with the native back end is met by a
+/// native run and refused by an external one.
+#[test]
+fn a_changed_back_end_is_refused() {
+    if !["bowtie", "bowtie-build"].iter().all(|p| has_program(p)) {
+        eprintln!("SKIPPED: a_changed_back_end_is_refused: bowtie not found");
+        return;
+    }
+    let dir = scratch("backend");
+    let refs = here().join("../upl-exec/tests/refs/offt");
+    for file in ["offt.fa", "offt.gtf"] {
+        std::fs::copy(refs.join(file), dir.join(file)).unwrap();
+    }
+    std::fs::write(
+        dir.join("genomes.yaml"),
+        "offt:\n  fasta: offt.fa\n  gtf: offt.gtf\n  index_dir: idx\n  align_index: [bowtie]\n",
+    )
+    .unwrap();
+    std::fs::copy(
+        here().join("../upl-exec/tests/align_corpus/bt1_v2_both.yaml"),
+        dir.join("p.yaml"),
+    )
+    .unwrap();
+    let run = |out: &str, more: &[&str]| {
+        let mut args = vec!["run", "-p", "p.yaml", "-g", "genomes.yaml", "-o", out];
+        args.extend(more);
+        run_in(&dir, &args)
+    };
+    let program = |lock: &Value| {
+        lock["backends"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|b| b["backend"] == "transcriptome/end_to_end")
+            .map(|b| b["program"].clone())
+            .unwrap()
+    };
+
+    let first = run("out", &[]);
+    assert_eq!(first.code, 0, "{}", first.stderr);
+    let lock_path = dir.join("out/bt1_v2_both.lock.json");
+    let lock = json(&lock_path);
+    assert_eq!(lock["lock_version"], 2);
+    assert_eq!(program(&lock), "bowtie");
+    let table = read(&dir.join("out/bt1_v2_both_probes.tsv"));
+
+    let same = run("out", &["--locked"]);
+    assert_eq!(same.code, 0, "{}", same.stderr);
+
+    let native = run("out", &["--locked", "--backend", "native"]);
+    assert_eq!(native.code, 1, "{}", native.stderr);
+    assert!(
+        native
+            .stderr
+            .contains("error[E0761]: lock: backends[transcriptome/end_to_end:"),
+        "{}",
+        native.stderr
+    );
+    assert!(
+        native
+            .stderr
+            .contains(".program: locked \"bowtie\", current \"upl-index\""),
+        "{}",
+        native.stderr
+    );
+    assert!(
+        native.stderr.contains("nothing was run"),
+        "{}",
+        native.stderr
+    );
+    assert_eq!(json(&lock_path), lock);
+    assert_eq!(read(&dir.join("out/bt1_v2_both_probes.tsv")), table);
+
+    // The native back end: the same table, its own lock, verified by a native run only.
+    let first = run("native", &["--backend", "native"]);
+    assert_eq!(first.code, 0, "{}", first.stderr);
+    let native_lock = json(&dir.join("native/bt1_v2_both.lock.json"));
+    assert_eq!(program(&native_lock), "upl-index");
+    assert_eq!(native_lock["output"]["sha256"], lock["output"]["sha256"]);
+    assert_eq!(read(&dir.join("native/bt1_v2_both_probes.tsv")), table);
+    let again = run("native", &["--locked", "--backend", "native"]);
+    assert_eq!(again.code, 0, "{}", again.stderr);
+    let external = run("native", &["--locked"]);
+    assert_eq!(external.code, 1, "{}", external.stderr);
+    assert!(
+        external
+            .stderr
+            .contains(".program: locked \"upl-index\", current \"bowtie\""),
+        "{}",
+        external.stderr
+    );
+
+    // The index format is part of the record: another format version is another index.
+    let mut other = native_lock.clone();
+    let entry = other["backends"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|b| b["backend"] == "transcriptome/end_to_end")
+        .unwrap();
+    let format = entry["index"]["format_version"].as_u64().expect("recorded");
+    entry["index"]["format_version"] = serde_json::json!(format + 1);
+    write_json(&dir.join("other.lock.json"), &other);
+    let ran = run(
+        "native",
+        &[
+            "--locked",
+            "--lock",
+            "other.lock.json",
+            "--backend",
+            "native",
+        ],
+    );
+    assert_eq!(ran.code, 1, "{}", ran.stderr);
+    assert!(
+        ran.stderr.contains(".index.format_version: locked"),
+        "{}",
+        ran.stderr
+    );
+}
+
 #[test]
 fn lock_diff_classifies_the_differences() {
     let dir = literal_run("diff");
