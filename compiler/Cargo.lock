@@ -781,6 +781,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "upl-thermo"
+version = "0.1.0"
+dependencies = [
+ "toml",
+]
+
+[[package]]
 name = "uprobe-cli"
 version = "0.1.0"
 dependencies = [
