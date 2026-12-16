@@ -1,6 +1,7 @@
 //! The in-process back ends behind the back-end traits give what the programs give: equal
 //! [`Hits`] (reference names, order, ends, mismatch counts) from [`Native`] and [`Bowtie`],
-//! equal counts from [`NativeKmers`] and [`Jellyfish`], on the off-target test reference
+//! equal counts from [`NativeKmers`] and [`Jellyfish`], every local alignment of [`Bowtie2`]
+//! among the native ones, on the off-target test reference
 //! (`upl-exec/tests/refs/offt`) with queries of every kind the measurements send.
 //!
 //! Without the programs the test says so on standard error and passes. The property tests
@@ -11,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use upl_align::native::{Native, NativeKmers};
 use upl_align::search::{
-    Bowtie, Jellyfish, KmerCounter, Mode, Params, ReadNames, Searcher, Strand,
+    Bowtie, Bowtie2, Jellyfish, KmerCounter, Mode, Params, ReadNames, Searcher, Strand,
 };
 use upl_align::tools::Tools;
 
@@ -108,18 +109,63 @@ fn native_back_ends_equal_the_programs() {
         }
     }
     assert!(hits > 10_000, "{hits} hits compared");
-    assert!(native
-        .search(
-            &native_path,
-            &queries,
-            &Params {
+
+    // Local alignment: every locus of Bowtie 2 overlaps a native one on the same strand
+    // (below both caps; the scores are compared in upl-index/tests/bowtie2.rs).
+    if let (Ok(bowtie2), Some(build2)) = (
+        Bowtie2::new(&tools, "the test"),
+        tools.find("bowtie2-build"),
+    ) {
+        let prefix2 = dir.join("offt2");
+        let mut build = tools.command(&build2);
+        build.arg("-q").arg(&fasta).arg(&prefix2);
+        run(build);
+        let (mut alignments, mut found) = (0usize, 0usize);
+        for strand in [Strand::Both, Strand::Sense, Strand::Antisense] {
+            let params = |threads| Params {
                 mode: Mode::Local,
-                strand: Strand::Both,
-                threads: 1,
-                names: ReadNames::Sequence
+                strand,
+                threads,
+                names: ReadNames::Sequence,
+            };
+            let want = bowtie2.search(&prefix2, &queries, &params(2)).unwrap();
+            let got = native.search(&native_path, &queries, &params(3)).unwrap();
+            assert_eq!(got.references, want.references);
+            assert_eq!(
+                got,
+                native.search(&native_path, &queries, &params(1)).unwrap()
+            );
+            for (q, (w, g)) in want.by_query.iter().zip(&got.by_query).enumerate() {
+                assert!(g.len() <= upl_align::native::LOCAL_CAP);
+                if w.len() >= upl_align::native::LOCAL_CAP
+                    || g.len() >= upl_align::native::LOCAL_CAP
+                {
+                    continue;
+                }
+                for a in w {
+                    alignments += 1;
+                    let hit = g.iter().any(|b| {
+                        b.reference == a.reference
+                            && b.forward == a.forward
+                            && b.start < a.end
+                            && a.start < b.end
+                    });
+                    assert!(hit, "query {q}, {strand:?}: bowtie2 {a:?}, native {g:?}");
+                    found += 1;
+                }
             }
-        )
-        .is_err());
+        }
+        assert!(
+            found > 1_000,
+            "{found} of {alignments} local alignments compared"
+        );
+    } else {
+        let _ = writeln!(
+            std::io::stderr(),
+            "\nSKIPPED: the local-alignment part of upl-align tests/native.rs: bowtie2 or \
+             bowtie2-build not found in UPL_TOOLS_DIR or on PATH.\n"
+        );
+    }
 
     let jellyfish = Jellyfish::new(&tools).unwrap();
     for (k, canonical) in [(12usize, true), (20, true), (20, false), (35, true)] {

@@ -53,10 +53,10 @@ pub enum Kind {
     Bowtie2Genome,
     /// Jellyfish counts of the genome's k-mers (`kmer_count`); `canonical`: both strands.
     Jellyfish { k: u32, canonical: bool },
-    /// The in-process FM-index (`upl-index`) of `transcript.fa`: `mapped_genes(method:
-    /// end_to_end)` with the native back end.
+    /// The in-process FM-index (`upl-index`) of `transcript.fa`: `mapped_genes` (end to end
+    /// and local) with the native back end.
     NativeTranscript,
-    /// The in-process FM-index of the genome FASTA.
+    /// The in-process FM-index of the genome FASTA: `mapped_sites` with the native back end.
     NativeGenome,
 }
 
@@ -178,10 +178,8 @@ impl Kind {
                     "sense | antisense"
                 }
             ),
-            Kind::NativeTranscript => {
-                "`mapped_genes(method: end_to_end)` with the native back end".into()
-            }
-            Kind::NativeGenome => "exact searches of the genome with the native back end".into(),
+            Kind::NativeTranscript => "`mapped_genes` with the native back end".into(),
+            Kind::NativeGenome => "`mapped_sites` with the native back end".into(),
         }
     }
 }

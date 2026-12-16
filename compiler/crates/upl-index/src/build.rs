@@ -21,9 +21,10 @@
 //! built one after the other by libsais; only every `sa_rate`-th row of the first is kept.
 //!
 //! Memory: the text (1 byte per base) and one suffix array (4 bytes per base up to 2^31 - 2
-//! bases, 8 above) dominate: about 5.6 n bytes below 2 Gb, 9.6 n above.
+//! bases, 8 above) dominate: about 5.9 n bytes below 2 Gb, 9.9 n above (the packed text,
+//! n / 4, is kept from the first suffix array to the end).
 
-use crate::file::{rank_bytes, sample_count, BYTE_ORDER, HEADER_WORDS, MAGIC, SECTIONS};
+use crate::file::{rank_bytes, sample_count, BYTE_ORDER, HEADER_WORDS, MAGIC, SECTIONS, SIZE_WORD};
 use crate::fm::{pack, BLOCK_ROWS};
 use crate::{io, Error, FORMAT_VERSION, MAX_BASES};
 use std::io::Write;
@@ -309,6 +310,12 @@ pub fn build(fasta: &Path, out: &Path, options: &BuildOptions) -> Result<BuildRe
     drop(suffixes);
     timed(&mut pack_seconds, at);
 
+    // The text itself, 2 bits per base, for local alignment.
+    let mut packed = vec![0u64; bases.div_ceil(32) as usize];
+    for (i, c) in text.codes.iter().enumerate() {
+        packed[i / 32] |= u64::from(*c) << (2 * (i % 32));
+    }
+
     text.codes.reverse();
     let at = Instant::now();
     let suffixes = Suffixes::of(&text.codes, options.force_64bit)?;
@@ -326,6 +333,7 @@ pub fn build(fasta: &Path, out: &Path, options: &BuildOptions) -> Result<BuildRe
         bytes_of(&forward),
         bytes_of(&reverse),
         bytes_of(&samples),
+        bytes_of(&packed),
     ];
     debug_assert_eq!(sections[3].len() as u64, rank_bytes(bases));
     let pad = |n: u64| n.div_ceil(64) * 64;
@@ -353,7 +361,7 @@ pub fn build(fasta: &Path, out: &Path, options: &BuildOptions) -> Result<BuildRe
         header[23 + 2 * s] = section.len() as u64;
         offset = pad(offset + section.len() as u64);
     }
-    header[34] = offset;
+    header[SIZE_WORD] = offset;
 
     let file = std::fs::File::create(out).map_err(|e| io(out, e))?;
     let mut w = std::io::BufWriter::with_capacity(1 << 20, file);

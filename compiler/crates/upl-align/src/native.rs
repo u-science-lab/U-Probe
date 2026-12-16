@@ -1,8 +1,9 @@
 //! The in-process back ends: [`Native`] answers [`Searcher`] from an FM-index of `upl-index`
-//! with the hit set of Bowtie 1 (`bowtie -v N -a`), and [`NativeKmers`] answers
-//! [`KmerCounter`] by one pass over the genome FASTA with the counts of Jellyfish. Both give
-//! the values of the external programs (`compiler/spec/native-index.md`), in the same types,
-//! so everything after the search is one code path.
+//! with the hit set of Bowtie 1 (`bowtie -v N -a`) end to end, and with the exhaustive local
+//! search in place of Bowtie 2 (`compiler/spec/native-local.md`: every alignment Bowtie 2
+//! reports, and those its heuristics miss); [`NativeKmers`] answers [`KmerCounter`] by one
+//! pass over the genome FASTA with the counts of Jellyfish. The results come in the types of
+//! the external programs, so everything after the search is one code path.
 
 use crate::search::{intern, Clock, Hit, Hits, KmerCounter, Mode, Names, Params, Searcher, Strand};
 use crate::{AlignError, ErrorKind};
@@ -56,13 +57,10 @@ impl Searcher for Native {
     fn clock(&self) -> &Clock {
         &self.clock
     }
-    /// The hits Bowtie 1 reports for the same queries and parameters: equal `Hits`.
+    /// End to end: the hits Bowtie 1 reports for the same queries and parameters, equal
+    /// `Hits`. Local: the exhaustive local search (`spec/native-local.md`), at most
+    /// [`LOCAL_CAP`] loci per query, the best first.
     fn search(&self, index: &Path, queries: &[&[u8]], params: &Params) -> Result<Hits, AlignError> {
-        let Mode::EndToEnd { mismatches } = params.mode else {
-            return Err(AlignError::failed(
-                "the native back end searches end to end only; local alignment is Bowtie 2's",
-            ));
-        };
         if index != self.index.path() {
             return Err(AlignError::failed(format!(
                 "the native index {} is open, not {}",
@@ -74,6 +72,9 @@ impl Searcher for Native {
             Strand::Both => upl_index::Strands::Both,
             Strand::Sense => upl_index::Strands::Forward,
             Strand::Antisense => upl_index::Strands::Reverse,
+        };
+        let Mode::EndToEnd { mismatches } = params.mode else {
+            return self.local(queries, strands, params.threads.max(1));
         };
         let started = Instant::now();
         let found = self
@@ -102,6 +103,50 @@ impl Searcher for Native {
             })
             .collect();
         Ok(Hits::finish(names, by_query, true))
+    }
+}
+
+/// The most loci of a query a local search reports, as `bowtie2 -k 100`: the first ones in
+/// the order of the search (score, then record, strand, end; `spec/native-local.md`).
+pub const LOCAL_CAP: usize = 100;
+
+impl Native {
+    fn local(
+        &self,
+        queries: &[&[u8]],
+        strands: upl_index::Strands,
+        threads: usize,
+    ) -> Result<Hits, AlignError> {
+        let started = Instant::now();
+        let options = upl_index::LocalOptions {
+            max_loci: Some(LOCAL_CAP),
+            ..upl_index::LocalOptions::default()
+        };
+        let found = self
+            .index
+            .local_search_with(queries, strands, threads, &options);
+        self.clock.add(started);
+        let mut names = Names::default();
+        let mut ids: std::collections::HashMap<u32, u32> = std::collections::HashMap::new();
+        let by_query: Vec<Vec<Hit>> = found
+            .map_err(error)?
+            .into_iter()
+            .map(|hits| {
+                hits.into_iter()
+                    .map(|h| Hit {
+                        reference: *ids.entry(h.record).or_insert_with(|| {
+                            intern(&mut names, &self.index.record_name(h.record))
+                        }),
+                        start: h.start,
+                        end: h.end,
+                        forward: h.forward,
+                        mismatches: None,
+                    })
+                    .collect()
+            })
+            .collect();
+        // The order of the search is kept: it is the order of the `-k` cap.
+        Ok(Hits::finish(names, by_query, false))
     }
 }
 

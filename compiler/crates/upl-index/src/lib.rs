@@ -7,6 +7,10 @@
 //!   with at most N substitutions and no indel, on the strands asked: the hit set of
 //!   `bowtie -v N -a [--norc|--nofw]` (Bowtie 1). [`build`] writes a bidirectional FM-index of
 //!   a FASTA file (the transcriptome or the genome); [`Index::open`] maps it into memory.
+//! - **Exhaustive local alignment** ([`Index::local_search`], [`local`]): every locus where
+//!   a read aligns locally with the scoring of `bowtie2 --very-sensitive-local` and at least
+//!   its minimum score, found from exact seeds with a proven guarantee
+//!   (`compiler/spec/native-local.md`). Not Bowtie 2's hit set: a superset of it.
 //! - **k-mer counts** ([`kmer::max_counts`]): how often the k-mers of the queries occur in a
 //!   FASTA file, canonical or stranded: the counts of `jellyfish count [-C]` followed by
 //!   `jellyfish query`, found in one pass over the file without an index.
@@ -23,16 +27,18 @@ mod build;
 mod file;
 mod fm;
 pub mod kmer;
+pub mod local;
 mod search;
 
 pub use build::{build, BuildOptions, BuildReport};
 pub use file::{Index, Info};
+pub use local::{LocalHit, LocalOptions};
 pub use search::{Hit, Strands};
 
 use std::fmt;
 
 /// The version of the index file format ([`file`]): an index of another version is refused.
-pub const FORMAT_VERSION: u32 = 1;
+pub const FORMAT_VERSION: u32 = 2;
 
 /// Rows between two sampled suffix-array values by default (`BuildOptions::sa_rate`).
 pub const DEFAULT_SA_RATE: u32 = 16;

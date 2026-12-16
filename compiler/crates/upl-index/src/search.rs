@@ -54,10 +54,10 @@ pub enum Strands {
     Reverse,
 }
 
-const N: u8 = 4;
+pub(crate) const N: u8 = 4;
 
 /// A read as Bowtie holds it: 0-3 for `ACGT`, 4 for `N`; other bytes dropped.
-fn encode(read: &[u8]) -> Vec<u8> {
+pub(crate) fn encode(read: &[u8]) -> Vec<u8> {
     read.iter()
         .filter_map(|b| match b.to_ascii_uppercase() {
             b'A' => Some(0),
@@ -257,7 +257,7 @@ impl Index {
         Ok(hits)
     }
 
-    fn search_one(&self, read: &[u8], max: usize, strands: Strands) -> Vec<Hit> {
+    pub(crate) fn search_one(&self, read: &[u8], max: usize, strands: Strands) -> Vec<Hit> {
         let mut hits = Vec::new();
         if read.len() <= max || read.is_empty() {
             return hits;
