@@ -460,6 +460,10 @@ fn decl_doc(kind: &DeclKind) -> Doc {
             let entries = d.levels.iter().map(level_doc).collect();
             out.extend(block(head, entries, &d.dangling));
         }
+        DeclKind::Experiment(d) => {
+            let entries = d.items.iter().map(experiment_item_doc).collect();
+            out.extend(block(text("experiment"), entries, &d.dangling));
+        }
     }
     // After an operator chain that had to be broken, `from` goes on a line of its own.
     let chain = matches!(
@@ -496,6 +500,20 @@ fn target_doc(t: &Target) -> Doc {
     out.push(text(s));
     from_tail(&t.from, false, &mut out);
     trailing(&t.trivia, &mut out);
+    Doc::Concat(out)
+}
+
+fn experiment_item_doc(i: &ExperimentItem) -> Doc {
+    let mut out = Vec::new();
+    entry_leading(&i.trivia, &mut out);
+    out.push(text(match &i.kind {
+        ExperimentItemKind::Target(t) => format!("target {}", t.name),
+        ExperimentItemKind::Hybridize { subject, at } => {
+            format!("hybridize {} at {}", subject.name, at.name)
+        }
+        ExperimentItemKind::Wash { at } => format!("wash at {}", at.name),
+    }));
+    trailing(&i.trivia, &mut out);
     Doc::Concat(out)
 }
 

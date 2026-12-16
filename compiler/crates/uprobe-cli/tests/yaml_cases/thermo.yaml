@@ -1,0 +1,60 @@
+# Thermodynamic extension of the YAML front end (spec/yaml-mapping.md 1): wash conditions,
+# target_type, the attributes duplex_dg, hairpin_dg, bound_fraction, dimer_dg and the step
+# dimer_limit.
+name: toy_thermo
+genome: toy
+targets:
+- ToyGeneA
+encoding: {}
+hybridization:
+  temperature_c: 37
+  na_mM: 390
+  probe_nM: 2.6
+  formamide_pct: 10
+wash:
+  temperature_c: 37
+  na_mM: 30
+  probe_nM: 2.6
+  formamide_pct: 10
+target_type: rna
+extracts:
+  target_region:
+    source: mRNA
+    length: 20
+    step: 15
+probes:
+  probe:
+    template: '{bind}{tail}'
+    parts:
+      bind:
+        expr: rc(target_region)
+      tail:
+        expr: '"TTCCACTAACCATACAACTATT"'
+attributes:
+  dg:
+    target: probe.bind
+    type: duplex_dg
+  hairpin:
+    target: probe
+    type: hairpin_dg
+  bound:
+    target: target_region
+    type: bound_fraction
+  dimer:
+    target: probe
+    type: dimer_dg
+post_process:
+  filters:
+    bound:
+      condition: bound >= 0.5
+  dimer_limit:
+    oligos:
+    - probe
+    max_bound_pct: 1
+summary:
+  report_name: ''
+  attributes:
+  - dg
+  - hairpin
+  - bound
+  - dimer

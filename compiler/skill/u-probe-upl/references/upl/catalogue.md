@@ -26,6 +26,17 @@ part, an oligo, `rc(site)`).
 | `mapped_sites(s)` | int 0-100 | genome sites of `s`, local alignment, both strands, at most 100 | Bowtie 2 genome index |
 | `kmer_count(s, k = 35 nt, strand = both, scope?:)` | int | highest genome count among the `k`-mers of `s` (0 if shorter than `k`); `strand`: `both` \| `sense` \| `antisense`; `scope: locus` counts only the candidates' k-mers in one pass over the FASTA (no index; same counts), `genome` (default) uses the genome-wide table | Jellyfish table of that `k`, or none |
 
+Thermodynamic measurements (nearest-neighbour model, in process, `spec/thermo.md`). `at`,
+`target` and `wash` may be left out when the protocol has an `experiment` block (language
+reference); `target` is also inferred from the source (mrna/cds/utr: `rna`, genome: `dna`).
+
+| Function | Result | Arguments | Needs |
+| --- | --- | --- | --- |
+| `duplex_dg(s, at:, target:)` | kcal/mol | dG of probe `s` (5'->3') with its perfect target at `at` (formamide included); `target`: `rna` (RNA/DNA) \| `dna` | |
+| `hairpin_dg(s, at:)` | kcal/mol, <= 0 | most stable DNA hairpin of `s` (0: none); no `target:` (`E0532`) | |
+| `bound_fraction(s, at:, target:, wash?:)` | float 0-1 | fraction of perfect targets bound at the conditions' `probe` concentration, the hairpin of `s` competing; with `wash`, the smaller of the two fractions. `require on >= 50 %` | |
+| `dimer_dg(s, with?: OLIGO, at:)` | kcal/mol, <= 0 | most stable DNA duplex of `s` with itself, or with the oligo or part `with` of the same unit | |
+
 A measurement on a sequence with an `N` or other ambiguity code may be undefined (empty cell); an
 undefined value fails every comparison.
 
@@ -74,6 +85,7 @@ Steps run top to bottom, each per target unless stated. Stage names are those of
 | `take_best(count?, per_target?: {GENE: n}, by: m ascending)` or `by: [m ascending, n descending]` | int >= 1, at least one of the two; `by`: sort keys on numeric measurements, required | per target, keeps the `count` best units by the keys (undefined values last); ties go to the 5'-most unit (start, then candidate number), never to table order. Filters only: the kept units stay in the order they had. Fewer candidates: all kept, target status `partial`. Lower-is-better key sorted `descending`: `W0005` | `take_best` |
 | `pool_limit(m, ..., max_per_gene: n, rank?: [m ascending, n descending])` | `mapped_genes` measurements | visits the units of each target from best to worst (`rank`, else the current order) and drops a unit when one of its off-target genes is already hit by `max_per_gene` kept units. No effect next to `require m <= 1` (`W0006`) | `Off-target pool limit` |
 | `cross_hybridization(oligos: [a, b], identity = 80 %, coverage = 0 %, min_length = 10 nt, strategy = by_degree, search = seeded, allow = [])` | `oligos`: oligos or parts; `strategy`: `by_degree` \| `by_larger_region`; `search`: `seeded` (blastn-short as in U-Probe 0.7.0, so it runs blastn, every back end) \| `exhaustive` (in process, no blastn, finds more conflicts, so removes more units); `allow`: `[within_unit(a, b), across_pool(a, b)]` | whole set: aligns the listed sequences against each other's reverse complements (blastn) and removes units until no pair meets all three minima, except inside an allowed pair | `Cross-hybridization` |
+| `dimer_limit(oligos?: [a, b], at?:, wash?:, max_bound = 1 %, strategy = by_degree, allow = [])` | `oligos`, `at`, `wash`: from `experiment` when left out; `max_bound`: float above 0, at most 1; `strategy`, `allow` as `cross_hybridization` | whole set: for every pair of listed sequences (each with itself too) the most stable DNA/DNA duplex; a pair whose bound fraction is at least `max_bound` at `at` (and, with `wash`, also at the wash) conflicts; removes units as `cross_hybridization`. Pairs evaluated in parallel (`--threads`); the report gives `pairs_evaluated` and `seconds` | `dimer_limit` |
 | `avoid_clusters(m, on_target: {"chr:s-e": ["chr:s-e"]}, density = 0.0001, upstream = 1_000_000 nt, downstream = 1_000_000 nt, overlap_target = true)` | `m`: a `mapped_sites` measurement or a list of them | removes units whose off-target genome hits cluster with other units' hits; `genome` source only; adds columns `on_target`, `off_target`, `target_ratio` | |
 | `order(m ascending, n descending, ...)` | sort keys | stable sort of the whole table (all targets together) | `Sort` |
 | `isoform_coverage(min_probes = 1)` | int >= 1 | evaluation only, removes nothing: per target, the share of annotated isoforms bound by at least `min_probes` final units; must be last; gene targets | |
@@ -97,6 +109,7 @@ picks evenly spaced ranks of overlapping windows.
 | `kmer_count`, `scope: locus` | none | jellyfish 2 | none |
 | `fold` | none | RNAfold | in process, same energies |
 | `cross_hybridization` | none | blastn | still blastn (`W0751`); in process only with `search: exhaustive` |
+| `duplex_dg`, `hairpin_dg`, `bound_fraction`, `dimer_dg`, `dimer_limit` | none | none (in process) | same |
 
 `uprobe-upl reference build NAME -g genomes.yaml --protocol protocol.upl` builds exactly the
 indexes the protocol's measurements search.

@@ -478,7 +478,22 @@ impl Session {
     pub fn check(&self, stage: &str, current: &Value) -> Result<(), Vec<Diagnostic>> {
         *self.stage.borrow_mut() = stage.to_string();
         let found = if stage == "backends" {
-            compare(&self.locked, current, Keys::Only(&["backends"]))
+            // `flags_used` of the `thermo` entry is what the run's sequences needed: known
+            // only after the run (`lock.md` 1); the table's checksum stands for it.
+            let strip = |lock: &Value| {
+                let mut lock = lock.clone();
+                if let Some(list) = lock["backends"].as_array_mut() {
+                    for entry in list.iter_mut().filter_map(Value::as_object_mut) {
+                        entry.remove("flags_used");
+                    }
+                }
+                lock
+            };
+            compare(
+                &strip(&self.locked),
+                &strip(current),
+                Keys::Only(&["backends"]),
+            )
         } else {
             let mut current = current.clone();
             current["source"] = self.source.clone();

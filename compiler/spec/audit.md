@@ -108,6 +108,10 @@ requirements, no `dead`, no `filters`), and walked once over the probes.
     or fewer bases between them); `E0823` naming both.
   - `cross_hybridization(...)`: the step's own pair search, on the oligos it names; each pair
     over the threshold is `E0823` naming both.
+  - `dimer_limit(...)` (`thermo.md` 11): the step's pair energies at the protocol's
+    conditions; each pair bound at or above `max_bound` (a probe with itself included) is
+    `E0823` naming both, bound `max_bound: X %`. The thermodynamic measurements are evaluated
+    like any other.
   - `pool_limit(...)`, `avoid_clusters(...)`, `isoform_coverage(...)`: the probes the step
     would drop, `E0823`.
   - `take_evenly`, `take_uniform`, `take_best(count)`: a note (`W0824`) when a target has more

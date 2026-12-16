@@ -405,6 +405,40 @@ const CASES: &[Case] = &[
         &[("reference hg38\n", "reference hg38(\"a.fa\")\n")],
         "\"a.fa\"",
     ),
+    // Thermodynamic measurements and the `experiment` block (thermo.md 11).
+    c(
+        "E0530",
+        &[(
+            "",
+            "experiment { hybridize probe_a at hyb hybridize probe_b at hyb }",
+        )],
+        "hybridize probe_b at hyb",
+    ),
+    c("E0530", &[("", "experiment { wash at hyb }")], "wash at hyb"),
+    c(
+        "E0531",
+        &[
+            ("mrna(transcripts: mane)", "literal()"),
+            ("", "measure dg = duplex_dg(left_binding, at: hyb)"),
+        ],
+        "duplex_dg",
+    ),
+    c(
+        "E0532",
+        &[("", "measure hp = hairpin_dg(probe_a, at: hyb, target: rna)")],
+        "target: rna",
+    ),
+    c(
+        "E0201",
+        &[("", "measure hp = hairpin_dg(probe_a)")],
+        "hairpin_dg",
+    ),
+    c("W0017", &[("", "experiment { target dna }")], "dna"),
+    c(
+        "W0018",
+        &[("", "measure dg = duplex_dg(site.left, at: hyb)")],
+        "site.left",
+    ),
 ];
 
 fn apply(edits: Edits) -> String {

@@ -102,6 +102,10 @@ pub(crate) struct Checker<'a> {
     pub in_default: u32,
     pub inserts: Vec<Insert>,
     emitted: HashSet<&'a str>,
+    /// The names of `emit`, in order.
+    pub emit_names: Vec<&'a str>,
+    /// The resolved `experiment` block.
+    pub(crate) experiment: Option<crate::experiment::Experiment>,
     pub cells: Cells,
     pub plugins: Vec<crate::externs::Plugin>,
     pub used_plugins: HashSet<usize>,
@@ -343,7 +347,13 @@ impl<'a> Checker<'a> {
             };
             let (call, ty) = match sig {
                 Some(sig) => {
-                    let mut call = self.call(c.name.span, &c.args, c.span, sig);
+                    let stripped = self.strip_target(sig, &c.args);
+                    let mut call = self.call(
+                        c.name.span,
+                        stripped.as_ref().unwrap_or(&c.args),
+                        c.span,
+                        sig,
+                    );
                     let ty = match sig.result {
                         builtins::Res::Int => Type::Int,
                         builtins::Res::Float => Type::Float,
@@ -355,6 +365,9 @@ impl<'a> Checker<'a> {
                     };
                     match info {
                         Some(info) => self.extern_rules(&mut call, info, c.name.span),
+                        None if builtins::THERMO.contains(&sig.name) => {
+                            self.thermo_rules(&call, c.name.span)
+                        }
                         None => self.measure_rules(&call, c.name.span),
                     }
                     (call, ty)
@@ -1506,7 +1519,19 @@ impl<'a> Checker<'a> {
                     }
                 }
             }
-            "cross_hybridization" => {
+            "cross_hybridization" | "dimer_limit" => {
+                if call.name == "dimer_limit" {
+                    self.thermo_rules(&call, c.name.span);
+                    if call.arg("oligos").is_none() {
+                        self.error(
+                            codes::MISSING_ARGUMENT,
+                            c.name.span,
+                            "`dimer_limit` needs the argument `oligos:` (a list of oligo or part \
+                             names), or an `experiment { hybridize NAME at ... }` block whose \
+                             NAME it takes",
+                        );
+                    }
+                }
                 for pair in call.arg("allow").map_or(&[][..], |a| a.value.list()) {
                     let Some(pair) = pair.call() else { continue };
                     for a in &pair.args {
@@ -1719,6 +1744,8 @@ pub fn check_dialect(file: &ast::File, python: bool) -> Checked {
         in_default: 0,
         inserts: Vec::new(),
         emitted: HashSet::new(),
+        emit_names: Vec::new(),
+        experiment: None,
         cells: Cells::default(),
         plugins: Vec::new(),
         used_plugins: HashSet::new(),
@@ -1952,7 +1979,11 @@ impl<'a> Checker<'a> {
                     self.a_measures.push((decl, m));
                     self.measures.push(Slot::Todo);
                 }
-                DeclKind::Emit(e) => self.emitted.extend(e.names.iter().map(|n| n.name.as_str())),
+                DeclKind::Emit(e) => {
+                    self.emitted.extend(e.names.iter().map(|n| n.name.as_str()));
+                    self.emit_names
+                        .extend(e.names.iter().map(|n| n.name.as_str()));
+                }
                 _ => {}
             }
         }
@@ -1988,6 +2019,9 @@ impl<'a> Checker<'a> {
         let site_decl = find("site");
         if let Some((decl, DeclKind::Site(s))) = site_decl.map(|d| (d, &d.kind)) {
             self.site(decl, s);
+        }
+        if let Some((_, DeclKind::Experiment(e))) = find("experiment").map(|d| (d, &d.kind)) {
+            self.experiment(e);
         }
 
         // Pass 3: parts, oligos and measurements, each after what it reads.

@@ -22,6 +22,8 @@ has no counterpart; the reason is in section 2.
 | `post_process` | `require`, `select { ... }` |
 | `summary` | `summary(...)` |
 | `hybridization` | `conditions NAME(...)` |
+| `wash` (UPL extension) | `conditions hyb_wash(...)` and `wash at hyb_wash` in `experiment` (below) |
+| `target_type: rna \| dna` (UPL extension) | `target rna \| dna` in `experiment` |
 | `gene_expression` | `sample NAME(...)` |
 | `meta.citations` | comments at the top of the file |
 | `meta.parameter_sources` | `from "..."` on the value; comments for explanations |
@@ -150,6 +152,23 @@ length has no UPL form (section 2, row 23). The output column `index` is `probe_
 | columns `<attr>_off_targets`, `_copies`, `_unexpressed`, `_hit_transcripts` | detail columns `.off_targets`, `.copies`, `.unexpressed`, `.hit_transcripts` |
 | column `tm_diff` (automatic) | `spread(tm_a, tm_b, ...)`, declared when wanted |
 | columns `target_start`, `target_end` | `start(site)`, `end(site)` |
+| `duplex_dg` (UPL extension) | `duplex_dg(s)` |
+| `hairpin_dg` (UPL extension) | `hairpin_dg(s)` |
+| `bound_fraction` (UPL extension) | `bound_fraction(s)` |
+| `dimer_dg`, `with: OLIGO_OR_PART` (UPL extension) | `dimer_dg(s, with: NAME)` |
+
+The thermodynamic attributes (`thermo.md` 11) read the probe strand: a sense `target`
+(`target_region`, `target_parts.p`) is written `rc(...)`, the sequence the probe pairs as.
+Their `at:`, `target:` and `wash:` come from the `experiment` block that `migrate` writes when
+the protocol has any of them, `post_process.dimer_limit`, `wash` or `target_type`:
+
+```upl
+experiment {
+  target rna                    // only with `target_type`; otherwise inferred from `source`
+  hybridize probes at hyb       // `hybridization`, which such a protocol must have (M0002)
+  wash at hyb_wash              // only with `wash`
+}
+```
 
 ### hybridization
 
@@ -161,6 +180,7 @@ length has no UPL form (section 2, row 23). The output column `index` is `probe_
 | `dntp_mM` | `dntp: N mM` |
 | `probe_nM` | `probe: N nM` |
 | `formamide_pct` | `formamide: N %` |
+| `wash:` with the same keys (UPL extension) | `conditions hyb_wash(...)`, each key as above; named in `wash at hyb_wash` |
 | unset `mg_mM`, `formamide_pct` | omitted (same default, 0) |
 | unset `dntp_mM` | `dntp: 0.6 mM` written out when a `tm` with `method: primer3` reads the conditions (0.7.0 legacy value, read by Primer3 only; the UPL default is 0 mM) |
 | unset `na_mM`, `probe_nM`, `temperature_c` | written out with the 0.7.0 legacy value (50 mM, 50 nM, 37 C) when a measurement reads the field; UPL has no default |
@@ -207,6 +227,9 @@ rows stay where they are (`rank_order`); the migration is exact.
 | `cross_hybridization.oligos` | `oligos: [oligo, part, ...]`; the 0.7.0 default (all probes) is written out |
 | `cross_hybridization.allowed_interactions: [{parts: [a, b], scope: unit \| pool}]` | `allow: [within_unit(a, b), across_pool(a, b)]`; same default `[]` |
 | `cross_hybridization.aligner: blastn` | - (back end) |
+| `dimer_limit` (UPL extension; runs after `cross_hybridization`) | `dimer_limit(...)`; `at`, `wash` from `experiment` |
+| `dimer_limit.max_bound_pct: N` | `max_bound: N %`; same default 1 % |
+| `dimer_limit.strategy`, `oligos`, `allowed_interactions`, `enabled` | as for `cross_hybridization` |
 | `equal_space.number_desired` | `take_evenly(N)` |
 | `equal_space.<target>.number_desired` | `take_evenly(N, per_target: {GAPDH: 30})` |
 | `homogeneity.number_desired`, `<target>.number_desired` | `take_uniform(N, per_target: {...}, ...)` |

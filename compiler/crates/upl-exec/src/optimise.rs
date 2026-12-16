@@ -54,6 +54,10 @@ pub struct Programs {
     blastn: Option<Cross>,
     /// `cross_hybridization` with `search: exhaustive`.
     exhaustive: Option<Cross>,
+    /// The thermodynamic measurements and `dimer_limit` (`thermo.md` 11).
+    pub(crate) thermo: Option<crate::thermo::Thermo>,
+    /// The pairs `dimer_limit` scored in its last search.
+    dimer_evaluated: usize,
     /// `summary.json` `optimizer`: one entry per optimiser that ran.
     pub reports: Map<String, Json>,
     /// Notes of [`Programs::open`] (`W0751`).
@@ -124,7 +128,9 @@ impl Programs {
         let crosses = steps(plan, "cross_hybridization");
         let wants_blastn = crosses.iter().any(|s| !exhaustive(s));
         let wants_exhaustive = crosses.iter().any(|s| exhaustive(s));
-        if folds.is_empty() && crosses.is_empty() && !has_step(plan, "isoform_coverage") {
+        let thermo = crate::thermo::Thermo::wanted(plan);
+        if folds.is_empty() && crosses.is_empty() && !has_step(plan, "isoform_coverage") && !thermo
+        {
             return Ok(None);
         }
         let tools = Tools::with_dir(tools_dir);
@@ -201,6 +207,8 @@ impl Programs {
             folded: HashMap::new(),
             blastn,
             exhaustive,
+            thermo: thermo.then(|| crate::thermo::Thermo::new(plan, threads)),
+            dimer_evaluated: 0,
             reports: Map::new(),
             notes,
         }))
@@ -233,7 +241,44 @@ impl Programs {
             }),
             });
         }
+        if let Some(t) = &self.thermo {
+            out.push(t.lock());
+        }
         out
+    }
+
+    /// `duplex_dg`, `hairpin_dg`, `bound_fraction`, `dimer_dg` (`thermo.md` 11).
+    pub fn thermo_measure(
+        &mut self,
+        plan: &Plan,
+        table: &mut Table,
+        m: &Measure,
+    ) -> Result<(), RunError> {
+        self.thermo
+            .as_mut()
+            .ok_or_else(|| RunError::new(BACKEND_FAILED, "the thermodynamic model is not bound"))?
+            .measure(plan, table, m)
+    }
+
+    /// `dimer_limit(...)` (`thermo.md` 11.4): the conflicts of [`Programs::cross_conflicts`]
+    /// with a pair of units in conflict when their dimer fraction reaches `max_bound` at the
+    /// hybridisation conditions and, when given, also at the wash; pruned as
+    /// `cross_hybridization` prunes.
+    pub fn dimer_limit(
+        &mut self,
+        plan: &Plan,
+        table: &Table,
+        step: &Step,
+    ) -> Result<Kept, RunError> {
+        let started = std::time::Instant::now();
+        let conflicts = self.cross_conflicts(plan, table, step)?;
+        let seconds = started.elapsed().as_secs_f64();
+        let pairs = self.dimer_evaluated;
+        let mut extra = Map::new();
+        extra.insert("pairs_evaluated".into(), json!(pairs));
+        extra.insert("seconds".into(), json!((seconds * 1000.0).round() / 1000.0));
+        extra.insert("threads".into(), json!(self.threads));
+        Ok(self.prune(plan, table, step, conflicts, "dimer_limit", extra))
     }
 
     /// Seconds spent inside the programs, and the number of calls (the in-process folder is
@@ -327,13 +372,35 @@ impl Programs {
         table: &Table,
         step: &Step,
     ) -> Result<Kept, RunError> {
+        let conflicts = self.cross_conflicts(plan, table, step)?;
+        Ok(self.prune(
+            plan,
+            table,
+            step,
+            conflicts,
+            "cross_hybridization",
+            Map::new(),
+        ))
+    }
+
+    /// Removes units greedily until no conflict is left (0.7.0 `_prune`) and writes the
+    /// report `name` of `summary.json` `optimizer`, with the entries of `extra` added.
+    fn prune(
+        &mut self,
+        plan: &Plan,
+        table: &Table,
+        step: &Step,
+        conflicts: Conflicts,
+        name: &str,
+        extra: Map<String, Json>,
+    ) -> Kept {
         let by_region =
             matches!(arg(&step.args, "strategy"), Some(Value::Word(w)) if w == "by_larger_region");
         let Conflicts {
             unit_rows,
             edges,
             allowed,
-        } = self.cross_conflicts(plan, table, step)?;
+        } = conflicts;
         // Pruning (0.7.0 `_prune`).
         let targets: Vec<usize> = unit_rows.iter().map(|r| table.target[*r]).collect();
         let mut removed: HashSet<usize> = edges
@@ -397,9 +464,7 @@ impl Programs {
                 }),
             );
         }
-        self.reports.insert(
-            "cross_hybridization".into(),
-            json!({
+        let mut report = json!({
                 "input_units": unit_rows.len(),
                 "output_units": keep.len(),
                 "conflicts_before": edges.len(),
@@ -410,12 +475,15 @@ impl Programs {
                 "allowed_interaction_count": allowed,
                 "removed_units": removed.len(),
                 "per_target_counts": per_target,
-            }),
-        );
-        Ok(Kept {
+        });
+        for (k, v) in extra {
+            report[k] = v;
+        }
+        self.reports.insert(name.into(), report);
+        Kept {
             rows: keep.into_iter().map(|u| unit_rows[u]).collect(),
             sites: None,
-        })
+        }
     }
 
     /// The conflicts of `cross_hybridization`: the units (one row per distinct unit of a
@@ -432,10 +500,19 @@ impl Programs {
                 .and_then(|v| v.number_in(Some("%")))
                 .unwrap_or(default)
         };
-        let (identity, coverage) = (percent("identity", 80.0), percent("coverage", 0.0));
-        let minimum = arg(&step.args, "min_length")
-            .and_then(Value::number)
-            .unwrap_or(10.0) as i64;
+        let dimer = step.function == "dimer_limit";
+        let (identity, coverage) = if dimer {
+            (0.0, 0.0)
+        } else {
+            (percent("identity", 80.0), percent("coverage", 0.0))
+        };
+        let minimum = if dimer {
+            0
+        } else {
+            arg(&step.args, "min_length")
+                .and_then(Value::number)
+                .unwrap_or(10.0) as i64
+        };
         let listed = |name: &str| -> Vec<ColumnId> {
             let mut out = Vec::new();
             if let Some(v) = arg(&step.args, name) {
@@ -557,27 +634,33 @@ impl Programs {
         let mut edges: BTreeSet<(usize, usize)> = BTreeSet::new();
         let mut allowed: HashSet<[(usize, ColumnId, usize, usize); 2]> = HashSet::new();
         if !texts.is_empty() {
-            let program = if exhaustive(step) {
-                &self.exhaustive
+            let hits = if dimer {
+                self.dimer_hits(&texts, step)?
             } else {
-                &self.blastn
+                let program = if exhaustive(step) {
+                    &self.exhaustive
+                } else {
+                    &self.blastn
+                };
+                let program = program.as_ref().ok_or_else(|| {
+                    RunError::new(
+                        BACKEND_FAILED,
+                        "no back end is bound for cross_hybridization",
+                    )
+                })?;
+                let queries: Vec<&[u8]> = texts.iter().map(|t| &t[..]).collect();
+                let filter = Filter {
+                    identity,
+                    min_length: minimum,
+                };
+                program.hits(&queries, filter)?
             };
-            let program = program.as_ref().ok_or_else(|| {
-                RunError::new(
-                    BACKEND_FAILED,
-                    "no back end is bound for cross_hybridization",
-                )
-            })?;
-            let queries: Vec<&[u8]> = texts.iter().map(|t| &t[..]).collect();
             let mut seen: HashSet<[(usize, i64, i64); 2]> = HashSet::new();
-            let filter = Filter {
-                identity,
-                min_length: minimum,
-            };
-            for h in program.hits(&queries, filter)? {
-                if h.identity < identity
-                    || h.length < minimum
-                    || (h.qend - h.qstart) * (h.send - h.sstart) >= 0
+            for h in hits {
+                if !dimer
+                    && (h.identity < identity
+                        || h.length < minimum
+                        || (h.qend - h.qstart) * (h.send - h.sstart) >= 0)
                 {
                     continue;
                 }
@@ -596,7 +679,10 @@ impl Programs {
                 let (q0, q1, s0, s1) = (q0 as usize, q1 as usize, s0 as usize, s1 as usize);
                 for &(a, left, x) in &copies[h.query] {
                     for &(b, right, y) in &copies[h.subject] {
-                        if a == b && left == right {
+                        // A text paired with itself at the same place of one unit: two molecules
+                        // of one oligo, a homodimer (`dimer_limit` only).
+                        let homodimer = dimer && h.query == h.subject && x == y;
+                        if a == b && left == right && !homodimer {
                             // Within one oligo: folding, which `fold` measures.
                             continue;
                         }
@@ -624,6 +710,38 @@ impl Programs {
             edges,
             allowed: allowed.len(),
         })
+    }
+
+    /// The pairs of texts over `max_bound` as alignments in the form of blastn's HSPs (1-based,
+    /// the second strand reversed), for the conflict search of `dimer_limit`.
+    fn dimer_hits(&mut self, texts: &[Vec<u8>], step: &Step) -> Result<Vec<Hsp>, RunError> {
+        let at = crate::thermo::conditions(arg(&step.args, "at"), "dimer_limit")?;
+        let wash = match arg(&step.args, "wash") {
+            Some(v) => Some(crate::thermo::conditions(Some(v), "dimer_limit")?),
+            None => None,
+        };
+        let max_bound = arg(&step.args, "max_bound")
+            .and_then(Value::number)
+            .unwrap_or(0.01);
+        let thermo = self
+            .thermo
+            .as_mut()
+            .ok_or_else(|| RunError::new(BACKEND_FAILED, "the thermodynamic model is not bound"))?;
+        let (pairs, evaluated) = thermo.dimer_pairs(texts, at, wash, max_bound)?;
+        self.dimer_evaluated = evaluated;
+        Ok(pairs
+            .into_iter()
+            .map(|p| Hsp {
+                query: p.first,
+                subject: p.second,
+                identity: 100.0,
+                length: (p.first_span.1 - p.first_span.0) as i64,
+                qstart: p.first_span.0 as i64 + 1,
+                qend: p.first_span.1 as i64,
+                sstart: p.second_span.1 as i64,
+                send: p.second_span.0 as i64 + 1,
+            })
+            .collect())
     }
 
     /// `isoform_coverage(min_probes:)`: evaluation of the final selection; removes nothing.
