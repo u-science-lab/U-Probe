@@ -1,0 +1,226 @@
+// U-Probe UPL template: MERFISH encoding probes.
+// Copy this file, replace everything listed under "Replace", then: uprobe-upl check FILE.upl
+//
+// Description
+//   Each encoding probe is 5'-[PCR primer 1, 20 nt][A][readout 1, 20 nt][target-binding region,
+//   30 nt][A][readout 2, 20 nt][readout 3, 20 nt][reverse complement of PCR primer 2, 20 nt]-3'.
+//   The 30-nt region is the reverse complement of the RNA; the readouts are the reverse
+//   complements of 3 of the 4 dye-labelled readout probes of the gene's code word (its 4 "on"
+//   bits), rotating from probe to probe so that all 4 appear, each on 3 of every 4 probes;
+//   single A spacers avoid terminal G triplets. This is the design of Moffitt et al. 2016
+//   (PNAS), as written by the official ZhuangLab library_design_example.m script (readout
+//   placement "configuration A"). Target regions are tiled without overlap from the 5' end. The
+//   earlier Chen et al. 2015 design used two 30-nt readouts instead (one on each side of the
+//   target region).
+//
+// Citations
+//   - Moffitt et al. 2016, PNAS
+//     High-throughput single-cell gene-expression profiling with multiplexed error-robust
+//     fluorescence in situ hybridization
+//     doi: 10.1073/pnas.1612826113
+//     https://pmc.ncbi.nlm.nih.gov/articles/PMC5047202/
+//   - Chen et al. 2015, Science
+//     Spatially resolved, highly multiplexed RNA profiling in single cells
+//     doi: 10.1126/science.aaa6090
+//     https://pmc.ncbi.nlm.nih.gov/articles/PMC4662681/
+//   - Moffitt and Zhuang 2016, Methods in Enzymology
+//     RNA imaging with multiplexed error-robust fluorescence in situ hybridization (MERFISH)
+//     doi: 10.1016/bs.mie.2016.03.020
+//     https://pmc.ncbi.nlm.nih.gov/articles/PMC5023431/
+//   - ZhuangLab MERFISH_analysis library design example (code)
+//     example_scripts/library_design_example.m
+// https://github.com/ZhuangLab/MERFISH_analysis/blob/master/example_scripts/library_design_example.m
+//   - ZhuangLab MERFISH_analysis target region designer (code)
+//     probe_construction/TRDesigner.m (GetRegionTm)
+//     https://github.com/ZhuangLab/MERFISH_analysis/blob/master/probe_construction/TRDesigner.m
+//
+// Hybridization
+//   SSC: 2x
+//   Source: Chen 2015 and Moffitt 2016, encoding-probe hybridization (37 C, 2x SSC, 30%
+//   formamide, 10% dextran sulfate)
+//   Notes: [Na+] of 2x SSC (0.3 M NaCl + 0.03 M trisodium citrate) is 390 mM. Readout probes are
+//   hybridized separately (Moffitt 2016: 2x SSC, 1% ethylene carbonate, room temperature).
+//
+// Limitations
+//   - Moffitt 2016 picks 3 of the gene's 4 code-word readouts at random for each encoding probe
+//     and randomly puts 1 or 2 of them on the 5' side. The template rotates the 4 combinations
+//     of 3 deterministically along the RNA (index) and always uses configuration A (1 readout
+//     5', 2 readouts 3').
+//   - Moffitt 2016 used 92 encoding probes per gene; take_evenly keeps 92, spread evenly along
+//     the RNA rather than taken from the 5' end, and all passing regions of a gene with fewer.
+//   - `method: merfish_design` of `tm` is ported from TRDesigner.m and checked against a hand
+//     calculation of the code's terms; neither the papers nor the repository publish per-probe
+//     Tm values to compare with.
+//
+// Replace
+//   - `reference`: a genome name from your genomes.yaml (hg38 here); for target_mapped_genes the
+//     reference needs its Bowtie 1 index
+//     (`uprobe-upl reference build NAME -g genomes.yaml --protocol FILE.upl`), or run with
+//     `--backend native`
+//   - `targets`: your gene names (GAPDH here)
+//   - the `code` table and each target's `with code ROW`: per gene, readouts: the 4 readout
+//     PROBE sequences of its code word (one per on-bit); the template inserts their reverse
+//     complements. The values here are four published readout probes from Moffitt 2016 Table S1
+//     (RS0015, RS0083, RS0095, RS0109; bits 1-4) used as an example assignment only.
+//   - encoding_probe, first and last "NNNNNNNNNNNNNNNNNNNN" (primer 1 / reverse complement of
+//     primer 2): 20-nt PCR primer placeholders (N)
+
+protocol merfish_encoding "MERFISH encoding probes, 30-nt target region with three 20-nt readouts (Moffitt et al. 2016)"
+
+reference hg38
+
+targets {
+  gene GAPDH with code GAPDH
+}
+
+// The readout probes of the gene's 4 on-bits (Moffitt 2016 Table S1); example assignment:
+// RS0015, RS0083, RS0095, RS0109, in this order.
+table code(readouts: seq[4]) {
+  GAPDH = [
+    ["ATCCTCCTTCAATACATCCC", "ACACTACCACCATTTCCTAT", "ACTCCACTACTACTCACTCT", "ACCCTCTAACTTCCATCACA"]
+  ]
+} from "Moffitt 2016, Table S1"
+
+// Hybridization conditions of the source protocol (sources: Hybridization above). `tm` and
+// `fold` measurements that name `hyb` are computed under them; none of this template does
+// (binding_tm reads `hyb_binding_tm`).
+// dntp is left at its default, 0 mM: FISH buffers hold no dNTPs.
+conditions hyb(temperature: 37 C, sodium: 390 mM, formamide: 30 %)
+  from "Chen 2015 and Moffitt 2016, encoding-probe hybridization"
+
+// Tm window (applied): 66-76 C on encoding_probe_binding, measure binding_tm.
+// Conditions: sodium 300 mM, probe 5 nM, `method: merfish_design` (TRDesigner.m GetRegionTm); no
+// formamide term.
+// Source: Moffitt 2016, SI Methods ("assuming a monovalent salt concentration of 300 mM ... and
+// a probe concentration of 5 nM")
+// Note: Applied: `measure binding_tm` computes the design code's Tm (`method: merfish_design`)
+// under these design conditions (not the experimental ones of `conditions hyb`, whose formamide
+// the formula does not use), and `require binding_tm in 66 C .. 76 C` keeps 66-76 C.
+conditions hyb_binding_tm(sodium: 300 mM, probe: 5 nM) from "Moffitt 2016, SI Methods"
+
+// mrna(transcripts: mane): mRNA of the MANE Select transcript, the Ensembl canonical one without
+// it. The whole mRNA, as the Ensembl cDNA the authors designed on.
+// Source: Chen 2015, Methods (one isoform per gene); Moffitt and Zhuang 2016 (the transcriptome
+// is Ensembl cDNA, i.e. whole transcripts with UTRs). Moffitt 2016 weighted isoforms by
+// abundance, which U-Probe does not model; the reference transcript stands in for the most
+// abundant one.
+// Quote: "Probes were designed from gene models corresponding to the most abundant isoform"
+//
+// length: 30 nt
+// Source: Moffitt 2016, Fig. S1 legend
+// Quote: "a 30-nt target region (black) that binds to the target RNA and three 20-nt readout
+// sequences"
+site = windows(
+  mrna(transcripts: mane) from "Chen 2015, Methods; Moffitt and Zhuang 2016",
+  length: 30 nt from "Moffitt 2016, Fig. S1 legend"
+)
+
+part encoding_probe_binding = rc(site)
+
+// encoding_probe readout count, length and placement: 3 x 20 nt; one or two 5' of the target
+// region, the rest 3'
+// Source: Moffitt 2016, SI Methods
+// Quote: "with one or two readout sequences at the 5' end of the target region and with the
+// remaining sequences at the 3' end of the target region"
+//
+// encoding_probe readouts (3 of the gene's 4, by index): the probe with index k (1, 2, ...
+// along the RNA) carries readouts k+1, k+2 and k+3, counted cyclically over the 4 of
+// code.readouts, so the 4 combinations of 3 rotate along the RNA. Probe k leaves out readout k
+// (counted cyclically), so each readout is on 3 of 4 probes.
+// Source: Moffitt 2016, SI Methods (3 of the 4 readouts chosen at random per probe). U-Probe
+// rotates them deterministically: index numbers the final probes of a gene along the RNA, so
+// each readout is on 3 of every 4 probes and every bit of the code word lights up.
+// Quote: "three readout sequences that were randomly selected from the four readout sequences
+// associated with the gene"
+//
+// encoding_probe order and A spacers: A rc(R1) rc(target) A rc(R2) rc(R3), primers on either
+// side
+// Source: ZhuangLab library_design_example.m
+// Quote: "Additional adenosine nucleotide spacers were added between readout sequences and
+// target regions to prevent terminal G triplets" (Moffitt 2016, SI)
+//
+// PCR primers: 2 x 20 nt; the 3' primer is added as its reverse complement
+// Source: Moffitt and Zhuang 2016
+// Quote: "The sequence of the primer that is added to the 3' end of the encoding probe should be
+// the reverse complement"
+// The two N runs are PLACEHOLDERS: first the 20-nt forward PCR primer, last the reverse
+// complement of the 20-nt reverse PCR primer.
+oligo encoding_probe = "NNNNNNNNNNNNNNNNNNNN"
+  + "A"
+  + rc(cycle(code.readouts, index + 1))
+  + encoding_probe_binding
+  + "A"
+  + rc(cycle(code.readouts, index + 2))
+  + rc(cycle(code.readouts, index + 3))
+  + "NNNNNNNNNNNNNNNNNNNN"
+  from "ZhuangLab library_design_example.m" from "Moffitt 2016, SI Methods"
+
+measure target_gc = gc(site)
+// The design code's formula and conditions of the 66-76 C window (`hyb_binding_tm`), not
+// Primer3 under `conditions hyb`.
+measure binding_tm = tm(encoding_probe_binding, at: hyb_binding_tm, method: merfish_design)
+// Bowtie 1 (`method: end_to_end`) finds every transcript site within 2 substitutions; the
+// reference needs its Bowtie 1 index
+// (`uprobe-upl reference build NAME -g genomes.yaml --protocol FILE.upl`), or run with
+// `--backend native`. Bowtie2 (`method: local`, a local seed heuristic) flagged only 87% of
+// random 30-nt windows of human mRNAs that have such a site in another gene (Ensembl 113
+// transcriptome), and found almost nothing beyond 2 substitutions at this length.
+// strand: sense counts sites where the window occurs, which rc(site) binds.
+// Copies of the target that are not protein_coding (processed pseudogenes, retrocopies) are
+// listed in target_mapped_genes.copies instead of counted.
+//
+// exempt: copies(kmer: 30 nt, shared: 0.5)
+// Source: U-Probe, as in smfish_stellaris. A false spot needs many probes of the set on one
+// RNA; a gene with a transcript holding at least half of the target's 30-mers (a processed
+// pseudogene, a retrocopy) is hit by any probe set, so unless it is protein_coding (GTF
+// gene_biotype/gene_type) it is listed in target_mapped_genes.copies instead of counted,
+// whatever its expression. Mouse Gapdh (seqFISH+ template, NIH/3T3 expression): 2 of 24 probes
+// without it, 24 with it (44 copies, Gm13394 among them).
+measure target_mapped_genes = mapped_genes(
+  site,
+  method: end_to_end,
+  mismatches: 2,
+  strand: sense,
+  exempt: copies(kmer: 30 nt, shared: 0.5) from "U-Probe, as in smfish_stellaris"
+)
+
+// target_gc: 0.43-0.63
+// Source: Moffitt 2016, SI Methods; also 'GC', [43 63]/100 in library_design_example.m
+// Quote: "designed with a GC range of 43-63%, a TM range of 66-76 C"
+require target_gc in 0.43 .. 0.63 from "Moffitt 2016, SI Methods; library_design_example.m"
+
+// binding_tm (with `method: merfish_design` and `conditions hyb_binding_tm`): 66-76 C at 300 mM
+// monovalent salt, 5 nM probe, no formamide, computed with the design code's formula
+// (`method: merfish_design`).
+// Source: Moffitt 2016, SI Methods (window and conditions, quoted at `conditions
+// hyb_binding_tm` and at `require target_gc`); TRDesigner.m GetRegionTm (the formula:
+// SantaLucia & Hicks 2004 nearest-neighbour sums, salt term 0.368 (N-1) ln[Na+], and ln C with
+// C the probe concentration, where Primer3 uses C/4). Primer3 at 5 nM reads about 1.4 C lower,
+// which put cold windows of the published range outside 66 C: GAPDH, ACTB and EEF1A1 (hg38, no
+// expression table) gave 7, 11 and 33 probes with Primer3 and 7, 11 and 38 with this formula.
+require binding_tm in 66 C .. 76 C from "Moffitt 2016, SI Methods; TRDesigner.m GetRegionTm"
+
+// target_mapped_genes <= 1, no other gene with a site within 2 substitutions (Bowtie 1,
+// exhaustive).
+// Source: U-Probe approximation. Chen 2015 rejected probes mapping to more than one RNA
+// species; Moffitt 2016 used 17-mer isoform/gene specificity indices of 75-100%, which U-Probe
+// does not compute.
+// Quote: "all potential probes that mapped to more than one cellular RNA species were rejected"
+// (Chen 2015)
+require target_mapped_genes <= 1 from "U-Probe approximation of Chen 2015"
+
+select {
+  // spacing(0 nt)
+  // Source: Moffitt 2016, SI Methods; threePrimeSpace default 0 in TRDesigner.m
+  // Quote: "we identified nonoverlapping regions starting with the first valid target region at
+  // the 5' end of each isoform"
+  spacing(0 nt) from "Moffitt 2016, SI Methods; threePrimeSpace default 0 in TRDesigner.m"
+  // take_evenly(92)
+  // Source: Moffitt 2016 (92 encoding probes per gene; see Limitations)
+  take_evenly(92) from "Moffitt 2016 (92 encoding probes per gene)"
+  order(target_mapped_genes ascending)
+}
+
+emit encoding_probe
+
+summary(columns: [target_gc, binding_tm, target_mapped_genes], report: rna)

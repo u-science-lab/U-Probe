@@ -1,0 +1,100 @@
+# Measurements and select steps: catalogue
+
+Read this when you need the exact arguments, units, defaults, cost or output columns of a
+measurement function or a select step. Syntax of the surrounding declarations:
+`references/upl/language.md`. `name = value` is a default, `name?` optional (feature off), all other
+arguments are required. The first argument `s` is any sequence expression (`site`, `site.left`, a
+part, an oligo, `rc(site)`).
+
+## Measurements
+
+| Function | Result | Arguments | Needs |
+| --- | --- | --- | --- |
+| `gc(s)` | float 0-1 | | |
+| `length(s)` | nt | | |
+| `base_fraction(s, bases:, positions?:)` | float 0-1 | `bases`: distinct letters of `ACGT` (`"G"`, `"GC"`); `positions`: int range, 1-based from the 5' end, negative from the 3' end (`1 .. 5`, `-5 .. -1`) | |
+| `max_homopolymer(s, bases = "ACGT", positions?:)` | int | longest run of one of `bases` | |
+| `max_window_count(s, bases:, window:, positions?:)` | int | most `bases` in any `window` (a length, `8 nt`) | |
+| `matches(s, "PATTERN")` | bool | base pattern, below; use `require not m` to exclude | |
+| `start(site)`, `end(site)` | nt | position of the first / last base of `site` or a site part along the target | |
+| `tm(s, at:, method = primer3)` | C | `at`: a `conditions` name; `method`: `primer3` (reads sodium, magnesium, dntp, probe, formamide), `multi_padlock_design` (sodium, magnesium, probe, formamide), `merfish_design` (sodium, probe), `oligominer` (sodium, probe, formamide) | |
+| `fold(s, at:)` | kcal/mol, >= 0 | minus the minimum free energy of `s` folded as RNA at the conditions' `temperature`; lower is better | RNAfold |
+| `rna_dna_dg37(s)` | kcal/mol | RNA/DNA duplex energy at 37 C with `s` read as the DNA probe 5'->3'; for a sense sequence pass `rc(...)` | |
+| `self_match(s)` | float | 4-mer pairs between `s` and its reverse complement; lower is better | |
+| `spread(m1, m2, ...)` | type of `m1` | max - min of two or more measurements of one type (two Tm: their difference) | |
+| `mapped_genes(s, method:, mismatches:, strand:, exempt?:, binding?:, max_gap?:, expression?:)` | int | below | transcriptome index |
+| `mapped_sites(s)` | int 0-100 | genome sites of `s`, local alignment, both strands, at most 100 | Bowtie 2 genome index |
+| `kmer_count(s, k = 35 nt, strand = both, scope?:)` | int | highest genome count among the `k`-mers of `s` (0 if shorter than `k`); `strand`: `both` \| `sense` \| `antisense`; `scope: locus` counts only the candidates' k-mers in one pass over the FASTA (no index; same counts), `genome` (default) uses the genome-wide table | Jellyfish table of that `k`, or none |
+
+A measurement on a sequence with an `N` or other ambiguity code may be undefined (empty cell); an
+undefined value fails every comparison.
+
+### `mapped_genes`
+
+Counts the distinct genes with a site in the transcriptome, the target's own gene included: `1`
+means no other gene, so the specificity requirement is `require m <= 1`.
+
+| Argument | Values | Meaning |
+| --- | --- | --- |
+| `method` | `end_to_end` \| `local` | `end_to_end`: every site within `mismatches` substitutions, no indels, exhaustive (Bowtie 1, or the in-process index with `--backend native`). `local`: Bowtie 2 local alignment, heuristic, at most 100 hits; cannot align sequences below 22 nt (`W0007`) and misses sites up to 30 nt |
+| `mismatches` | int 0-3 | required with `end_to_end`, forbidden with `local` (`E0502`) |
+| `strand` | `sense` \| `antisense` \| `both` | orientation of the sites counted, relative to `s`: `sense` when `s` is `site` or a site part (the probe is its reverse complement), `antisense` when `s` is the probe sequence itself. `both` on a sense sequence also counts transcripts the probe cannot bind (`W0008`) |
+| `exempt?` | `copies(kmer = 30 nt, shared = 0.5)` | a gene with a transcript holding at least `shared` of the target's distinct `kmer`-mers (12-32 nt) is not counted unless it is protein-coding; listed in `.copies` |
+| `binding?` | list of 2 or more site parts | units of several oligos: `s` must be `site`; each entry is a site part or a `+` of adjacent parts in order (`[site.arm5 + site.arm3, site.primer]`). Each entry is searched on its own; a gene counts when every entry has a site on one of its transcripts. Needs `end_to_end` |
+| `max_gap?` | length | with `binding`: the sites must also lie on one strand, not overlapping, within this distance |
+| `expression?` | a `sample` name | off-target genes below the sample's thresholds are not counted; listed in `.unexpressed` |
+
+Detail columns in the table (output only, not usable in `require`): `<m>.off_targets`
+(`GENE:mismatches, ...`), `<m>.copies`, `<m>.unexpressed`, `<m>.hit_transcripts` (sample of level
+`transcripts`); `mapped_sites`: `<m>.sites`.
+
+With a `sample`: a gene counts when its value is at least `min_value` and, with
+`min_fraction_of_target`, at least that fraction of the target's value; a gene missing from the
+table counts under `absent: count` (warning `off_target_genes_not_in_expression_table`) and is
+skipped under `absent: ignore`; `targets_not_in_expression_table` means the fraction rule did not
+apply to those targets.
+
+### Base patterns (`matches`)
+
+A small language of its own, not regular expressions: bases and IUPAC codes (`S` = G or C, `W` = A
+or T, `N` = any of ACGT), repetition `x{n}`, `x{n,}`, `x{n,m}`, groups `( )`, alternatives `|`, and
+`^` / `$` at the ends of a branch. Examples: `"A{5}|T{5}|C{5}|G{5}"` (a run of five), `"G{4}"`,
+`"^S{2}"` (starts with two G/C), `"CCAN{6}TGG"`, `"^N{1,}$"` (only definite bases: `require m`).
+No `[ACG]`, `.`, `*`, `+` or back-references (`E0510`).
+
+## Select steps
+
+Steps run top to bottom, each per target unless stated. Stage names are those of `summary.json`.
+
+| Step | Arguments | Effect | Stage name |
+| --- | --- | --- | --- |
+| `spacing(gap, prefer?: m)` | `gap`: length >= 0 nt; `prefer`: numeric measurement, lowest wins | visits candidates by start along the target and keeps one when it starts more than `gap` after the end of the last kept one (first fit from the 5' end). Among candidates of one start: lowest `prefer`, else the shortest. Identical sequences of a target are one oligo, kept once | `Remove overlap` |
+| `take_evenly(count?, per_target?: {GENE: n})` | int >= 1; at least one of the two | keeps that many units at evenly spaced ranks along the target (first and last kept); fewer candidates: all kept, target status `partial` | `Equal spacing` |
+| `take_uniform(count?, per_target?:, by: {m: weight}, seed: n, normalize = minmax, iterations = 1000)` | weights >= 0, one > 0; `normalize`: `minmax` \| `zscore` \| `none` | keeps the units whose weighted measurements are least dispersed; replaces `take_evenly` | `Homogeneity` |
+| `pool_limit(m, ..., max_per_gene: n, rank?: [m ascending, n descending])` | `mapped_genes` measurements | visits the units of each target from best to worst (`rank`, else the current order) and drops a unit when one of its off-target genes is already hit by `max_per_gene` kept units. No effect next to `require m <= 1` (`W0006`) | `Off-target pool limit` |
+| `cross_hybridization(oligos: [a, b], identity = 80 %, coverage = 0 %, min_length = 10 nt, strategy = by_degree, allow = [])` | `oligos`: oligos or parts; `strategy`: `by_degree` \| `by_larger_region`; `allow`: `[within_unit(a, b), across_pool(a, b)]` | whole set: aligns the listed sequences against each other's reverse complements (blastn) and removes units until no pair meets all three minima, except inside an allowed pair | `Cross-hybridization` |
+| `avoid_clusters(m, on_target: {"chr:s-e": ["chr:s-e"]}, density = 0.0001, upstream = 1_000_000 nt, downstream = 1_000_000 nt, overlap_target = true)` | `m`: a `mapped_sites` measurement or a list of them | removes units whose off-target genome hits cluster with other units' hits; `genome` source only; adds columns `on_target`, `off_target`, `target_ratio` | |
+| `order(m ascending, n descending, ...)` | sort keys | stable sort of the whole table (all targets together) | `Sort` |
+| `isoform_coverage(min_probes = 1)` | int >= 1 | evaluation only, removes nothing: per target, the share of annotated isoforms bound by at least `min_probes` final units; must be last; gene targets | |
+| `PLUGIN.step(...)` | as declared in `extern` | returns a subset of the candidates | `plugin.function` |
+
+With `relax`, only `spacing`, `take_evenly`, `order` and `isoform_coverage` are allowed.
+
+Usual order: `spacing`, then `pool_limit` and `cross_hybridization` if used, then `take_evenly` or
+`take_uniform`, then `order`, then `isoform_coverage`. `take_evenly` before or without `spacing`
+picks evenly spaced ranks of overlapping windows.
+
+## What each search needs at run time
+
+| Measurement or step | Index (`reference build --index`) | Program | With `--backend native` |
+| --- | --- | --- | --- |
+| `mapped_genes(method: end_to_end)` | `bowtie` (transcriptome) | bowtie | index `native`, no program |
+| `mapped_genes(method: local)` | `bowtie2` (transcriptome) | bowtie2 | unchanged (`W0751`) |
+| `mapped_sites` | `bowtie2-genome` | bowtie2 | unchanged (`W0751`) |
+| `kmer_count`, `scope: genome` | `jellyfish:K` (one per `k`; `:stranded` for `sense`/`antisense`) | jellyfish | one pass over the FASTA, no index |
+| `kmer_count`, `scope: locus` | none | jellyfish 2 | none |
+| `fold` | none | RNAfold | unchanged |
+| `cross_hybridization` | none | blastn | unchanged |
+
+`uprobe-upl reference build NAME -g genomes.yaml --protocol protocol.upl` builds exactly the
+indexes the protocol's measurements search.
