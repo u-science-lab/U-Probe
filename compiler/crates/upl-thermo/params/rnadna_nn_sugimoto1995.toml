@@ -1,0 +1,216 @@
+schema = "upl-thermo-params/1"
+id = "rnadna_nn_sugimoto1995"
+kind = "nn"
+duplex = "rna/dna"
+conditions = "1 M NaCl, 10 mM Na2HPO4, 1 mM Na2EDTA, pH 7.0 (Table 2 footnote a)"
+reference_temperature_C = 37.0
+description = "RNA/DNA hybrid nearest-neighbour parameters at 1 M NaCl: 16 stacks and one initiation term (Table 3), fitted to 64 two-state hybrids (5-13 bp; 68 measured). Total dG37 = sum of stacks + initiation (one per duplex; the worked example in the text uses one initiation term). Estimated errors (Table 3 footnote a): +-0.3 kcal/mol (dH), +-1.3 cal/(mol K) (dS), +-0.1 kcal/mol (dG37). One of the switchable hybrid sets (decision 4)."
+notation = "key = RNA strand 5'->3' / DNA strand 3'->5', aligned by column, as printed stacked in Table 3 (rAA over dTT). The paper's running text writes the DNA strand 5'->3' instead (rCU/dAG = key CU/GA)."
+
+[transcription]
+date = "2026-12-16"
+status = "complete"
+accessed = [ { ref = "Sugimoto1995", url = "https://pubs.acs.org/doi/10.1021/bi00035a029 (article PDF via Stanford library proxy; no HTML full text)", form = "publisher PDF (scanned 1995 pages), read from the rendered pages in the browser PDF viewer at high magnification" } ]
+first_pass = "Table 3 (p. 11216) read from two magnified crops of the rendered page; Table 2 rows and the worked example in the Results text read the same way."
+second_pass = "Re-read all 17 rows of Table 3 from two different magnified crops after scrolling (different rendering offsets): all 51 numbers agree with the first pass. External cross-check: Banerjee 2020 Supplementary Table S3 reprints this set; 50 of 51 numbers equal these, the exception being a reprint error there (rAA/dTT dS -20.8; this file -21.9 is the value consistent with dG37; see rnadna_nn_banerjee2020_1M). Independent checks: the worked example and two Table 2 predictions (dG37 and dH) are reproduced exactly from these values (see checks)."
+notes = [
+  "Values were read visually (scanned PDF); the second read and the checks guard against misreading.",
+  "Discussion: dH of hybrid initiation is 1.9 kcal/mol rather than the 0 assumed for DNA/DNA and RNA/RNA.",
+  "Supporting information (two tables of per-duplex parameters from the two fitting methods) was not accessed; not needed for the parameters.",
+]
+
+[[references]]
+id = "Sugimoto1995"
+citation = "Sugimoto N, Nakano S, Katoh M, Matsumura A, Nakamuta H, Ohmichi T, Yoneyama M, Sasaki M (1995). Thermodynamic parameters to predict stability of RNA/DNA hybrid duplexes. Biochemistry 34:11211-11216."
+doi = "10.1021/bi00035a029"
+
+[[values]]
+key = "AA/TT"
+type = "stack"
+dH = -7.8
+dS = -21.9
+dG37 = -1.0
+source = { ref = "Sugimoto1995", table = "Table 3", row = "rAA / dTT" }
+
+[[values]]
+key = "AC/TG"
+type = "stack"
+dH = -5.9
+dS = -12.3
+dG37 = -2.1
+source = { ref = "Sugimoto1995", table = "Table 3", row = "rAC / dTG" }
+
+[[values]]
+key = "AG/TC"
+type = "stack"
+dH = -9.1
+dS = -23.5
+dG37 = -1.8
+source = { ref = "Sugimoto1995", table = "Table 3", row = "rAG / dTC" }
+
+[[values]]
+key = "AU/TA"
+type = "stack"
+dH = -8.3
+dS = -23.9
+dG37 = -0.9
+source = { ref = "Sugimoto1995", table = "Table 3", row = "rAU / dTA" }
+
+[[values]]
+key = "CA/GT"
+type = "stack"
+dH = -9.0
+dS = -26.1
+dG37 = -0.9
+source = { ref = "Sugimoto1995", table = "Table 3", row = "rCA / dGT" }
+
+[[values]]
+key = "CC/GG"
+type = "stack"
+dH = -9.3
+dS = -23.2
+dG37 = -2.1
+source = { ref = "Sugimoto1995", table = "Table 3", row = "rCC / dGG" }
+
+[[values]]
+key = "CG/GC"
+type = "stack"
+dH = -16.3
+dS = -47.1
+dG37 = -1.7
+source = { ref = "Sugimoto1995", table = "Table 3", row = "rCG / dGC" }
+
+[[values]]
+key = "CU/GA"
+type = "stack"
+dH = -7.0
+dS = -19.7
+dG37 = -0.9
+source = { ref = "Sugimoto1995", table = "Table 3", row = "rCU / dGA" }
+
+[[values]]
+key = "GA/CT"
+type = "stack"
+dH = -5.5
+dS = -13.5
+dG37 = -1.3
+source = { ref = "Sugimoto1995", table = "Table 3", row = "rGA / dCT" }
+
+[[values]]
+key = "GC/CG"
+type = "stack"
+dH = -8.0
+dS = -17.1
+dG37 = -2.7
+source = { ref = "Sugimoto1995", table = "Table 3", row = "rGC / dCG" }
+
+[[values]]
+key = "GG/CC"
+type = "stack"
+dH = -12.8
+dS = -31.9
+dG37 = -2.9
+source = { ref = "Sugimoto1995", table = "Table 3", row = "rGG / dCC" }
+
+[[values]]
+key = "GU/CA"
+type = "stack"
+dH = -7.8
+dS = -21.6
+dG37 = -1.1
+source = { ref = "Sugimoto1995", table = "Table 3", row = "rGU / dCA" }
+
+[[values]]
+key = "UA/AT"
+type = "stack"
+dH = -7.8
+dS = -23.2
+dG37 = -0.6
+source = { ref = "Sugimoto1995", table = "Table 3", row = "rUA / dAT" }
+
+[[values]]
+key = "UC/AG"
+type = "stack"
+dH = -8.6
+dS = -22.9
+dG37 = -1.5
+source = { ref = "Sugimoto1995", table = "Table 3", row = "rUC / dAG" }
+
+[[values]]
+key = "UG/AC"
+type = "stack"
+dH = -10.4
+dS = -28.4
+dG37 = -1.6
+source = { ref = "Sugimoto1995", table = "Table 3", row = "rUG / dAC" }
+
+[[values]]
+key = "UU/AA"
+type = "stack"
+dH = -11.5
+dS = -36.4
+dG37 = -0.2
+source = { ref = "Sugimoto1995", table = "Table 3", row = "rUU / dAA" }
+
+[[values]]
+key = "init"
+type = "init"
+dH = 1.9
+dS = -3.9
+dG37 = 3.1
+source = { ref = "Sugimoto1995", table = "Table 3", row = "initiation" }
+
+[[checks]]
+id = "sugimoto1995_text_CUUACGCU"
+description = "Worked example in the Results: dG37(predicted) of r(CUUACGCU)/d(AGCGTAAG) = rCU + rUU + rUA + rAC + rCG + rGC + rCU + initiation = -6.0 (measured -6.4)"
+source = { ref = "Sugimoto1995", location = "Results, 'Comparison of Measured and Predicted Thermodynamic Values'" }
+quantity = "dG37"
+terms = [{ key = "CU/GA", count = 2 }, { key = "UU/AA", count = 1 }, { key = "UA/AT", count = 1 }, { key = "AC/TG", count = 1 }, { key = "CG/GC", count = 1 }, { key = "GC/CG", count = 1 }, { key = "init", count = 1 }]
+expected = -6.0
+tolerance = 0.05
+computed = -6.0
+status = "pass"
+
+[[checks]]
+id = "sugimoto1995_table2_AGCCG"
+description = "Table 2: predicted dG37 of rAGCCG hybrid (in parentheses) = AG + GC + CC + CG + initiation"
+source = { ref = "Sugimoto1995", location = "Table 2, row AGCCG (predicted -5.2; measured -5.7)" }
+quantity = "dG37"
+terms = [{ key = "AG/TC", count = 1 }, { key = "GC/CG", count = 1 }, { key = "CC/GG", count = 1 }, { key = "CG/GC", count = 1 }, { key = "init", count = 1 }]
+expected = -5.2
+tolerance = 0.05
+computed = -5.2
+status = "pass"
+
+[[checks]]
+id = "sugimoto1995_table2_AGCCG_dH"
+description = "Table 2: predicted dH of rAGCCG = sum of stack dH + initiation dH"
+source = { ref = "Sugimoto1995", location = "Table 2, row AGCCG (predicted dH -40.8; measured -41.6)" }
+quantity = "dH"
+terms = [{ key = "AG/TC", count = 1 }, { key = "GC/CG", count = 1 }, { key = "CC/GG", count = 1 }, { key = "CG/GC", count = 1 }, { key = "init", count = 1 }]
+expected = -40.8
+tolerance = 0.05
+computed = -40.8
+status = "pass"
+
+[[checks]]
+id = "sugimoto1995_table2_CGGCU"
+description = "Table 2: predicted dG37 of rCGGCU = CG + GG + GC + CU + initiation"
+source = { ref = "Sugimoto1995", location = "Table 2, row CGGCU (predicted -5.1; measured -4.9)" }
+quantity = "dG37"
+terms = [{ key = "CG/GC", count = 1 }, { key = "GG/CC", count = 1 }, { key = "GC/CG", count = 1 }, { key = "CU/GA", count = 1 }, { key = "init", count = 1 }]
+expected = -5.1
+tolerance = 0.05
+computed = -5.1
+status = "pass"
+
+[[checks]]
+id = "sugimoto1995_table2_CGGCU_dH"
+description = "Table 2: predicted dH of rCGGCU"
+source = { ref = "Sugimoto1995", location = "Table 2, row CGGCU (predicted dH -42.2; measured -45.8)" }
+quantity = "dH"
+terms = [{ key = "CG/GC", count = 1 }, { key = "GG/CC", count = 1 }, { key = "GC/CG", count = 1 }, { key = "CU/GA", count = 1 }, { key = "init", count = 1 }]
+expected = -42.2
+tolerance = 0.05
+computed = -42.2
+status = "pass"

@@ -1,0 +1,1274 @@
+schema = "upl-thermo-params/1"
+id = "dna_santaluciahicks2004"
+kind = "nn"
+duplex = "dna/dna"
+conditions = "1 M NaCl (Tables 1-4); salt equations 4-5 for 0.05-1.1 M monovalent cations"
+reference_temperature_C = 37.0
+description = "SantaLucia & Hicks 2004 review, main text: the DNA/DNA motif database. Table 1: unified Watson-Crick NN in the 2004 format (single initiation +1.96 plus a terminal AT penalty per AT end, replacing the 1998 init_GC/init_AT pair). Table 2: dG37 of internal single mismatches next to WC pairs (all 48 contexts; dH/dS are in the original papers, i.e. the Allawi/Peyret sets). Table 3: dH and dG37 of terminal dangling ends. Table 4: loop initiation dG37 by length for internal, bulge and hairpin loops (loop dH assumed 0). Equation constants: salt (Eqs. 4-5), Jacobson-Stockmayer extrapolation (Eq. 7), hairpin/bulge closing AT penalty (Eqs. 8, 13), internal-loop asymmetry (Eq. 12), coaxial stacking example (Eq. 14). Triloop/tetraloop bonuses and multiloop increments are in dna_loops_santaluciahicks2004_supp."
+notation = "WC and mismatch keys: top 5'->3' / bottom 3'->5', aligned by column (Table 1 footnote a: AC/TG = 5'-AC-3' paired with 3'-TG-5'). Table 2 entries are listed in the table's own orientation GX/CY, CX/GY, AX/TY, TX/AY (WC pair first, mismatch X.Y second); a mismatch stack in the other orientation is looked up by 180-degree rotation (rot(k) = bottom reversed / top reversed; e.g. the T.G stack TG/GC is rot(CG/GT)). Dangling ends: 5' dangle XA/.T = 5'-XA-3' over 3'-T-5' (X unpaired, as in dna_dangle_bommarito2000); 3' dangle AX/T. = 5'-AX-3' over 3'-T-5'. Loop keys: <internal|bulge|hairpin>_<n>."
+
+[transcription]
+date = "2026-12-16"
+status = "complete"
+accessed = [ { ref = "SantaLuciaHicks2004", url = "https://www.annualreviews.org/doi/10.1146/annurev.biophys.32.110601.141800 (full-text HTML via Stanford library proxy)", form = "Annual Reviews full-text HTML: Tables 1-6 as HTML tables; equations as GIF images read visually at 1.5x" } ]
+first_pass = "Parsed Tables 1-4 cell by cell from the article page DOM (innerText) on 2026-12-16; read the table footnotes and the Results text around Eqs. 1-14 from the page text; read the equation images (Eqs. 1-14 and examples) visually."
+second_pass = "Independent comparison on 2026-12-16 against the separately served table pages (/content/table/...t1-t4, a different HTML document from the article page), parsed with textContent by a script holding the values rebuilt from this file: Table 1 13/13 rows, Table 2 16/16 rows (48 values and WC positions), Table 3 8/8 rows (32 dH/dG pairs), Table 4 17/17 rows (row 2 internal '(f)' and hairpin dash confirmed) all match exactly. Equation images re-read at 1.5x in a second view; checks below reproduce the paper's worked examples."
+notes = [
+  "Table 1 footnote a: the terminal AT penalty is applied for each end with a terminal A.T pair (+0.1 kcal/mol dG37 for two AT ends); the symmetry correction applies only to self-complementary duplexes.",
+  "Table 2 footnote a: WC = Watson-Crick pair (Table 1). Error bars and dH/dS are in the original references. Single mismatches are formally symmetric internal loops of 2 but use these parameters (Table 4 footnote f).",
+  "Table 4 footnote a: a dash means the loop length is not allowed; all loop dH are assumed zero; 'The loop dS increment may be calculated from: dS = dG37 x 1000/310.15' (printed without a minus sign; with dH = 0, dS = -dG37 x 1000/310.15 follows from dG = dH - T dS). b: other lengths by Eq. 7. c: asymmetric internal loops need the asymmetry correction. d: bulges of 1 add the intervening base-pair stack. e: hairpins of 3 or 4 need triloop/tetraloop bonuses (supplement).",
+  "Eq. 7 (Jacobson-Stockmayer): dG37(loop-n) = dG37(loop-x) + 2.44 x R x 310.15 x ln(n/x), x = the longest measured length; 2.44 from DNA kinetics, preferred to 1.75.",
+  "Eq. 8 (hairpin of 3): dG37 = dG37(hairpin of 3) + triloop bonus + closing AT penalty (+0.5, only when closed by A.T). Eq. 9 (hairpin of 4): + tetraloop bonus + terminal mismatch (printed as 'triloop bonus' in the Eq. 9 image; the text calls it the tetraloop bonus). Eq. 10 (hairpin of N > 4): dG37(hairpin of N) + terminal mismatch. The hairpin terminal-mismatch increments are 'S. Varma & J. SantaLucia, unpublished' and are NOT given in the review or supplement (see MISSING.md).",
+  "Eq. 12 (internal loops): dG37(internal loop of N) + dG37(asymmetry) + left and right terminal mismatches; asymmetry = |length A - length B| x 0.3 kcal/mol ('not yet fully tested'). Internal loops of 3 to 8 are unpublished measurements; longer ones from Eq. 7. Terminal mismatches in internal loops take the base-pair salt dependence; the rest of the loop is salt independent.",
+  "Eq. 13 (bulge of 1): dG37(bulge of 1) + intervening NN stack + closing AT penalty; for longer bulges the intervening NN is not added.",
+  "Eqs. 4-5 (salt): dG37[Na+] = dG37[1 M NaCl] - 0.114 x N/2 x ln[Na+]; dS[Na+] = dS[1 M NaCl] + 0.368 x N/2 x ln[Na+]; N = total number of phosphates in the duplex; [Na+] = total monovalent cations (Na+, K+, NH4+); dH independent of [Na+]; valid 0.05-1.1 M. The text notes Table 1 parameters may be salt corrected by setting N = 1 in Eqs. 4 and 5.",
+  "Eq. 3: TM = dH x 1000/(dS + R ln(CT/x)) - 273.15, x = 4 for non-self-complementary, 1 for self-complementary duplexes.",
+  "Eq. 14 (coaxial stacking at a nick): dG37(with nick) = dG37(without nick) - dG37(GC/CG) + dG37(G-C + C/G coaxial) + extra initiation, with -3.35 kcal/mol the measured coaxial stack for this example (ref. 63). The full coaxial stacking database (ref. 63) is not in the review.",
+]
+
+[[references]]
+id = "SantaLuciaHicks2004"
+citation = "SantaLucia J Jr, Hicks D (2004). The thermodynamics of DNA structural motifs. Annu Rev Biophys Biomol Struct 33:415-440."
+doi = "10.1146/annurev.biophys.32.110601.141800"
+
+[[values]]
+key = "AA/TT"
+type = "stack"
+dH = -7.6
+dS = -21.3
+dG37 = -1.0
+source = { ref = "SantaLuciaHicks2004", table = "Table 1", row = "AA/TT" }
+
+[[values]]
+key = "AT/TA"
+type = "stack"
+dH = -7.2
+dS = -20.4
+dG37 = -0.88
+source = { ref = "SantaLuciaHicks2004", table = "Table 1", row = "AT/TA" }
+
+[[values]]
+key = "TA/AT"
+type = "stack"
+dH = -7.2
+dS = -21.3
+dG37 = -0.58
+source = { ref = "SantaLuciaHicks2004", table = "Table 1", row = "TA/AT" }
+
+[[values]]
+key = "CA/GT"
+type = "stack"
+dH = -8.5
+dS = -22.7
+dG37 = -1.45
+source = { ref = "SantaLuciaHicks2004", table = "Table 1", row = "CA/GT" }
+
+[[values]]
+key = "GT/CA"
+type = "stack"
+dH = -8.4
+dS = -22.4
+dG37 = -1.44
+source = { ref = "SantaLuciaHicks2004", table = "Table 1", row = "GT/CA" }
+
+[[values]]
+key = "CT/GA"
+type = "stack"
+dH = -7.8
+dS = -21.0
+dG37 = -1.28
+source = { ref = "SantaLuciaHicks2004", table = "Table 1", row = "CT/GA" }
+
+[[values]]
+key = "GA/CT"
+type = "stack"
+dH = -8.2
+dS = -22.2
+dG37 = -1.3
+source = { ref = "SantaLuciaHicks2004", table = "Table 1", row = "GA/CT" }
+
+[[values]]
+key = "CG/GC"
+type = "stack"
+dH = -10.6
+dS = -27.2
+dG37 = -2.17
+source = { ref = "SantaLuciaHicks2004", table = "Table 1", row = "CG/GC" }
+
+[[values]]
+key = "GC/CG"
+type = "stack"
+dH = -9.8
+dS = -24.4
+dG37 = -2.24
+source = { ref = "SantaLuciaHicks2004", table = "Table 1", row = "GC/CG" }
+
+[[values]]
+key = "GG/CC"
+type = "stack"
+dH = -8.0
+dS = -19.9
+dG37 = -1.84
+source = { ref = "SantaLuciaHicks2004", table = "Table 1", row = "GG/CC" }
+
+[[values]]
+key = "init"
+type = "init"
+dH = 0.2
+dS = -5.7
+dG37 = 1.96
+source = { ref = "SantaLuciaHicks2004", table = "Table 1", row = "Initiation" }
+
+[[values]]
+key = "terminal_AT"
+type = "terminal_penalty"
+dH = 2.2
+dS = 6.9
+dG37 = 0.05
+source = { ref = "SantaLuciaHicks2004", table = "Table 1", row = "Terminal AT penalty" }
+
+[[values]]
+key = "symmetry"
+type = "symmetry"
+dH = 0.0
+dS = -1.4
+dG37 = 0.43
+source = { ref = "SantaLuciaHicks2004", table = "Table 1", row = "Symmetry correction" }
+
+[[values]]
+key = "GA/CA"
+type = "mismatch_stack"
+dG37 = 0.17
+mismatch = "A.A"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "GX/CY, X = A, Y = A" }
+
+[[values]]
+key = "GA/CC"
+type = "mismatch_stack"
+dG37 = 0.81
+mismatch = "A.C"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "GX/CY, X = A, Y = C" }
+
+[[values]]
+key = "GA/CG"
+type = "mismatch_stack"
+dG37 = -0.25
+mismatch = "A.G"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "GX/CY, X = A, Y = G" }
+
+[[values]]
+key = "GC/CA"
+type = "mismatch_stack"
+dG37 = 0.47
+mismatch = "C.A"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "GX/CY, X = C, Y = A" }
+
+[[values]]
+key = "GC/CC"
+type = "mismatch_stack"
+dG37 = 0.79
+mismatch = "C.C"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "GX/CY, X = C, Y = C" }
+
+[[values]]
+key = "GC/CT"
+type = "mismatch_stack"
+dG37 = 0.62
+mismatch = "C.T"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "GX/CY, X = C, Y = T" }
+
+[[values]]
+key = "GG/CA"
+type = "mismatch_stack"
+dG37 = -0.52
+mismatch = "G.A"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "GX/CY, X = G, Y = A" }
+
+[[values]]
+key = "GG/CG"
+type = "mismatch_stack"
+dG37 = -1.11
+mismatch = "G.G"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "GX/CY, X = G, Y = G" }
+
+[[values]]
+key = "GG/CT"
+type = "mismatch_stack"
+dG37 = 0.08
+mismatch = "G.T"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "GX/CY, X = G, Y = T" }
+
+[[values]]
+key = "GT/CC"
+type = "mismatch_stack"
+dG37 = 0.98
+mismatch = "T.C"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "GX/CY, X = T, Y = C" }
+
+[[values]]
+key = "GT/CG"
+type = "mismatch_stack"
+dG37 = -0.59
+mismatch = "T.G"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "GX/CY, X = T, Y = G" }
+
+[[values]]
+key = "GT/CT"
+type = "mismatch_stack"
+dG37 = 0.45
+mismatch = "T.T"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "GX/CY, X = T, Y = T" }
+
+[[values]]
+key = "CA/GA"
+type = "mismatch_stack"
+dG37 = 0.43
+mismatch = "A.A"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "CX/GY, X = A, Y = A" }
+
+[[values]]
+key = "CA/GC"
+type = "mismatch_stack"
+dG37 = 0.75
+mismatch = "A.C"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "CX/GY, X = A, Y = C" }
+
+[[values]]
+key = "CA/GG"
+type = "mismatch_stack"
+dG37 = 0.03
+mismatch = "A.G"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "CX/GY, X = A, Y = G" }
+
+[[values]]
+key = "CC/GA"
+type = "mismatch_stack"
+dG37 = 0.79
+mismatch = "C.A"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "CX/GY, X = C, Y = A" }
+
+[[values]]
+key = "CC/GC"
+type = "mismatch_stack"
+dG37 = 0.7
+mismatch = "C.C"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "CX/GY, X = C, Y = C" }
+
+[[values]]
+key = "CC/GT"
+type = "mismatch_stack"
+dG37 = 0.62
+mismatch = "C.T"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "CX/GY, X = C, Y = T" }
+
+[[values]]
+key = "CG/GA"
+type = "mismatch_stack"
+dG37 = 0.11
+mismatch = "G.A"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "CX/GY, X = G, Y = A" }
+
+[[values]]
+key = "CG/GG"
+type = "mismatch_stack"
+dG37 = -0.11
+mismatch = "G.G"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "CX/GY, X = G, Y = G" }
+
+[[values]]
+key = "CG/GT"
+type = "mismatch_stack"
+dG37 = -0.47
+mismatch = "G.T"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "CX/GY, X = G, Y = T" }
+
+[[values]]
+key = "CT/GC"
+type = "mismatch_stack"
+dG37 = 0.4
+mismatch = "T.C"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "CX/GY, X = T, Y = C" }
+
+[[values]]
+key = "CT/GG"
+type = "mismatch_stack"
+dG37 = -0.32
+mismatch = "T.G"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "CX/GY, X = T, Y = G" }
+
+[[values]]
+key = "CT/GT"
+type = "mismatch_stack"
+dG37 = -0.12
+mismatch = "T.T"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "CX/GY, X = T, Y = T" }
+
+[[values]]
+key = "AA/TA"
+type = "mismatch_stack"
+dG37 = 0.61
+mismatch = "A.A"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "AX/TY, X = A, Y = A" }
+
+[[values]]
+key = "AA/TC"
+type = "mismatch_stack"
+dG37 = 0.88
+mismatch = "A.C"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "AX/TY, X = A, Y = C" }
+
+[[values]]
+key = "AA/TG"
+type = "mismatch_stack"
+dG37 = 0.14
+mismatch = "A.G"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "AX/TY, X = A, Y = G" }
+
+[[values]]
+key = "AC/TA"
+type = "mismatch_stack"
+dG37 = 0.77
+mismatch = "C.A"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "AX/TY, X = C, Y = A" }
+
+[[values]]
+key = "AC/TC"
+type = "mismatch_stack"
+dG37 = 1.33
+mismatch = "C.C"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "AX/TY, X = C, Y = C" }
+
+[[values]]
+key = "AC/TT"
+type = "mismatch_stack"
+dG37 = 0.64
+mismatch = "C.T"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "AX/TY, X = C, Y = T" }
+
+[[values]]
+key = "AG/TA"
+type = "mismatch_stack"
+dG37 = 0.02
+mismatch = "G.A"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "AX/TY, X = G, Y = A" }
+
+[[values]]
+key = "AG/TG"
+type = "mismatch_stack"
+dG37 = -0.13
+mismatch = "G.G"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "AX/TY, X = G, Y = G" }
+
+[[values]]
+key = "AG/TT"
+type = "mismatch_stack"
+dG37 = 0.71
+mismatch = "G.T"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "AX/TY, X = G, Y = T" }
+
+[[values]]
+key = "AT/TC"
+type = "mismatch_stack"
+dG37 = 0.73
+mismatch = "T.C"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "AX/TY, X = T, Y = C" }
+
+[[values]]
+key = "AT/TG"
+type = "mismatch_stack"
+dG37 = 0.07
+mismatch = "T.G"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "AX/TY, X = T, Y = G" }
+
+[[values]]
+key = "AT/TT"
+type = "mismatch_stack"
+dG37 = 0.69
+mismatch = "T.T"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "AX/TY, X = T, Y = T" }
+
+[[values]]
+key = "TA/AA"
+type = "mismatch_stack"
+dG37 = 0.69
+mismatch = "A.A"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "TX/AY, X = A, Y = A" }
+
+[[values]]
+key = "TA/AC"
+type = "mismatch_stack"
+dG37 = 0.92
+mismatch = "A.C"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "TX/AY, X = A, Y = C" }
+
+[[values]]
+key = "TA/AG"
+type = "mismatch_stack"
+dG37 = 0.42
+mismatch = "A.G"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "TX/AY, X = A, Y = G" }
+
+[[values]]
+key = "TC/AA"
+type = "mismatch_stack"
+dG37 = 1.33
+mismatch = "C.A"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "TX/AY, X = C, Y = A" }
+
+[[values]]
+key = "TC/AC"
+type = "mismatch_stack"
+dG37 = 1.05
+mismatch = "C.C"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "TX/AY, X = C, Y = C" }
+
+[[values]]
+key = "TC/AT"
+type = "mismatch_stack"
+dG37 = 0.97
+mismatch = "C.T"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "TX/AY, X = C, Y = T" }
+
+[[values]]
+key = "TG/AA"
+type = "mismatch_stack"
+dG37 = 0.74
+mismatch = "G.A"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "TX/AY, X = G, Y = A" }
+
+[[values]]
+key = "TG/AG"
+type = "mismatch_stack"
+dG37 = 0.44
+mismatch = "G.G"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "TX/AY, X = G, Y = G" }
+
+[[values]]
+key = "TG/AT"
+type = "mismatch_stack"
+dG37 = 0.43
+mismatch = "G.T"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "TX/AY, X = G, Y = T" }
+
+[[values]]
+key = "TT/AC"
+type = "mismatch_stack"
+dG37 = 0.75
+mismatch = "T.C"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "TX/AY, X = T, Y = C" }
+
+[[values]]
+key = "TT/AG"
+type = "mismatch_stack"
+dG37 = 0.34
+mismatch = "T.G"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "TX/AY, X = T, Y = G" }
+
+[[values]]
+key = "TT/AT"
+type = "mismatch_stack"
+dG37 = 0.68
+mismatch = "T.T"
+source = { ref = "SantaLuciaHicks2004", table = "Table 2", row = "TX/AY, X = T, Y = T" }
+
+[[values]]
+key = "AA/.T"
+type = "dangle5"
+dH = 0.2
+dG37 = -0.51
+dangling_base = "A"
+closing_pair = "A-T"
+source = { ref = "SantaLuciaHicks2004", table = "Table 3", row = "5'-dangling ends, XA/T, X = A" }
+
+[[values]]
+key = "CA/.T"
+type = "dangle5"
+dH = 0.6
+dG37 = -0.42
+dangling_base = "C"
+closing_pair = "A-T"
+source = { ref = "SantaLuciaHicks2004", table = "Table 3", row = "5'-dangling ends, XA/T, X = C" }
+
+[[values]]
+key = "GA/.T"
+type = "dangle5"
+dH = -1.1
+dG37 = -0.62
+dangling_base = "G"
+closing_pair = "A-T"
+source = { ref = "SantaLuciaHicks2004", table = "Table 3", row = "5'-dangling ends, XA/T, X = G" }
+
+[[values]]
+key = "TA/.T"
+type = "dangle5"
+dH = -6.9
+dG37 = -0.71
+dangling_base = "T"
+closing_pair = "A-T"
+source = { ref = "SantaLuciaHicks2004", table = "Table 3", row = "5'-dangling ends, XA/T, X = T" }
+
+[[values]]
+key = "AC/.G"
+type = "dangle5"
+dH = -6.3
+dG37 = -0.96
+dangling_base = "A"
+closing_pair = "C-G"
+source = { ref = "SantaLuciaHicks2004", table = "Table 3", row = "5'-dangling ends, XC/G, X = A" }
+
+[[values]]
+key = "CC/.G"
+type = "dangle5"
+dH = -4.4
+dG37 = -0.52
+dangling_base = "C"
+closing_pair = "C-G"
+source = { ref = "SantaLuciaHicks2004", table = "Table 3", row = "5'-dangling ends, XC/G, X = C" }
+
+[[values]]
+key = "GC/.G"
+type = "dangle5"
+dH = -5.1
+dG37 = -0.72
+dangling_base = "G"
+closing_pair = "C-G"
+source = { ref = "SantaLuciaHicks2004", table = "Table 3", row = "5'-dangling ends, XC/G, X = G" }
+
+[[values]]
+key = "TC/.G"
+type = "dangle5"
+dH = -4.0
+dG37 = -0.58
+dangling_base = "T"
+closing_pair = "C-G"
+source = { ref = "SantaLuciaHicks2004", table = "Table 3", row = "5'-dangling ends, XC/G, X = T" }
+
+[[values]]
+key = "AG/.C"
+type = "dangle5"
+dH = -3.7
+dG37 = -0.58
+dangling_base = "A"
+closing_pair = "G-C"
+source = { ref = "SantaLuciaHicks2004", table = "Table 3", row = "5'-dangling ends, XG/C, X = A" }
+
+[[values]]
+key = "CG/.C"
+type = "dangle5"
+dH = -4.0
+dG37 = -0.34
+dangling_base = "C"
+closing_pair = "G-C"
+source = { ref = "SantaLuciaHicks2004", table = "Table 3", row = "5'-dangling ends, XG/C, X = C" }
+
+[[values]]
+key = "GG/.C"
+type = "dangle5"
+dH = -3.9
+dG37 = -0.56
+dangling_base = "G"
+closing_pair = "G-C"
+source = { ref = "SantaLuciaHicks2004", table = "Table 3", row = "5'-dangling ends, XG/C, X = G" }
+
+[[values]]
+key = "TG/.C"
+type = "dangle5"
+dH = -4.9
+dG37 = -0.61
+dangling_base = "T"
+closing_pair = "G-C"
+source = { ref = "SantaLuciaHicks2004", table = "Table 3", row = "5'-dangling ends, XG/C, X = T" }
+
+[[values]]
+key = "AT/.A"
+type = "dangle5"
+dH = -2.9
+dG37 = -0.5
+dangling_base = "A"
+closing_pair = "T-A"
+source = { ref = "SantaLuciaHicks2004", table = "Table 3", row = "5'-dangling ends, XT/A, X = A" }
+
+[[values]]
+key = "CT/.A"
+type = "dangle5"
+dH = -4.1
+dG37 = -0.02
+dangling_base = "C"
+closing_pair = "T-A"
+source = { ref = "SantaLuciaHicks2004", table = "Table 3", row = "5'-dangling ends, XT/A, X = C" }
+
+[[values]]
+key = "GT/.A"
+type = "dangle5"
+dH = -4.2
+dG37 = 0.48
+dangling_base = "G"
+closing_pair = "T-A"
+source = { ref = "SantaLuciaHicks2004", table = "Table 3", row = "5'-dangling ends, XT/A, X = G" }
+
+[[values]]
+key = "TT/.A"
+type = "dangle5"
+dH = -0.2
+dG37 = -0.1
+dangling_base = "T"
+closing_pair = "T-A"
+source = { ref = "SantaLuciaHicks2004", table = "Table 3", row = "5'-dangling ends, XT/A, X = T" }
+
+[[values]]
+key = "AA/T."
+type = "dangle3"
+dH = -0.5
+dG37 = -0.12
+dangling_base = "A"
+closing_pair = "A-T"
+source = { ref = "SantaLuciaHicks2004", table = "Table 3", row = "3'-dangling ends, AX/T, X = A" }
+
+[[values]]
+key = "AC/T."
+type = "dangle3"
+dH = 4.7
+dG37 = 0.28
+dangling_base = "C"
+closing_pair = "A-T"
+source = { ref = "SantaLuciaHicks2004", table = "Table 3", row = "3'-dangling ends, AX/T, X = C" }
+
+[[values]]
+key = "AG/T."
+type = "dangle3"
+dH = -4.1
+dG37 = -0.01
+dangling_base = "G"
+closing_pair = "A-T"
+source = { ref = "SantaLuciaHicks2004", table = "Table 3", row = "3'-dangling ends, AX/T, X = G" }
+
+[[values]]
+key = "AT/T."
+type = "dangle3"
+dH = -3.8
+dG37 = 0.13
+dangling_base = "T"
+closing_pair = "A-T"
+source = { ref = "SantaLuciaHicks2004", table = "Table 3", row = "3'-dangling ends, AX/T, X = T" }
+
+[[values]]
+key = "CA/G."
+type = "dangle3"
+dH = -5.9
+dG37 = -0.82
+dangling_base = "A"
+closing_pair = "C-G"
+source = { ref = "SantaLuciaHicks2004", table = "Table 3", row = "3'-dangling ends, CX/G, X = A" }
+
+[[values]]
+key = "CC/G."
+type = "dangle3"
+dH = -2.6
+dG37 = -0.31
+dangling_base = "C"
+closing_pair = "C-G"
+source = { ref = "SantaLuciaHicks2004", table = "Table 3", row = "3'-dangling ends, CX/G, X = C" }
+
+[[values]]
+key = "CG/G."
+type = "dangle3"
+dH = -3.2
+dG37 = -0.01
+dangling_base = "G"
+closing_pair = "C-G"
+source = { ref = "SantaLuciaHicks2004", table = "Table 3", row = "3'-dangling ends, CX/G, X = G" }
+
+[[values]]
+key = "CT/G."
+type = "dangle3"
+dH = -5.2
+dG37 = -0.52
+dangling_base = "T"
+closing_pair = "C-G"
+source = { ref = "SantaLuciaHicks2004", table = "Table 3", row = "3'-dangling ends, CX/G, X = T" }
+
+[[values]]
+key = "GA/C."
+type = "dangle3"
+dH = -2.1
+dG37 = -0.92
+dangling_base = "A"
+closing_pair = "G-C"
+source = { ref = "SantaLuciaHicks2004", table = "Table 3", row = "3'-dangling ends, GX/C, X = A" }
+
+[[values]]
+key = "GC/C."
+type = "dangle3"
+dH = -0.2
+dG37 = -0.23
+dangling_base = "C"
+closing_pair = "G-C"
+source = { ref = "SantaLuciaHicks2004", table = "Table 3", row = "3'-dangling ends, GX/C, X = C" }
+
+[[values]]
+key = "GG/C."
+type = "dangle3"
+dH = -3.9
+dG37 = -0.44
+dangling_base = "G"
+closing_pair = "G-C"
+source = { ref = "SantaLuciaHicks2004", table = "Table 3", row = "3'-dangling ends, GX/C, X = G" }
+
+[[values]]
+key = "GT/C."
+type = "dangle3"
+dH = -4.4
+dG37 = -0.35
+dangling_base = "T"
+closing_pair = "G-C"
+source = { ref = "SantaLuciaHicks2004", table = "Table 3", row = "3'-dangling ends, GX/C, X = T" }
+
+[[values]]
+key = "TA/A."
+type = "dangle3"
+dH = -0.7
+dG37 = -0.48
+dangling_base = "A"
+closing_pair = "T-A"
+source = { ref = "SantaLuciaHicks2004", table = "Table 3", row = "3'-dangling ends, TX/A, X = A" }
+
+[[values]]
+key = "TC/A."
+type = "dangle3"
+dH = 4.4
+dG37 = -0.19
+dangling_base = "C"
+closing_pair = "T-A"
+source = { ref = "SantaLuciaHicks2004", table = "Table 3", row = "3'-dangling ends, TX/A, X = C" }
+
+[[values]]
+key = "TG/A."
+type = "dangle3"
+dH = -1.6
+dG37 = -0.5
+dangling_base = "G"
+closing_pair = "T-A"
+source = { ref = "SantaLuciaHicks2004", table = "Table 3", row = "3'-dangling ends, TX/A, X = G" }
+
+[[values]]
+key = "TT/A."
+type = "dangle3"
+dH = 2.9
+dG37 = -0.29
+dangling_base = "T"
+closing_pair = "T-A"
+source = { ref = "SantaLuciaHicks2004", table = "Table 3", row = "3'-dangling ends, TX/A, X = T" }
+
+[[values]]
+key = "bulge_1"
+type = "bulge_loop"
+dH = 0.0
+dG37 = 4.0
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 1, bulge loops" }
+
+[[values]]
+key = "bulge_2"
+type = "bulge_loop"
+dH = 0.0
+dG37 = 2.9
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 2, bulge loops" }
+
+[[values]]
+key = "internal_3"
+type = "internal_loop"
+dH = 0.0
+dG37 = 3.2
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 3, internal loops" }
+
+[[values]]
+key = "bulge_3"
+type = "bulge_loop"
+dH = 0.0
+dG37 = 3.1
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 3, bulge loops" }
+
+[[values]]
+key = "hairpin_3"
+type = "hairpin_loop"
+dH = 0.0
+dG37 = 3.5
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 3, hairpin loops" }
+
+[[values]]
+key = "internal_4"
+type = "internal_loop"
+dH = 0.0
+dG37 = 3.6
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 4, internal loops" }
+
+[[values]]
+key = "bulge_4"
+type = "bulge_loop"
+dH = 0.0
+dG37 = 3.2
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 4, bulge loops" }
+
+[[values]]
+key = "hairpin_4"
+type = "hairpin_loop"
+dH = 0.0
+dG37 = 3.5
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 4, hairpin loops" }
+
+[[values]]
+key = "internal_5"
+type = "internal_loop"
+dH = 0.0
+dG37 = 4.0
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 5, internal loops" }
+
+[[values]]
+key = "bulge_5"
+type = "bulge_loop"
+dH = 0.0
+dG37 = 3.3
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 5, bulge loops" }
+
+[[values]]
+key = "hairpin_5"
+type = "hairpin_loop"
+dH = 0.0
+dG37 = 3.3
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 5, hairpin loops" }
+
+[[values]]
+key = "internal_6"
+type = "internal_loop"
+dH = 0.0
+dG37 = 4.4
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 6, internal loops" }
+
+[[values]]
+key = "bulge_6"
+type = "bulge_loop"
+dH = 0.0
+dG37 = 3.5
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 6, bulge loops" }
+
+[[values]]
+key = "hairpin_6"
+type = "hairpin_loop"
+dH = 0.0
+dG37 = 4.0
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 6, hairpin loops" }
+
+[[values]]
+key = "internal_7"
+type = "internal_loop"
+dH = 0.0
+dG37 = 4.6
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 7, internal loops" }
+
+[[values]]
+key = "bulge_7"
+type = "bulge_loop"
+dH = 0.0
+dG37 = 3.7
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 7, bulge loops" }
+
+[[values]]
+key = "hairpin_7"
+type = "hairpin_loop"
+dH = 0.0
+dG37 = 4.2
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 7, hairpin loops" }
+
+[[values]]
+key = "internal_8"
+type = "internal_loop"
+dH = 0.0
+dG37 = 4.8
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 8, internal loops" }
+
+[[values]]
+key = "bulge_8"
+type = "bulge_loop"
+dH = 0.0
+dG37 = 3.9
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 8, bulge loops" }
+
+[[values]]
+key = "hairpin_8"
+type = "hairpin_loop"
+dH = 0.0
+dG37 = 4.3
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 8, hairpin loops" }
+
+[[values]]
+key = "internal_9"
+type = "internal_loop"
+dH = 0.0
+dG37 = 4.9
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 9, internal loops" }
+
+[[values]]
+key = "bulge_9"
+type = "bulge_loop"
+dH = 0.0
+dG37 = 4.1
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 9, bulge loops" }
+
+[[values]]
+key = "hairpin_9"
+type = "hairpin_loop"
+dH = 0.0
+dG37 = 4.5
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 9, hairpin loops" }
+
+[[values]]
+key = "internal_10"
+type = "internal_loop"
+dH = 0.0
+dG37 = 4.9
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 10, internal loops" }
+
+[[values]]
+key = "bulge_10"
+type = "bulge_loop"
+dH = 0.0
+dG37 = 4.3
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 10, bulge loops" }
+
+[[values]]
+key = "hairpin_10"
+type = "hairpin_loop"
+dH = 0.0
+dG37 = 4.6
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 10, hairpin loops" }
+
+[[values]]
+key = "internal_12"
+type = "internal_loop"
+dH = 0.0
+dG37 = 5.2
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 12, internal loops" }
+
+[[values]]
+key = "bulge_12"
+type = "bulge_loop"
+dH = 0.0
+dG37 = 4.5
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 12, bulge loops" }
+
+[[values]]
+key = "hairpin_12"
+type = "hairpin_loop"
+dH = 0.0
+dG37 = 5.0
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 12, hairpin loops" }
+
+[[values]]
+key = "internal_14"
+type = "internal_loop"
+dH = 0.0
+dG37 = 5.4
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 14, internal loops" }
+
+[[values]]
+key = "bulge_14"
+type = "bulge_loop"
+dH = 0.0
+dG37 = 4.8
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 14, bulge loops" }
+
+[[values]]
+key = "hairpin_14"
+type = "hairpin_loop"
+dH = 0.0
+dG37 = 5.1
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 14, hairpin loops" }
+
+[[values]]
+key = "internal_16"
+type = "internal_loop"
+dH = 0.0
+dG37 = 5.6
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 16, internal loops" }
+
+[[values]]
+key = "bulge_16"
+type = "bulge_loop"
+dH = 0.0
+dG37 = 5.0
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 16, bulge loops" }
+
+[[values]]
+key = "hairpin_16"
+type = "hairpin_loop"
+dH = 0.0
+dG37 = 5.3
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 16, hairpin loops" }
+
+[[values]]
+key = "internal_18"
+type = "internal_loop"
+dH = 0.0
+dG37 = 5.8
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 18, internal loops" }
+
+[[values]]
+key = "bulge_18"
+type = "bulge_loop"
+dH = 0.0
+dG37 = 5.2
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 18, bulge loops" }
+
+[[values]]
+key = "hairpin_18"
+type = "hairpin_loop"
+dH = 0.0
+dG37 = 5.5
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 18, hairpin loops" }
+
+[[values]]
+key = "internal_20"
+type = "internal_loop"
+dH = 0.0
+dG37 = 5.9
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 20, internal loops" }
+
+[[values]]
+key = "bulge_20"
+type = "bulge_loop"
+dH = 0.0
+dG37 = 5.3
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 20, bulge loops" }
+
+[[values]]
+key = "hairpin_20"
+type = "hairpin_loop"
+dH = 0.0
+dG37 = 5.7
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 20, hairpin loops" }
+
+[[values]]
+key = "internal_25"
+type = "internal_loop"
+dH = 0.0
+dG37 = 6.3
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 25, internal loops" }
+
+[[values]]
+key = "bulge_25"
+type = "bulge_loop"
+dH = 0.0
+dG37 = 5.6
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 25, bulge loops" }
+
+[[values]]
+key = "hairpin_25"
+type = "hairpin_loop"
+dH = 0.0
+dG37 = 6.1
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 25, hairpin loops" }
+
+[[values]]
+key = "internal_30"
+type = "internal_loop"
+dH = 0.0
+dG37 = 6.6
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 30, internal loops" }
+
+[[values]]
+key = "bulge_30"
+type = "bulge_loop"
+dH = 0.0
+dG37 = 5.9
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 30, bulge loops" }
+
+[[values]]
+key = "hairpin_30"
+type = "hairpin_loop"
+dH = 0.0
+dG37 = 6.3
+dH_note = "assumed zero (Table 4 footnote a)"
+source = { ref = "SantaLuciaHicks2004", table = "Table 4", row = "loop size 30, hairpin loops" }
+
+[[values]]
+key = "salt_dG_coef"
+type = "salt"
+value = -0.114
+units = "kcal/mol per phosphate pair"
+equation = "dG37[Na+] = dG37[1 M] + salt_dG_coef x N/2 x ln[Na+], N = total phosphates"
+source = { ref = "SantaLuciaHicks2004", table = "Eq. 4", row = "-0.114" }
+
+[[values]]
+key = "salt_dS_coef"
+type = "salt"
+value = 0.368
+units = "cal/(mol K) per phosphate pair"
+equation = "dS[Na+] = dS[1 M] + salt_dS_coef x N/2 x ln[Na+]"
+source = { ref = "SantaLuciaHicks2004", table = "Eq. 5", row = "0.368" }
+
+[[values]]
+key = "js_coef"
+type = "loop_extrapolation"
+value = 2.44
+units = "dimensionless"
+equation = "dG37(loop-n) = dG37(loop-x) + js_coef x R x 310.15 x ln(n/x)"
+source = { ref = "SantaLuciaHicks2004", table = "Eq. 7", row = "2.44" }
+
+[[values]]
+key = "closing_AT_penalty"
+type = "loop_penalty"
+value = 0.5
+units = "kcal/mol"
+equation = "added to hairpins of 3 and bulges of 1 closed by an A.T pair"
+source = { ref = "SantaLuciaHicks2004", table = "Eqs. 8 and 13 and text after Eq. 8", row = "0.5" }
+
+[[values]]
+key = "internal_asymmetry"
+type = "loop_penalty"
+value = 0.3
+units = "kcal/mol per nt"
+equation = "dG37(asymmetry) = |length A - length B| x internal_asymmetry"
+source = { ref = "SantaLuciaHicks2004", table = "text after Eq. 12", row = "0.3" }
+
+[[values]]
+key = "coaxial_GC_CG_example"
+type = "coaxial_stack"
+value = -3.35
+units = "kcal/mol"
+equation = "measured coaxial stacking dG37 for the G-C + C/G nick in the Eq. 14 example (ref. 63)"
+source = { ref = "SantaLuciaHicks2004", table = "Eq. 14", row = "-3.35" }
+
+[[checks]]
+id = "sh2004_eq1_CGTTGA"
+description = "Eq. 1: CGTTGA/GCAACT = initiation + 0 + CG/GC + GT/CA + TT/AA(=AA/TT) + TG/AC(=CA/GT) + GA/CT + one terminal AT"
+source = { ref = "SantaLuciaHicks2004", location = "Eq. 1" }
+quantity = "dG37"
+terms = [{ key = "init", count = 1 }, { key = "CG/GC", count = 1 }, { key = "GT/CA", count = 1 }, { key = "AA/TT", count = 1 }, { key = "CA/GT", count = 1 }, { key = "GA/CT", count = 1 }, { key = "terminal_AT", count = 1 }]
+expected = -5.35
+tolerance = 0.005
+computed = -5.35
+status = "pass"
+
+[[checks]]
+id = "sh2004_eq1_CGTTGA_salt"
+description = "Example after Eq. 5: Eq. 1 duplex at 0.115 M Na+, N = 10 phosphates: -5.35 - 0.114 x 10/2 x ln(0.115) = -4.12"
+source = { ref = "SantaLuciaHicks2004", location = "example after Eqs. 4-5" }
+quantity = "dG37"
+terms = [{ literal = -5.35, count = 1 }, { literal = 1.2328091958527658, count = 1 }]
+expected = -4.12
+tolerance = 0.005
+computed = -4.117
+status = "pass"
+
+[[checks]]
+id = "sh2004_eq6_GGACTGACG"
+description = "Eq. 6: GGACTGACG/CCTGGCTGC (T.G mismatch): initiation + symmetry(0) + GG/CC + GA/CT + AC/TG(=GT/CA) + CT/GG + CG/GT + GA/CT + AC/TG + CG/GC"
+source = { ref = "SantaLuciaHicks2004", location = "Eq. 6 (after Table 2)" }
+quantity = "dG37"
+terms = [{ key = "init", count = 1 }, { key = "GG/CC", count = 1 }, { key = "GA/CT", count = 2 }, { key = "GT/CA", count = 2 }, { key = "CT/GG", count = 1 }, { key = "CG/GT", count = 1 }, { key = "CG/GC", count = 1 }]
+expected = -8.32
+tolerance = 0.005
+computed = -8.32
+status = "pass"
+
+[[checks]]
+id = "sh2004_eq13_bulge_CAT_AG"
+description = "Eq. 13 example: 5'-CAT-3' / 5'-AG-3' (single A bulge) = bulge of 1 + intervening CT/GA + closing AT penalty = +3.22"
+source = { ref = "SantaLuciaHicks2004", location = "Eq. 13 example" }
+quantity = "dG37"
+terms = [{ key = "bulge_1", count = 1 }, { key = "CT/GA", count = 1 }, { literal = 0.5, count = 1 }]
+expected = 3.22
+tolerance = 0.005
+computed = 3.22
+status = "pass"
+note = "The closing AT penalty is entered as the literal 0.5 because checks sum dG37 fields; the same number is value closing_AT_penalty."
+
+[[checks]]
+id = "sh2004_eq14_nick"
+description = "Eq. 14: GGTCGCTCTG/CCAGCGAGAC with a nick: -12.19 - (GC/CG) + (-3.35 coaxial) + initiation = -11.34"
+source = { ref = "SantaLuciaHicks2004", location = "Eq. 14" }
+quantity = "dG37"
+terms = [{ literal = -12.19, count = 1 }, { key = "GC/CG", count = -1 }, { literal = -3.35, count = 1 }, { key = "init", count = 1 }]
+expected = -11.34
+tolerance = 0.005
+computed = -11.34
+status = "pass"
+
+[[checks]]
+id = "sh2004_eq14_intact_duplex"
+description = "Eq. 14 input: the intact 10-bp duplex GGTCGCTCTG/CCAGCGAGAC printed as dG37(Total) = -12.19; recomputed from Table 1 (initiation, no AT ends, no symmetry): GG/CC + GT/CA + TC/AG(=GA/CT) x2 + CG/GC + GC/CG + CT/GA x2 + TG/AC(=CA/GT)"
+source = { ref = "SantaLuciaHicks2004", location = "Eq. 14 (left structure)" }
+quantity = "dG37"
+terms = [{ key = "init", count = 1 }, { key = "GG/CC", count = 1 }, { key = "GT/CA", count = 1 }, { key = "GA/CT", count = 2 }, { key = "CG/GC", count = 1 }, { key = "GC/CG", count = 1 }, { key = "CT/GA", count = 2 }, { key = "CA/GT", count = 1 }]
+expected = -12.19
+tolerance = 0.005
+computed = -12.34
+status = "fail"
+note = "Recorded without adjustment: Table 1 gives -12.34, 0.15 kcal/mol below the printed -12.19. The source of the printed value is not stated (it may be a measured value or use other parameters)."
+
+[[checks]]
+id = "sh2004_text_CGCAAG"
+description = "Text after Eq. 9: hairpin CGCAAG total = +3.5 (hairpin of 4) - 1.6 (tetraloop bonus) - 1.23 (terminal mismatch) = +0.67; the tetraloop bonus is taken from the supplement set"
+source = { ref = "SantaLuciaHicks2004", location = "text after Eq. 9" }
+quantity = "dG37"
+terms = [{ key = "hairpin_4", count = 1 }, { literal = -1.6, count = 1 }, { literal = -1.23, count = 1 }]
+expected = 0.67
+tolerance = 0.005
+computed = 0.67
+status = "pass"
+note = "-1.6 is the CGCAAG tetraloop bonus, equal to dna_loops_santaluciahicks2004_supp CGCAAG dG37 (cross-file agreement); -1.23 is the unpublished terminal-mismatch value quoted in the text."
+
+[[checks]]
+id = "sh2004_eq3_tm_example"
+description = "Example after Eq. 3: TM = -43.5 x 1000/(-122.5 + 1.9872 x ln(0.0004/4)) - 273.15 = 35.8 C"
+source = { ref = "SantaLuciaHicks2004", location = "example after Eq. 3" }
+quantity = "Tm_C"
+expected = 35.8
+tolerance = 0.05
+computed = 35.79
+status = "pass"

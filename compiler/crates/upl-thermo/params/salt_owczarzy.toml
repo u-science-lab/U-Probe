@@ -5,21 +5,21 @@ duplex = "dna/dna"
 conditions = "Corrections of Tm (and dS, dG37) from the 1 M Na+ reference to other monovalent and Mg2+ concentrations; DNA duplex oligomers"
 reference_temperature_C = 37.0
 description = """Empirical Tm salt corrections of Owczarzy et al.:
-- monovalent (Owczarzy 2004, as restated in Owczarzy 2008 Eq. 4): 1/Tm(Mon+) = 1/Tm(1 M Na+) + (a1*fGC + a0)*ln[Mon+] + a2*(ln[Mon+])^2
+- monovalent (Owczarzy 2004 Table 3 Eq. 22; restated as Owczarzy 2008 Eq. 4): 1/Tm(Mon+) = 1/Tm(1 M Na+) + (a1*fGC + a0)*ln[Mon+] + a2*(ln[Mon+])^2
 - Mg2+ (Owczarzy 2008 Eq. 16), coefficients a..g of Table 2, with a, d, g optionally depending on [Mon+] (Eqs. 18-20)
 - choice of regime by R = sqrt([Mg2+])/[Mon+] (concentrations in M).
 All coefficients are in 1/K. Concentrations in mol/L; fGC = fraction of G.C pairs; Nbp = duplex length in bp.
-Owczarzy 2004 itself (Biochemistry 43:3537) is paywalled and was not accessed: the monovalent coefficients below are the authors' own restatement of it in the open-access 2008 paper (Eq. 4, citing their ref. 33 = Owczarzy 2004)."""
+The monovalent coefficients were read in the primary source (Owczarzy 2004, Table 3, Eq. 22, written relative to a reference [Na+]1) and agree with the 2008 restatement (Eq. 4)."""
 notation = "Each value is a named coefficient of the equation in `equation`; ln is the natural logarithm."
 
 [transcription]
 date = "2026-12-16"
-status = "partial"
-accessed = [ { ref = "Owczarzy2008", url = "https://pubs.acs.org/doi/full/10.1021/bi702363u", form = "ACS full-text HTML (open access): equations as MathML, Table 2 as an HTML table; extracted in the browser with a script and read" } ]
+status = "complete"
+accessed = [ { ref = "Owczarzy2008", url = "https://pubs.acs.org/doi/full/10.1021/bi702363u", form = "ACS full-text HTML (open access): equations as MathML, Table 2 as an HTML table; extracted in the browser with a script and read" }, { ref = "Owczarzy2004", url = "https://pubs.acs.org/doi/full/10.1021/bi034621r (via Stanford library proxy, 2026-12-16)", form = "ACS full-text HTML; Table 3 (equations 19-22) and Table 2 (measured Tm) as HTML tables" } ]
 first_pass = "Serialized every MathML equation (Eqs. 3, 4, 5-9, 16-22 and the worked example) and read Table 2 (a-g with standard errors) and the surrounding text (R thresholds 0.22 and 6.0, Tris protonation, free Mg2+ and dNTP, Ka) from the page."
 second_pass = "Re-read Table 2 from its DOM table cells in a separate extraction: all 7 values and 7 standard errors agree. Eq. 4 coefficients re-read in the body text (4.29, -3.95, 9.40): agree. Eqs. 18-20 re-read from the inline text: agree. The worked example (1.5 mM Mg2+, 5 mM Mon+, 20 bp, fGC 0.6, Tm(1 M Na+) 76.3 C) is reproduced from these coefficients (see checks)."
 notes = [
-  "Status partial: the Owczarzy 2004 primary paper was not accessed. Its quadratic monovalent equation is taken from the 2008 restatement (same authors). The 2004 paper also gives dS/dG forms and alternative equations that are not transcribed.",
+  "Owczarzy 2004 Table 3, Eq. 22 (read twice: page text and the DOM table cells, 2026-12-16): 1/Tm(2) = 1/Tm(1) + (4.29 fGC - 3.95) x 10^-5 ln([Na+]2/[Na+]1) + 9.40 x 10^-6 (ln^2[Na+]2 - ln^2[Na+]1). With [Na+]1 = 1 M this is the 2008 Eq. 4. The alternative fits in the same table (Eqs. 19-21: Tm-ln, 1/Tm-ln, Tm-ln^2 forms) are comparisons and are not transcribed. Table 2 of the 2004 paper (measured Tm of 92 duplexes at 69 mM to 1.02 M Na+) is validation data, not transcribed except the rows used in checks.",
   "Eq. 3: [Mon+] = [K+] + [Tris+] + [Na+]; about half of Tris is protonated in PCR buffer (10 mM Tris adds about 5 mM to [Mon+]).",
   "Eq. 4 'may be less accurate in high concentrations (above 100 mM) of monovalent ions capable to fo[rm ...]' (text truncated in extraction; applies to Tris/K+ above 100 mM).",
   "Regime rule (Results/Discussion text): if R = sqrt([Mg2+])/[Mon+] < 0.22, use the monovalent correction Eq. 4; if R >= 0.22, Mg2+ dominates and Eq. 16 is used. For 0.22 <= R < 6.0 (where Mon+ competes, e.g. PCR buffers) a, d, g vary with [Mon+] by Eqs. 18-20; for R > 6.0 a, d, g are taken directly from Table 2 (worked example).",
@@ -37,7 +37,6 @@ doi = "10.1021/bi702363u"
 id = "Owczarzy2004"
 citation = "Owczarzy R, You Y, Moreira BG, Manthey JA, Huang L, Behlke MA, Walder JA (2004). Effects of sodium ions on DNA duplex oligomers: improved predictions of melting temperatures. Biochemistry 43:3537-3554."
 doi = "10.1021/bi034621r"
-accessed = false
 
 [[values]]
 key = "mono_a1"
@@ -45,8 +44,8 @@ type = "salt_monovalent"
 equation = "1/Tm(Mon+) = 1/Tm(1 M Na+) + (mono_a1*fGC + mono_a0)*ln[Mon+] + mono_a2*(ln[Mon+])^2"
 value = 4.29e-5
 units = "1/K"
-source = { ref = "Owczarzy2008", table = "Eq. 4 (restating Owczarzy 2004, ref. 33)", row = "4.29 x 10^-5 (times fGC)" }
-original_ref = "Owczarzy2004"
+source = { ref = "Owczarzy2004", table = "Table 3, Eq. 22", row = "(4.29 fGC - 3.95) x 10^-5" }
+also_in = { ref = "Owczarzy2008", table = "Eq. 4" }
 
 [[values]]
 key = "mono_a0"
@@ -54,8 +53,8 @@ type = "salt_monovalent"
 equation = "see mono_a1"
 value = -3.95e-5
 units = "1/K"
-source = { ref = "Owczarzy2008", table = "Eq. 4 (restating Owczarzy 2004, ref. 33)", row = "-3.95 x 10^-5" }
-original_ref = "Owczarzy2004"
+source = { ref = "Owczarzy2004", table = "Table 3, Eq. 22", row = "(4.29 fGC - 3.95) x 10^-5" }
+also_in = { ref = "Owczarzy2008", table = "Eq. 4" }
 
 [[values]]
 key = "mono_a2"
@@ -63,8 +62,8 @@ type = "salt_monovalent"
 equation = "see mono_a1"
 value = 9.40e-6
 units = "1/K"
-source = { ref = "Owczarzy2008", table = "Eq. 4 (restating Owczarzy 2004, ref. 33)", row = "9.40 x 10^-6" }
-original_ref = "Owczarzy2004"
+source = { ref = "Owczarzy2004", table = "Table 3, Eq. 22", row = "9.40 x 10^-6 (ln^2 term)" }
+also_in = { ref = "Owczarzy2008", table = "Eq. 4" }
 
 [[values]]
 key = "mg_a"
@@ -188,3 +187,33 @@ tolerance = 0.0001e-5
 computed = 7.0537e-5
 status = "pass"
 note = "Recomputed 7.05371e-5 K^-1; 1/(76.3 + 273.15) + 7.0537e-5 = 2.93218e-3 K^-1 vs printed 2.9322e-3 K^-1 (Tm = 67.9 C). R = sqrt(0.0015)/0.005 = 7.746, printed 7.75."
+
+[[checks]]
+id = "owczarzy2004_table2_GCGAGCGACAGGTTACTTGGCTGAT"
+description = "Validation against measured data (not a printed prediction): Eq. 22 applied to the measured Tm at 1.02 M Na+ (80.1 C, fGC 0.56) predicts Tm at 69 mM Na+; compared with the measured 67.0 C."
+source = { ref = "Owczarzy2004", location = "Table 2, 25-mer GCGAGCGACAGGTTACTTGGCTGAT" }
+quantity = "Tm_C_vs_measured"
+expected = 67.0
+tolerance = 1.0
+computed = 67.02
+status = "pass"
+
+[[checks]]
+id = "owczarzy2004_table2_TTATGTATTAAGTTATATAGTAGTAGTAGT"
+description = "Validation against measured data: Eq. 22 from 66.6 C at 1.02 M Na+ (fGC 0.20) to 69 mM Na+; measured 50.7 C."
+source = { ref = "Owczarzy2004", location = "Table 2, 30-mer TTATGTATTAAGTTATATAGTAGTAGTAGT" }
+quantity = "Tm_C_vs_measured"
+expected = 50.7
+tolerance = 1.0
+computed = 50.08
+status = "pass"
+
+[[checks]]
+id = "owczarzy2004_table2_ATCAATCATA"
+description = "Validation against measured data: Eq. 22 from 33.6 C at 1.02 M Na+ (fGC 0.20, 10-mer) to 69 mM Na+; measured 21.3 C. Recorded as computed; the 1.2 C gap is a model error for a short AT-rich duplex, not a transcription problem."
+source = { ref = "Owczarzy2004", location = "Table 2, 10-mer ATCAATCATA" }
+quantity = "Tm_C_vs_measured"
+expected = 21.3
+tolerance = 1.0
+computed = 20.07
+status = "fail"

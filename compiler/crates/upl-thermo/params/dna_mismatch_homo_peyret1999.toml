@@ -1,0 +1,258 @@
+schema = "upl-thermo-params/1"
+id = "dna_mismatch_homo_peyret1999"
+kind = "mismatch"
+duplex = "dna/dna"
+conditions = "1 M NaCl, pH 7 (Table 2 caption)"
+reference_temperature_C = 37.0
+description = "Internal single A.A, C.C, G.G and T.T mismatches in DNA/DNA: 4 linearly independent nearest-neighbour parameters per mismatch type (Table 2), with resampling standard deviations. For a homo-mismatch X.X, a dimer and its 180-degree rotation are the same parameter (e.g. AG/AC = CA/GA), so the 4 dimers cover all 16 trimer contexts. A duplex prediction = Watson-Crick stacks (dna_nn_santalucia1998) + the two mismatch stacks + initiation (+ symmetry). Table 2 footnote: not for mismatches in terminal or penultimate positions."
+notation = "key = top 5'->3' / bottom 3'->5', aligned by column (paper's notation); the mismatch is the second column, e.g. AA/TA = 5'-AA-3'/3'-TA-5' with A.A in column 2."
+
+[transcription]
+date = "2026-12-16"
+status = "complete"
+accessed = [ { ref = "Peyret1999", url = "https://pubs.acs.org/doi/full/10.1021/bi9825091 (via Stanford library proxy)", form = "ACS full-text HTML; Tables 1-3 as HTML tables, parsed cell by cell in the browser" } ]
+first_pass = "Parsed the four blocks of Table 2 (A.A, C.C, G.G, T.T) from the HTML DOM (innerText per cell) on 2026-12-16, and Table 1 rows used in checks."
+second_pass = "Independent machine comparison on 2026-12-16: a script generated from this file's values was run against a fresh parse of the HTML tables (cell textContent): 16 of 16 rows (6 numbers each, values and errors) match exactly. Table 1 rows used in checks re-read in the same parse."
+notes = [
+  "Table 2 caption: Linearly Independent Nearest-Neighbor Thermodynamic Parameters for A.A, C.C, G.G, and T.T Mismatch Formation in 1 M NaCl, pH 7. The HTML column header of the entropy column reads 'dH (eu)', a typesetting error for dS (units eu).",
+  "Table 2 footnote a: extra significant figures are given; errors are resampling standard deviations; not to be used for mismatches in terminal or penultimate positions.",
+  "Several Table 1 duplexes (e.g. GGACAGTCC, GGAGGCTCC) are self-complementary apart from the central mismatch, so a symmetry term applies. The paper's predictions are reproduced exactly with a symmetry term of 0.4 kcal/mol (the value printed in Allawi & SantaLucia 1997 Table 1); with 0.43 from SantaLucia 1998 they differ by 0.03 kcal/mol. See checks.",
+]
+
+[[references]]
+id = "Peyret1999"
+citation = "Peyret N, Seneviratne PA, Allawi HT, SantaLucia J Jr (1999). Nearest-neighbor thermodynamics and NMR of DNA sequences with internal A.A, C.C, G.G, and T.T mismatches. Biochemistry 38:3468-3477."
+doi = "10.1021/bi9825091"
+
+[[values]]
+key = "AA/TA"
+type = "mismatch_stack"
+dH = 1.2
+dS = 1.7
+dG37 = 0.61
+dH_err = 2.5
+dS_err = 8.0
+dG37_err = 0.13
+source = { ref = "Peyret1999", table = "Table 2", row = "AA/TA" }
+note = "A.A mismatch"
+
+[[values]]
+key = "CA/GA"
+type = "mismatch_stack"
+dH = -0.9
+dS = -4.2
+dG37 = 0.43
+dH_err = 2.3
+dS_err = 7.3
+dG37_err = 0.17
+source = { ref = "Peyret1999", table = "Table 2", row = "CA/GA" }
+note = "A.A mismatch"
+
+[[values]]
+key = "GA/CA"
+type = "mismatch_stack"
+dH = -2.9
+dS = -9.8
+dG37 = 0.17
+dH_err = 4.1
+dS_err = 13.1
+dG37_err = 0.23
+source = { ref = "Peyret1999", table = "Table 2", row = "GA/CA" }
+note = "A.A mismatch"
+
+[[values]]
+key = "TA/AA"
+type = "mismatch_stack"
+dH = 4.7
+dS = 12.9
+dG37 = 0.69
+dH_err = 2.4
+dS_err = 7.7
+dG37_err = 0.05
+source = { ref = "Peyret1999", table = "Table 2", row = "TA/AA" }
+note = "A.A mismatch"
+
+[[values]]
+key = "AC/TC"
+type = "mismatch_stack"
+dH = 0.0
+dS = -4.4
+dG37 = 1.33
+dH_err = 2.1
+dS_err = 6.5
+dG37_err = 0.09
+source = { ref = "Peyret1999", table = "Table 2", row = "AC/TC" }
+note = "C.C mismatch"
+
+[[values]]
+key = "CC/GC"
+type = "mismatch_stack"
+dH = -1.5
+dS = -7.2
+dG37 = 0.70
+dH_err = 1.1
+dS_err = 4.7
+dG37_err = 0.50
+source = { ref = "Peyret1999", table = "Table 2", row = "CC/GC" }
+note = "C.C mismatch"
+
+[[values]]
+key = "GC/CC"
+type = "mismatch_stack"
+dH = 3.6
+dS = 8.9
+dG37 = 0.79
+dH_err = 3.2
+dS_err = 9.8
+dG37_err = 0.09
+source = { ref = "Peyret1999", table = "Table 2", row = "GC/CC" }
+note = "C.C mismatch"
+
+[[values]]
+key = "TC/AC"
+type = "mismatch_stack"
+dH = 6.1
+dS = 16.4
+dG37 = 1.05
+dH_err = 1.1
+dS_err = 3.5
+dG37_err = 0.06
+source = { ref = "Peyret1999", table = "Table 2", row = "TC/AC" }
+note = "C.C mismatch"
+
+[[values]]
+key = "AG/TG"
+type = "mismatch_stack"
+dH = -3.1
+dS = -9.5
+dG37 = -0.13
+dH_err = 1.3
+dS_err = 4.0
+dG37_err = 0.09
+source = { ref = "Peyret1999", table = "Table 2", row = "AG/TG" }
+note = "G.G mismatch"
+
+[[values]]
+key = "CG/GG"
+type = "mismatch_stack"
+dH = -4.9
+dS = -15.3
+dG37 = -0.11
+dH_err = 1.1
+dS_err = 3.3
+dG37_err = 0.11
+source = { ref = "Peyret1999", table = "Table 2", row = "CG/GG" }
+note = "G.G mismatch"
+
+[[values]]
+key = "GG/CG"
+type = "mismatch_stack"
+dH = -6.0
+dS = -15.8
+dG37 = -1.11
+dH_err = 2.5
+dS_err = 7.8
+dG37_err = 0.13
+source = { ref = "Peyret1999", table = "Table 2", row = "GG/CG" }
+note = "G.G mismatch"
+
+[[values]]
+key = "TG/AG"
+type = "mismatch_stack"
+dH = 1.6
+dS = 3.6
+dG37 = 0.44
+dH_err = 0.8
+dS_err = 2.5
+dG37_err = 0.14
+source = { ref = "Peyret1999", table = "Table 2", row = "TG/AG" }
+note = "G.G mismatch"
+
+[[values]]
+key = "AT/TT"
+type = "mismatch_stack"
+dH = -2.7
+dS = -10.8
+dG37 = 0.69
+dH_err = 4.1
+dS_err = 13.1
+dG37_err = 0.23
+source = { ref = "Peyret1999", table = "Table 2", row = "AT/TT" }
+note = "T.T mismatch"
+
+[[values]]
+key = "CT/GT"
+type = "mismatch_stack"
+dH = -5.0
+dS = -15.8
+dG37 = -0.12
+dH_err = 1.4
+dS_err = 13.9
+dG37_err = 0.23
+source = { ref = "Peyret1999", table = "Table 2", row = "CT/GT" }
+note = "T.T mismatch"
+
+[[values]]
+key = "GT/CT"
+type = "mismatch_stack"
+dH = -2.2
+dS = -8.4
+dG37 = 0.45
+dH_err = 1.1
+dS_err = 3.2
+dG37_err = 0.05
+source = { ref = "Peyret1999", table = "Table 2", row = "GT/CT" }
+note = "T.T mismatch"
+
+[[values]]
+key = "TT/AT"
+type = "mismatch_stack"
+dH = 0.2
+dS = -1.5
+dG37 = 0.68
+dH_err = 1.8
+dS_err = 5.8
+dG37_err = 0.08
+source = { ref = "Peyret1999", table = "Table 2", row = "TT/AT" }
+note = "T.T mismatch"
+
+[[checks]]
+id = "peyret1999_table1_CATGAAGCTAC"
+description = "Table 1: predicted dG37 of CATGAAGCTAC with A (position 6) opposite A (non-self-complementary): WC CA/GT, AT/TA, TG/AC(=CA/GT), GA/CT, GC/CG, CT/GA, TA/AT, AC/TG(=GT/CA) + mismatch AA/TA + AG/AC(=CA/GA) + two G.C initiations"
+source = { ref = "Peyret1999", location = "Table 1 (A.A block), row CATGAAGCTAC (predicted dG37 = -7.62; experimental -7.70)" }
+quantity = "dG37"
+terms = [
+  { set = "dna_nn_santalucia1998", key = "CA/GT", count = 2 },
+  { set = "dna_nn_santalucia1998", key = "AT/TA", count = 1 },
+  { set = "dna_nn_santalucia1998", key = "GA/CT", count = 1 },
+  { set = "dna_nn_santalucia1998", key = "GC/CG", count = 1 },
+  { set = "dna_nn_santalucia1998", key = "CT/GA", count = 1 },
+  { set = "dna_nn_santalucia1998", key = "TA/AT", count = 1 },
+  { set = "dna_nn_santalucia1998", key = "GT/CA", count = 1 },
+  { key = "AA/TA", count = 1 },
+  { key = "CA/GA", count = 1 },
+  { set = "dna_nn_santalucia1998", key = "init_GC", count = 2 },
+]
+expected = -7.62
+tolerance = 0.005
+computed = -7.62
+status = "pass"
+
+[[checks]]
+id = "peyret1999_table1_GGAGGCTCC"
+description = "Table 1: predicted dG37 of GGAGGCTCC (self-complementary apart from the central G.G): WC GG/CC x2, GA/CT x2, CT/GA x2 + mismatch GG/CG + GC/GG(=GG/CG) + two G.C initiations + symmetry"
+source = { ref = "Peyret1999", location = "Table 1 (G.G block), row GGAGGCTCC (predicted dG37 = -8.70; experimental -8.50)" }
+quantity = "dG37"
+terms = [
+  { set = "dna_nn_santalucia1998", key = "GG/CC", count = 2 },
+  { set = "dna_nn_santalucia1998", key = "GA/CT", count = 2 },
+  { set = "dna_nn_santalucia1998", key = "CT/GA", count = 2 },
+  { key = "GG/CG", count = 2 },
+  { set = "dna_nn_santalucia1998", key = "init_GC", count = 2 },
+  { set = "dna_nn_santalucia1998", key = "symmetry", count = 1 },
+]
+expected = -8.7
+tolerance = 0.035
+computed = -8.67
+status = "pass"
+note = "With symmetry = 0.43 (dna_nn_santalucia1998) the sum is -8.67; the paper's -8.70 is reproduced exactly with symmetry = 0.4 as printed in Allawi & SantaLucia 1997 Table 1. Tolerance widened to 0.035 for this reason only."

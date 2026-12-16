@@ -1,0 +1,439 @@
+schema = "upl-thermo-params/1"
+id = "dna_mismatch_ac_allawi1998b"
+kind = "mismatch"
+duplex = "dna/dna"
+conditions = "1 M NaCl (Table 4 caption); main values at pH 7.0, *_pH5 fields at pH 5.0"
+reference_temperature_C = 37.0
+description = "Internal single A.C mismatches in DNA/DNA at pH 7.0 (dH, dS, dG37) and pH 5.0 (*_pH5 fields; A+.C wobble). Two published representations: type mismatch_stack: 8 dimer NN parameters (Table 4), least-squares fit for a singular matrix of rank 7; type mismatch_trimer: 16 trimers (Table 3; 7 linearly independent + 9 other contexts) with errors. Table 4 footnote: same predictions as Table 3; not applicable to terminal or penultimate A.C mismatches. A duplex prediction = Watson-Crick stacks (dna_nn_santalucia1998) + two mismatch stacks + initiation."
+notation = "key = top 5'->3' / bottom 3'->5', aligned by column (paper's notation). Dimers: AA/TC = 5'-AA-3'/3'-TC-5', A.C in column 2; a dimer and its 180-degree rotation are the same parameter (CG/AC = CA/GC). Trimers: mismatch in the middle column."
+
+[transcription]
+date = "2026-12-16"
+status = "complete"
+accessed = [ { ref = "Allawi1998b", url = "https://pubs.acs.org/doi/full/10.1021/bi9803729 (via Stanford library proxy)", form = "ACS full-text HTML; Tables 2, 3, 4 as HTML tables, parsed cell by cell in the browser" } ]
+first_pass = "Parsed Table 3 (two blocks: 7 linearly independent and 9 other trimers; pH 7.0 and pH 5.0 columns for dH, dS, dG37) and Table 4 (8 dimers, pH 7.0 and 5.0) from the HTML DOM (innerText per cell) on 2026-12-16; column order taken from the two header rows (dH pH 7.0, dH pH 5.0, dS pH 7.0, dS pH 5.0, dG37 pH 7.0, dG37 pH 5.0)."
+second_pass = "Independent machine comparison on 2026-12-16: a script generated from this file's values (in the page's column order) was run against a fresh parse of the HTML tables (cell textContent): 24 of 24 rows match exactly (8 dimers x 6 numbers, 16 trimers x 12 numbers). Consistency: every Table 3 trimer (pH 7.0) equals the sum of its two Table 4 dimers within 0.01 kcal/mol."
+notes = [
+  "DOI confirmed via Crossref: 10.1021/bi9803729, Biochemistry 37:9435-9444 (title: Nearest-Neighbor Thermodynamics of Internal A.C Mismatches in DNA: Sequence Dependence and pH Effects).",
+  "Table 4 footnote a: linear least-squares fit of the data for a singular matrix with a rank of 7; predictions the same as Table 3; not applicable to terminal or penultimate A.C mismatches.",
+  "Mismatch positions in Table 2 are typographic (not preserved in the HTML); the checks use position 5, confirmed by reproducing the printed predictions at both pH values.",
+]
+
+[[references]]
+id = "Allawi1998b"
+citation = "Allawi HT, SantaLucia J Jr (1998). Nearest-neighbor thermodynamics of internal A.C mismatches in DNA: sequence dependence and pH effects. Biochemistry 37:9435-9444."
+doi = "10.1021/bi9803729"
+
+[[values]]
+key = "AA/TC"
+type = "mismatch_stack"
+dH = 2.3
+dS = 4.6
+dG37 = 0.88
+dH_pH5 = -0.8
+dS_pH5 = -3.8
+dG37_pH5 = 0.39
+source = { ref = "Allawi1998b", table = "Table 4", row = "AA/TC" }
+
+[[values]]
+key = "AC/TA"
+type = "mismatch_stack"
+dH = 5.3
+dS = 14.6
+dG37 = 0.77
+dH_pH5 = -6.3
+dS_pH5 = -20.2
+dG37_pH5 = -0.02
+source = { ref = "Allawi1998b", table = "Table 4", row = "AC/TA" }
+
+[[values]]
+key = "CA/GC"
+type = "mismatch_stack"
+dH = 1.9
+dS = 3.7
+dG37 = 0.75
+dH_pH5 = -4.2
+dS_pH5 = -13.6
+dG37_pH5 = 0.02
+source = { ref = "Allawi1998b", table = "Table 4", row = "CA/GC" }
+
+[[values]]
+key = "CC/GA"
+type = "mismatch_stack"
+dH = 0.6
+dS = -0.6
+dG37 = 0.79
+dH_pH5 = -1.3
+dS_pH5 = -4.9
+dG37_pH5 = 0.23
+source = { ref = "Allawi1998b", table = "Table 4", row = "CC/GA" }
+
+[[values]]
+key = "GA/CC"
+type = "mismatch_stack"
+dH = 5.2
+dS = 14.2
+dG37 = 0.81
+dH_pH5 = -3.3
+dS_pH5 = -10.3
+dG37_pH5 = -0.10
+source = { ref = "Allawi1998b", table = "Table 4", row = "GA/CC" }
+
+[[values]]
+key = "GC/CA"
+type = "mismatch_stack"
+dH = -0.7
+dS = -3.8
+dG37 = 0.47
+dH_pH5 = -4.9
+dS_pH5 = -14.7
+dG37_pH5 = -0.33
+source = { ref = "Allawi1998b", table = "Table 4", row = "GC/CA" }
+
+[[values]]
+key = "TA/AC"
+type = "mismatch_stack"
+dH = 3.4
+dS = 8.0
+dG37 = 0.92
+dH_pH5 = -2.1
+dS_pH5 = -7.6
+dG37_pH5 = 0.26
+source = { ref = "Allawi1998b", table = "Table 4", row = "TA/AC" }
+
+[[values]]
+key = "TC/AA"
+type = "mismatch_stack"
+dH = 7.6
+dS = 20.2
+dG37 = 1.33
+dH_pH5 = 2.2
+dS_pH5 = 4.8
+dG37_pH5 = 0.70
+source = { ref = "Allawi1998b", table = "Table 4", row = "TC/AA" }
+
+[[values]]
+key = "ACC/TAG"
+type = "mismatch_trimer"
+dH = 10.5
+dH_err = 1.4
+dS = 28.8
+dS_err = 3.0
+dG37 = 1.58
+dG37_err = 0.09
+dH_pH5 = -9.6
+dH_pH5_err = 1.9
+dS_pH5 = -30.6
+dS_pH5_err = 2.7
+dG37_pH5 = -0.12
+dG37_pH5_err = 0.12
+source = { ref = "Allawi1998b", table = "Table 3", row = "ACC/TAG" }
+note = "seven linearly independent"
+
+[[values]]
+key = "CCC/GAG"
+type = "mismatch_trimer"
+dH = 5.8
+dH_err = 1.6
+dS = 13.5
+dS_err = 2.7
+dG37 = 1.60
+dG37_err = 0.13
+dH_pH5 = -4.6
+dH_pH5_err = 1.5
+dS_pH5 = -15.3
+dS_pH5_err = 2.5
+dG37_pH5 = 0.13
+dG37_pH5_err = 0.11
+source = { ref = "Allawi1998b", table = "Table 3", row = "CCC/GAG" }
+note = "seven linearly independent"
+
+[[values]]
+key = "GCA/CAT"
+type = "mismatch_trimer"
+dH = 2.7
+dH_err = 1.5
+dS = 4.2
+dS_err = 2.7
+dG37 = 1.39
+dG37_err = 0.15
+dH_pH5 = -7.0
+dH_pH5_err = 1.3
+dS_pH5 = -22.3
+dS_pH5_err = 2.7
+dG37_pH5 = -0.07
+dG37_pH5_err = 0.14
+source = { ref = "Allawi1998b", table = "Table 3", row = "GCA/CAT" }
+note = "seven linearly independent"
+
+[[values]]
+key = "GCC/CAG"
+type = "mismatch_trimer"
+dH = 4.5
+dH_err = 1.4
+dS = 10.4
+dS_err = 2.7
+dG37 = 1.28
+dG37_err = 0.13
+dH_pH5 = -8.2
+dH_pH5_err = 1.2
+dS_pH5 = -25.1
+dS_pH5_err = 2.9
+dG37_pH5 = -0.43
+dG37_pH5_err = 0.14
+source = { ref = "Allawi1998b", table = "Table 3", row = "GCC/CAG" }
+note = "seven linearly independent"
+
+[[values]]
+key = "GCG/CAC"
+type = "mismatch_trimer"
+dH = 1.2
+dH_err = 1.4
+dS = -0.1
+dS_err = 2.0
+dG37 = 1.22
+dG37_err = 0.15
+dH_pH5 = -9.1
+dH_pH5_err = 1.8
+dS_pH5 = -28.3
+dS_pH5_err = 2.7
+dG37_pH5 = -0.31
+dG37_pH5_err = 0.13
+source = { ref = "Allawi1998b", table = "Table 3", row = "GCG/CAC" }
+note = "seven linearly independent"
+
+[[values]]
+key = "GCT/CAA"
+type = "mismatch_trimer"
+dH = 1.6
+dH_err = 1.2
+dS = 0.8
+dS_err = 2.8
+dG37 = 1.35
+dG37_err = 0.13
+dH_pH5 = -5.7
+dH_pH5_err = 1.1
+dS_pH5 = -18.6
+dS_pH5_err = 2.4
+dG37_pH5 = 0.06
+dG37_pH5_err = 0.12
+source = { ref = "Allawi1998b", table = "Table 3", row = "GCT/CAA" }
+note = "seven linearly independent"
+
+[[values]]
+key = "TCC/AAG"
+type = "mismatch_trimer"
+dH = 12.8
+dH_err = 1.6
+dS = 34.4
+dS_err = 2.8
+dG37 = 2.14
+dG37_err = 0.15
+dH_pH5 = -1.1
+dH_pH5_err = 1.2
+dS_pH5 = -5.5
+dS_pH5_err = 2.1
+dG37_pH5 = 0.60
+dG37_pH5_err = 0.11
+source = { ref = "Allawi1998b", table = "Table 3", row = "TCC/AAG" }
+note = "seven linearly independent"
+
+[[values]]
+key = "ACA/TAT"
+type = "mismatch_trimer"
+dH = 8.7
+dH_err = 1.5
+dS = 22.6
+dS_err = 3.2
+dG37 = 1.69
+dG37_err = 0.13
+dH_pH5 = -8.4
+dH_pH5_err = 2.0
+dS_pH5 = -27.9
+dS_pH5_err = 3.0
+dG37_pH5 = 0.24
+dG37_pH5_err = 0.15
+source = { ref = "Allawi1998b", table = "Table 3", row = "ACA/TAT" }
+note = "other trimer context"
+
+[[values]]
+key = "ACG/TAC"
+type = "mismatch_trimer"
+dH = 7.2
+dH_err = 1.3
+dS = 18.3
+dS_err = 3.0
+dG37 = 1.52
+dG37_err = 0.13
+dH_pH5 = -10.5
+dH_pH5_err = 1.9
+dS_pH5 = -33.9
+dS_pH5_err = 2.9
+dG37_pH5 = 0.00
+dG37_pH5_err = 0.16
+source = { ref = "Allawi1998b", table = "Table 3", row = "ACG/TAC" }
+note = "other trimer context"
+
+[[values]]
+key = "ACT/TAA"
+type = "mismatch_trimer"
+dH = 7.6
+dH_err = 1.5
+dS = 19.2
+dS_err = 3.1
+dG37 = 1.65
+dG37_err = 0.14
+dH_pH5 = -7.1
+dH_pH5_err = 2.0
+dS_pH5 = -24.1
+dS_pH5_err = 3.0
+dG37_pH5 = 0.37
+dG37_pH5_err = 0.20
+source = { ref = "Allawi1998b", table = "Table 3", row = "ACT/TAA" }
+note = "other trimer context"
+
+[[values]]
+key = "CCA/GAT"
+type = "mismatch_trimer"
+dH = 4.0
+dH_err = 1.2
+dS = 7.4
+dS_err = 2.8
+dG37 = 1.71
+dG37_err = 0.12
+dH_pH5 = -3.4
+dH_pH5_err = 2.1
+dS_pH5 = -12.5
+dS_pH5_err = 3.2
+dG37_pH5 = 0.49
+dG37_pH5_err = 0.19
+source = { ref = "Allawi1998b", table = "Table 3", row = "CCA/GAT" }
+note = "other trimer context"
+
+[[values]]
+key = "CCG/GAC"
+type = "mismatch_trimer"
+dH = 2.5
+dH_err = 1.4
+dS = 3.1
+dS_err = 3.0
+dG37 = 1.54
+dG37_err = 0.12
+dH_pH5 = -5.5
+dH_pH5_err = 1.3
+dS_pH5 = -18.5
+dS_pH5_err = 2.7
+dG37_pH5 = 0.25
+dG37_pH5_err = 0.14
+source = { ref = "Allawi1998b", table = "Table 3", row = "CCG/GAC" }
+note = "other trimer context"
+
+[[values]]
+key = "CCT/GAA"
+type = "mismatch_trimer"
+dH = 2.9
+dH_err = 1.6
+dS = 4.0
+dS_err = 2.6
+dG37 = 1.67
+dG37_err = 0.14
+dH_pH5 = -2.1
+dH_pH5_err = 1.5
+dS_pH5 = -8.8
+dS_pH5_err = 2.8
+dG37_pH5 = 0.62
+dG37_pH5_err = 0.18
+source = { ref = "Allawi1998b", table = "Table 3", row = "CCT/GAA" }
+note = "other trimer context"
+
+[[values]]
+key = "TCA/AAT"
+type = "mismatch_trimer"
+dH = 11.0
+dH_err = 1.6
+dS = 28.2
+dS_err = 2.7
+dG37 = 2.25
+dG37_err = 0.13
+dH_pH5 = 0.1
+dH_pH5_err = 1.9
+dS_pH5 = -2.8
+dS_pH5_err = 2.8
+dG37_pH5 = 0.96
+dG37_pH5_err = 0.14
+source = { ref = "Allawi1998b", table = "Table 3", row = "TCA/AAT" }
+note = "other trimer context"
+
+[[values]]
+key = "TCG/AAC"
+type = "mismatch_trimer"
+dH = 9.5
+dH_err = 1.5
+dS = 23.9
+dS_err = 2.1
+dG37 = 2.08
+dG37_err = 0.09
+dH_pH5 = -2.0
+dH_pH5_err = 1.7
+dS_pH5 = -8.8
+dS_pH5_err = 2.2
+dG37_pH5 = 0.72
+dG37_pH5_err = 0.16
+source = { ref = "Allawi1998b", table = "Table 3", row = "TCG/AAC" }
+note = "other trimer context"
+
+[[values]]
+key = "TCT/AAA"
+type = "mismatch_trimer"
+dH = 9.9
+dH_err = 1.8
+dS = 24.8
+dS_err = 3.1
+dG37 = 2.21
+dG37_err = 0.10
+dH_pH5 = 1.4
+dH_pH5_err = 1.9
+dS_pH5 = 1.0
+dS_pH5_err = 2.8
+dG37_pH5 = 1.09
+dG37_pH5_err = 0.12
+source = { ref = "Allawi1998b", table = "Table 3", row = "TCT/AAA" }
+note = "other trimer context"
+
+[[checks]]
+id = "allawi1998b_table2_CGTCCGTCC_pH7"
+description = "Table 2: predicted dG37 (pH 7.0) of CGTCCGTCC with C (position 5) opposite A: WC CG/GC, GT/CA x2, TC/AG(=GA/CT) x2, CC/GG(=GG/CC) + mismatch CC/GA + CG/AC(=CA/GC) + two G.C initiations"
+source = { ref = "Allawi1998b", location = "Table 2, row CGTCCGTCC (predicted -dG37 pH 7.0 = 5.99; experimental 6.58)" }
+quantity = "dG37"
+terms = [
+  { set = "dna_nn_santalucia1998", key = "CG/GC", count = 1 },
+  { set = "dna_nn_santalucia1998", key = "GT/CA", count = 2 },
+  { set = "dna_nn_santalucia1998", key = "GA/CT", count = 2 },
+  { set = "dna_nn_santalucia1998", key = "GG/CC", count = 1 },
+  { set = "dna_nn_santalucia1998", key = "init_GC", count = 2 },
+  { key = "CC/GA", count = 1 },
+  { key = "CA/GC", count = 1 },
+]
+expected = -5.99
+tolerance = 0.005
+computed = -5.99
+status = "pass"
+
+[[checks]]
+id = "allawi1998b_table2_CGTCCGTCC_pH5"
+description = "Same duplex at pH 5.0, mismatch terms from the pH 5.0 columns (Watson-Crick terms unchanged)"
+source = { ref = "Allawi1998b", location = "Table 2, row CGTCCGTCC (predicted -dG37 pH 5.0 = 7.28; experimental 7.77)" }
+quantity = "dG37"
+terms = [
+  { set = "dna_nn_santalucia1998", key = "CG/GC", count = 1 },
+  { set = "dna_nn_santalucia1998", key = "GT/CA", count = 2 },
+  { set = "dna_nn_santalucia1998", key = "GA/CT", count = 2 },
+  { set = "dna_nn_santalucia1998", key = "GG/CC", count = 1 },
+  { set = "dna_nn_santalucia1998", key = "init_GC", count = 2 },
+  { key = "CC/GA", count = 1, field = "dG37_pH5" },
+  { key = "CA/GC", count = 1, field = "dG37_pH5" },
+]
+expected = -7.28
+tolerance = 0.005
+computed = -7.28
+status = "pass"

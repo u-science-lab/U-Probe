@@ -1,0 +1,235 @@
+schema = "upl-thermo-params/1"
+id = "rnadna_nn_banerjee2020_1M"
+kind = "nn"
+duplex = "rna/dna"
+conditions = "1 M NaCl (re-derived from the Sugimoto 1995 melting data)"
+reference_temperature_C = 37.0
+description = "RNA/DNA hybrid NN parameters for 1 M NaCl re-derived by Banerjee et al. 2020 with their new fitting program from the same data as Sugimoto 1995 (Supplementary Table S3, 'Parameters calculated by new program'). Same form as rnadna_nn_sugimoto1995: 16 stacks + one initiation. The table's second column group reprints the 1995 parameters; it is kept here as reprint_* fields for cross-checking only (use rnadna_nn_sugimoto1995 for the 1995 set)."
+notation = "key = RNA strand 5'->3' / DNA strand 3'->5', as in rnadna_nn_sugimoto1995 and rnadna_nn_banerjee2020. Table S3 writes the DNA strand 5'->3' (rAC/dGT = key AC/TG)."
+
+[transcription]
+date = "2026-12-16"
+status = "complete"
+accessed = [ { ref = "Banerjee2020", url = "https://academic.oup.com/nar/article/48/21/12042/5871365 (Supplementary Data, gkaa572_supplemental_file.pdf, opened in the browser PDF viewer)", form = "publisher supplementary PDF, read visually from magnified page renders" } ]
+first_pass = "Table S3 (supplement p. 9) read from a full-page render on 2026-12-16."
+second_pass = "Re-read from two magnified crops (rows 1-8, rows 9-17): all 17 rows x 6 numbers agree with the first pass. Cross-check: the reprinted 1995 columns equal rnadna_nn_sugimoto1995 (read from the 1995 paper) in 50 of 51 numbers; the one difference is a reprint error in S3 (see checks)."
+notes = [
+  "Table S3 footnote a: 'Nearest-neighbor parameters calculated by new program using the same data reported previously (1)' (ref. 1 = Sugimoto 1995); footnote b: 'Nearest-neighbor parameters proposed previously (1)'.",
+  "Other supplementary tables (accessed, not transcribed): S1 measured and predicted stabilities of hybrids in 1 M NaCl; S2 measured 100 mM / predicted 1 M stabilities with sequence factors; S4 measured and predicted stabilities in 100 mM NaCl; S5 100 mM KCl; S6 100 mM NaCl with and without 1 mM MgCl2; S7 sgRNA binding affinity vs cleavage efficiency. These are per-duplex validation/application data, not parameters.",
+  "Rounding: values are printed to 0.1; for 5 new-program stacks (CG/GC, GC/CG, GU/CA, UA/AT, UU/AA) dH - 310.15 dS/1000 differs from the printed dG37 by 0.05-0.07, consistent with independent rounding.",
+  "Reprint difference: S3 reprints rAA/dTT dS as -20.8, Sugimoto 1995 Table 3 prints -21.9. Only -21.9 is consistent with dH -7.8 and dG37 -1.0; the S3 reprint value is recorded as printed (reprint_dS) and flagged by a failing check.",
+]
+
+[[references]]
+id = "Banerjee2020"
+citation = "Banerjee D, Tateishi-Karimata H, Ohyama T, Ghosh S, Endoh T, Takahashi S, Sugimoto N (2020). Improved nearest-neighbor parameters for the stability of RNA/DNA hybrids under a physiological condition. Nucleic Acids Res 48:12042-12054. Supplementary Data."
+doi = "10.1093/nar/gkaa572"
+
+[[values]]
+key = "AA/TT"
+type = "stack"
+dH = -7.5
+dS = -20.9
+dG37 = -1.0
+reprint_dH = -7.8
+reprint_dS = -20.8
+reprint_dG37 = -1.0
+source = { ref = "Banerjee2020", table = "Supplementary Table S3", row = "rAA/dTT" }
+
+[[values]]
+key = "AC/TG"
+type = "stack"
+dH = -8.5
+dS = -21.6
+dG37 = -1.8
+reprint_dH = -5.9
+reprint_dS = -12.3
+reprint_dG37 = -2.1
+source = { ref = "Banerjee2020", table = "Supplementary Table S3", row = "rAC/dGT" }
+
+[[values]]
+key = "AG/TC"
+type = "stack"
+dH = -8.6
+dS = -22.6
+dG37 = -1.6
+reprint_dH = -9.1
+reprint_dS = -23.5
+reprint_dG37 = -1.8
+source = { ref = "Banerjee2020", table = "Supplementary Table S3", row = "rAG/dCT" }
+
+[[values]]
+key = "AU/TA"
+type = "stack"
+dH = -7.5
+dS = -21.8
+dG37 = -0.7
+reprint_dH = -8.3
+reprint_dS = -23.9
+reprint_dG37 = -0.9
+source = { ref = "Banerjee2020", table = "Supplementary Table S3", row = "rAU/dAT" }
+
+[[values]]
+key = "CA/GT"
+type = "stack"
+dH = -8.4
+dS = -22.8
+dG37 = -1.3
+reprint_dH = -9.0
+reprint_dS = -26.1
+reprint_dG37 = -0.9
+source = { ref = "Banerjee2020", table = "Supplementary Table S3", row = "rCA/dTG" }
+
+[[values]]
+key = "CC/GG"
+type = "stack"
+dH = -7.9
+dS = -19.0
+dG37 = -2.0
+reprint_dH = -9.3
+reprint_dS = -23.2
+reprint_dG37 = -2.1
+source = { ref = "Banerjee2020", table = "Supplementary Table S3", row = "rCC/dGG" }
+
+[[values]]
+key = "CG/GC"
+type = "stack"
+dH = -14.8
+dS = -41.8
+dG37 = -1.9
+reprint_dH = -16.3
+reprint_dS = -47.1
+reprint_dG37 = -1.7
+source = { ref = "Banerjee2020", table = "Supplementary Table S3", row = "rCG/dCG" }
+
+[[values]]
+key = "CU/GA"
+type = "stack"
+dH = -4.4
+dS = -10.7
+dG37 = -1.1
+reprint_dH = -7.0
+reprint_dS = -19.7
+reprint_dG37 = -0.9
+source = { ref = "Banerjee2020", table = "Supplementary Table S3", row = "rCU/dAG" }
+
+[[values]]
+key = "GA/CT"
+type = "stack"
+dH = -9.4
+dS = -24.4
+dG37 = -1.8
+reprint_dH = -5.5
+reprint_dS = -13.5
+reprint_dG37 = -1.3
+source = { ref = "Banerjee2020", table = "Supplementary Table S3", row = "rGA/dTC" }
+
+[[values]]
+key = "GC/CG"
+type = "stack"
+dH = -10.5
+dS = -25.3
+dG37 = -2.6
+reprint_dH = -8.0
+reprint_dS = -17.1
+reprint_dG37 = -2.7
+source = { ref = "Banerjee2020", table = "Supplementary Table S3", row = "rGC/dGC" }
+
+[[values]]
+key = "GG/CC"
+type = "stack"
+dH = -12.5
+dS = -31.6
+dG37 = -2.7
+reprint_dH = -12.8
+reprint_dS = -31.9
+reprint_dG37 = -2.9
+source = { ref = "Banerjee2020", table = "Supplementary Table S3", row = "rGG/dCC" }
+
+[[values]]
+key = "GU/CA"
+type = "stack"
+dH = -9.5
+dS = -26.0
+dG37 = -1.5
+reprint_dH = -7.8
+reprint_dS = -21.6
+reprint_dG37 = -1.1
+source = { ref = "Banerjee2020", table = "Supplementary Table S3", row = "rGU/dAC" }
+
+[[values]]
+key = "UA/AT"
+type = "stack"
+dH = -9.5
+dS = -28.2
+dG37 = -0.7
+reprint_dH = -7.8
+reprint_dS = -23.2
+reprint_dG37 = -0.6
+source = { ref = "Banerjee2020", table = "Supplementary Table S3", row = "rUA/dTA" }
+
+[[values]]
+key = "UC/AG"
+type = "stack"
+dH = -8.1
+dS = -22.3
+dG37 = -1.2
+reprint_dH = -8.6
+reprint_dS = -22.9
+reprint_dG37 = -1.5
+source = { ref = "Banerjee2020", table = "Supplementary Table S3", row = "rUC/dGA" }
+
+[[values]]
+key = "UG/AC"
+type = "stack"
+dH = -8.6
+dS = -23.2
+dG37 = -1.4
+reprint_dH = -10.4
+reprint_dS = -28.4
+reprint_dG37 = -1.6
+source = { ref = "Banerjee2020", table = "Supplementary Table S3", row = "rUG/dCA" }
+
+[[values]]
+key = "UU/AA"
+type = "stack"
+dH = -5.6
+dS = -17.0
+dG37 = -0.4
+reprint_dH = -11.5
+reprint_dS = -36.4
+reprint_dG37 = -0.2
+source = { ref = "Banerjee2020", table = "Supplementary Table S3", row = "rUU/dAA" }
+
+[[values]]
+key = "init"
+type = "init"
+dH = 1.9
+dS = -3.9
+dG37 = 3.1
+reprint_dH = 1.9
+reprint_dS = -3.9
+reprint_dG37 = 3.1
+source = { ref = "Banerjee2020", table = "Supplementary Table S3", row = "initiation" }
+
+[[checks]]
+id = "banerjee2020_s3_reprint_rAA_dS"
+description = "Consistency of the S3 reprint of the 1995 rAA/dTT row: dH - 310.15 x dS/1000 with the reprinted dS = -20.8 should give the reprinted dG37 = -1.0"
+source = { ref = "Banerjee2020", location = "Supplementary Table S3, row rAA/dTT (parameters reported previously)" }
+quantity = "dG37"
+terms = [{ literal = -7.8, count = 1 }, { literal = 6.4511, count = 1 }]
+expected = -1.0
+tolerance = 0.05
+computed = -1.349
+status = "fail"
+
+[[checks]]
+id = "sugimoto1995_rAA_consistency"
+description = "Same test with the 1995 paper's own dS = -21.9 (rnadna_nn_sugimoto1995)"
+source = { ref = "Banerjee2020", location = "Supplementary Table S3, row rAA/dTT (parameters reported previously)" }
+quantity = "dG37"
+terms = [{ literal = -7.8, count = 1 }, { literal = 6.7923, count = 1 }]
+expected = -1.0
+tolerance = 0.05
+computed = -1.008
+status = "pass"

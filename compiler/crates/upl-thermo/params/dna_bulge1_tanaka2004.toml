@@ -1,0 +1,605 @@
+schema = "upl-thermo-params/1"
+id = "dna_bulge1_tanaka2004"
+kind = "bulge"
+duplex = "dna/dna"
+conditions = "1 M NaCl, 10 mM Na2HPO4, 1 mM Na2EDTA, pH 7.0 (Materials and Methods)"
+reference_temperature_C = 37.0
+description = "Sequence-dependent single-nucleotide bulge loops in DNA/DNA (Tanaka et al. 2004, Table 2): 40 of the 64 bulge-in-context parameters (dH, dS, dG37 with errors). Each value is the bulge-loop contribution defined by Eq. 2: dG(duplex with bulge) - dG(core duplex without it) + the NN stack of the two flanking pairs (SantaLucia 1998 parameters, ref. 4). So a duplex with this bulge = WC stacks of the rest of the duplex + this value, which replaces the flanking stack X Y / X' Y'. The 24 contexts in which the bulged base equals a flanking base (positional degeneracy) were not measured, except AAA, TTT, CCC, GGG. A sequence-specific alternative to the length-1 bulge of dna_santaluciahicks2004 (bulge_1 + intervening stack + closing AT penalty)."
+notation = "key = 5'-XBY-3' / 3'-X'Y'-5': the bulged strand with the bulged base B between flanking X and Y, over the partner strand (complement of X then Y), e.g. GAT/CA = 5'-G A T-3' over 3'-C A-5' (Eq. 2 notation); the paper lists only the top strand (XBY)."
+
+[transcription]
+date = "2026-12-16"
+status = "complete"
+accessed = [ { ref = "Tanaka2004", url = "https://link.springer.com/chapter/10.1007/978-3-540-24628-2_16 (chapter PDF via Stanford library proxy, viewed in the browser PDF viewer; no HTML tables)", form = "publisher PDF (typeset LaTeX), read visually from magnified page renders" } ]
+first_pass = "Table 2 (p. 174) read from four magnified crops (left and right half, upper and lower part) on 2026-12-16."
+second_pass = "Table 2 re-read from four differently placed crops at a different zoom: all 40 rows x 6 numbers agree with the first pass. Table 1 rows used in checks read twice. Independent consistency: Table 2 values are reproduced from Table 1 duplexes via Eq. 2 with SantaLucia 1998 stacks (see checks)."
+notes = [
+  "Eq. 2 example: G[A]T/CA = CATCCGAG[A]TTTACAGC - CATCCGAGTTTACAGC + GT/CA. The flanking-stack values are from SantaLucia 1998 (ref. 4); the checks reproduce dH and dS exactly with the 1998 stacks (AA/TT dH -7.9, not the 2004 -7.6), so use these values with dna_nn_santalucia1998.",
+  "Table 2 caption: Contributions of single bulges to nearest-neighbor thermodynamic parameters. Errors come from the linearity of the vant Hoff regression (Table 1) and are large for many entries (dH errors up to 15 kcal/mol).",
+  "Only the top (bulged) strand is printed in Tables 1 and 2; e.g. 5'-CGCTATGA[A]ACCACTTG-3' means the duplex 5'-CGCTATGA A ACCACTTG-3' / 3'-GCGATACT TGGTGAAC-5'.",
+  "The bulge was placed in the middle of each sequence; the Discussion examines the effect of bulge position (not transcribed).",
+]
+
+[[references]]
+id = "Tanaka2004"
+citation = "Tanaka F, Kameda A, Yamamoto M, Ohuchi A (2004). Nearest-neighbor thermodynamics of DNA sequences with single bulge loop. In: Chen J, Reif J (eds) DNA Computing (DNA 9), Lecture Notes in Computer Science 2943:170-179. Springer, Berlin."
+doi = "10.1007/978-3-540-24628-2_16"
+
+[[values]]
+key = "AAA/TT"
+type = "bulge1"
+bulged_base = "A"
+dH = 0.75
+dH_err = 7.40
+dS = -3.4
+dS_err = 22.1
+dG37 = 1.80
+dG37_err = 0.56
+source = { ref = "Tanaka2004", table = "Table 2", row = "A[A]A (left half)" }
+
+[[values]]
+key = "ATA/TT"
+type = "bulge1"
+bulged_base = "T"
+dH = 3.19
+dH_err = 6.22
+dS = 2.8
+dS_err = 18.5
+dG37 = 2.35
+dG37_err = 0.49
+source = { ref = "Tanaka2004", table = "Table 2", row = "A[T]A (left half)" }
+
+[[values]]
+key = "ACA/TT"
+type = "bulge1"
+bulged_base = "C"
+dH = 4.85
+dH_err = 8.25
+dS = 7.5
+dS_err = 24.7
+dG37 = 2.54
+dG37_err = 0.60
+source = { ref = "Tanaka2004", table = "Table 2", row = "A[C]A (left half)" }
+
+[[values]]
+key = "AGA/TT"
+type = "bulge1"
+bulged_base = "G"
+dH = 2.19
+dH_err = 9.11
+dS = -1.4
+dS_err = 27.4
+dG37 = 2.64
+dG37_err = 0.63
+source = { ref = "Tanaka2004", table = "Table 2", row = "A[G]A (left half)" }
+
+[[values]]
+key = "ACT/TA"
+type = "bulge1"
+bulged_base = "C"
+dH = -6.60
+dH_err = 3.09
+dS = -27.2
+dS_err = 9.1
+dG37 = 1.84
+dG37_err = 0.30
+source = { ref = "Tanaka2004", table = "Table 2", row = "A[C]T (left half)" }
+
+[[values]]
+key = "AGT/TA"
+type = "bulge1"
+bulged_base = "G"
+dH = 6.06
+dH_err = 8.55
+dS = 11.6
+dS_err = 25.3
+dG37 = 2.45
+dG37_err = 0.72
+source = { ref = "Tanaka2004", table = "Table 2", row = "A[G]T (left half)" }
+
+[[values]]
+key = "ATC/TG"
+type = "bulge1"
+bulged_base = "T"
+dH = 15.27
+dH_err = 8.27
+dS = 39.4
+dS_err = 24.6
+dG37 = 3.07
+dG37_err = 0.64
+source = { ref = "Tanaka2004", table = "Table 2", row = "A[T]C (left half)" }
+
+[[values]]
+key = "AGC/TG"
+type = "bulge1"
+bulged_base = "G"
+dH = 12.82
+dH_err = 7.42
+dS = 31.0
+dS_err = 22.0
+dG37 = 3.23
+dG37_err = 0.60
+source = { ref = "Tanaka2004", table = "Table 2", row = "A[G]C (left half)" }
+
+[[values]]
+key = "ATG/TC"
+type = "bulge1"
+bulged_base = "T"
+dH = 0.56
+dH_err = 7.13
+dS = -2.5
+dS_err = 21.0
+dG37 = 1.34
+dG37_err = 0.61
+source = { ref = "Tanaka2004", table = "Table 2", row = "A[T]G (left half)" }
+
+[[values]]
+key = "ACG/TC"
+type = "bulge1"
+bulged_base = "C"
+dH = -1.68
+dH_err = 4.99
+dS = -9.7
+dS_err = 14.9
+dG37 = 1.35
+dG37_err = 0.39
+source = { ref = "Tanaka2004", table = "Table 2", row = "A[C]G (left half)" }
+
+[[values]]
+key = "TCA/AT"
+type = "bulge1"
+bulged_base = "C"
+dH = -2.85
+dH_err = 12.21
+dS = -16.0
+dS_err = 36.9
+dG37 = 2.13
+dG37_err = 0.78
+source = { ref = "Tanaka2004", table = "Table 2", row = "T[C]A (left half)" }
+
+[[values]]
+key = "TGA/AT"
+type = "bulge1"
+bulged_base = "G"
+dH = -16.83
+dH_err = 4.73
+dS = -59.1
+dS_err = 14.0
+dG37 = 1.51
+dG37_err = 0.38
+source = { ref = "Tanaka2004", table = "Table 2", row = "T[G]A (left half)" }
+
+[[values]]
+key = "TAT/AA"
+type = "bulge1"
+bulged_base = "A"
+dH = 14.63
+dH_err = 5.79
+dS = 36.2
+dS_err = 17.3
+dG37 = 3.41
+dG37_err = 0.44
+source = { ref = "Tanaka2004", table = "Table 2", row = "T[A]T (left half)" }
+
+[[values]]
+key = "TTT/AA"
+type = "bulge1"
+bulged_base = "T"
+dH = 0.97
+dH_err = 8.93
+dS = -2.4
+dS_err = 26.7
+dG37 = 1.72
+dG37_err = 0.65
+source = { ref = "Tanaka2004", table = "Table 2", row = "T[T]T (left half)" }
+
+[[values]]
+key = "TCT/AA"
+type = "bulge1"
+bulged_base = "C"
+dH = 5.44
+dH_err = 6.13
+dS = 8.7
+dS_err = 18.3
+dG37 = 2.76
+dG37_err = 0.46
+source = { ref = "Tanaka2004", table = "Table 2", row = "T[C]T (left half)" }
+
+[[values]]
+key = "TGT/AA"
+type = "bulge1"
+bulged_base = "G"
+dH = 5.53
+dH_err = 8.04
+dS = 8.5
+dS_err = 24.2
+dG37 = 2.90
+dG37_err = 0.55
+source = { ref = "Tanaka2004", table = "Table 2", row = "T[G]T (left half)" }
+
+[[values]]
+key = "TAC/AG"
+type = "bulge1"
+bulged_base = "A"
+dH = -0.52
+dH_err = 3.93
+dS = -8.8
+dS_err = 12.4
+dG37 = 2.22
+dG37_err = 0.11
+source = { ref = "Tanaka2004", table = "Table 2", row = "T[A]C (left half)" }
+
+[[values]]
+key = "TGC/AG"
+type = "bulge1"
+bulged_base = "G"
+dH = 4.96
+dH_err = 4.87
+dS = 9.1
+dS_err = 14.9
+dG37 = 2.15
+dG37_err = 0.26
+source = { ref = "Tanaka2004", table = "Table 2", row = "T[G]C (left half)" }
+
+[[values]]
+key = "TAG/AC"
+type = "bulge1"
+bulged_base = "A"
+dH = 12.80
+dH_err = 7.25
+dS = 34.3
+dS_err = 22.3
+dG37 = 2.16
+dG37_err = 0.35
+source = { ref = "Tanaka2004", table = "Table 2", row = "T[A]G (left half)" }
+
+[[values]]
+key = "TCG/AC"
+type = "bulge1"
+bulged_base = "C"
+dH = -2.91
+dH_err = 2.70
+dS = -13.0
+dS_err = 8.2
+dG37 = 1.13
+dG37_err = 0.17
+source = { ref = "Tanaka2004", table = "Table 2", row = "T[C]G (left half)" }
+
+[[values]]
+key = "CTA/GT"
+type = "bulge1"
+bulged_base = "T"
+dH = -6.20
+dH_err = 11.52
+dS = -25.1
+dS_err = 34.5
+dG37 = 1.60
+dG37_err = 0.82
+source = { ref = "Tanaka2004", table = "Table 2", row = "C[T]A (right half)" }
+
+[[values]]
+key = "CGA/GT"
+type = "bulge1"
+bulged_base = "G"
+dH = -2.15
+dH_err = 6.03
+dS = -13.0
+dS_err = 17.9
+dG37 = 1.89
+dG37_err = 0.48
+source = { ref = "Tanaka2004", table = "Table 2", row = "C[G]A (right half)" }
+
+[[values]]
+key = "CAT/GA"
+type = "bulge1"
+bulged_base = "A"
+dH = 4.43
+dH_err = 9.13
+dS = 8.3
+dS_err = 27.5
+dG37 = 1.86
+dG37_err = 0.62
+source = { ref = "Tanaka2004", table = "Table 2", row = "C[A]T (right half)" }
+
+[[values]]
+key = "CGT/GA"
+type = "bulge1"
+bulged_base = "G"
+dH = -30.73
+dH_err = 9.51
+dS = -96.8
+dS_err = 28.6
+dG37 = -0.69
+dG37_err = 0.66
+source = { ref = "Tanaka2004", table = "Table 2", row = "C[G]T (right half)" }
+
+[[values]]
+key = "CAC/GG"
+type = "bulge1"
+bulged_base = "A"
+dH = 27.77
+dH_err = 5.90
+dS = 77.5
+dS_err = 17.5
+dG37 = 3.73
+dG37_err = 0.46
+source = { ref = "Tanaka2004", table = "Table 2", row = "C[A]C (right half)" }
+
+[[values]]
+key = "CTC/GG"
+type = "bulge1"
+bulged_base = "T"
+dH = 8.95
+dH_err = 6.50
+dS = 20.5
+dS_err = 19.3
+dG37 = 2.57
+dG37_err = 0.49
+source = { ref = "Tanaka2004", table = "Table 2", row = "C[T]C (right half)" }
+
+[[values]]
+key = "CCC/GG"
+type = "bulge1"
+bulged_base = "C"
+dH = 20.92
+dH_err = 5.36
+dS = 59.3
+dS_err = 15.8
+dG37 = 2.51
+dG37_err = 0.43
+source = { ref = "Tanaka2004", table = "Table 2", row = "C[C]C (right half)" }
+
+[[values]]
+key = "CGC/GG"
+type = "bulge1"
+bulged_base = "G"
+dH = 19.07
+dH_err = 6.61
+dS = 50.9
+dS_err = 19.7
+dG37 = 3.29
+dG37_err = 0.49
+source = { ref = "Tanaka2004", table = "Table 2", row = "C[G]C (right half)" }
+
+[[values]]
+key = "CAG/GC"
+type = "bulge1"
+bulged_base = "A"
+dH = 4.83
+dH_err = 6.86
+dS = 10.4
+dS_err = 20.5
+dG37 = 1.59
+dG37_err = 0.54
+source = { ref = "Tanaka2004", table = "Table 2", row = "C[A]G (right half)" }
+
+[[values]]
+key = "CTG/GC"
+type = "bulge1"
+bulged_base = "T"
+dH = 3.00
+dH_err = 7.77
+dS = 4.6
+dS_err = 23.3
+dG37 = 1.56
+dG37_err = 0.58
+source = { ref = "Tanaka2004", table = "Table 2", row = "C[T]G (right half)" }
+
+[[values]]
+key = "GTA/CT"
+type = "bulge1"
+bulged_base = "T"
+dH = -5.59
+dH_err = 2.76
+dS = -23.1
+dS_err = 8.6
+dG37 = 1.58
+dG37_err = 0.10
+source = { ref = "Tanaka2004", table = "Table 2", row = "G[T]A (right half)" }
+
+[[values]]
+key = "GCA/CT"
+type = "bulge1"
+bulged_base = "C"
+dH = 4.38
+dH_err = 9.19
+dS = 6.3
+dS_err = 26.9
+dG37 = 2.43
+dG37_err = 0.85
+source = { ref = "Tanaka2004", table = "Table 2", row = "G[C]A (right half)" }
+
+[[values]]
+key = "GAT/CA"
+type = "bulge1"
+bulged_base = "A"
+dH = -7.82
+dH_err = 10.68
+dS = -30.0
+dS_err = 31.7
+dG37 = 1.50
+dG37_err = 0.88
+source = { ref = "Tanaka2004", table = "Table 2", row = "G[A]T (right half)" }
+
+[[values]]
+key = "GCT/CA"
+type = "bulge1"
+bulged_base = "C"
+dH = -1.54
+dH_err = 10.89
+dS = -10.5
+dS_err = 32.3
+dG37 = 1.73
+dG37_err = 0.90
+source = { ref = "Tanaka2004", table = "Table 2", row = "G[C]T (right half)" }
+
+[[values]]
+key = "GAC/CG"
+type = "bulge1"
+bulged_base = "A"
+dH = 4.05
+dH_err = 8.73
+dS = 7.0
+dS_err = 26.2
+dG37 = 1.88
+dG37_err = 0.64
+source = { ref = "Tanaka2004", table = "Table 2", row = "G[A]C (right half)" }
+
+[[values]]
+key = "GTC/CG"
+type = "bulge1"
+bulged_base = "T"
+dH = -3.37
+dH_err = 11.95
+dS = -14.8
+dS_err = 35.9
+dG37 = 1.20
+dG37_err = 0.82
+source = { ref = "Tanaka2004", table = "Table 2", row = "G[T]C (right half)" }
+
+[[values]]
+key = "GAG/CC"
+type = "bulge1"
+bulged_base = "A"
+dH = 2.93
+dH_err = 11.97
+dS = 5.8
+dS_err = 35.4
+dG37 = 1.13
+dG37_err = 0.98
+source = { ref = "Tanaka2004", table = "Table 2", row = "G[A]G (right half)" }
+
+[[values]]
+key = "GTG/CC"
+type = "bulge1"
+bulged_base = "T"
+dH = -17.47
+dH_err = 15.26
+dS = -54.8
+dS_err = 45.4
+dG37 = -0.48
+dG37_err = 1.18
+source = { ref = "Tanaka2004", table = "Table 2", row = "G[T]G (right half)" }
+
+[[values]]
+key = "GCG/CC"
+type = "bulge1"
+bulged_base = "C"
+dH = 28.92
+dH_err = 11.35
+dS = 81.5
+dS_err = 33.5
+dG37 = 3.61
+dG37_err = 0.95
+source = { ref = "Tanaka2004", table = "Table 2", row = "G[C]G (right half)" }
+
+[[values]]
+key = "GGG/CC"
+type = "bulge1"
+bulged_base = "G"
+dH = 2.68
+dH_err = 12.42
+dS = 6.3
+dS_err = 36.7
+dG37 = 0.71
+dG37_err = 1.01
+source = { ref = "Tanaka2004", table = "Table 2", row = "G[G]G (right half)" }
+
+[[checks]]
+id = "tanaka2004_eq2_GAT_dH"
+description = "Eq. 2: G[A]T/CA dH = (bulged duplex) - (core duplex) + GT/CA (SantaLucia 1998)"
+source = { ref = "Tanaka2004", location = "Table 1 rows 5'-CATCCGAG[A]TTTACAGC-3' and core 5'-CATCCGAGTTTACAGC-3'; Table 2 G[A]T" }
+quantity = "dH"
+terms = [{ literal = -129.41, count = 1 }, { literal = -129.99, count = -1 }, { set = "dna_nn_santalucia1998", key = "GT/CA", count = 1 }]
+expected = -7.82
+tolerance = 0.005
+computed = -7.82
+status = "pass"
+
+[[checks]]
+id = "tanaka2004_eq2_GAT_dS"
+description = "Eq. 2: G[A]T/CA dS = (bulged duplex) - (core duplex) + GT/CA (SantaLucia 1998)"
+source = { ref = "Tanaka2004", location = "Table 1 rows 5'-CATCCGAG[A]TTTACAGC-3' and core 5'-CATCCGAGTTTACAGC-3'; Table 2 G[A]T" }
+quantity = "dS"
+terms = [{ literal = -364.2, count = 1 }, { literal = -356.6, count = -1 }, { set = "dna_nn_santalucia1998", key = "GT/CA", count = 1 }]
+expected = -30.0
+tolerance = 0.005
+computed = -30.0
+status = "pass"
+
+[[checks]]
+id = "tanaka2004_eq2_GAT_dG37"
+description = "Eq. 2: G[A]T/CA dG37 = (bulged duplex) - (core duplex) + GT/CA (SantaLucia 1998) ; dG37 tolerance 0.015 because Table 1/2 dG37 are rounded independently"
+source = { ref = "Tanaka2004", location = "Table 1 rows 5'-CATCCGAG[A]TTTACAGC-3' and core 5'-CATCCGAGTTTACAGC-3'; Table 2 G[A]T" }
+quantity = "dG37"
+terms = [{ literal = -16.46, count = 1 }, { literal = -19.41, count = -1 }, { set = "dna_nn_santalucia1998", key = "GT/CA", count = 1 }]
+expected = 1.5
+tolerance = 0.015
+computed = 1.51
+status = "pass"
+
+[[checks]]
+id = "tanaka2004_eq2_GCT_dH"
+description = "Eq. 2: G[C]T/CA dH = (bulged duplex) - (core duplex) + GT/CA (SantaLucia 1998)"
+source = { ref = "Tanaka2004", location = "Table 1 rows 5'-CATCCGAG[C]TTTACAGC-3' and core; Table 2 G[C]T" }
+quantity = "dH"
+terms = [{ literal = -123.13, count = 1 }, { literal = -129.99, count = -1 }, { set = "dna_nn_santalucia1998", key = "GT/CA", count = 1 }]
+expected = -1.54
+tolerance = 0.005
+computed = -1.54
+status = "pass"
+
+[[checks]]
+id = "tanaka2004_eq2_GCT_dS"
+description = "Eq. 2: G[C]T/CA dS = (bulged duplex) - (core duplex) + GT/CA (SantaLucia 1998)"
+source = { ref = "Tanaka2004", location = "Table 1 rows 5'-CATCCGAG[C]TTTACAGC-3' and core; Table 2 G[C]T" }
+quantity = "dS"
+terms = [{ literal = -344.7, count = 1 }, { literal = -356.6, count = -1 }, { set = "dna_nn_santalucia1998", key = "GT/CA", count = 1 }]
+expected = -10.5
+tolerance = 0.005
+computed = -10.5
+status = "pass"
+
+[[checks]]
+id = "tanaka2004_eq2_GCT_dG37"
+description = "Eq. 2: G[C]T/CA dG37 = (bulged duplex) - (core duplex) + GT/CA (SantaLucia 1998) ; dG37 tolerance 0.015 because Table 1/2 dG37 are rounded independently"
+source = { ref = "Tanaka2004", location = "Table 1 rows 5'-CATCCGAG[C]TTTACAGC-3' and core; Table 2 G[C]T" }
+quantity = "dG37"
+terms = [{ literal = -16.23, count = 1 }, { literal = -19.41, count = -1 }, { set = "dna_nn_santalucia1998", key = "GT/CA", count = 1 }]
+expected = 1.73
+tolerance = 0.015
+computed = 1.74
+status = "pass"
+
+[[checks]]
+id = "tanaka2004_eq2_AAA_dH"
+description = "Eq. 2: A[A]A/TT dH = (bulged duplex) - (core duplex) + AA/TT (SantaLucia 1998)"
+source = { ref = "Tanaka2004", location = "Table 1 rows 5'-CGCTATGA[A]ACCACTTG-3' and core 5'-CGCTATGAACCACTTG-3'; Table 2 A[A]A" }
+quantity = "dH"
+terms = [{ literal = -124.99, count = 1 }, { literal = -133.64, count = -1 }, { set = "dna_nn_santalucia1998", key = "AA/TT", count = 1 }]
+expected = 0.75
+tolerance = 0.005
+computed = 0.75
+status = "pass"
+
+[[checks]]
+id = "tanaka2004_eq2_AAA_dS"
+description = "Eq. 2: A[A]A/TT dS = (bulged duplex) - (core duplex) + AA/TT (SantaLucia 1998)"
+source = { ref = "Tanaka2004", location = "Table 1 rows 5'-CGCTATGA[A]ACCACTTG-3' and core 5'-CGCTATGAACCACTTG-3'; Table 2 A[A]A" }
+quantity = "dS"
+terms = [{ literal = -349.5, count = 1 }, { literal = -368.3, count = -1 }, { set = "dna_nn_santalucia1998", key = "AA/TT", count = 1 }]
+expected = -3.4
+tolerance = 0.005
+computed = -3.4
+status = "pass"
+
+[[checks]]
+id = "tanaka2004_eq2_AAA_dG37"
+description = "Eq. 2: A[A]A/TT dG37 = (bulged duplex) - (core duplex) + AA/TT (SantaLucia 1998) ; dG37 tolerance 0.015 because Table 1/2 dG37 are rounded independently"
+source = { ref = "Tanaka2004", location = "Table 1 rows 5'-CGCTATGA[A]ACCACTTG-3' and core 5'-CGCTATGAACCACTTG-3'; Table 2 A[A]A" }
+quantity = "dG37"
+terms = [{ literal = -16.6, count = 1 }, { literal = -19.4, count = -1 }, { set = "dna_nn_santalucia1998", key = "AA/TT", count = 1 }]
+expected = 1.8
+tolerance = 0.015
+computed = 1.8
+status = "pass"
