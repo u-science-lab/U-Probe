@@ -140,6 +140,26 @@ exit code; with differing tables they are errors. `run --locked` stays strict ab
 end. `uprobe-upl lock verify DIR` hashes the table in `DIR` again against its
 lock.
 
+## Auditing existing probes
+
+```
+uprobe-upl audit probes.fa -p protocol.upl -g genomes.yaml -o audit   # a protocol's checks
+uprobe-upl audit probes.tsv -r GRCh38 --target ACTB                    # the default checks
+```
+
+Checks a given probe set (FASTA `>name target=GENE`, or a TSV/CSV with a sequence column; a
+table written by `run` is read as it is) with the measurements, requirements and select steps
+of a UPL or YAML protocol, or with a default set (GC, Tm, homopolymers, fold, off-target genes,
+repeated k-mers, overlap, cross-hybridisation; `--show-protocol` prints it). Each full-length
+oligo is placed on its target and matched to the protocol's construction: wrong orientation,
+no binding site, another gene, mismatches in the binding region and changed flanks are
+findings of their own. Every failing requirement is reported with value, bound, margin and the
+line of the protocol; select steps report conflicts (overlapping probes, cross-hybridising
+pairs) instead of dropping probes. Output: a report by probe and by issue, `--format json|tsv`,
+and with `-o` all three plus the measured probe table. Exit 1 when there is an error (with
+`--strict`, a warning). A design audited against its own protocol passes with the same table.
+Details: `spec/audit.md`.
+
 ## Migrating YAML to UPL
 
 Nobody has to. For those who want the typed language:

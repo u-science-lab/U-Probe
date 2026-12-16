@@ -74,6 +74,18 @@ pub fn window_lengths(x: &Extract) -> Vec<(usize, Vec<Vec<u64>>)> {
 /// `sampling.iter_target_windows`, `layout.expand_layout_candidates`): by target, tile
 /// (`bind`), start, window length, layout. This is the only place rows are created.
 pub fn extract(plan: &Plan, x: &Extract, bound: &Bound) -> Result<Table, RunError> {
+    extract_where(plan, x, bound, &mut |_, _, _, _| true)
+}
+
+/// [`extract`] keeping only the windows for which `keep(target, tile, start, length)` holds
+/// (`start` 0-based on the tile). The rows kept carry the numbers they have in the full
+/// extraction (`candidate`, `origin`): `audit` builds the windows of given probes with it.
+pub fn extract_where(
+    plan: &Plan,
+    x: &Extract,
+    bound: &Bound,
+    keep: &mut dyn FnMut(usize, usize, usize, usize) -> bool,
+) -> Result<Table, RunError> {
     let mut t = Table::new(plan.columns.len());
     let by_len = window_lengths(x);
     let mut site: Vec<Seq> = Vec::new();
@@ -92,7 +104,13 @@ pub fn extract(plan: &Plan, x: &Extract, bound: &Bound) -> Result<Table, RunErro
         for ti in 0..plan.targets.len() {
             let mut number = 0i64;
             let mut window_number = 0i64;
-            for tile in bound.tiles.get(ti).map_or(&[][..], Vec::as_slice) {
+            for (tile_no, tile) in bound
+                .tiles
+                .get(ti)
+                .map_or(&[][..], Vec::as_slice)
+                .iter()
+                .enumerate()
+            {
                 let seq = tile.seq.as_slice();
                 let n = seq.len();
                 if n < lower {
@@ -106,6 +124,10 @@ pub fn extract(plan: &Plan, x: &Extract, bound: &Bound) -> Result<Table, RunErro
                         // 0.7.0 numbers every window, also one the mask then drops.
                         window_number += 1;
                         if tile.masked.as_ref().is_some_and(|m| m[s + len] != m[s]) {
+                            continue;
+                        }
+                        if !keep(ti, tile_no, s, *len) {
+                            number += combos.len() as i64;
                             continue;
                         }
                         let window: Seq = Rc::from(&seq[s..s + len]);
@@ -579,7 +601,7 @@ pub fn measure(plan: &Plan, table: &mut Table, m: &Measure) -> Result<(), RunErr
     Ok(())
 }
 
-fn operand(plan: &Plan, table: &Table, o: &Operand, row: usize) -> f64 {
+pub(crate) fn operand(plan: &Plan, table: &Table, o: &Operand, row: usize) -> f64 {
     match o {
         Operand::Column(c) => table.col(*c).map_or(f64::NAN, |cells| cells.num(row)),
         Operand::Param(p) => plan.targets[table.target[row]].values[*p]
@@ -589,7 +611,7 @@ fn operand(plan: &Plan, table: &Table, o: &Operand, row: usize) -> f64 {
     }
 }
 
-fn holds(plan: &Plan, table: &Table, c: &Cond, row: usize) -> bool {
+pub(crate) fn holds(plan: &Plan, table: &Table, c: &Cond, row: usize) -> bool {
     match c {
         Cond::Const(b) => *b,
         Cond::And(items) => items.iter().all(|i| holds(plan, table, i, row)),

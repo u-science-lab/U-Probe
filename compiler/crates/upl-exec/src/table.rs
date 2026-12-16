@@ -173,6 +173,8 @@ pub struct Table {
     pub provenance: Vec<(String, Cells)>,
     /// Protocols with `relax`: the level that admitted each row (0: none). Empty otherwise.
     pub relaxed: Vec<i64>,
+    /// `audit`: the number of the given probe each row stands for. Empty in a design run.
+    pub tag: Vec<usize>,
 }
 
 impl Table {
@@ -219,6 +221,9 @@ impl Table {
         self.sites = pick(&self.sites, order);
         if !self.relaxed.is_empty() {
             self.relaxed = pick(&self.relaxed, order);
+        }
+        if !self.tag.is_empty() {
+            self.tag = pick(&self.tag, order);
         }
         for c in self.cols.iter_mut().flatten() {
             *c = c.take(order);

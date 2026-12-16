@@ -1,4 +1,5 @@
-//! `uprobe-upl`: the command line of the UPL front end (parse, format, check, explain, plan, migrate)
+//! `uprobe-upl`: the command line of the UPL front end (parse, format, check, explain, plan, migrate),
+//! of the probe audit (`audit`)
 //! and of the plugin registry (`plugin add | list | remove | describe | check`).
 //!
 //! Exit codes: 0 success (warnings included); 1 the input has errors (or, with `fmt --check`,
@@ -6,6 +7,7 @@
 //! `uprobe run` 0.7.0: 0 probes designed (status `ok` or `partial`), 1 error, 2 usage,
 //! 3 no probes.
 
+mod audit;
 mod cache;
 mod genome;
 mod lock;
@@ -174,6 +176,11 @@ enum Command {
         #[arg(long, value_parser = ["external", "native", "auto"], default_value = "native")]
         backend: String,
     },
+    /// Audit a given probe set (FASTA or table): check it with the measurements,
+    /// requirements and select steps of a protocol, or with the default checks, and report
+    /// what fails, where, by how much, with a suggestion (exit 0 no error, 1 errors found,
+    /// 2 usage error or the audit could not run; `spec/audit.md`)
+    Audit(audit::AuditArgs),
     /// Translate a U-Probe 0.7.0 protocol YAML into UPL; the migration report goes to standard
     /// error (exit 0 when translated, exactly or with warnings; 1 when it could not be)
     Migrate {
@@ -1159,6 +1166,7 @@ fn main() -> ExitCode {
                 })
             }
         }
+        Command::Audit(args) => audit::run(args),
         Command::Genome { command } => genome::run(command),
         Command::Migrate {
             protocol,
