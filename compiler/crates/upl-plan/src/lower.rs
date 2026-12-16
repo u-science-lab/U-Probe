@@ -846,7 +846,7 @@ impl Lowerer<'_> {
                     detail_names.push("hit_transcripts");
                 }
             }
-        } else if !c.is_external() && c.name == "mapped_sites" {
+        } else if !c.is_external() && matches!(c.name, "mapped_sites" | "offtarget_dg") {
             detail_names.push("sites");
         }
         let details = detail_names
@@ -884,6 +884,9 @@ impl Lowerer<'_> {
             (None, "fold") => "fold".into(),
             (None, "duplex_dg" | "hairpin_dg" | "bound_fraction" | "dimer_dg") => {
                 "thermo/nn".into()
+            }
+            (None, "offtarget_dg" | "offtarget_load" | "specificity") => {
+                format!("thermo/recall/{}", word("scope"))
             }
             (None, "mapped_genes") => format!("transcriptome/{}", word("method")),
             (None, "mapped_sites") => "genome/local".into(),
@@ -1022,7 +1025,10 @@ impl Lowerer<'_> {
         }
         let scope = match (&c.external, c.name) {
             (Some(x), _) if x.per_target => Scope::PerTarget,
-            (Some(_), _) | (None, "order" | "cross_hybridization" | "dimer_limit") => Scope::Pool,
+            (Some(_), _)
+            | (None, "order" | "cross_hybridization" | "dimer_limit" | "offtarget_pool") => {
+                Scope::Pool
+            }
             _ => Scope::PerTarget,
         };
         let effect = match (c.is_external(), c.name) {

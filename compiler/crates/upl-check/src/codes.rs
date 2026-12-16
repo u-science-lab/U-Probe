@@ -110,6 +110,8 @@ codes! {
     EXPERIMENT_ITEM = "E0530", "`experiment` line repeated, or `wash` without `hybridize`";
     TARGET_TYPE_UNKNOWN = "E0531", "thermodynamic measurement without a target type";
     TARGET_TYPE_NOT_APPLICABLE = "E0532", "`target:` on a measurement of DNA strands only";
+    OFFTARGET_GENOME_EXPRESSION = "E0533", "`expression:` on an off-target measurement with `scope: genome`";
+    OFFTARGET_POOL_NO_SAMPLE = "E0534", "`offtarget_pool(min_value:)` on a measurement without `expression:`";
 
     // E0700-E0719: extern declarations and external calls (E0720-E0739: binding, below).
     DUPLICATE_PLUGIN = "E0700", "plugin declared twice";

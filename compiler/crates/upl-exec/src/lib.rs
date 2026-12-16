@@ -389,6 +389,7 @@ const NATIVE_STEPS: &[&str] = &[
     "avoid_clusters",
     "cross_hybridization",
     "dimer_limit",
+    "offtarget_pool",
 ];
 
 /// Everything in the plan this executor cannot run, one diagnostic per node, each naming the
@@ -851,6 +852,15 @@ impl Run<'_> {
                             "take_best" => Some(select::take_best(plan, &self.table, s, None)?),
                             "order" => Some(select::order(&self.table, s)?),
                             "pool_limit" => Some(align::pool_limit(plan, &self.table, s)?),
+                            "offtarget_pool" => {
+                                let ctx = self.align.as_mut().ok_or_else(|| {
+                                    RunError::new(
+                                        BACKEND_FAILED,
+                                        "the native index of the recall is not bound",
+                                    )
+                                })?;
+                                Some(ctx.offtarget_pool(plan, &self.table, s)?)
+                            }
                             "avoid_clusters" => {
                                 let c = align::avoid_clusters(plan, &self.table, s)?;
                                 added = Some([
@@ -1303,6 +1313,16 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
             }
             summary["optimizer"] = serde_json::Value::Object(programs.reports.clone());
         }
+    }
+    if let Some(report) = align
+        .as_ref()
+        .and_then(|ctx| ctx.offtarget_report())
+        .filter(|_| error_free)
+    {
+        if !summary["optimizer"].is_object() {
+            summary["optimizer"] = serde_json::json!({});
+        }
+        summary["optimizer"]["offtarget_pool"] = report.clone();
     }
     if let Some(report) = relax_report.filter(|_| error_free) {
         for (name, entry) in report["targets"].as_object().into_iter().flatten() {

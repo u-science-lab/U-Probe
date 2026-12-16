@@ -35,8 +35,18 @@ use upl_align::{AlignError, ErrorKind};
 use upl_plan::{ColumnId, Extract, Key, Measure, Op, Origin, Plan, Step, Value};
 use upl_syntax::Diagnostic;
 
-/// The functions this module evaluates.
-pub const MEASURES: &[&str] = &["mapped_genes", "mapped_sites", "kmer_count"];
+mod recall;
+
+/// The functions this module evaluates: the alignment measurements and the thermodynamic
+/// off-target measurements, which search the native index of their scope.
+pub const MEASURES: &[&str] = &[
+    "mapped_genes",
+    "mapped_sites",
+    "kmer_count",
+    "offtarget_dg",
+    "offtarget_load",
+    "specificity",
+];
 
 fn backend(e: AlignError) -> RunError {
     let code = match e.kind {
@@ -67,6 +77,12 @@ pub fn kind_of(m: &Measure) -> Option<Kind> {
             _ => Kind::BowtieTranscript,
         }),
         "mapped_sites" => Some(Kind::Bowtie2Genome),
+        // Always the native index, whatever `--backend`: the recall reads the FM-index.
+        f if recall::FUNCTIONS.contains(&f) => Some(if recall::genome_scope(m) {
+            Kind::NativeGenome
+        } else {
+            Kind::NativeTranscript
+        }),
         "kmer_count" if !locus_scope(m) => {
             let (k, canonical) = kmer_params(m);
             Some(Kind::Jellyfish { k, canonical })
@@ -713,6 +729,9 @@ pub struct Context {
     /// Warnings of `summary.json` with the codes of 0.7.0, from the first evaluation of each
     /// measurement.
     pub warnings: Vec<Json>,
+    /// The thermodynamic recall: the native indexes it reads, its sites, its statistics and
+    /// the reports of `offtarget_pool`.
+    recall: recall::State,
 }
 
 /// Every alignment measurement of the plan, `finalize` included.
@@ -789,6 +808,7 @@ impl Context {
             parts: Vec::new(),
             notes: Vec::new(),
             warnings: Vec::new(),
+            recall: recall::State::default(),
         };
         let id = |record: &Option<crate::bind::FileRecord>, path: &Path| match record {
             Some(r) => Some(FileId {
@@ -879,7 +899,28 @@ impl Context {
             let asked = kind_of(m).expect("an alignment measurement");
             let kind = ctx.choose(asked, options);
             ctx.chosen.insert(asked, kind);
-            if let Some(used) = ctx.used.get_mut(&kind) {
+            // The recall's own record of the index it reads (its lock entry is its own).
+            let recalls = recall::FUNCTIONS.contains(&m.function.as_str());
+            if recalls {
+                if let Some(used) = ctx.recall.used.get_mut(&kind) {
+                    if !used.measures.contains(&name) {
+                        used.measures.push(name);
+                    }
+                    continue;
+                }
+                if let Some(used) = ctx.used.get(&kind) {
+                    let copy = Used {
+                        measures: vec![name],
+                        backend: m.backend.clone(),
+                        program: used.program,
+                        version: used.version.clone(),
+                        index: used.index.clone(),
+                        verified: used.verified,
+                    };
+                    ctx.recall.used.insert(kind, copy);
+                    continue;
+                }
+            } else if let Some(used) = ctx.used.get_mut(&kind) {
                 if !used.measures.contains(&name) {
                     used.measures.push(name);
                 }
@@ -1017,6 +1058,10 @@ impl Context {
                     .version(program)
                     .unwrap_or_else(|_| "unknown".into())
             };
+            let opened = match kind {
+                Kind::NativeGenome => ctx.native_genome.is_some(),
+                _ => ctx.native.is_some(),
+            };
             let identity = match index::identity(kind, &path) {
                 Ok(v) => v,
                 Err(e) => {
@@ -1024,7 +1069,7 @@ impl Context {
                     continue;
                 }
             };
-            if kind.native() {
+            if kind.native() && !opened {
                 match Native::open(&path) {
                     Ok(native) if kind == Kind::NativeGenome => ctx.native_genome = Some(native),
                     Ok(native) => ctx.native = Some(native),
@@ -1041,17 +1086,19 @@ impl Context {
                     }
                 }
             }
-            ctx.used.insert(
-                kind,
-                Used {
-                    measures: vec![name],
-                    backend: m.backend.clone(),
-                    program,
-                    version,
-                    index: identity,
-                    verified,
-                },
-            );
+            let used = Used {
+                measures: vec![name],
+                backend: m.backend.clone(),
+                program,
+                version,
+                index: identity,
+                verified,
+            };
+            if recalls {
+                ctx.recall.used.insert(kind, used);
+            } else {
+                ctx.used.insert(kind, used);
+            }
         }
         if errors.is_empty() {
             Ok(Some(ctx))
@@ -1103,6 +1150,7 @@ impl Context {
                         "version": u.version, "index": u.index, "index_verified": u.verified,
                     })
                 })
+                .chain(self.recall.lock())
                 .collect(),
         )
     }
@@ -1181,8 +1229,10 @@ impl Context {
     /// The `off_targets` object of `summary.json` (0.7.0 `run["off_targets"]`), or `None`
     /// when no `mapped_genes` was evaluated.
     pub fn summary(&self) -> Option<Json> {
-        (!self.stats.is_empty())
-            .then(|| json!({"gene_expression": self.expression_report, "attributes": self.stats}))
+        let mut stats = self.stats.clone();
+        stats.extend(self.recall.stats());
+        (!stats.is_empty())
+            .then(|| json!({"gene_expression": self.expression_report, "attributes": stats}))
     }
 
     /// Remembers the sequence each target's windows cover (0.7.0 `copies.target_sequences`):
@@ -1614,6 +1664,7 @@ impl Context {
             "mapped_genes" => self.mapped_genes(plan, table, m),
             "mapped_sites" => self.mapped_sites(plan, table, m),
             "kmer_count" => self.kmer_count(plan, table, m),
+            f if recall::FUNCTIONS.contains(&f) => self.offtarget(plan, table, m),
             other => Err(RunError::new(
                 BACKEND_FAILED,
                 format!("`{other}` is not an alignment measurement"),
@@ -2420,6 +2471,33 @@ pub fn pool_limit(plan: &Plan, table: &Table, step: &Step) -> Result<Kept, RunEr
     // `rank:` (0.7.0 `rank_order`): the units are visited from best to worst by these keys
     // (a stable sort, each key in its own direction, undefined values last); without it, in
     // the current order. The kept rows stay where they were either way.
+    let visit = visit_order(table, step)?;
+    let mut hits: HashMap<(usize, String), usize> = HashMap::new();
+    let mut rows = Vec::new();
+    for row in visit {
+        let target = table.target[row];
+        let genes: BTreeSet<String> = lists
+            .iter()
+            .flat_map(|l| parse_gene_hits(&l[row]))
+            .collect();
+        if genes
+            .iter()
+            .any(|g| hits.get(&(target, g.clone())).copied().unwrap_or(0) >= limit)
+        {
+            continue;
+        }
+        rows.push(row);
+        for g in genes {
+            *hits.entry((target, g)).or_insert(0) += 1;
+        }
+    }
+    rows.sort_unstable();
+    Ok(Kept { rows, sites: None })
+}
+
+/// The order a pool step visits the units in: by the `rank:` keys (a stable sort, each key in
+/// its own direction, undefined values last), else the current order.
+pub(crate) fn visit_order(table: &Table, step: &Step) -> Result<Vec<usize>, RunError> {
     let mut keys: Vec<(Vec<f64>, bool)> = Vec::new();
     if let Some(Value::List(items)) = arg(&step.args, "rank") {
         for item in items {
@@ -2427,7 +2505,7 @@ pub fn pool_limit(plan: &Plan, table: &Table, step: &Step) -> Result<Kept, RunEr
                 let cells = table.col(*column).ok_or_else(|| {
                     RunError::new(
                         STEP_FAILED,
-                        "a `rank` key of `pool_limit` is not measured yet",
+                        format!("a `rank` key of `{}` is not measured yet", step.function),
                     )
                 })?;
                 keys.push((
@@ -2458,27 +2536,7 @@ pub fn pool_limit(plan: &Plan, table: &Table, step: &Step) -> Result<Kept, RunEr
         }
         std::cmp::Ordering::Equal
     });
-    let mut hits: HashMap<(usize, String), usize> = HashMap::new();
-    let mut rows = Vec::new();
-    for row in visit {
-        let target = table.target[row];
-        let genes: BTreeSet<String> = lists
-            .iter()
-            .flat_map(|l| parse_gene_hits(&l[row]))
-            .collect();
-        if genes
-            .iter()
-            .any(|g| hits.get(&(target, g.clone())).copied().unwrap_or(0) >= limit)
-        {
-            continue;
-        }
-        rows.push(row);
-        for g in genes {
-            *hits.entry((target, g)).or_insert(0) += 1;
-        }
-    }
-    rows.sort_unstable();
-    Ok(Kept { rows, sites: None })
+    Ok(visit)
 }
 
 /// The alignments kept so far on one reference sequence: (start, end, unit), 0-based

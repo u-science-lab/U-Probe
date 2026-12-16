@@ -475,3 +475,114 @@ fn an_input_without_sequences_is_refused() {
     );
     assert_eq!(ran.code, 0, "{}", ran.stderr);
 }
+
+/// Thermodynamic off-target measurements and `offtarget_pool` on PARA1 (`thermo.md` 12).
+fn offtarget_protocol(select: &str) -> String {
+    format!(
+        r#"protocol para_offt "thermodynamic off-target on PARA1"
+reference offt
+targets {{
+  gene PARA1
+}}
+conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 2 nM, formamide: 20 %)
+sample genes(file: "{expr}", ids: ["gene_id"], value: "TPM", min_value: 0)
+experiment {{ target rna hybridize probes at hyb }}
+site = windows(mrna(transcripts: all), length: 30 nt, step: 11 nt)
+oligo probe = rc(site)
+measure od = offtarget_dg(probe)
+measure ol = offtarget_load(probe)
+measure sp = specificity(probe, expression: genes)
+require od >= -40 kcal/mol
+select {{
+{select}
+}}
+emit probe
+"#,
+        expr = here()
+            .join("../upl-exec/tests/refs/offt/expr_genes.tsv")
+            .display()
+    )
+}
+
+/// A design with the off-target measurements passes its own audit, `--locked` holds it to
+/// the recall's lock entry, and the probes `offtarget_pool` would drop are findings of the
+/// step that name the off-target transcript.
+#[test]
+fn offtarget_measures_and_pool_are_audited() {
+    let dir = scratch("offt");
+    let pooled = offtarget_protocol("  offtarget_pool(ol, max_probes: 1.0)");
+    std::fs::write(dir.join("p.upl"), &pooled).unwrap();
+    let ran = run_in(&dir, &["run", "p.upl", "-o", "out", "--build-missing"]);
+    assert_eq!(ran.code, 0, "{}", ran.stderr);
+    let designed = std::fs::read_to_string(dir.join("out/para_offt_probes.tsv")).unwrap();
+    let lock = json(&dir, "out/para_offt.lock.json");
+    assert!(
+        lock["backends"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|b| b["backend"] == "thermo/recall" && b["seed_floor"] == 12),
+        "{lock}"
+    );
+    let summary = json(&dir, "out/summary.json");
+    assert!(
+        summary["optimizer"]["offtarget_pool"]["removed_units"]
+            .as_u64()
+            .unwrap()
+            > 0
+    );
+    let ran = run_in(&dir, &["run", "p.upl", "-o", "out", "--locked"]);
+    assert_eq!(ran.code, 0, "{}", ran.stderr);
+
+    let ran = run_in(
+        &dir,
+        &[
+            "audit",
+            "out/para_offt_probes.tsv",
+            "-p",
+            "p.upl",
+            "-o",
+            "aud",
+        ],
+    );
+    assert_eq!(ran.code, 0, "{}\n{}", ran.stdout, ran.stderr);
+    let audited = std::fs::read_to_string(dir.join("aud/para_offt_audit_probes.tsv")).unwrap();
+    assert_eq!(audited, designed);
+
+    // Every candidate (designed without the pool), audited against the pooled protocol.
+    std::fs::write(
+        dir.join("all.upl"),
+        offtarget_protocol("  order(od ascending)"),
+    )
+    .unwrap();
+    let ran = run_in(&dir, &["run", "all.upl", "-o", "all"]);
+    assert_eq!(ran.code, 0, "{}", ran.stderr);
+    let ran = run_in(
+        &dir,
+        &[
+            "audit",
+            "all/para_offt_probes.tsv",
+            "-p",
+            "p.upl",
+            "-o",
+            "aud2",
+        ],
+    );
+    let report = json(&dir, "aud2/audit.json");
+    let pool: Vec<&Value> = report["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["check"] == "offtarget_pool")
+        .collect();
+    assert!(!pool.is_empty(), "{}\n{report:#}", ran.stdout);
+    assert!(
+        pool.iter().all(|f| f["bound"] == "max_probes: 1"),
+        "{pool:?}"
+    );
+    assert!(
+        pool.iter()
+            .all(|f| f["message"].as_str().unwrap().contains("-201")),
+        "{pool:?}"
+    );
+}

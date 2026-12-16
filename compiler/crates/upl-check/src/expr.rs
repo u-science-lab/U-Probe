@@ -927,6 +927,11 @@ impl Checker<'_> {
             MeasureOf::Function(f) => Some(format!(
                 "a `{f}` measurement is needed, but `{name}` is declared with `{function}`"
             )),
+            MeasureOf::Functions(fs) if fs.contains(&function) || function.is_empty() => None,
+            MeasureOf::Functions(fs) => Some(format!(
+                "a `{}` measurement is needed, but `{name}` is declared with `{function}`",
+                fs.join("` or `")
+            )),
         };
         if let Some(message) = wrong {
             self.error(codes::STEP_MEASUREMENT, span, message);

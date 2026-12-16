@@ -433,6 +433,41 @@ const CASES: &[Case] = &[
         &[("", "measure hp = hairpin_dg(probe_a)")],
         "hairpin_dg",
     ),
+    c(
+        "E0533",
+        &[(
+            "",
+            "measure ol = offtarget_load(left_binding, at: hyb, target: rna, scope: genome, \
+             expression: hela)",
+        )],
+        "hela",
+    ),
+    c(
+        "E0534",
+        &[
+            ("", "measure ol = offtarget_load(left_binding, at: hyb, target: rna)"),
+            ("take_evenly(20)", "offtarget_pool(ol, min_value: 1.5)\n  take_evenly(20)"),
+        ],
+        "1.5",
+    ),
+    c(
+        "E0507",
+        &[("take_evenly(20)", "offtarget_pool(genes)\n  take_evenly(20)")],
+        "genes",
+    ),
+    c(
+        "E0531",
+        &[
+            ("mrna(transcripts: mane)", "literal()"),
+            ("", "measure ol = specificity(left_binding, at: hyb, expression: hela)"),
+        ],
+        "specificity",
+    ),
+    c(
+        "W0018",
+        &[("", "measure od = offtarget_dg(site.left, at: hyb)")],
+        "site.left",
+    ),
     c("W0017", &[("", "experiment { target dna }")], "dna"),
     c(
         "W0018",

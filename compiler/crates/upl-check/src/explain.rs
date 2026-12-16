@@ -254,6 +254,19 @@ pub fn after_binding(p: &Protocol) -> Vec<Fact> {
     if has_measure(p, "kmer_count") {
         needs.push("k-mer counts (`kmer_count`)");
     }
+    // The thermodynamic off-target measurements always search the native index of their scope.
+    let offtarget = |scope: &str| {
+        p.measures.iter().any(|m| {
+            crate::builtins::OFFTARGET.contains(&m.call.name) && m.call.word("scope") == Some(scope)
+        })
+    };
+    if offtarget("transcriptome") {
+        needs
+            .push("a native transcriptome index (`offtarget_dg`, `offtarget_load`, `specificity`)");
+    }
+    if offtarget("genome") {
+        needs.push("a native genome index (`offtarget_dg`, `offtarget_load`, `specificity`)");
+    }
     fact(
         "reference_available",
         reference,

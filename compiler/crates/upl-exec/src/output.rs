@@ -130,6 +130,7 @@ fn stage_label(step: &str) -> String {
         "pool_limit" => "Off-target pool limit",
         "avoid_clusters" => "Avoid off-target priming",
         "cross_hybridization" => "Cross-hybridization",
+        "offtarget_pool" => "Thermodynamic off-target pool",
         other => return other.to_string(),
     }
     .to_string()

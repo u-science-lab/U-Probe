@@ -2436,6 +2436,43 @@ impl Auditor<'_> {
                     );
                 }
             }
+            "offtarget_pool" => {
+                let ctx = self.align.as_mut().ok_or_else(|| {
+                    RunError::new(
+                        crate::BACKEND_FAILED,
+                        "the native index of the recall is not bound",
+                    )
+                })?;
+                // The same visit as the step (`thermo.md` 12): each probe it drops, with the
+                // off-target transcript whose summed bound fraction it would push over.
+                let (_, refused) = ctx.offtarget_conflicts(plan, &self.table, s)?;
+                let limit = eval::arg(&s.args, "max_probes")
+                    .and_then(Value::number)
+                    .unwrap_or(2.0);
+                let mut found = Vec::new();
+                for (r, transcript) in refused {
+                    found.push((
+                        vec![self.table.tag[r]],
+                        format!(
+                            "`{}` binds the off-target transcript {transcript}, which the probes \
+                             kept before it already bind up to the limit",
+                            self.name(self.table.tag[r])
+                        ),
+                    ));
+                }
+                for (probes, message) in found {
+                    self.conflict(
+                        s,
+                        span,
+                        probes,
+                        message,
+                        None,
+                        Some(format!("max_probes: {limit}")),
+                        None,
+                        Some("replace the probe".into()),
+                    );
+                }
+            }
             "avoid_clusters" => {
                 let c = align::avoid_clusters(plan, &self.table, s)?;
                 for r in (0..rows).filter(|r| !c.kept.rows.contains(r)) {
@@ -2572,6 +2609,7 @@ fn step_text(plan: &Plan, s: &Step) -> String {
         "spacing" => "gap",
         "take_evenly" | "take_uniform" | "take_best" => "count",
         "pool_limit" => "max_per_gene",
+        "offtarget_pool" => "max_probes",
         _ => return s.function.clone(),
     };
     match eval::arg(&s.args, key).and_then(|v| value_text(plan, v)) {

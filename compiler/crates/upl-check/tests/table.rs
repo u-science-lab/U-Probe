@@ -130,10 +130,14 @@ fn every_default_is_a_valid_value_of_its_parameter() {
         measure k = kmer_count(site)
         measure g = mapped_genes(site, method: local, strand: sense, exempt: copies(), expression: s)
         measure m = mapped_sites(site)
+        measure od = offtarget_dg(o, at: c)
+        measure ol = offtarget_load(o, at: c)
+        measure sp = specificity(o, at: c, target: rna, scope: transcriptome, expression: s)
         select {
           avoid_clusters(m, on_target: {"chr1:1-900": ["chr1:1-900"]})
           cross_hybridization(oligos: [o])
           dimer_limit(oligos: [o], at: c)
+          offtarget_pool(ol)
           take_uniform(3, by: {t: 1}, seed: 1)
         }
         emit o"#;
@@ -156,7 +160,10 @@ fn every_default_is_a_valid_value_of_its_parameter() {
     }
     let b = upl_check::analyze(&explicit);
     assert!(b.diagnostics.is_empty(), "{:#?}\n{explicit}", b.diagnostics);
-    assert!(explicit.contains("columns: [t, h, k, g, m]"), "{explicit}");
+    assert!(
+        explicit.contains("columns: [t, h, k, g, m, od, ol, sp]"),
+        "{explicit}"
+    );
     assert!(
         explicit.contains("stats: [count, mean, std, min, max]"),
         "{explicit}"

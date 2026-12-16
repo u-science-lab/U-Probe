@@ -109,6 +109,10 @@ self_match(s)                                                -> float
 duplex_dg(s, at:, target:)  hairpin_dg(s, at:)  dimer_dg(s, with?: OLIGO, at:)   -> kcal/mol
 bound_fraction(s, at:, target:, wash?: CONDITIONS)           -> float 0-1   target: rna | dna
   nearest-neighbour model (thermo.md); at, target, wash: from `experiment` when left out
+offtarget_dg(s, at:, target:, wash?:, scope?: transcriptome | genome, exclude = own_gene, min_bound = 1 %)  -> kcal/mol
+offtarget_load(s, at:, target:, wash?:, scope?:, exclude = own_gene, expression?: SAMPLE, min_bound = 1 %) -> float
+specificity(s, at:, target:, wash?:, scope?:, expression: SAMPLE, min_bound = 1 %)        -> float 0-1
+  sites bound >= min_bound on the native index (thermo.md 12); exclude: own_gene | none
 mapped_genes(s, method: end_to_end | local, mismatches: 0-3 (end_to_end only), strand: sense | antisense | both,
              exempt?: copies(kmer = 30 nt, shared = 0.5), binding?: [site.a, site.b + site.c], max_gap?: L,
              expression?: SAMPLE)                            -> int (genes with a site, target included)
@@ -127,6 +131,9 @@ select steps:
                                                              search: seeded (blastn) | exhaustive (in process, more conflicts)
                                                              allow: [within_unit(a, b), across_pool(a, b)]
   dimer_limit(oligos: [...], at:, wash?:, max_bound = 1 %, strategy = by_degree, allow = [])
+  offtarget_pool(m, max_probes = 2.0, min_value?: x, rank?: [m asc|desc])
+                                                             m: offtarget_load or specificity; summed bound
+                                                             fraction per off-target transcript <= max_probes
                                                              pairs whose DNA/DNA duplex is bound >= max_bound
                                                              (at hyb and wash); removal as cross_hybridization
   take_evenly(n?, per_target?: {GENE: n})
