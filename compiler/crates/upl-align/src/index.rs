@@ -902,12 +902,14 @@ fn build_native(
 }
 
 /// The error for an index that is not there: which index, what needs it, how to build it.
-pub fn missing(reference: &Reference, kind: Kind, registry: &Path) -> AlignError {
+/// `build_args`: the arguments of `uprobe-upl reference build` that name the reference
+/// (`NAME --genomes FILE`, or `--fasta F --gtf G` for an inline reference).
+pub fn missing(reference: &Reference, kind: Kind, build_args: &str) -> AlignError {
     AlignError::new(
         ErrorKind::MissingIndex,
         format!(
             "{} needs the {} index of the {} of reference `{}`, which is not built (expected at \
-             {}). Build it with `uprobe-upl reference build {} --genomes {} --index {}`{}",
+             {}). Build it with `uprobe-upl reference build {} --index {}`{}",
             kind.needed_by(),
             if kind.native() {
                 "native"
@@ -921,8 +923,7 @@ pub fn missing(reference: &Reference, kind: Kind, registry: &Path) -> AlignError
             },
             reference.name,
             reference.path(kind).display(),
-            reference.name,
-            registry.display(),
+            build_args,
             kind.word(),
             if kind.native() {
                 ""

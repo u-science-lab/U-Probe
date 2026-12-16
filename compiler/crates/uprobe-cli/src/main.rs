@@ -7,6 +7,7 @@
 //! 3 no probes.
 
 mod cache;
+mod genome;
 mod lock;
 mod plugin;
 
@@ -99,8 +100,9 @@ enum Command {
         protocol: Option<PathBuf>,
         /// The reference registry: a genomes.yaml as U-Probe 0.7.0 reads it
         /// (`NAME: {fasta: PATH, gtf: PATH}`); the `genome` of a YAML protocol and
-        /// `reference NAME` of UPL are looked up there. Without it, `genomes.yaml` of the
-        /// current directory is used when the protocol needs a reference
+        /// `reference NAME` of UPL are looked up there. Without it: the file named by
+        /// $UPL_GENOMES, else `genomes.yaml` of the current directory, else the user's
+        /// registry ($XDG_CONFIG_HOME/uprobe/genomes.yaml or ~/.config/uprobe/genomes.yaml)
         #[arg(short, long)]
         genomes: Option<PathBuf>,
         /// What to write: `uprobe` (the table of `uprobe run`; default for YAML) or `upl`
@@ -177,7 +179,8 @@ enum Command {
         #[arg(short, long)]
         output: Option<PathBuf>,
         /// The genomes.yaml of the run: resolves defaults that depend on the genome entry
-        #[arg(long)]
+        /// [default: as `run` finds it: $UPL_GENOMES, ./genomes.yaml, the user's registry]
+        #[arg(short, long)]
         genomes: Option<PathBuf>,
         /// Print one JSON object: {"output", "diagnostics", "exact"}
         #[arg(long)]
@@ -186,13 +189,25 @@ enum Command {
     /// `reference NAME`: show a reference of the registry (indexes its FASTA, loads its
     /// annotation, prints sizes and timings). `reference build NAME`: build the transcriptome
     /// FASTA and the indexes of the alignment back ends where U-Probe 0.7.0 keeps them
-    /// (next to the FASTA, or in the `index_dir` of the registry entry)
+    /// (next to the FASTA, or in the `index_dir` of the registry entry). Instead of NAME:
+    /// `--fasta F [--gtf G] [--index-dir D]`, or (`build`) `--protocol P` whose reference is
+    /// inline (`reference NAME(fasta: ..., gtf: ...)`)
     Reference {
-        /// NAME, or `build NAME`
-        #[arg(num_args = 1..=2, required = true)]
+        /// NAME, `build NAME`, or `build` with --fasta or --protocol
+        #[arg(num_args = 0..=2)]
         name: Vec<String>,
+        /// The reference registry [default: $UPL_GENOMES, ./genomes.yaml, the user's registry]
         #[arg(short, long)]
-        genomes: PathBuf,
+        genomes: Option<PathBuf>,
+        /// The genome FASTA of a reference that is not in a registry (instead of NAME)
+        #[arg(long, conflicts_with = "genomes")]
+        fasta: Option<PathBuf>,
+        /// With --fasta: the annotation
+        #[arg(long, requires = "fasta")]
+        gtf: Option<PathBuf>,
+        /// With --fasta: where the indexes are [default: next to the FASTA]
+        #[arg(long, requires = "fasta")]
+        index_dir: Option<PathBuf>,
         /// Keep the cache of the parsed annotation here instead of next to the GTF
         #[arg(long)]
         cache_dir: Option<PathBuf>,
@@ -212,6 +227,12 @@ enum Command {
         /// index replaces the Bowtie 1 index, and k-mer counts need none
         #[arg(long, value_parser = ["external", "native", "auto"], default_value = "native")]
         backend: String,
+    },
+    /// Download reference genomes and manage the registry (`uprobe genome` of U-Probe 0.7.0):
+    /// `genome fetch`, `genome add`, `genome list`, `genome search`
+    Genome {
+        #[command(subcommand)]
+        command: genome::GenomeCommand,
     },
     /// Manage the plugins that implement external measurements and selection steps
     Plugin {
@@ -450,16 +471,122 @@ fn plan(
     Ok(ExitCode::SUCCESS)
 }
 
-/// `reference NAME --genomes FILE`: resolves a reference, indexes its FASTA, loads its
-/// annotation (parsing it and writing the cache when there is none) and prints what it holds.
-fn reference(name: &str, genomes: &Path, cache_dir: Option<&Path>) -> Result<ExitCode, ExitCode> {
+/// The registry of a command (`-g`, `$UPL_GENOMES`, `./genomes.yaml`, the user's registry),
+/// with a note on standard error saying which file it is; an error listing the places
+/// searched when there is none.
+pub(crate) fn registry_for(flag: Option<&Path>) -> Result<upl_ref::registry::Located, ExitCode> {
+    match upl_ref::registry::locate(flag) {
+        Some(found) => {
+            eprintln!("{}", found.note());
+            Ok(found)
+        }
+        None => {
+            eprintln!(
+                "error: no reference registry found (searched: {}); pass --genomes FILE, set \
+                 UPL_GENOMES, or register a genome with `uprobe-upl genome fetch` or `genome add`",
+                upl_ref::registry::searched()
+            );
+            Err(ExitCode::from(1))
+        }
+    }
+}
+
+/// What `reference` and `reference build` work on.
+pub(crate) struct RefTarget {
+    pub(crate) entry: upl_ref::Entry,
+    /// The registry the entry is from; `None` for files given with `--fasta` or named in the
+    /// protocol.
+    pub(crate) registry: Option<PathBuf>,
+    /// Where the entry comes from, for the first line of the output.
+    pub(crate) origin: String,
+}
+
+/// The files of `--fasta`, `--gtf`, `--index-dir`.
+#[derive(Default)]
+struct RefFiles<'a> {
+    fasta: Option<&'a Path>,
+    gtf: Option<&'a Path>,
+    index_dir: Option<&'a Path>,
+}
+
+/// The reference named by NAME (in the registry), by `--fasta`, or, without either, by the
+/// `reference` of `protocol`.
+fn ref_target(
+    name: Option<&str>,
+    genomes: Option<&Path>,
+    files: &RefFiles,
+    protocol: Option<&Path>,
+) -> Result<RefTarget, ExitCode> {
+    let fail = |e: String| {
+        eprintln!("error: {e}");
+        ExitCode::from(1)
+    };
+    let from_registry = |name: &str| -> Result<RefTarget, ExitCode> {
+        let found = registry_for(genomes)?;
+        let registry = upl_ref::Registry::load(&found.path).map_err(|e| fail(e.to_string()))?;
+        let entry = registry.resolve(name).map_err(|e| fail(e.to_string()))?;
+        Ok(RefTarget {
+            entry: entry.clone(),
+            origin: registry.path.display().to_string(),
+            registry: Some(registry.path.clone()),
+        })
+    };
+    if let Some(fasta) = files.fasta {
+        let stem = fasta
+            .file_stem()
+            .map_or("reference".into(), |s| s.to_string_lossy().into_owned());
+        return Ok(RefTarget {
+            entry: upl_ref::Entry {
+                fasta: Some(fasta.to_path_buf()),
+                gtf: files.gtf.map(Path::to_path_buf),
+                index_dir: files.index_dir.map(Path::to_path_buf),
+                ..upl_ref::Entry::new(name.unwrap_or(&stem))
+            },
+            registry: None,
+            origin: "files given with --fasta".into(),
+        });
+    }
+    if let Some(name) = name {
+        return from_registry(name);
+    }
+    let Some(path) = protocol else {
+        eprintln!(
+            "error: expected `reference NAME`, `reference build NAME`, `--fasta FILE`, or \
+             `reference build --protocol FILE`"
+        );
+        return Err(ExitCode::from(2));
+    };
+    let front = FrontArgs::default();
+    let genomes_for_yaml = upl_ref::registry::locate(genomes).map(|l| l.path);
+    let source = load(path, &front, None, genomes_for_yaml.as_deref())?;
+    let Some(checked) = source.protocol() else {
+        report_unusable(&source, &front);
+        return Err(ExitCode::from(1));
+    };
+    let plan = upl_plan::compile(checked, None).map_err(|e| fail(e.to_string()))?;
+    match (&plan.reference, &plan.reference_files) {
+        (Some(name), Some(files)) => Ok(RefTarget {
+            entry: upl_exec::bind::inline_entry(name, files, path.parent()),
+            registry: None,
+            origin: format!("named in {}", path.display()),
+        }),
+        (Some(name), None) => from_registry(name),
+        (None, _) => Err(fail(format!(
+            "{} declares no reference: name one (`reference build NAME`)",
+            path.display()
+        ))),
+    }
+}
+
+/// `reference NAME`: resolves a reference, indexes its FASTA, loads its annotation (parsing it
+/// and writing the cache when there is none) and prints what it holds.
+fn reference(target: &RefTarget, cache_dir: Option<&Path>) -> Result<ExitCode, ExitCode> {
     let fail = |e: upl_ref::RefError| {
         eprintln!("error: {e}");
         ExitCode::from(1)
     };
-    let registry = upl_ref::Registry::load(genomes).map_err(fail)?;
-    let entry = registry.resolve(name).map_err(fail)?;
-    println!("reference {name} ({})", registry.path.display());
+    let entry = &target.entry;
+    println!("reference {} ({})", entry.name, target.origin);
     if !entry.ignored.is_empty() {
         println!("  keys not read: {}", entry.ignored.join(", "));
     }
@@ -515,9 +642,8 @@ fn reference(name: &str, genomes: &Path, cache_dir: Option<&Path>) -> Result<Exi
 
 /// `reference build NAME`: the transcriptome FASTA and the requested indexes, in the layout
 /// of 0.7.0. Complete indexes are left alone; an index of `indexes:` is never built.
-fn reference_build(
-    name: &str,
-    genomes: &Path,
+pub(crate) fn reference_build(
+    target: &RefTarget,
     index: &[String],
     protocol: Option<&Path>,
     threads: usize,
@@ -528,13 +654,12 @@ fn reference_build(
         eprintln!("error: {e}");
         ExitCode::from(1)
     };
-    let registry = upl_ref::Registry::load(genomes).map_err(|e| fail(e.to_string()))?;
-    let entry = registry.resolve(name).map_err(|e| fail(e.to_string()))?;
-    let reference = index::Reference::from_entry(entry).map_err(|e| fail(e.message))?;
+    let name = target.entry.name.as_str();
+    let reference = index::Reference::from_entry(&target.entry).map_err(|e| fail(e.message))?;
     let mut kinds: Vec<Kind> = Vec::new();
     if let Some(path) = protocol {
         let front = FrontArgs::default();
-        let source = load(path, &front, None, Some(genomes))?;
+        let source = load(path, &front, None, target.registry.as_deref())?;
         let Some(checked) = source.protocol() else {
             report_unusable(&source, &front);
             return Ok(ExitCode::from(1));
@@ -585,7 +710,7 @@ fn reference_build(
     let tools = upl_align::tools::Tools::from_env();
     println!(
         "reference {name} ({}): indexes in {}",
-        registry.path.display(),
+        target.origin,
         reference.root().display()
     );
     for kind in kinds {
@@ -641,14 +766,10 @@ struct RunArgs<'a> {
 
 fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
     let (json, no_opt) = (args.json, args.no_opt);
-    // `uprobe run` takes -g; without it, the genomes.yaml of the current directory (where
-    // `uprobe genome` writes it) serves a protocol that needs a reference.
-    let local = PathBuf::from("genomes.yaml");
-    let genomes: Option<&Path> = match args.genomes {
-        Some(g) => Some(g),
-        None if local.is_file() => Some(local.as_path()),
-        None => None,
-    };
+    // `uprobe run` takes -g; without it: $UPL_GENOMES, the genomes.yaml of the current
+    // directory (where `uprobe genome` writes it), the user's registry.
+    let located = upl_ref::registry::locate(args.genomes);
+    let genomes: Option<&Path> = located.as_ref().map(|l| l.path.as_path());
     let source = load(path, args.front, args.profile, genomes)?;
     let yaml = source.format == upl_front::Format::Yaml;
     let Some(protocol) = source.protocol() else {
@@ -665,6 +786,11 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
         ExitCode::from(1)
     })?;
     eprint!("{}", source.render(&source.later(&plan.notes)));
+    if let (Some(found), Some(_), None) = (&located, &plan.reference, &plan.reference_files) {
+        // Which registry `reference NAME` is looked up in (also `reference.registry` of the
+        // lock file).
+        eprintln!("{}", found.note());
+    }
     let log = |line: &str| eprintln!("{line}");
     let target_spans = source.target_spans();
     let output: PathBuf = match (args.output, yaml) {
@@ -883,8 +1009,13 @@ fn migrate(
     json: bool,
 ) -> Result<ExitCode, ExitCode> {
     let src = read(protocol)?;
+    // The registry of `run`, when there is one: defaults that depend on the genome entry.
+    let located = upl_ref::registry::locate(genomes);
+    if let Some(found) = &located {
+        eprintln!("{}", found.note());
+    }
     let options = upl_migrate::Options {
-        genomes: genomes.map(read).transpose()?,
+        genomes: located.as_ref().map(|l| read(&l.path)).transpose()?,
         uprobe: false,
     };
     let migration = upl_migrate::migrate(&src, &options);
@@ -985,26 +1116,52 @@ fn main() -> ExitCode {
         Command::Reference {
             name,
             genomes,
+            fasta,
+            gtf,
+            index_dir,
             cache_dir,
             index,
             protocol,
             threads,
             backend,
-        } => match name.as_slice() {
-            [word, name] if word == "build" => reference_build(
-                name,
-                genomes,
-                index,
-                protocol.as_deref(),
-                *threads,
-                upl_align::Backend::parse(backend).expect("clap: one of the three"),
-            ),
-            [name] => reference(name, genomes, cache_dir.as_deref()),
-            _ => {
+        } => {
+            let files = RefFiles {
+                fasta: fasta.as_deref(),
+                gtf: gtf.as_deref(),
+                index_dir: index_dir.as_deref(),
+            };
+            let words: Vec<&str> = name.iter().map(String::as_str).collect();
+            let (build, name) = match words.as_slice() {
+                ["build", name] => (true, Some(*name)),
+                ["build"] => (true, None),
+                [name] => (false, Some(*name)),
+                [] => (false, None),
+                _ => (false, None),
+            };
+            if words.len() == 2 && !build {
                 eprintln!("error: expected `reference NAME` or `reference build NAME`");
                 Err(ExitCode::from(2))
+            } else if !build && name.is_none() && files.fasta.is_none() {
+                eprintln!("error: expected `reference NAME`, or `reference --fasta FILE`");
+                Err(ExitCode::from(2))
+            } else {
+                let given = build.then_some(protocol.as_deref()).flatten();
+                ref_target(name, genomes.as_deref(), &files, given).and_then(|target| {
+                    if build {
+                        reference_build(
+                            &target,
+                            index,
+                            protocol.as_deref(),
+                            *threads,
+                            upl_align::Backend::parse(backend).expect("clap: one of the three"),
+                        )
+                    } else {
+                        reference(&target, cache_dir.as_deref())
+                    }
+                })
             }
-        },
+        }
+        Command::Genome { command } => genome::run(command),
         Command::Migrate {
             protocol,
             output,

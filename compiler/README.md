@@ -38,7 +38,10 @@ uprobe-upl run -p protocol.yaml -g genomes.yaml -o results
   The file name has no time stamp so that a run is reproducible; `--python-names` gives
   `<name>_<YYYYmmdd_HHMMSS>_probes.tsv` as Python does.
 - `-g` (and the `genome:` key) may be left out when every target is a literal sequence and
-  no attribute searches the genome; `-g` also when `genomes.yaml` is in the current directory.
+  no attribute searches the genome. Without `-g` the registry is the file named by
+  `$UPL_GENOMES`, else `./genomes.yaml`, else the user's
+  `$XDG_CONFIG_HOME/uprobe/genomes.yaml` (`~/.config/uprobe/genomes.yaml`); the run says which
+  (`note: reference registry ...`) and the lock file records it (`spec/yaml.md` 4).
 - `--continue-invalid`, `-t/--threads`, `--json` as in `uprobe run`; `--raw` writes
   `results/<name>_raw.tsv`, the candidates before post-processing. Exit codes: 0 probes designed, 1 error, 2 usage, 3 no probes.
 - The run log ends every step with its wall-clock seconds (and the parts of an alignment
@@ -46,6 +49,20 @@ uprobe-upl run -p protocol.yaml -g genomes.yaml -o results
   A large synthetic reference for timing: `tools/gen_perf_ref.py` (writes `.perf/`).
 - A YAML run builds a missing index as `uprobe run` does (a UPL run with `--build-missing`);
   to build ahead: `uprobe-upl reference build NAME -g genomes.yaml --protocol protocol.yaml`.
+
+### Genomes (`uprobe-upl genome`)
+
+```
+uprobe-upl genome fetch -s homo_sapiens -r 116 --index native   # Ensembl FASTA + GTF, verified, registered
+uprobe-upl genome add mylab --fasta genome.fa --gtf genes.gtf     # files already on disk
+uprobe-upl genome list                                            # entries, files, indexes
+```
+
+The commands of `uprobe genome` (same options, entry format and Ensembl / Ensembl Genomes
+sources; downloads resume, are checked against Ensembl's `CHECKSUMS` and decompressed). They
+write the registry found as above, creating the user's registry when there is none. A UPL
+protocol can also name its files for one-off use, `reference mine(fasta: "genome.fa", gtf:
+"genes.gtf")` (warning `W0016`; `spec/upl.md` 5). Differences from Python: `spec/yaml.md` 4a.
 
 ### In-process search (`--backend`)
 

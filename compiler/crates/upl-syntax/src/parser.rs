@@ -654,8 +654,14 @@ impl Parser<'_> {
             Kw::Extern => DeclKind::Extern(self.extern_block()?),
             Kw::Reference => {
                 let name = self.name("a reference name")?;
+                let args = if self.at(&TokenKind::LParen) {
+                    Some(self.args()?)
+                } else {
+                    None
+                };
                 DeclKind::Reference(Reference {
                     name,
+                    args,
                     from: self.froms()?,
                 })
             }

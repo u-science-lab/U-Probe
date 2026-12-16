@@ -395,10 +395,14 @@ impl FlagKind {
     }
 }
 
-/// `"reference" Name [ From ]`.
+/// `"reference" Name [ Args ] [ From ]`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Reference {
     pub name: Name,
+    /// The files of an inline reference, `reference NAME(fasta: "...", gtf: "...")`; `None`
+    /// for a key of the reference registry.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub args: Option<Args>,
     pub from: Vec<From>,
 }
 

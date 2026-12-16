@@ -222,6 +222,15 @@ pub fn lower(p: &Protocol) -> Res<Plan> {
             protocol: p.name.clone(),
             description: p.description.clone(),
             reference: p.reference.as_ref().map(|r| r.name.clone()),
+            reference_files: p
+                .reference
+                .as_ref()
+                .and_then(|r| r.files.as_ref())
+                .map(|f| crate::ir::ReferenceFiles {
+                    fasta: f.fasta.clone(),
+                    gtf: f.gtf.clone(),
+                    index_dir: f.index_dir.clone(),
+                }),
             passes: Vec::new(),
             params: Vec::new(),
             targets,

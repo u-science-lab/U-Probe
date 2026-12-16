@@ -391,7 +391,12 @@ fn decl_doc(kind: &DeclKind) -> Doc {
                 &d.dangling,
             ));
         }
-        DeclKind::Reference(d) => out.push(text(format!("reference {}", name(&d.name)))),
+        DeclKind::Reference(d) => {
+            out.push(text(format!("reference {}", name(&d.name))));
+            if let Some(args) = &d.args {
+                out.push(args_doc(args));
+            }
+        }
         DeclKind::Targets(d) => {
             let entries = d.targets.iter().map(target_doc).collect();
             out.extend(block(text("targets"), entries, &d.dangling));

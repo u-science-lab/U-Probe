@@ -21,3 +21,10 @@ upl-align = { path = "../upl-align" }
 upl-front = { path = "../upl-front" }
 clap.workspace = true
 serde_json.workspace = true
+# `genome fetch`: HTTPS with rustls and the `ring` provider (no OpenSSL, no aws-lc).
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+flate2 = "1"
+
+[dev-dependencies]
+flate2 = "1"

@@ -136,6 +136,7 @@ codes! {
     SHARED_ROW = "W0013", "table row with an emitted sequence bound by several targets";
     UNUSED_ROW = "W0014", "table row that no target binds";
     VACUOUS_REQUIREMENT = "W0015", "requirement that every value of the measurement satisfies";
+    INLINE_REFERENCE = "W0016", "inline reference: the protocol names its reference files";
 }
 
 /// Binding an `extern` block to an installed plugin (`uprobe-upl plugin check`, later `run`).

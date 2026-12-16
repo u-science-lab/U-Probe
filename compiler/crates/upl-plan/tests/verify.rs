@@ -32,6 +32,7 @@ fn hand_built() -> Plan {
         protocol: "hand".into(),
         description: None,
         reference: Some("hg38".into()),
+        reference_files: None,
         passes: Vec::new(),
         params: Vec::new(),
         targets: vec![Target {

@@ -1,6 +1,7 @@
 exit 1
 --- stdout
 --- stderr
+note: reference registry <refs>/genomes.yaml (given with --genomes)
 error[E0601]: genome: genome `hg99` is not in the genome configuration <refs>/genomes.yaml (it has: synth, toy, optimizer)
   --> missing_genome.yaml:2:1
    |
