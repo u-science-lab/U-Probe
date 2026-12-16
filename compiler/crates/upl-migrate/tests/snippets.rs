@@ -841,7 +841,16 @@ fn meta_is_carried_to_comments_and_provenance() {
             "// - something else: nowhere",
         ],
     );
-    assert!(!upl(&m).contains("never copied"));
+    // A quote is in no `from`; the `meta` block holds it, like everything else.
+    assert_eq!(upl(&m).matches("never copied").count(), 1);
+    assert_has(
+        &m,
+        &[
+            "//       quote: never copied",
+            "//   limitations: [none]",
+            "//   technology: Test FISH",
+        ],
+    );
     assert!(has(&m, "M0035") && m.exact, "{}", m.render("t"));
 }
 

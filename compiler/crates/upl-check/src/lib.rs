@@ -25,6 +25,7 @@ mod expr;
 mod externs;
 pub mod hir;
 pub mod import;
+mod lints;
 pub mod relax;
 pub mod util;
 

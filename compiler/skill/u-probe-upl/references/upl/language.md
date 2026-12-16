@@ -7,7 +7,8 @@ codes in `references/upl/diagnostics.md`. Every snippet here passes `uprobe-upl 
 ## Lexical rules
 
 - A file is a list of declarations in any order. Line breaks and indentation mean nothing;
-  `uprobe-upl fmt --write protocol.upl` rewrites the file in canonical form (comments are kept).
+  `uprobe-upl fmt --write protocol.upl` rewrites the file in canonical form (comments are kept,
+  and so is an empty line in front of a comment).
 - `//` starts a comment. Outside string literals only ASCII is allowed, comments included (`E0004`).
 - Names: `[A-Za-z_][A-Za-z0-9_]*`, case-sensitive, not a keyword. Things named by the outside world
   (genes, table rows, the reference) may be a quoted string: `gene "HLA-A"`, `gene "Nkx2-1"`.
@@ -81,9 +82,12 @@ emit probe
   numbers in that unit), or a list `seq[4]` of exactly four cells. Every row lists one cell per
   column, in order.
 - A table is always bound explicitly: `with TABLE ROW` on the target, one row per table per target.
-  Several targets may bind the same row (shared amplifier); a table that an expression reads must
-  be bound by every target (`E0407`). The checker does not warn when two targets share a row: for
-  per-gene barcodes, make sure each target names its own row.
+  A table that an expression reads must be bound by every target (`E0407`). Several targets may
+  bind the same row; when that row gives a `seq` column to an emitted oligo, `check` warns
+  (`W0013`: the targets get the same sequence, a slip for per-gene barcodes). Where the sharing is
+  meant (one amplifier for several genes), say so in the declaration:
+  `table amp(init: seq) shared { B1 = [...] }`. Rows shared only for number columns are not
+  reported. A row that no target binds is `W0014` (delete it or bind it).
 - `TABLE.column` reads the cell of the row the current target binds.
 - Number columns are per-target parameters, allowed as a slice position, as an argument of a select
   step, on the right-hand side of a comparison in `require` (bounds of `in` included), as the
@@ -104,9 +108,12 @@ transcripts, absent = count | ignore, min_fraction_of_target?: x)`: the expressi
 sample (TSV, CSV, GCT; may be `.gz`). `ids` and `value` are column names of the file and must be
 written (salmon `quant.sf`: `ids: ["Name"], value: "TPM", level: transcripts`; exactly one id
 column for `transcripts`); `min_value` is required. A sample has an effect only on the
-`mapped_genes` measurements that name it in `expression:` (`W0004` when none does). `check` does not
-open the file: a missing file or column is reported by `run` (`E0754`). A relative `file:` is
-relative to the directory of the protocol.
+`mapped_genes` measurements that name it in `expression:` (`W0004` when none does). A relative
+`file:` is relative to the directory of the protocol. `check` (and every other command) opens
+the file of a `.upl` protocol: a missing file is `E0518`, a missing `ids`/`value` column or a
+non-numeric value column `E0519`, both at the `file:` argument. Whether the identifiers are those
+of the annotation is known only at `run` (`E0754`), as is everything about the table of a YAML
+protocol.
 
 ### site
 
@@ -162,11 +169,21 @@ phosphorothioate(after: n)])` with `M` = `phosphate`, `hydroxyl` or `fluorophore
   conjunction, before `select`. `COND`: comparisons `<`, `<=`, `>`, `>=`, `==` between a
   measurement and a value of the same type, `m in a .. b`, a `bool` measurement, combined with
   `not`, `and`, `or` and parentheses. A candidate whose measurement is undefined fails.
+- `check` compares constant bounds with the range of the measurement: `gc`/`base_fraction` are
+  fractions 0 .. 1, counts (`mapped_genes`, `kmer_count`, `max_homopolymer`, `max_window_count`,
+  `mapped_sites`), `fold` and `spread` are 0 or more, a `length` is at least 1 nt, a `tm` lies
+  between -100 C and 200 C. A bound no value can satisfy is `E0219` (`require gc in 40 .. 60`:
+  write `40 % .. 60 %` or `0.40 .. 0.60`); one every value satisfies is `W0015`
+  (`genes >= 0`, `gc <= 60`).
 - `select { ... }` runs its steps top to bottom, each per target unless stated. Without `select`
   every candidate that passes is emitted (remove a `relax` declaration with it: its `spacing`
   level has nothing to replace, `E0523`).
 - `summary(columns = every numeric measurement, stats = [count, mean, std, min, max], report =
   none, embed_raw = false)`; `stats` may also hold `median q25 q75 range`; `report: rna | dna`.
+- A sort key is `m ascending` or `m descending`, `m` a numeric measurement: the arguments of
+  `order`, the items of `rank:` (`pool_limit`) and `by:` of `take_best`, which takes one key or a
+  list (`take_best(24, by: genes ascending)`, `take_best(24, by: [genes ascending, tm descending])`):
+  the 24 best units per target, ties to the 5'-most, kept units in the order they had.
 
 ### relax
 
@@ -204,7 +221,8 @@ emit probe
   `spacing(gap)`. Bounds are literals and may only loosen (`E0524`); what is replaced is found by
   the measurement and the form, so a bound that is part of `a and b` cannot be relaxed: write two
   `require` declarations (`E0523`).
-- `select` may then hold only `spacing`, `take_evenly`, `order`, `isoform_coverage` (`E0527`).
+- `select` may then hold only `spacing`, `take_evenly`, `take_best`, `order`, `isoform_coverage`
+  (`E0527`). `take_best` in a level keeps the earlier units and fills with the best new ones.
 - Output: column `relaxed` (0 = as written), `summary.json` -> `relax`.
 
 ### import
@@ -273,6 +291,6 @@ emit probe
 
 Deliberately without a default: `conditions` `temperature`, `sodium`, `probe`; `mapped_genes`
 `method`, `strand` and (with `end_to_end`) `mismatches`; the gap of `spacing`; `sample` `ids`,
-`value`, `min_value`; `cross_hybridization` `oligos`; `take_uniform` `seed`. A default never
+`value`, `min_value`; `cross_hybridization` `oligos`; `take_uniform` `seed`; `take_best` `by`. A default never
 depends on the machine, the reference or another argument; `uprobe-upl fmt --explicit` writes them
 all into the file.

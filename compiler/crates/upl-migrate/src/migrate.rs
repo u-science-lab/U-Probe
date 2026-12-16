@@ -194,6 +194,8 @@ pub(crate) struct Mig<'a> {
     pub sample: Option<String>,
     // Output, in canonical order.
     pub header: Vec<String>,
+    /// The `meta` block in full, as indented comment lines after the header.
+    pub meta_block: Vec<String>,
     pub protocol: String,
     pub reference: Decl,
     pub target_decls: Vec<Decl>,
@@ -1998,6 +2000,7 @@ pub fn migrate(yaml_text: &str, options: &Options) -> Migration {
         columns: HashMap::new(),
         sample: None,
         header: Vec::new(),
+        meta_block: Vec::new(),
         protocol: String::new(),
         reference: Decl::default(),
         target_decls: Vec::new(),

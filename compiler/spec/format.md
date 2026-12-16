@@ -34,7 +34,9 @@ and every `from` clause. A file with a syntax error is not formatted.
   plugin reports and `plugin describe` prints.
 - A call of a plugin function is `plugin.name(...)`, without spaces around `.`.
 - `targets`, `table` and `select` print one entry per line inside `{` ... `}`, without empty
-  lines between entries; an empty `select` is `select {}`.
+  lines between entries, except in front of a comment (Comments, rule 5); an empty `select`
+  is `select {}`. The word `shared` of a table stays between the column list and the brace:
+  `table amp(init: seq) shared {`.
 
 ## Line breaking
 
@@ -84,7 +86,18 @@ a table row, an argument or a select step.
    front of `)` or `]`, inside a list or map) is **hoisted**: it becomes the last leading
    comment of the innermost item around it.
 
+5. An empty line in front of a comment that has a line of its own is kept (several collapse
+   into one), also inside `targets`, `table`, `select`, `extern`, `relax` and a call printed
+   one argument per line: it is what separates the comment from the entry above, to which it
+   does not belong. Two exceptions: none is printed directly after an opening bracket, and a
+   hoisted comment (rule 4) loses the empty lines around it. An empty line between two
+   entries that have no comment is still removed.
+
 A call that holds a comment is always printed one argument per line.
+
+`crates/upl-syntax/tests/fmt_idempotent.rs` formats every `.upl` file under `compiler/` and
+checks idempotence, that every comment survives in order (as a set when declarations are
+re-sorted), and rule 5.
 
 `relax when count < N {` is one line; every `level {` and every entry of a level has a line of
 its own, indented like the steps of `select`; comments attach to levels and entries.

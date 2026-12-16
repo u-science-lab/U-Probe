@@ -732,8 +732,19 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
     };
 
     // 1. The reference.
+    // At the `reference` declaration; without one, at the first target that needs it.
+    let reference_span = if plan.spans.reference == Span::default() {
+        genes
+            .iter()
+            .chain(&regions)
+            .min()
+            .map(|t| b.span(*t))
+            .unwrap_or_default()
+    } else {
+        plan.spans.reference
+    };
     let fatal = |code: &'static str, message: String| {
-        Failure::Fatal(vec![Diagnostic::error(code, Span::default(), message)])
+        Failure::Fatal(vec![Diagnostic::error(code, reference_span, message)])
     };
     let Some(name) = plan.reference.as_deref() else {
         return Err(fatal(
@@ -806,7 +817,7 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
     if !unknown.is_empty() {
         b.bound.notes.push(Diagnostic::warning(
             NOTE_IGNORED_KEYS,
-            Span::default(),
+            reference_span,
             format!(
                 "reference `{name}`: the registry key(s) {} are not read (read: `fasta`, `gtf`, \
                  `index_dir`, `indexes`; `align_index` and `jellyfish` are accepted and have no \
@@ -974,7 +985,7 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
                     Err(e) => {
                         let d = Diagnostic::error(
                             MASK_FILE,
-                            Span::default(),
+                            plan.spans.column("site"),
                             format!("the mask cannot be read: {}", e.message),
                         );
                         return Err(stopped("extract_target_regions", vec![d], b.bound));
@@ -1152,7 +1163,7 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
                     if let Some(message) = problem {
                         problems.push(Diagnostic::error(
                             TRANSCRIPT_SELECTION,
-                            Span::default(),
+                            plan.spans.column("site"),
                             message,
                         ));
                     }

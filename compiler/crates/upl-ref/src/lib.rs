@@ -201,3 +201,121 @@ pub(crate) fn open_text(path: &Path) -> Result<Box<dyn std::io::BufRead>, RefErr
         Ok(Box::new(std::io::BufReader::with_capacity(1 << 16, file)))
     }
 }
+
+/// What is wrong with the expression table of a `sample`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TableFault {
+    /// There is no such file.
+    Missing(String),
+    /// The file cannot be read, lacks a named column, or its value column is not numeric.
+    Format(String),
+}
+
+impl TableFault {
+    pub fn message(&self) -> &str {
+        match self {
+            TableFault::Missing(m) | TableFault::Format(m) => m,
+        }
+    }
+}
+
+/// The rows of the expression table of a `sample`, with the positions of its named columns.
+#[derive(Debug)]
+pub struct ExpressionRows {
+    pub header: Vec<String>,
+    /// The non-empty lines after the header, split into cells.
+    pub rows: Vec<Vec<String>>,
+    /// The positions of the `ids` columns, in the order given.
+    pub id_columns: Vec<usize>,
+    /// The position of the `value` column.
+    pub value_at: usize,
+}
+
+impl ExpressionRows {
+    /// The value of a row; `None` for an empty cell.
+    pub fn number(&self, row: &[String]) -> Option<f64> {
+        row.get(self.value_at)
+            .filter(|c| !c.is_empty())
+            .and_then(|c| c.trim().parse::<f64>().ok())
+            .filter(|v| !v.is_nan())
+    }
+}
+
+/// Reads the expression table of a `sample` (0.7.0 `gene_expression.read_table`): TSV, or CSV
+/// when the name contains `.csv`; gzip by name; a GCT file starts with a version and a size
+/// line, other tables may start with `#` lines; cells may be double-quoted. The `ids` and
+/// `value` columns must be in the header, and the value column must hold numbers (at least
+/// one; empty cells are skipped). `shown` is the path as written in the protocol, for
+/// messages. Used by `check` (`E0518`, `E0519`) and by the executor (`E0754`), so that both
+/// accept the same files.
+pub fn read_expression_table(
+    path: &Path,
+    shown: &str,
+    ids: &[String],
+    value_column: &str,
+) -> Result<ExpressionRows, TableFault> {
+    let name = path
+        .file_name()
+        .map_or(String::new(), |n| n.to_string_lossy().to_lowercase());
+    let content = read_table_text(path).map_err(|e| {
+        let message = format!("sample file {}", e.message);
+        if path.exists() {
+            TableFault::Format(message)
+        } else {
+            TableFault::Missing(message)
+        }
+    })?;
+    let mut lines = content.lines().peekable();
+    if lines.peek().is_some_and(|l| l.starts_with("#1.")) {
+        lines.next();
+        lines.next();
+    } else {
+        while lines.peek().is_some_and(|l| l.starts_with('#')) {
+            lines.next();
+        }
+    }
+    let sep = if name.contains(".csv") { ',' } else { '\t' };
+    let unquote = |c: &str| {
+        let c = c.trim_end_matches('\r');
+        if c.len() >= 2 && c.starts_with('"') && c.ends_with('"') {
+            c[1..c.len() - 1].to_string()
+        } else {
+            c.to_string()
+        }
+    };
+    let header: Vec<String> = lines.next().unwrap_or("").split(sep).map(unquote).collect();
+    let column = |wanted: &str, option: &str| {
+        header.iter().position(|h| h == wanted).ok_or_else(|| {
+            TableFault::Format(format!(
+                "sample file {shown}: {option} `{wanted}` is not a column; columns: {}",
+                header.join(", ")
+            ))
+        })
+    };
+    let id_columns = ids
+        .iter()
+        .map(|c| column(c, "ids"))
+        .collect::<Result<Vec<usize>, TableFault>>()?;
+    let value_at = column(value_column, "value")?;
+    let rows: Vec<Vec<String>> = lines
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| l.split(sep).map(unquote).collect())
+        .collect();
+    let table = ExpressionRows {
+        header,
+        rows,
+        id_columns,
+        value_at,
+    };
+    let mut present = table
+        .rows
+        .iter()
+        .filter(|r| r.get(value_at).is_some_and(|c| !c.is_empty()))
+        .peekable();
+    if present.peek().is_none() || present.any(|r| table.number(r).is_none()) {
+        return Err(TableFault::Format(format!(
+            "sample file {shown}: the value column `{value_column}` is not numeric"
+        )));
+    }
+    Ok(table)
+}

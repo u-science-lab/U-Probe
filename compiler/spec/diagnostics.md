@@ -24,6 +24,7 @@ every span carries `start`, `end` and the line and column of both ends (`from`, 
 | `E0001`-`E0009` | lexical | `upl-syntax` |
 | `E0010`-`E0029` | syntax | `upl-syntax` |
 | `E0030`-`E0039` | file structure (`upl.md` section 2, rule 6) | `upl-syntax` |
+| `E0041`-`E0045` | YAML habits in a UPL file (below) | `upl-syntax` |
 | `E0040`-`E0099` | reserved for the syntax layer | |
 | `E0100`-`E0199` | duplicates, cycles, emit/modify rules (`upl.md` 13, checks 3-5) | `upl-check` |
 | `E0200`-`E0299` | types and units (checks 6-10) | `upl-check` |
@@ -38,6 +39,7 @@ every span carries `start`, `end` and the line and column of both ends (`from`, 
 | `W0001`-`W0099` | warnings | `upl-check` |
 | `W0100`-`W0199` | notes of the plan passes (`plan.md`) | `upl-plan` |
 | `E0520`-`E0527`, `W0012`, `W0104` | `relax` (`upl.md` 16) | `upl-check`, `upl-plan` |
+| `E0518`, `E0519` | sample files (`upl.md` 13, check 35): need the directory of the protocol file | `upl-front` (constants in `upl-check`) |
 | `E0760`-`E0769`, `W0760`-`W0769` | lock verification (`lock.md`) | `uprobe-upl run --locked`, `lock` |
 | `E0770`-`E0779`, `W0770`-`W0779` | plugin result cache (`extern.md` 7) | `upl-exec`, `uprobe-upl cache` |
 | `E0800`-`E0819`, `W0800`-`W0809` | `import` and libraries; the table of codes is in `import.md` 6 | `upl-check`, `upl-front` |
@@ -59,7 +61,7 @@ every span carries `start`, `end` and the line and column of both ends (`from`, 
 |---|---|---|---|
 | `E0010` | Expected a different token (`=`, `(`, `{`, `:`, a string after `from`, an identifier, ...). | the token found | insert `= `; `==` for `=` in a condition |
 | `E0011` | The file does not start with `protocol NAME`. | the first token | |
-| `E0012` | Expected a declaration: text that no declaration claims. | the token found | |
+| `E0012` | Expected a declaration: text that no declaration claims. (A `key:` or a `-` there is a YAML habit: `E0041`, `E0042`, `E0044`.) | the token found | |
 | `E0013` | Keyword used as a name (declaration, table, column, argument or emitted name, name after `.`). | the keyword | |
 | `E0014` | Unclosed or mismatched `(`, `[` or `{`: the list or block is followed by a declaration, the end of the file or another closing bracket. Label: the opening bracket. | the token found | |
 | `E0015` | Expected an expression or value (also: a keyword used as an enumeration word). | the token found | |
@@ -73,6 +75,26 @@ every span carries `start`, `end` and the line and column of both ends (`from`, 
 | `E0023` | Invalid table cell: not a string, a number or a `[...]` list of cells; or an empty row or list cell. | the cell | |
 | `E0024` | `protocol` repeated or not first. | the keyword | |
 | `E0025` | Unknown type in an `extern` signature; the types are `seq`, `int`, `float`, `bool`, a unit, `conditions`, `measure` and a word set `a \| b` of two or more words. | the type | |
+
+## YAML habits
+
+What someone who knows the YAML protocol format writes in a `.upl` file. Each habit has a
+code of its own instead of `E0012` / `E0010` / `E0001`, because the message is not "expected
+X" but the UPL spelling of what was meant; every message shows that spelling. Tests:
+`crates/upl-syntax/tests/yamlisms.rs`; code: `crates/upl-syntax/src/yamlism.rs` (and the lexer
+for `#`).
+
+| Code | Meaning | Span | Fix | Recovery |
+|---|---|---|---|---|
+| `E0041` | `key: value` where a declaration is expected. (a) A declaration keyword with a colon (`reference: hg38`, `emit: o`, `select: { ... }`, `site: windows(...)`): the message shows the declaration's form, with the name that was written when there is one (`reference hg38`). (b) `targets:` followed by `- NAME` lines: the message shows `targets { gene A gene B }`. (c) A top-level key of a YAML protocol, with its UPL counterpart from `yaml-mapping.md`: `name` -> `protocol NAME`, `description`, `genome` -> `reference NAME`, `extracts` / `target_region` -> `site = windows(...)`, `encoding` -> `table`, `probes` -> `part` / `oligo` / `emit`, `attributes` -> `measure`, `post_process` / `filters` -> `require` / `select`, `hybridization` -> `conditions`, `gene_expression` -> `sample`, `meta` -> comments and `from`. (d) Any other `word:`: the forms of the declarations. | (a), (b): the colon; (c), (d): the key | (a): delete the colon (`site`: replace it with ` =`) | (a): the declaration is parsed as if the colon were not there. (b): the names are kept as `gene` targets, so no `E0030` follows. (c), (d): the value is skipped, up to the next declaration or the next token in the first column (the next key; `-` lines belong to the value). A YAML protocol saved as `.upl` gives one `E0041` per section. |
+| `E0042` | `- item`, a YAML list line. Where a declaration is expected: the message shows the list `[a, b]` and the forms of a target. Inside `targets { }`, before a name: the message shows `gene NAME`. | the `-` | in `targets { }`: replace `-` with `gene` | Top level: the list is skipped (all its lines, one diagnostic). In `targets { }`: the entry is read as `gene NAME`. |
+| `E0043` | `#` comment. Comments start with `//`. (Lexical; outside a string.) | the `#` | replace with `//` | The rest of the line is skipped, like the comment it was meant to be. |
+| `E0044` | Quoted key. Where a declaration is expected (`"genome": "hg38"`): as `E0041` (c), (d). As an argument name (`conditions hyb("temperature": 37 C)`): the message shows `temperature: ...`. (In a map, `{"HLA-A": 3}`, a string is a legal key.) | the string | argument: the bare name | Top level: as `E0041` (c). Argument: read as the named argument. A string that is no identifier ends the declaration. |
+| `E0045` | YAML boolean. (a) `True`, `False`, `TRUE`, `FALSE`, `yes`, `no`, `Yes`, `No`, `YES`, `NO` as the whole value of a named argument: UPL writes `true` / `false`. (b) `step: true` / `step: false` in `select { }`, where a step is expected: a step runs when it is written, as a call (`remove_overlap(...)`), and is left out to switch it off. | the boolean | (a): `true` / `false` | (a): parsing goes on. (b): the three tokens are skipped; the other steps are kept. |
+
+Without a diagnostic of their own: the first token of a file that starts with a YAML key
+gets `E0041` (or `E0044`) and no `E0011`, since the message for `name:` already names the
+header. A string followed by `:` after `protocol NAME` is a quoted key, not the description.
 
 ## File structure
 
@@ -88,7 +110,8 @@ Reported by `check_structure` on a file without syntax errors (`uprobe-upl parse
 
 After a syntax error the parser drops the current declaration and resumes at the next token
 that starts one (`site` only when `=` follows; a keyword followed by `:` never does), so one run
-reports one error per broken declaration. Inside `targets { }` and `table { }` it resumes at the
+reports one error per broken declaration. (Where a declaration is expected, a keyword followed
+by `:` is the YAML habit `E0041`, which has its own recovery: "YAML habits".) Inside `targets { }` and `table { }` it resumes at the
 next target or row, inside `select { }` at the closing brace. `E0016`, `E0017` and `E0018` do
 not drop anything. The tree returned with errors holds every declaration that parsed.
 
@@ -153,6 +176,7 @@ sense sequence; a concentration that is plausible in exactly one other unit.
 | `E0216` | number that cannot be used | a list column holds at least one element |  |
 | `E0217` | invalid `bases` string | `bases` is a string of distinct bases from `ACGT`, found "AX" |  |
 | `E0218` | malformed region | region `chr1:500-100`: start 500 and end 100 must satisfy 1 <= start <= end |  |
+| `E0219` | requirement that no value of the measurement can satisfy (check 34; ranges in `upl.md` 10). Span: the comparison | no candidate can pass `gc_left in 40 .. 60`: `gc_left` is a fraction between 0 and 1; a percentage is written with its unit or as a fraction: `40 %` or `0.4`, `60 %` or `0.6` instead of `40`, `60` | `40 % .. 60 %` or `0.40 .. 0.60` |
 
 `E0200` also covers a value of the wrong form (a list, range, map, sort key or part
 specification where another form is expected), `[i]` on a sequence and a slice of a list.
@@ -211,12 +235,14 @@ of zero elements.
 | `E0509` | `isoform_coverage` is not the last step | `isoform_coverage` evaluates the final selection and must be the last step |  |
 | `E0510` | invalid base pattern | invalid base pattern: `[` is not a base code (base patterns are not regular expressions) |  |
 | `E0511` | pattern repeat bounds reversed | invalid base pattern: the repeat bounds are reversed |  |
-| `E0512` | select step without the arguments it needs | `take_evenly` needs a count, `per_target`, or both |  |
+| `E0512` | select step without the arguments it needs | `take_evenly` needs a count, `per_target`, or both; `by` of `take_best` needs at least one sort key |  |
 | `E0513` | sample ids do not fit the level | `level: transcripts` needs exactly one id column, found 2 |  |
 | `E0514` | `spread` of fewer than two measurements or of different types | `spread` needs two or more measurements |  |
 | `E0515` | `start`/`end` of something that is not the site or a site part | `start` gives a position on the target: its argument must be `site` or a site part |  |
 | `E0516` | `index` used outside `part` and `oligo` | `index` is the number of the unit after selection; it may be used only in a `part` or `oligo` |  |
 | `E0517` | no `reference` although the protocol reads the reference (check 31). Primary span: the protocol name; one label per thing that reads the reference (a `gene` or `region` target, a source other than `literal()`, `mapped_genes`, `mapped_sites`, `kmer_count`, `avoid_clusters`, `isoform_coverage`) | the protocol has no `reference` declaration, but the `gene` target `GAPDH` is looked up in the annotation of the reference; add `reference NAME` (a key of the reference registry) | add `reference NAME` |
+| `E0518` | sample file not found (check 35; reported by `upl-front` when a UPL file is read from disk, by every command). Span: the `file:` argument | sample `hela`: there is no file data/quant.tsv (a relative path is relative to the directory of the protocol file) | correct the path, or put the table there |
+| `E0519` | sample file without the named columns or with a non-numeric value column (check 35, as `E0518`; the reader is the one of `run`). Span: the `file:` argument | sample `hela`: sample file quant.tsv: ids `gene` is not a column; columns: gene_id, TPM | name columns of the header in `ids:` and `value:`; a comma-separated table needs `.csv` in its name |
 | `E0520` | `relax` without levels, with an empty level or with too many | `relax` has more than 8 levels | give 1 to 8 non-empty levels |
 | `E0521` | threshold of `relax` is not a count | the count of `relax when count < N` must be at least 1 | a whole number >= 1, or an `int` table column bound by every target |
 | `E0522` | requirement of a level is not a simple bound on a measurement | a requirement in a level is `MEASUREMENT <op> VALUE` with `<`, `<=`, `>` or `>=`, or `MEASUREMENT in LOW .. HIGH` | no `and`/`or`/`not`/`==` in a level; also reported when the protocol with the level applied does not check |
@@ -224,7 +250,7 @@ of zero elements.
 | `E0524` | level tightens instead of loosening | a level may only loosen: this is stricter than `require gc_left in 0.4 .. 0.6` | compare with the bound in force (the protocol's or an earlier level's) |
 | `E0525` | loosening cannot be proven | cannot prove that this is looser than `require genes <= 1`: both bounds must be literals | bounds read from a table column cannot be relaxed in this version |
 | `E0526` | select step that a level cannot relax | only the select step `spacing` can be relaxed | only the gap of `spacing` changes; `prefer` stays as in `select` |
-| `E0527` | `relax` with a select step that cannot keep earlier units | `relax` cannot be combined with the select step `take_uniform` in this version (supported: `spacing`, `take_evenly`, `order`, `isoform_coverage`) | label: the step |
+| `E0527` | `relax` with a select step that cannot keep earlier units | `relax` cannot be combined with the select step `take_uniform` in this version (supported: `spacing`, `take_evenly`, `take_best`, `order`, `isoform_coverage`) | label: the step |
 
 ### Plugins (`E0700`-`E0719`)
 
@@ -267,7 +293,7 @@ Warnings do not fail `check` (exit code 0) and do not prevent `explain`.
 | `W0002` | part that nothing reads | part `extra` is read by no oligo, part or measurement |  |
 | `W0003` | table that nothing reads | no expression reads table `t2` |  |
 | `W0004` | sample that no measurement names | sample `hela` has no effect: no `mapped_genes` names it in `expression:` |  |
-| `W0005` | lower-is-better measurement sorted descending | `genes` is a `mapped_genes` measurement, where lower is better; `descending` puts the worst first |  |
+| `W0005` | lower-is-better measurement sorted descending (a key of `order`, a `by` key of `take_best`) | `genes` is a `mapped_genes` measurement, where lower is better; `descending` puts the worst first |  |
 | `W0006` | `pool_limit` on a measurement already required to be at most 1 | a `require` already keeps `genes` at 1 or below, so no unit has an off-target gene and `pool_limit` has no effect |  |
 | `W0007` | `method: local` on a sequence shorter than 22 nt | `method: local` never aligns a sequence of at most 20 nt (below 22 nt); use `end_to_end` |  |
 | `W0008` | `strand: both` or `antisense` on a sense sequence | `strand: both` on a sense sequence counts sites that a probe for it cannot bind | `sense` |
@@ -275,6 +301,9 @@ Warnings do not fail `check` (exit code 0) and do not prevent `explain`.
 | `W0010` | plugin declared but never called | plugin `lab` is declared but none of its functions is called; the declaration still has to match the installed plugin |  |
 | `W0011` | difference of attributes of different kinds (YAML protocols) | `tm_left` is a temperature and `gc_left` a float: their difference subtracts quantities of different kinds and units | YAML input with the `uprobe` profile only (U-Probe computes it and warns); in UPL the same `spread` is `E0514` |
 | `W0012` | level of `relax` that changes nothing | level 2 changes nothing | every requirement and step of the level equals the one in force | remove the level or loosen a bound |
+| `W0013` | table row with an emitted sequence bound by several targets (check 33). Span: the second binding; label: the first | targets `MIR21` and `LET7A` bind the same row `MIR21` of table `readout`: their emitted oligos carry the same sequence from column `site30`; give each target its own row, or declare the table `shared` (`table readout(...) shared { ... }`) if this is intended | one row per target, or `shared` after the column list |
+| `W0014` | table row that no target binds (check 33); not for a table that no target binds or nothing reads, nor for imported rows. Span: the row name | no target binds row `B2` of table `amp` (`with amp B2` on a target); remove the row or bind it |  |
+| `W0015` | requirement that every value of the measurement satisfies, or an `in` with one bound outside the range (check 34) | `genes >= 0` holds for every candidate: `genes` is a count, 0 or more | remove the requirement, or write the percentage with `%` |
 
 `W0001` is not reported for a numeric measurement when `summary` or its `columns:` is left
 out: the default `columns` lists it. A `conditions` declaration that no measurement names is
@@ -310,14 +339,14 @@ targets are skipped and listed in `inputs.invalid_targets` and the warning `inva
 
 | Code | Meaning | Example message | Primary span |
 |---|---|---|---|
-| `E0600` | no reference registry, or it cannot be read | `reference hg38` needs the reference registry: pass `--genomes FILE` | - |
-| `E0601` | the reference is not in the registry, or its entry lacks `fasta` / `gtf` | reference `hg19` is not in the registry genomes.yaml (it has: hg38, mm39) | - |
-| `E0602` | a reference file is missing, unreadable or malformed; a gzip FASTA, or a bgzip FASTA without fresh `.fai` and `.gzi` indexes (those of `samtools faidx`), is rejected | genome.fa.gz: a bgzip-compressed FASTA needs its indexes `.fai` and `.gzi`, and genome.fa.gz.gzi does not exist; run `samtools faidx genome.fa.gz` | - |
+| `E0600` | no reference registry, or it cannot be read | `reference hg38` needs the reference registry: pass `--genomes FILE` | the `reference` declaration (YAML: the `genome` key); without one, the first target that needs the reference |
+| `E0601` | the reference is not in the registry, or its entry lacks `fasta` / `gtf` | reference `hg19` is not in the registry genomes.yaml (it has: hg38, mm39) | the `reference` declaration (YAML: `genome`) |
+| `E0602` | a reference file is missing, unreadable or malformed; a gzip FASTA, or a bgzip FASTA without fresh `.fai` and `.gzi` indexes (those of `samtools faidx`), is rejected | genome.fa.gz: a bgzip-compressed FASTA needs its indexes `.fai` and `.gzi`, and genome.fa.gz.gzi does not exist; run `samtools faidx genome.fa.gz` | the `reference` declaration (YAML: `genome`); the target when a target's sequence cannot be read |
 | `E0603` | a `gene` target is not a gene name of the annotation; close names are suggested (a case-only difference first, then edit distance up to a third of the length) | gene `Gapdh` is not in the annotation of reference `hg38` (targets are matched against the GTF `gene_name`, case-sensitively); did you mean `GAPDH`? | the target |
 | `E0604` | a `region` names a sequence the FASTA does not have, or starts or ends past it (never clipped); a gene lies on a sequence the FASTA does not have, or its features end past it | region `chr1:90001-120000` ends at 120000, after the end of `chr1` (100000 bases) | the target |
-| `E0605` | `transcripts:` does not fit: no transcript with the tag, a listed id that is unknown, ambiguous without its version or of a gene that is not a target, a target without a listed transcript | no transcript of `LNC1` is tagged `Ensembl_canonical` in the annotation; list its transcript ids or use `transcripts: all` | the target, when one is concerned |
-| `E0606` | the `mask` file is missing or malformed | the mask cannot be read: mask.bed: line 3: expected a BED line `chrom start end` | - |
-| `W0600` | unknown keys of the registry entry (`source`, ...). `fasta`, `gtf`, `index_dir` and `indexes` are read; `align_index` and `jellyfish` are accepted without a note and have no effect (a run uses the indexes that exist, `reference build` builds them) | reference `hg38`: the registry key(s) `source` are not read (read: `fasta`, `gtf`, `index_dir`, `indexes`; ...) | - |
+| `E0605` | `transcripts:` does not fit: no transcript with the tag, a listed id that is unknown, ambiguous without its version or of a gene that is not a target, a target without a listed transcript | no transcript of `LNC1` is tagged `Ensembl_canonical` in the annotation; list its transcript ids or use `transcripts: all` | the target, when one is concerned; else the site declaration (`transcripts:` is written there) |
+| `E0606` | the `mask` file is missing or malformed | the mask cannot be read: mask.bed: line 3: expected a BED line `chrom start end` | the site declaration (`mask:` is written there) |
+| `W0600` | unknown keys of the registry entry (`source`, ...). `fasta`, `gtf`, `index_dir` and `indexes` are read; `align_index` and `jellyfish` are accepted without a note and have no effect (a run uses the indexes that exist, `reference build` builds them) | reference `hg38`: the registry key(s) `source` are not read (read: `fasta`, `gtf`, `index_dir`, `indexes`; ...) | the `reference` declaration (YAML: `genome`) |
 | `W0601` | an invalid target was skipped (`--continue-invalid`) | | the target |
 | `W0602` | `transcripts: mane` used the `Ensembl_canonical` transcript of a gene without `MANE_Select` | | the target |
 | `W0603` | the annotation gives the name of a gene target to several genes or loci, which are extracted together as one target; also `duplicate_gene_names` in `summary.json`, with the loci | | the target |
@@ -328,8 +357,20 @@ targets are skipped and listed in `inputs.invalid_targets` and the warning `inva
 message starts with the node (`node 6, measurement ...`) and says what is missing. Plugin
 binding errors (`E0720`-`E0723`) are reported at the same point. `E0744`-`E0747` stop a run
 that has started: `summary.json` is written with status `error` and the exit code is 1. The
-`W` codes are notes in `summary.json` (`notes`) and on standard error. None points at a
-place in the source.
+`W` codes are notes in `summary.json` (`notes`) and on standard error.
+
+Every diagnostic of this section points at the declaration it concerns, never at the start
+of the file: `E0741`, `E0743`, `E0750`-`E0754`, `W0750` and `W0751` at the measurement
+(`measure NAME = ...`) or the select step that needs the program, the index or the
+reference (`E0751` without a registry: the first alignment measurement); `E0742` at the
+select step; `E0744`-`E0746`, `E0753`, `W0740` and `W0741` at the declaration of the
+schedule step that was running (the site for `extract`, the `oligo`/`part` for a build, the
+`measure`, the first `require` of a filter, the select step). A diagnostic that concerns no
+declaration has no span: `E0747` (an output file cannot be written), numbering and `emit`
+failures, the plugin registry or cache (`E0723`, `W0770`, `W0771`). It is rendered with the
+file only (`--> FILE`, no line, no source excerpt), and in JSON with `"span": null`. For a
+YAML protocol the spans map to the YAML key the declaration was translated from (next
+section): `E0751` is at `attributes.<name>`.
 
 | Code | Meaning | Example message | Fix |
 |---|---|---|---|
@@ -355,6 +396,7 @@ place in the source.
 | `E0762` | the probe table differs from the `output` record of the lock (`run --locked` after the run: no file is written; `lock verify`; `lock diff`) | lock: output.sha256: locked "0c1d...", current "77aa..." | look for an impure plugin or another platform (`lock.md` 3) |
 | `E0763` | `lock verify`: the lock has no `output` record (lock version 1), or the recorded table cannot be read | out/p.lock.json has no `output` record (lock version 1; ...): nothing to verify | |
 | `W0760` | a recorded value that does not decide the result differs: platform, lock version, registry and file paths, file names | lock: platform.arch: locked "x86_64", current "aarch64" | |
+| `W0762` | `lock diff` only: a search was answered by the equivalent back end (Bowtie 1 / Jellyfish against the in-process index, `native-index.md`) and both locks record the same table: same result expected; a note, not counted for the exit code. With differing output checksums the same lines are `E0761` | note[W0762]: lock: backends[kmer/15: k].program: locked "jellyfish", current "upl-index" (equivalent back end, equal output checksums: same result expected) | |
 | `W0761` | `source`, `output` or `platform` is not recorded on one side (lock version 1) and cannot be compared | lock: source: locked not recorded, current {...} | |
 | `E0770` | `cache stats` / `cache clear`: the cache directory cannot be determined or emptied | cannot find the user cache directory; set UPL_CACHE_DIR or give --cache-dir | set `UPL_CACHE_DIR` or give `--cache-dir` |
 | `W0770` | the plugin result cache cannot be created or written; the run continues without it (standard error only, not in `summary.json`) | the plugin result cache `/x/plugins` cannot be created or written (Not a directory (os error 20)); this run does not use the cache | give a writable `--cache-dir`, or `--no-cache` |
@@ -370,7 +412,10 @@ YAML file; its notes are shown with `--notes`. A checker error on the translatio
 `migrate` reports as `M0099`, is shown under the checker's own code. In the `uprobe` profile
 `W0001` is not reported (0.7.0 writes every attribute) and `M0026` is not reported for a
 literal target whose letter case the profile keeps. In JSON each diagnostic has `path` and a
-`span` of line and column in the YAML.
+`span` of line and column in the YAML. Run-time diagnostics follow the same rule: one about a
+measurement is at its attribute key (`E0751`: `attributes.<name>`), one about the reference
+at `genome`; one without a declaration (see "Execution") has an empty `path`, no line and
+`"span": null`.
 
 ## Migration (`upl-migrate`, `uprobe-upl migrate`)
 
@@ -425,7 +470,7 @@ behaviours that UPL does not reproduce") that the code covers.
 | `M0032` | warning / note | `barcode_generation` is dropped (warning); the HTTP task API keys `species`, `probe_type`, `probe_name`, `probetype` are dropped (note) | 30 |
 | `M0033` | note | a name was changed to a UPL identifier (not a keyword, unique in the flat protocol namespace) | |
 | `M0034` | warning / error | **not expressible**: a 0.7.0 feature that UPL cannot state and `yaml-mapping.md` does not list (see `migrate-corpus.md`) | |
-| `M0035` | note | a `meta` entry is kept as a header comment (a parameter source that matches no single value) or not carried (free-form notes) | |
+| `M0035` | note | a `meta` entry is kept only as a header comment: a parameter source that matches no single value, or free-form entries (`hybridization`, `tm_window`, `limitations`, `replace`, any other key), which are written in the `meta` comment block and read by no design step | |
 | `M0036` | note | legacy `overlap` written as `step: (length - overlap) nt` | |
 | `M0037` | note | `genome` is not carried: every target is a literal sequence and no measurement or step reads the reference, so the UPL needs no `reference` (0.7.0 requires the key even then) | |
 | `M0038` | note | targets reordered: gene and region targets are written before the literal sequences, the order 0.7.0 extracts them in whatever the order of `targets` | |

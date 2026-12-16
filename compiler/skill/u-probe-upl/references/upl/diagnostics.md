@@ -14,7 +14,12 @@ that is silently wrong. Fix the first error of a declaration first; later ones m
 | `E0004` | non-ASCII text outside a string | a degree sign, a dash or a Greek letter in a comment -> ASCII |
 | `E0005` | unknown unit | `bp`, `mm`, `c` -> `nt`, `mM`, `C` |
 | `E0010` | another token expected | `=` in a condition -> `==`; `site[1:20]` -> `site[1 .. 20]`; `gene HLA-A` -> `gene "HLA-A"` |
-| `E0012` | text no declaration claims | YAML habit `reference: hg38` -> `reference hg38`; the rest of a line after an `E0001` |
+| `E0012` | text no declaration claims | a stray word or bracket; the rest of a line after an `E0001` |
+| `E0041` | YAML `key: value` where a declaration is expected | `reference: hg38` -> `reference hg38`; `targets:` + `- GAPDH` -> `targets { gene GAPDH }`; `name:`, `genome:`, `extracts:`, `probes:`, `attributes:`, `post_process:` -> the message names the UPL declaration; a whole YAML file -> `migrate` |
+| `E0042` | YAML `- item` list line | in `targets { }`: `- GAPDH` -> `gene GAPDH`; elsewhere a list is `[a, b]` |
+| `E0043` | `#` comment | `# note` -> `// note` |
+| `E0044` | quoted key | `"temperature": 37 C` -> `temperature: 37 C`; `"genome": "hg38"` -> `reference hg38` |
+| `E0045` | YAML boolean | `True`, `yes` -> `true`; `remove_overlap: true` in `select` -> `remove_overlap(...)`, `false` -> leave the step out |
 | `E0013`, `E0015` | keyword used as a name or word | a part called `sequence`, a measurement called `sample`, `order(gene ascending)` -> rename |
 | `E0014` | unclosed `(`, `[` or `{` | count brackets of the declaration above the reported place |
 | `E0016` | trailing comma | delete it |
@@ -32,6 +37,7 @@ that is silently wrong. Fix the first error of a declaration first; later ones m
 | `E0207` | literal outside its bounds | `formamide: 30` -> `30 %`; `mismatches: 5`; `kmer` outside 12-32 nt |
 | `E0209`, `E0210`, `E0211` | table row: wrong number of cells, cell type, list length | one cell per column, in header order |
 | `E0212` | letter outside the sequence alphabet | lower case, `U`, `/5Phos/` -> upper-case DNA; modifications go to `modify` |
+| `E0219` | requirement no value of the measurement can satisfy (`gc in 40 .. 60`, `genes < 0`, `tm >= 300 C`) | a fraction is `40 %` or `0.40`; ranges: `references/upl/language.md` |
 | `E0300` - `E0308` | unknown name, function, argument, word, target, table, row, column, site part | the message suggests the closest one |
 | `E0309` | measurement function called outside `measure` | `measure NAME = fn(...)`, then use `NAME` |
 | `E0311` | name of the wrong kind | a part where a measurement is expected (`require binding ...`) |
@@ -48,8 +54,10 @@ that is silently wrong. Fix the first error of a declaration first; later ones m
 | `E0507` | measurement of the wrong kind for a step | `pool_limit` takes `mapped_genes`, `avoid_clusters` `mapped_sites` measurements |
 | `E0509` | `isoform_coverage` is not the last step | move it |
 | `E0510` | invalid base pattern | patterns are not regular expressions (`references/upl/catalogue.md`) |
-| `E0512` | `take_evenly` / `take_uniform` without a count | a number, `per_target:`, or both |
+| `E0512` | `take_evenly` / `take_uniform` / `take_best` without a count; `take_best(by: [])` | a number, `per_target:`, or both; at least one sort key |
 | `E0517` | no `reference` although the protocol reads one | add `reference NAME` |
+| `E0518` | `sample` file not found (looked up by `check`, relative to the protocol file) | correct `file:` or put the table there |
+| `E0519` | `sample` file lacks an `ids`/`value` column, or the value column is not numeric | the header's column names; `.csv` in the name of a comma-separated table |
 | `E0520` - `E0527` | `relax`: empty or more than 8 levels; threshold not a count; entry not a simple bound; nothing or several things to replace (split `a and b` into two `require`); tighter than what is in force; bounds not literal; step other than `spacing`; `select` holds a step `relax` cannot combine with | `references/upl/language.md`, relax |
 | `E0710` - `E0713` | unknown plugin or function; step used as a measurement; plugin needs a reference | paste the block of `uprobe-upl plugin describe NAME` |
 
@@ -59,16 +67,25 @@ that is silently wrong. Fix the first error of a declaration first; later ones m
 | --- | --- | --- |
 | `W0001` | measurement nothing reads and `summary(columns:)` does not list | list it in `columns`, require it, or delete it (it gets no column) |
 | `W0002` - `W0004` | part, table or sample that nothing reads | a `sample` without `expression: NAME` on a `mapped_genes` has no effect |
-| `W0005` | lower-is-better measurement (`fold`, `self_match`, `kmer_count`, `mapped_genes`) sorted `descending` | `ascending` |
+| `W0005` | lower-is-better measurement (`fold`, `self_match`, `kmer_count`, `mapped_genes`) sorted `descending` (`order`, `by:` of `take_best`) | `ascending` |
 | `W0006` | `pool_limit` next to `require m <= 1` | the pool rule needs `<= 2` or more to act; keep one of the two |
 | `W0007` | `method: local` on a sequence below 22 nt | it never aligns: `end_to_end` |
 | `W0008` | `strand: both` or `antisense` on a sense sequence | `sense` |
 | `W0009` | concentration outside the plausible range | `390 nM` sodium -> `390 mM` |
 | `W0012` | a `relax` level changes nothing | loosen a bound or remove the level |
+| `W0013` | two or more targets bind one table row that gives a sequence to an emitted oligo | one row per target (barcodes); or `table t(...) shared { ... }` when meant (common amplifier) |
+| `W0014` | table row that no target binds | bind it (`with TABLE ROW`) or delete it |
+| `W0015` | requirement every value satisfies (`genes >= 0`, `gc <= 60`), or one bound of `in` outside the range | delete it; a percentage is `60 %` or `0.60` |
 | `W0101` | (plan) requirement that always holds | harmless; often a length requirement on a fixed length |
 | `W0102` | (plan) requirement no candidate can pass | the design will be empty: fix the bound |
 
 ## At `run`: reference, plugins, execution
+
+Run-time diagnostics point at the declaration they concern: the `reference` line (`E0600` -
+`E0602`, `W0600`), the target, the `measure` or select step that needs a program, an index or
+failed (`E0741` - `E0746`, `E0750` - `E0754`), in YAML the matching key (`genome`,
+`attributes.<name>`). One shown as `--> FILE` without a line (JSON `"span": null`) concerns no
+declaration (an output file that cannot be written, the plugin cache).
 
 | Code | Meaning | Fix |
 | --- | --- | --- |
@@ -87,3 +104,4 @@ that is silently wrong. Fix the first error of a declaration first; later ones m
 | `W0741` | candidates dropped by `on_error: drop` of an external measurement | read the plugin's message; `on_error: fail` to stop instead |
 | `W0751` | `--backend native` asked, the search runs on bowtie2 anyway | none needed |
 | `E0760` - `E0762` | `--locked`: no lock file; an input differs from the lock; the table differs | run once without `--locked`; restore the input |
+| `W0762` | `lock diff`: the runs used equivalent back ends (Bowtie 1 / Jellyfish, `--backend native`) and their tables have the same checksum: same result expected, exit code not affected | none needed |

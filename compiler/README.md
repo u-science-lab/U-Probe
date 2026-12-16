@@ -83,7 +83,9 @@ uprobe-upl run protocol.upl -g genomes.yaml -o out
 ```
 
 Output: `out/<name>_probes.tsv` with the UPL columns (`spec/summary.md`), `summary.json`, the
-lock file. `--profile uprobe|upl` chooses the table for either input.
+lock file. `--profile uprobe|upl` chooses the table for either input; for a UPL file `uprobe` writes
+the 0.7.0 columns that exist for any protocol (`probe_id`, `target_region`, `sub_region`, ...)
+followed by every other UPL column under its UPL name (`spec/yaml.md` 3a).
 
 Language features beyond a 0.7.0 protocol (`spec/upl.md`): per-target parameters from tables,
 plugins (`extern`, section 15), stepwise relaxation for targets with too few probes (`relax`,
@@ -110,7 +112,11 @@ run ... --locked` (lock: `--lock FILE`, else the one in the output directory) co
 inputs with it before anything is computed and the new table after; on a difference it lists
 each one (what, locked value, current value), writes nothing and exits with 1. Platform and
 file locations are notes. `uprobe-upl lock diff A B` compares two lock files with the same
-classes (exit 0/1), `uprobe-upl lock verify DIR` hashes the table in `DIR` again against its
+classes (exit 0/1) and one more: when the two runs used equivalent back ends (Bowtie 1 or
+Jellyfish against the in-process index, `--backend`) and recorded the same table, the
+`backends` differences are notes `W0762` ("same result expected") and do not count for the
+exit code; with differing tables they are errors. `run --locked` stays strict about the back
+end. `uprobe-upl lock verify DIR` hashes the table in `DIR` again against its
 lock.
 
 ## Migrating YAML to UPL

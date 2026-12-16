@@ -14,6 +14,7 @@
 
 mod import;
 mod locate;
+mod samples;
 mod words;
 
 pub use import::{format_explicit, sha256};
@@ -155,6 +156,7 @@ pub fn load(path: &Path, options: &Options) -> Result<Source, String> {
     let mut source = load_text(&path.display().to_string(), &text, format, options);
     source.detected = detected;
     import::attach(&mut source, path);
+    samples::attach(&mut source, path);
     Ok(source)
 }
 
@@ -449,14 +451,11 @@ impl Source {
             },
             Format::Yaml => {
                 // A diagnostic without a span (a note of the plan as a whole) has no origin.
-                let path = if d.span == upl_syntax::Span::default() {
-                    // Diagnostics of binding the reference have no span: they are about
-                    // the `genome` key.
-                    if matches!(d.code, "E0600" | "E0601" | "E0602" | "W0600") {
-                        "genome"
-                    } else {
-                        ""
-                    }
+                let path = if matches!(d.code, "E0600" | "E0601" | "E0602" | "W0600") {
+                    // Diagnostics of binding the reference are about the `genome` key.
+                    "genome"
+                } else if d.span == upl_syntax::Span::default() {
+                    ""
                 } else {
                     self.origin(d.span).unwrap_or("")
                 };
@@ -570,7 +569,19 @@ impl Source {
 
     /// Diagnostics of a later stage (plan notes, executor) as shown for this file.
     pub fn later(&self, diagnostics: &[Diagnostic]) -> Vec<Shown> {
-        diagnostics.iter().map(|d| self.shown(d)).collect()
+        diagnostics
+            .iter()
+            .map(|d| {
+                let mut shown = self.shown(d);
+                // A run-time diagnostic about no declaration (an output file that cannot be
+                // written, the plugin cache) has no span: it is shown with the file only,
+                // not at line 1.
+                if d.span == upl_syntax::Span::default() {
+                    shown.upl = None;
+                }
+                shown
+            })
+            .collect()
     }
 
     /// The text form of diagnostics.

@@ -1144,6 +1144,49 @@ pub struct Plan {
     /// (`compiler/spec/plan.md` 10). Absent without one, and in the plan of a level.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub relax: Option<Relax>,
+    /// Where the declarations of the plan are in the source, for run-time diagnostics.
+    #[serde(skip)]
+    pub spans: Spans,
+}
+
+/// The source spans of the declarations a plan comes from. They are no part of the plan's
+/// meaning: two plans that differ only here are equal.
+#[derive(Debug, Clone, Default)]
+pub struct Spans {
+    /// The `reference` declaration (empty without one).
+    pub reference: Span,
+    /// The site, the sequences and the measurements, by column name.
+    pub columns: Vec<(String, Span)>,
+    /// The steps of `select`, by function name, in the order written.
+    pub steps: Vec<(String, Span)>,
+    /// `summary(...)`, when written.
+    pub summary: Span,
+}
+
+impl PartialEq for Spans {
+    fn eq(&self, _: &Spans) -> bool {
+        true
+    }
+}
+
+impl Spans {
+    /// The declaration of a column (`Span::default()` when it has none in the source).
+    pub fn column(&self, name: &str) -> Span {
+        self.columns
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, s)| *s)
+            .unwrap_or_default()
+    }
+
+    /// The select step that calls `function`.
+    pub fn step(&self, function: &str) -> Span {
+        self.steps
+            .iter()
+            .find(|(n, _)| n == function)
+            .map(|(_, s)| *s)
+            .unwrap_or_default()
+    }
 }
 
 /// `relax when count < N`: after `select`, every target with fewer units than its threshold

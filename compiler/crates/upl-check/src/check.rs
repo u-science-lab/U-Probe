@@ -1455,7 +1455,7 @@ impl<'a> Checker<'a> {
                     );
                 }
             }
-            "take_evenly" | "take_uniform" => {
+            "take_evenly" | "take_uniform" | "take_best" => {
                 if call.arg("count").is_none() && call.arg("per_target").is_none() {
                     self.error(
                         codes::STEP_ARGUMENTS,
@@ -1464,6 +1464,13 @@ impl<'a> Checker<'a> {
                     );
                 }
                 if let Some(by) = call.arg("by") {
+                    if matches!(&by.value.kind, hir::ValueKind::List(keys) if keys.is_empty()) {
+                        self.error(
+                            codes::STEP_ARGUMENTS,
+                            by.value.span,
+                            "`by` of `take_best` needs at least one sort key",
+                        );
+                    }
                     if let hir::ValueKind::Map(entries) = &by.value.kind {
                         let positive = entries.iter().any(|(_, v)| {
                             v.expr()
@@ -1477,32 +1484,6 @@ impl<'a> Checker<'a> {
                                 "`by` needs at least one measurement with a weight above 0",
                             );
                         }
-                    }
-                }
-            }
-            "order" => {
-                for key in call.args_named("key") {
-                    let hir::ValueKind::SortKey {
-                        measure,
-                        name,
-                        descending: true,
-                    } = &key.value.kind
-                    else {
-                        continue;
-                    };
-                    let Slot::Done(m) = &self.measures[*measure] else {
-                        continue;
-                    };
-                    if builtins::LOWER_IS_BETTER.contains(&m.call.name) {
-                        let message = format!(
-                            "`{name}` is a `{}` measurement, where lower is better; `descending` puts the worst first",
-                            m.call.name
-                        );
-                        self.diags.push(Diagnostic::warning(
-                            codes::DESCENDING_LOWER_BETTER,
-                            key.value.span,
-                            message,
-                        ));
                     }
                 }
             }
@@ -1534,6 +1515,40 @@ impl<'a> Checker<'a> {
                 }
             }
             _ => {}
+        }
+        // A sort key that puts the worst first: `order` keys and the `by` keys of `take_best`.
+        let keys: Vec<&hir::Value> = match call.name {
+            "order" => call.args_named("key").map(|a| &a.value).collect(),
+            "take_best" => match call.arg("by").map(|a| &a.value) {
+                Some(v) if matches!(v.kind, hir::ValueKind::List(_)) => v.list().iter().collect(),
+                Some(v) => vec![v],
+                None => Vec::new(),
+            },
+            _ => Vec::new(),
+        };
+        for key in keys {
+            let hir::ValueKind::SortKey {
+                measure,
+                name,
+                descending: true,
+            } = &key.kind
+            else {
+                continue;
+            };
+            let Slot::Done(m) = &self.measures[*measure] else {
+                continue;
+            };
+            if builtins::LOWER_IS_BETTER.contains(&m.call.name) {
+                let message = format!(
+                    "`{name}` is a `{}` measurement, where lower is better; `descending` puts the worst first",
+                    m.call.name
+                );
+                self.diags.push(Diagnostic::warning(
+                    codes::DESCENDING_LOWER_BETTER,
+                    key.span,
+                    message,
+                ));
+            }
         }
         Some(hir::Step {
             call,
@@ -1724,6 +1739,13 @@ pub fn check_dialect(file: &ast::File, python: bool) -> Checked {
     if let Some(table) = crate::relax::threshold_table(file) {
         let read = format!("`{table}`");
         diagnostics.retain(|d| d.code != codes::UNUSED_TABLE || !d.message.contains(&read));
+    }
+    if let Some(p) = protocol
+        .as_ref()
+        .filter(|_| !upl_syntax::diagnostic::has_errors(&diagnostics))
+    {
+        let mut found = crate::lints::lints(file, p, &diagnostics);
+        diagnostics.append(&mut found);
     }
     diagnostics.sort_by_key(|d| (d.span.start, d.span.end));
     let ok = !upl_syntax::diagnostic::has_errors(&diagnostics);
@@ -2045,8 +2067,9 @@ impl<'a> Checker<'a> {
             })
             .collect();
         let header = file.protocol.as_ref()?;
-        let reference = match find("reference").map(|d| &d.kind) {
-            Some(DeclKind::Reference(r)) => Some(hir::Reference {
+        let reference = match find("reference").map(|d| (d.span, &d.kind)) {
+            Some((span, DeclKind::Reference(r))) => Some(hir::Reference {
+                span,
                 name: r.name.text().to_string(),
                 from: froms(&r.from),
             }),

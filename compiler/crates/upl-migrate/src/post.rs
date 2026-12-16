@@ -2028,7 +2028,8 @@ impl Mig<'_> {
         all
     }
 
-    /// `meta`: description and citations to the header, `parameter_sources` to `from`.
+    /// `meta`: description and citations to the header, `parameter_sources` to `from`, and the
+    /// whole block to comments.
     fn read_meta(&mut self) {
         let root = self.root;
         self.header.insert(
@@ -2144,6 +2145,19 @@ impl Mig<'_> {
             head.extend(loose.iter().cloned());
             self.note("M0035", "meta.parameter_sources", mline, format!("{} parameter source(s) match no single UPL value and are kept as header comments", loose.len()));
         }
+        // Everything else, and the full text of what was shortened above, stays readable: the
+        // whole block is written as comments, key by key.
+        let mut block =
+            vec!["meta (the 0.7.0 `meta` block in full; no design step reads it):".to_string()];
+        for (key, _, value) in meta.entries() {
+            if key == "description" && root.get("description").is_some() && value.as_str().is_some()
+            {
+                block.push("  description: (the paragraph at the top of this file)".into());
+            } else {
+                meta_lines(&key, value, 2, &mut block);
+            }
+        }
+        self.meta_block = block;
         let other: Vec<String> = meta
             .entries()
             .into_iter()
@@ -2165,7 +2179,7 @@ impl Mig<'_> {
                 "meta",
                 mline,
                 format!(
-                    "`meta.{}` (free-form notes) are not carried into the UPL file",
+                    "`meta.{}` (free-form notes) are kept as header comments; no design step reads them",
                     other.join("`, `meta.")
                 ),
             );
@@ -2361,6 +2375,11 @@ impl Mig<'_> {
         for line in &self.header {
             out.push_str(&format!("// {}\n", ascii(line)));
         }
+        for line in &self.meta_block {
+            let text = line.trim_start();
+            let indent = line.len() - text.len();
+            out.push_str(&format!("// {}{}\n", " ".repeat(indent), ascii(text)));
+        }
         out.push_str(&format!("{}\n\n", self.protocol));
         if !self.reference.text.is_empty() {
             out.push_str(&self.reference.render_marked("", true));
@@ -2428,16 +2447,82 @@ impl Mig<'_> {
 }
 
 /// A short source: parenthesised remarks removed, the first sentence, about 100 characters.
+/// One `meta` entry as indented comment lines: scalars after their key (wrapped, continuation
+/// lines indented further), maps and lists of maps as nested blocks, short lists of scalars
+/// inline.
+fn meta_lines(key: &str, value: &Node, indent: usize, out: &mut Vec<String>) {
+    let pad = " ".repeat(indent);
+    let label = if key.is_empty() {
+        String::new()
+    } else {
+        format!("{key}: ")
+    };
+    let scalar = |n: &Node| n.as_map().is_none() && n.as_seq().is_none();
+    if let Some(map) = value.as_map() {
+        if !key.is_empty() {
+            out.push(format!("{pad}{key}:"));
+        }
+        let inner = if key.is_empty() { indent } else { indent + 2 };
+        for (k, v) in map {
+            meta_lines(&k.key_text(), v, inner, out);
+        }
+    } else if let Some(seq) = value.as_seq() {
+        let inline: Vec<String> = seq.iter().map(Node::key_text).collect();
+        if seq.iter().all(scalar) && inline.join(", ").len() <= 60 && !key.is_empty() {
+            out.push(format!("{pad}{label}[{}]", inline.join(", ")));
+            return;
+        }
+        if !key.is_empty() {
+            out.push(format!("{pad}{key}:"));
+        }
+        for item in seq {
+            let start = out.len();
+            meta_lines("", item, indent + 4, out);
+            // The first line of the item carries the dash.
+            match out.get_mut(start) {
+                Some(first) => first.replace_range(indent + 2..indent + 4, "- "),
+                None => out.push(format!("{pad}  -")),
+            }
+        }
+    } else {
+        let lines = wrap(&format!("{label}{}", value.key_text()), &pad);
+        if lines.is_empty() {
+            out.push(format!("{pad}{}", label.trim_end()));
+        }
+        out.extend(lines);
+    }
+}
+
 fn shorten(source: &str) -> String {
+    // Asides in parentheses are left out; a label such as `(2)`, `(a)` or `(iii)` is not an
+    // aside (`steps (2)-(3)`) and stays.
+    let chars: Vec<char> = source.chars().collect();
     let mut flat = String::new();
     let mut depth = 0;
-    for c in source.chars() {
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '(' && depth == 0 {
+            let close = chars[i + 1..].iter().position(|&x| x == ')' || x == '(');
+            if let Some(n) = close.filter(|&n| {
+                (1..=3).contains(&n)
+                    && chars[i + 1 + n] == ')'
+                    && chars[i + 1..i + 1 + n]
+                        .iter()
+                        .all(char::is_ascii_alphanumeric)
+            }) {
+                flat.extend(&chars[i..=i + 1 + n]);
+                i += n + 2;
+                continue;
+            }
+        }
         match c {
             '(' => depth += 1,
             ')' if depth > 0 => depth -= 1,
             c if depth == 0 => flat.push(c),
             _ => {}
         }
+        i += 1;
     }
     let words: Vec<&str> = flat.split_whitespace().collect();
     let abbreviations = [

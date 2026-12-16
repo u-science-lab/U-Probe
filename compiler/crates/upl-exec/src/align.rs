@@ -33,7 +33,7 @@ use upl_align::tools::Tools;
 use upl_align::Backend;
 use upl_align::{AlignError, ErrorKind};
 use upl_plan::{ColumnId, Extract, Key, Measure, Op, Origin, Plan, Step, Value};
-use upl_syntax::{Diagnostic, Span};
+use upl_syntax::Diagnostic;
 
 /// The functions this module evaluates.
 pub const MEASURES: &[&str] = &["mapped_genes", "mapped_sites", "kmer_count"];
@@ -207,66 +207,14 @@ impl Expression {
         let min_fraction = field(sample, "min_fraction_of_target").and_then(Value::number);
         let absent_ignore =
             matches!(field(sample, "absent"), Some(Value::Word(w)) if w == "ignore");
-        let name = path
-            .file_name()
-            .map_or(String::new(), |n| n.to_string_lossy().to_lowercase());
-        // Gzip by name (`.gz`, any case), as 0.7.0 `read_table`.
-        let content = upl_ref::read_table_text(&path)
-            .map_err(|e| fail(format!("sample file {}", e.message)))?;
-        // A GCT file starts with a version and a size line; other tables may start with `#`.
-        let mut lines = content.lines().peekable();
-        if lines.peek().is_some_and(|l| l.starts_with("#1.")) {
-            lines.next();
-            lines.next();
-        } else {
-            while lines.peek().is_some_and(|l| l.starts_with('#')) {
-                lines.next();
-            }
-        }
-        let sep = if name.contains(".csv") { ',' } else { '\t' };
-        let unquote = |c: &str| {
-            let c = c.trim_end_matches('\r');
-            if c.len() >= 2 && c.starts_with('"') && c.ends_with('"') {
-                c[1..c.len() - 1].to_string()
-            } else {
-                c.to_string()
-            }
-        };
-        let header: Vec<String> = lines.next().unwrap_or("").split(sep).map(unquote).collect();
-        let column = |wanted: &str, option: &str| {
-            header.iter().position(|h| h == wanted).ok_or_else(|| {
-                fail(format!(
-                    "sample file {file}: {option} `{wanted}` is not a column; columns: {}",
-                    header.join(", ")
-                ))
-            })
-        };
-        let id_columns = ids
-            .iter()
-            .map(|c| column(c, "ids"))
-            .collect::<Result<Vec<usize>, RunError>>()?;
-        let value_at = column(&value_column, "value")?;
-        let rows: Vec<Vec<String>> = lines
-            .filter(|l| !l.trim().is_empty())
-            .map(|l| l.split(sep).map(unquote).collect())
-            .collect();
-        let number = |row: &Vec<String>| -> Option<f64> {
-            row.get(value_at)
-                .filter(|c| !c.is_empty())
-                .and_then(|c| c.trim().parse::<f64>().ok())
-                .filter(|v| !v.is_nan())
-        };
-        let present = rows
-            .iter()
-            .filter(|r| r.get(value_at).is_some_and(|c| !c.is_empty()));
-        if present.clone().count() == 0 || present.clone().any(|r| number(r).is_none()) {
-            return Err(fail(format!(
-                "sample file {file}: the value column `{value_column}` is not numeric"
-            )));
-        }
+        // The reading rules are shared with `check` (`upl_ref::read_expression_table`).
+        let table = upl_ref::read_expression_table(&path, &file, &ids, &value_column)
+            .map_err(|e| fail(e.message().to_string()))?;
+        let (rows, id_columns) = (&table.rows, &table.id_columns);
+        let number = |row: &Vec<String>| table.number(row);
         let mut values: HashMap<String, f64> = HashMap::new();
-        for &c in &id_columns {
-            for row in &rows {
+        for &c in id_columns {
+            for row in rows {
                 let (Some(key), Some(value)) = (row.get(c), number(row)) else {
                     continue;
                 };
@@ -788,8 +736,16 @@ impl Context {
         if measures.is_empty() {
             return Ok(None);
         }
+        // Where the diagnostics point: the alignment measurement being bound (before the
+        // first is looked at: the first one, which is why the reference is needed).
+        let here = std::cell::Cell::new(
+            measures
+                .first()
+                .map(|m| plan.spans.column(&plan.columns[m.out].name))
+                .unwrap_or_default(),
+        );
         let error =
-            |code: &'static str, message: String| Diagnostic::error(code, Span::default(), message);
+            |code: &'static str, message: String| Diagnostic::error(code, here.get(), message);
         let named = plan.reference.as_deref().filter(|r| *r != "none");
         let (Some(name), Some(registry_path)) = (named, genomes) else {
             return Err(vec![error(
@@ -857,6 +813,7 @@ impl Context {
         let mut errors: Vec<Diagnostic> = Vec::new();
         for m in measures {
             let name = plan.columns[m.out].name.clone();
+            here.set(plan.spans.column(&name));
             if locus_scope(m) {
                 // No index of the reference: only the program, and the FASTA it reads.
                 let key = kmer_params(m);
@@ -959,7 +916,7 @@ impl Context {
             } else if options.backend == Backend::Native && !kind.native() {
                 ctx.notes.push(Diagnostic::warning(
                     NOTE_EXTERNAL_ONLY,
-                    Span::default(),
+                    here.get(),
                     format!(
                         "measurement `{name}`: {} has no in-process back end (the alignments \
                          of Bowtie 2's local mode are not defined by a specification another \
@@ -1045,7 +1002,7 @@ impl Context {
                     Freshness::Unverified { older: false } => {}
                     Freshness::Unverified { older: true } => ctx.notes.push(Diagnostic::warning(
                         NOTE_UNVERIFIED_INDEX,
-                        Span::default(),
+                        here.get(),
                         format!(
                             "the {} index {} is older than the reference files and carries no \
                              record of what it was built from (not built by `uprobe-upl \

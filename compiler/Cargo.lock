@@ -604,6 +604,7 @@ dependencies = [
  "upl-check",
  "upl-exec",
  "upl-migrate",
+ "upl-ref",
  "upl-syntax",
 ]
 

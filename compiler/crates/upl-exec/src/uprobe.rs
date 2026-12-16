@@ -530,6 +530,89 @@ pub fn table(plan: &Plan, outcome: &Outcome, spec: &Spec) -> Option<String> {
     Some(text)
 }
 
+/// The probes table of the `uprobe` profile for a UPL protocol (`spec/yaml.md` 3a). A UPL
+/// file has no 0.7.0 column list, so the table is in two parts: the columns `uprobe run`
+/// writes for any protocol (`probe_id` ... and the layout parts), under its names and in
+/// its order, then every column of the UPL table that is not among them cell for cell,
+/// under its UPL name, in UPL order and with UPL cell formats. No column is left out. A
+/// UPL column whose name one of the first part has with other content is written as
+/// `upl.<name>`. `raw`: as [`Spec::raw`].
+pub fn table_upl(plan: &Plan, outcome: &Outcome, raw: bool) -> Option<String> {
+    let layout = match &plan.nodes[0].op {
+        Op::Extract(x) => x
+            .parts
+            .iter()
+            .map(|p| (p.name.clone(), p.name.clone()))
+            .collect(),
+        _ => Vec::new(),
+    };
+    let spec = Spec {
+        layout,
+        raw,
+        ..Spec::default()
+    };
+    let python = table(plan, outcome, &spec)?;
+    let parse = |text: &str| -> Option<(Vec<String>, Vec<Vec<String>>)> {
+        let mut lines = text.lines();
+        let header: Vec<String> = lines.next()?.split('\t').map(String::from).collect();
+        let rows = lines
+            .map(|l| l.split('\t').map(String::from).collect())
+            .collect();
+        Some((header, rows))
+    };
+    let (mut header, mut rows) = parse(&python)?;
+    let (upl_header, upl_rows) = parse(outcome.tsv.as_ref()?)?;
+    if rows.len() != upl_rows.len() {
+        return None;
+    }
+    let first = header.len();
+    // The 0.7.0 column that holds a UPL column, when the profile wrote it.
+    let renamed = |name: &str| -> Vec<String> {
+        match name {
+            "site" => vec!["target_region".into()],
+            "start" => vec!["target_start".into(), "start".into()],
+            "end" => vec!["target_end".into(), "end".into()],
+            "segment_start" => vec!["start".into()],
+            "segment_end" => vec!["end".into()],
+            _ => match name.strip_prefix("site.") {
+                Some(part) => vec![format!("target_parts.{part}")],
+                None => vec![name.to_string()],
+            },
+        }
+    };
+    for (i, name) in upl_header.iter().enumerate() {
+        let cell = |row: &Vec<String>| row.get(i).cloned().unwrap_or_default();
+        let held = renamed(name).iter().any(|py| {
+            header[..first]
+                .iter()
+                .position(|h| h == py)
+                .is_some_and(|j| {
+                    rows.iter()
+                        .zip(&upl_rows)
+                        .all(|(out, upl)| out.get(j) == upl.get(i))
+                })
+        });
+        if held {
+            continue;
+        }
+        header.push(if header[..first].contains(name) {
+            format!("upl.{name}")
+        } else {
+            name.clone()
+        });
+        for (out, upl) in rows.iter_mut().zip(&upl_rows) {
+            out.push(cell(upl));
+        }
+    }
+    let mut text = header.join("\t");
+    text.push('\n');
+    for row in &rows {
+        text.push_str(&row.join("\t"));
+        text.push('\n');
+    }
+    Some(text)
+}
+
 fn out_start(upl: &Upl, row: usize, name: &str) -> String {
     upl.column(name)
         .and_then(|c| c.get(row).cloned())

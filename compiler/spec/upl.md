@@ -83,7 +83,7 @@ Reference  = "reference" Name [ From ] .
 Targets    = "targets" "{" Target { Target } "}" .
 Target     = ( "gene" Name | "region" STRING | "sequence" Name "=" STRING )
              { "with" IDENT Name } [ From ] .
-Table      = "table" IDENT "(" Column { "," Column } ")" "{" Row { Row } "}" [ From ] .
+Table      = "table" IDENT "(" Column { "," Column } ")" [ "shared" ] "{" Row { Row } "}" [ From ] .
 Column     = IDENT ":" ( "seq" | "int" | "float" | UNIT ) [ "[" INT "]" ] .
 Row        = Name "=" "[" Cell { "," Cell } "]" [ From ] .
 Cell       = STRING | [ "-" ] ( INT | FLOAT ) | "[" Cell { "," Cell } "]" .
@@ -223,6 +223,15 @@ table amplifier(init1: seq, spacer1: seq, readouts: seq[4]) {
   both ends included, reference (+) strand. `sequence NAME = "..."`: a literal target, RNA sense;
   when `NAME` is an annotation gene id, off-target counting treats that gene as the target.
 - `with TABLE ROW` binds one row of a table to the target; at most one row per table per target.
+  Several targets may bind the same row. When that row gives a `seq` column to an emitted oligo
+  (directly or through a `part`), the targets get the same sequence there, which is right for a
+  common amplifier and wrong for a barcode: the checker warns (`W0013`) unless the table says
+  that sharing is meant, with the word `shared` between the column list and the rows:
+  `table amplifier(init: seq) shared { B1 = [...] }`. `shared` is a word only at that place (it
+  is not reserved; a table, column or row may be called `shared`). Rows shared only for their
+  number columns (a count or threshold for several genes) are not reported. A row that no
+  target binds is reported as `W0014` (not for a table that no target binds or that nothing
+  reads, which has `W0003`, nor for rows that come from an imported library).
 - A table declares its columns with types; each row lists one cell per column, in order. A
   column `seq[4]` holds a list of exactly four sequences. Number columns are `int`, `float` or a
   unit: `table panel(count: int, min_tm: C, gap: nt)` holds plain numbers (`[24, 47.5, 2]`) and
@@ -319,6 +328,10 @@ exactly one for `transcripts`), `value` (column name), `min_value` (`float`): re
 (`genes` | `transcripts`: what the rows are; default `genes`), `absent` (`count` | `ignore`: whether
 an off-target gene missing from the table counts; default `count`); `min_fraction_of_target`
 (`float`, 0-1) optional. A sample affects only the `mapped_genes` measurements that name it in `expression:`.
+A relative `file` is relative to the directory of the protocol file. When a UPL protocol is read
+from a file, the table is looked at by every command, `check` included (section 13, check 35): a
+missing file is `E0518`; a header without the `ids` or `value` columns, or a value column that
+is not numeric, is `E0519`; both at the `file:` argument.
 
 ## 9. Measurements
 
@@ -393,6 +406,24 @@ conjunction, before `select`. In `Cond`, names are measurements (not index-depen
 of a comparison have the same type; `x in a .. b` means `a <= x and x <= b`; a bare `Expr` atom
 must be `bool`. A candidate whose measurement is undefined fails every comparison on it.
 
+The checker knows the range of each built-in measurement and compares constant bounds with it
+(check 34):
+
+| Measurement | Range | Reported |
+|---|---|---|
+| `gc`, `base_fraction` | 0 .. 1 | `E0219`, `W0015` |
+| `max_homopolymer`, `max_window_count`, `mapped_genes`, `kmer_count` | 0 and above | `E0219`, `W0015` |
+| `mapped_sites` | 0 .. 100 | `E0219`, `W0015` |
+| `fold` | 0 kcal/mol and above | `E0219`, `W0015` |
+| `spread` | 0 and above; of fractions 0 .. 1 | `E0219`, `W0015` |
+| `length` | 1 nt and above | `E0219` only (`W0101`/`W0102` of the plan decide the rest from the static lengths) |
+| `tm` | -100 C .. 200 C (what is plausible) | `E0219` only |
+
+`require gc in 40 .. 60` is therefore an error: a fraction is never 40. A percentage is written
+with its unit or as a fraction, `gc in 40 % .. 60 %` or `gc in 0.40 .. 0.60` (`40 %` is the
+`float` 0.40, section 1). `rna_dna_dg37`, `self_match`, `start`, `end` and external measurements
+have no known range.
+
 `select { ... }` runs its steps **top to bottom**, each per target unless stated; a step may
 appear more than once. Parameters are required unless marked opt. or given a default in section 12. Without `select`, every candidate that passes the requirements is emitted.
 After the last step, units are numbered (`index`, from 1) along each target, index-dependent parts and
@@ -406,6 +437,7 @@ measurements are built, and the table is written in the order the last step left
 | `cross_hybridization(identity:, coverage:, min_length:, strategy:, oligos:, allow:)` | `identity`, `coverage`: `float` 0-1; `min_length`: `length` >= 4 nt; `strategy`: `by_degree` \| `by_larger_region`; `oligos`: list of oligos or parts; `allow` : list of `within_unit(a, b)` / `across_pool(a, b)`, `a`, `b` oligos or parts | Whole set. Aligns the listed sequences against each other's reverse complements and removes units until no pair meets all three minima, except alignments lying inside an allowed pair of sequences. |
 | `take_evenly(count, per_target:)` (`equal_space`) | `count` (opt.): `int` >= 1; `per_target` (opt.): map target -> `int`; at least one of the two | Keeps that many units at evenly spaced ranks along the target (first and last kept); fewer candidates: all kept, target status `partial`. A target with no number keeps all. |
 | `take_uniform(count, per_target:, by:, normalize:, iterations:, seed:)` (`homogeneity`) | `count`, `per_target` as above, both opt.; `by`: map measurement -> weight (`float` >= 0, one > 0); `normalize`: `minmax` \| `zscore` \| `none`; `iterations`: `int` >= 0; `seed`: `int` >= 0 | Keeps the units whose weighted measurements are least dispersed. |
+| `take_best(count, per_target:, by:)` (no 0.7.0 name) | `count`, `per_target` as for `take_evenly`, at least one of the two; `by`: one sort key (`by: m ascending`) or a non-empty list of them (`by: [m ascending, n descending]`), numeric measurements | Per target, keeps the `count` best units: best to worst is the order of the keys (each in its own direction, undefined values last); units equal on every key are ranked by their start along the target, then by their candidate number (extraction order), so the choice never depends on the order the table is in. The step only removes: the kept units stay in the order they had (`order` afterwards to sort them). Fewer candidates: all kept, target status `partial`. A target with no number keeps all. Identical oligos at several sites are separate units here: put `spacing` first, which keeps each once. |
 | `order(m ascending, n descending, ...)` (`sorts`) | one or more sort keys | Stable sort of the whole table by the keys, in order. |
 | `isoform_coverage(min_probes:)` | `int` >= 1 | Evaluation only: removes nothing. Reports, per target, the share of annotated isoforms bound by at least `min_probes` final units. Must be the last step; needs a `gene` source. |
 
@@ -500,7 +532,8 @@ Deliberately without a default, although 0.7.0 has one: `conditions` `temperatur
 `probe` (0.7.0: 37 C, 50 mM, 50 nM, PCR values that are wrong for hybridization);
 `mapped_genes` `strand` (0.7.0 `both`, which counts sites the probe cannot bind) and
 `mismatches` (applies to one method only); `cross_hybridization` `oligos` (0.7.0: all probes,
-which depends on `emit`); `take_uniform` `seed` (0.7.0: unseeded); `spacing` gap; `sample`
+which depends on `emit`); `take_uniform` `seed` (0.7.0: unseeded); `take_best` `by` (no ranking is the obvious one);
+`spacing` gap; `sample`
 `ids` and `value` (0.7.0 reads them off the file).
 
 ## 13. Static checks
@@ -555,8 +588,8 @@ Consistency
 23. Patterns of `matches` follow the pattern grammar; repeat bounds are not reversed.
 24. `index` appears only in a `part` or `oligo`; `start`/`end` take `site` or a site part;
     `spread` takes two or more numeric measurements of one type.
-25. `take_evenly` and `take_uniform` have a count, `per_target` or both; `by` has a weight
-    above 0; a sample of level `transcripts` has exactly one id column.
+25. `take_evenly`, `take_uniform` and `take_best` have a count, `per_target` or both; `by` of
+    `take_uniform` has a weight above 0, `by` of `take_best` at least one sort key; a sample of level `transcripts` has exactly one id column.
 26. A `region` is `"chrom:start-end"` with `1 <= start <= end`.
 
 Plugins and per-target parameters
@@ -592,6 +625,20 @@ on a sense sequence (`site`, a site part or a slice of one); a `sodium` outside 
     count; every requirement and step of a level replaces exactly one of the protocol and is
     proven to loosen it; the protocol with each level applied passes all the checks above;
     `select` holds only steps that keep earlier units (`E0520`-`E0527`, `W0012`).
+33. Table rows and targets (section 5): a row that gives a `seq` column to an emitted oligo
+    and is bound by more than one target is a warning (`W0013`) unless the table is declared
+    `shared`; a row of a bound table that no target binds is a warning (`W0014`).
+34. Requirements against the range of the measurement (section 10): a comparison of a
+    measurement with a constant, or `m in a .. b`, that no value of the measurement can satisfy
+    is an error (`E0219`); one that every value satisfies, or an `in` with one bound outside
+    the range, is a warning (`W0015`). Only conjunctions are judged (not the sides of `or`,
+    nor `not`), only the requirements of the protocol (not those of `relax` levels, which
+    check 32 compares with them), and only built-in measurements.
+35. Sample files (section 8), when the protocol is a UPL file read from disk: the file exists
+    (`E0518`), has the `ids` and `value` columns and a numeric value column (`E0519`). This
+    check is made by the front end that reads the file (`upl-front`), which knows its
+    directory, not by `upl-check` on the text alone; protocol text without a path, a YAML
+    protocol and a sample of an imported library are checked at run time only (`E0754`).
 
 ### Known only after binding to a reference
 
@@ -614,7 +661,8 @@ diagnostic type:
 - the lengths of transcripts and regions, hence the number of windows per target and whether a
   target has any window at all;
 - whether the reference or `mask` has masked bases on the targets' chromosomes;
-- the sample table exists, has the named columns, and its ids match the `level`;
+- the ids of the sample table match the `level` and the annotation (that the table exists and
+  has the named columns is check 35 for a UPL file, and is checked here otherwise);
 - gene biotypes (for `exempt`), isoform sets (for `isoform_coverage`);
 - every declared plugin is registered on this machine and reports the declared signatures;
 - every measurement value, hence every `require` outcome and every selection result.
@@ -822,14 +870,19 @@ row the target binds). It is written out: nothing is taken from `take_evenly`.
      end, `prefer`).
    - `take_evenly(n)`: when the target has more than `n` rows, the kept units stay and the
      missing ones are taken at evenly spaced ranks among the new candidates along the target.
+   - `take_best(n, by:)`: when the target has more than `n` rows, the kept units stay and the
+     missing ones are the best of the new candidates by the same ranking (a kept unit is never
+     displaced by a better new one).
    - `order` and `isoform_coverage` run once more, on the whole table, after the last level.
    The units of a relaxed target are written in order along the target, targets in the order
    the protocol without `relax` leaves them.
 5. Every unit records the level that admitted it: column `relaxed` (after `index`; `0` for the
    protocol as written), present exactly when the protocol has a `relax` declaration.
-   `summary.json` gets `relax` (per target: `threshold`, `level` reached, `final`, `by_level`,
-   `reached_threshold`; per level: its replacements and the targets it ran for) and
-   `targets.<t>.relaxed`. A target still below its threshold after the last level has status
+   `summary.json` gets `relax` (per target: `threshold`, `level_reached` (the last level
+   evaluated for it), `level_used` (the highest level a unit of its final table comes from: a
+   level can be evaluated and admit nothing), `final`, `by_level`, `reached_threshold`; per
+   level: its replacements and the targets it ran for) and `targets.<t>.relax_level_reached`,
+   `targets.<t>.relax_level_used`. A target still below its threshold after the last level has status
    `partial`, as before.
 6. `index` and index-dependent parts are assigned after the last level, over all units.
 
@@ -864,7 +917,7 @@ add or remove a requirement, a measurement or a step.
   level in which nothing gets looser is `W0012`.
 - The protocol with each level applied is checked like any protocol (types, units, bounds of
   parameters); its diagnostics point at the level.
-- With `relax`, `select` may hold only `spacing`, `take_evenly`, `order` and
+- With `relax`, `select` may hold only `spacing`, `take_evenly`, `take_best`, `order` and
   `isoform_coverage` (`E0527`): the other steps (`pool_limit`, `take_uniform`,
   `cross_hybridization`, `avoid_clusters`, plugin steps) have no rule yet for keeping earlier
   units.

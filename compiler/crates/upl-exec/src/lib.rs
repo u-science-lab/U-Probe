@@ -373,6 +373,7 @@ const NATIVE_STEPS: &[&str] = &[
     "spacing",
     "take_evenly",
     "take_uniform",
+    "take_best",
     "order",
     "isoform_coverage",
     "pool_limit",
@@ -384,7 +385,6 @@ const NATIVE_STEPS: &[&str] = &[
 /// node and what is missing. Empty: the plan can run (plugins are bound separately).
 pub fn preflight(plan: &Plan) -> Vec<Diagnostic> {
     let mut out = Vec::new();
-    let none = Span::default();
     let mut reported: Vec<String> = Vec::new();
     let mut measure = |m: &upl_plan::Measure, node: usize, out: &mut Vec<Diagnostic>| {
         let name = plan.columns[m.out].name.clone();
@@ -396,7 +396,7 @@ pub fn preflight(plan: &Plan) -> Vec<Diagnostic> {
                 reported.push(name.clone());
                 out.push(Diagnostic::error(
                     NEEDS_REFERENCE,
-                    none,
+                    plan.spans.column(&name),
                     format!(
                         "node {node}, measurement `{name}` (`{}.{}`): the function has the flag \
                          `reference`, and this executor binds no reference yet (missing: the \
@@ -415,7 +415,7 @@ pub fn preflight(plan: &Plan) -> Vec<Diagnostic> {
                 reported.push(name.clone());
                 out.push(Diagnostic::error(
                     UNSUPPORTED_MEASURE,
-                    none,
+                    plan.spans.column(&name),
                     format!(
                         "node {node}, measurement `{name}` (`{}`): not executable without a \
                          reference (missing: `reference NAME`, whose index the measurement \
@@ -433,7 +433,7 @@ pub fn preflight(plan: &Plan) -> Vec<Diagnostic> {
         reported.push(name.clone());
         out.push(Diagnostic::error(
             UNSUPPORTED_MEASURE,
-            none,
+            plan.spans.column(&name),
             format!(
                 "node {node}, measurement `{name}` (`{}`): not executable yet (missing: \
                  {missing}); a registered plugin can provide it as an external measurement",
@@ -450,7 +450,7 @@ pub fn preflight(plan: &Plan) -> Vec<Diagnostic> {
                     if s.needs_reference {
                         out.push(Diagnostic::error(
                             NEEDS_REFERENCE,
-                            none,
+                            plan.spans.step(&s.function),
                             format!(
                                 "node {}, step `{}.{}`: the function has the flag `reference`, \
                                  and this executor binds no reference yet",
@@ -462,7 +462,7 @@ pub fn preflight(plan: &Plan) -> Vec<Diagnostic> {
                     let missing = "an implementation";
                     out.push(Diagnostic::error(
                         UNSUPPORTED_STEP,
-                        none,
+                        plan.spans.step(&s.function),
                         format!(
                             "node {}, select step `{}`: not executable yet (missing: {missing}); \
                              a registered plugin can provide it as an external step",
@@ -492,6 +492,8 @@ struct Run<'a> {
     notes: Vec<Diagnostic>,
     windows: Vec<usize>,
     doing: String,
+    /// The declaration the step that is running comes from (`Span::default()`: none).
+    at: Span,
     /// The alignment back ends, when the plan has an alignment measurement.
     align: Option<align::Context>,
     /// RNAfold, blastn and the optimiser reports, when the plan needs them.
@@ -590,6 +592,7 @@ impl Run<'_> {
             let mut fresh = std::mem::take(&mut self.table);
             let now = relax::keys(&fresh);
             if pinned.keys().any(|key| !now.contains(key)) {
+                self.at = Span::default();
                 return Err(RunError::new(
                     RUNTIME,
                     format!(
@@ -650,11 +653,15 @@ impl Run<'_> {
                             .count()
                     })
                     .collect();
+                // The highest level a unit of the final table comes from; `reached` may be
+                // higher: a level that was evaluated and admitted nothing.
+                let used = admitted.iter().rposition(|n| *n > 0).unwrap_or(0);
                 (
                     plan.targets[t].name.clone(),
                     serde_json::json!({
                         "threshold": relax.threshold[t],
-                        "level": reached[t],
+                        "level_reached": reached[t],
+                        "level_used": used,
                         "final": final_counts[t],
                         "by_level": admitted,
                         "reached_threshold": final_counts[t] as i64 >= relax.threshold[t],
@@ -699,6 +706,15 @@ impl Run<'_> {
             let started = Instant::now();
             let before = self.table.rows();
             let action = plan.action(&step);
+            self.at = match action {
+                Action::Extract(_) => plan.spans.column("site"),
+                Action::Build(b) => plan.spans.column(&plan.columns[b.out].name),
+                Action::Measure(m) => plan.spans.column(&plan.columns[m.out].name),
+                Action::Filter(f) => f.requires.first().map(|r| r.span).unwrap_or_default(),
+                Action::Select(s) => plan.spans.step(&s.function),
+                // Numbering and writing the table come from no declaration.
+                Action::AssignIndex(_) | Action::Emit(_) => Span::default(),
+            };
             // Text written on demand (`table::Cells::Later`) is written now for the steps
             // that read whole text columns or hand the table on; rows removed before that
             // never get theirs.
@@ -762,7 +778,7 @@ impl Run<'_> {
                         if let Some(d) = dropped {
                             self.notes.push(Diagnostic::warning(
                                 NOTE_DROPPED,
-                                Span::default(),
+                                self.at,
                                 format!(
                                     "`{name}` (`{}`, `on_error: drop`): {} candidate(s) dropped; \
                                      first message of the plugin: {}",
@@ -817,6 +833,8 @@ impl Run<'_> {
                         Some(select::spacing_pinned(plan, &self.table, s, pinned)?)
                     } else if let (Some(pinned), "take_evenly") = (&pinned, s.function.as_str()) {
                         Some(select::take_evenly_pinned(plan, &self.table, s, pinned)?)
+                    } else if let (Some(pinned), "take_best") = (&pinned, s.function.as_str()) {
+                        Some(select::take_best(plan, &self.table, s, Some(pinned))?)
                     } else if s.external.is_some() {
                         Some(select::Kept {
                             rows: external::step(plan, &self.table, s, &mut self.plugins)?,
@@ -833,6 +851,7 @@ impl Run<'_> {
                                 Some(select::take_evenly(plan, &self.table, s)?)
                             }
                             "take_uniform" => Some(select::take_uniform(plan, &self.table, s)?),
+                            "take_best" => Some(select::take_best(plan, &self.table, s, None)?),
                             "order" => Some(select::order(&self.table, s)?),
                             "pool_limit" => Some(align::pool_limit(plan, &self.table, s)?),
                             "avoid_clusters" => {
@@ -854,7 +873,7 @@ impl Run<'_> {
                                 if !plan.targets.iter().any(|t| t.kind == "gene") {
                                     self.notes.push(Diagnostic::warning(
                                         NOTE_NO_ISOFORMS,
-                                        Span::default(),
+                                        self.at,
                                         "`isoform_coverage`: the targets have no transcript \
                                          definition; every target is reported as \
                                          `not_applicable`, as 0.7.0 does",
@@ -1091,6 +1110,7 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
         notes: bound.notes.clone(),
         windows: Vec::new(),
         doing: String::new(),
+        at: Span::default(),
         align,
         programs,
         timings: Vec::new(),
@@ -1121,6 +1141,7 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
         mut notes,
         windows,
         doing,
+        at,
         align,
         programs,
         timings,
@@ -1167,9 +1188,15 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
     );
     if let Some((doing, e)) = error {
         if bind_diagnostics.is_empty() {
+            // At the declaration the failing step comes from; none for a failure that
+            // belongs to no declaration (writing the output).
             notes.push(Diagnostic::error(
                 e.code,
-                Span::default(),
+                if e.code == OUTPUT {
+                    Span::default()
+                } else {
+                    at
+                },
                 format!("{} (while running: {doing})", e.message),
             ));
         } else {
@@ -1219,7 +1246,8 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
     if let Some(report) = relax_report.filter(|_| error_free) {
         for (name, entry) in report["targets"].as_object().into_iter().flatten() {
             if summary["targets"][name].is_object() {
-                summary["targets"][name]["relaxed"] = entry["level"].clone();
+                summary["targets"][name]["relax_level_reached"] = entry["level_reached"].clone();
+                summary["targets"][name]["relax_level_used"] = entry["level_used"].clone();
             }
         }
         summary["relax"] = report;

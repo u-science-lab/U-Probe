@@ -67,12 +67,9 @@ impl Programs {
         }
         let tools = Tools::with_dir(tools_dir);
         let mut errors = Vec::new();
-        let mut missing = |e: upl_align::AlignError| {
-            errors.push(Diagnostic::error(
-                MISSING_PROGRAM,
-                Span::default(),
-                e.message,
-            ))
+        // At the measurement or the select step that needs the program.
+        let mut missing = |e: upl_align::AlignError, at: Span| {
+            errors.push(Diagnostic::error(MISSING_PROGRAM, at, e.message))
         };
         let version = |program: &str| tools.version(program).unwrap_or_else(|_| "unknown".into());
         let fold = if folds.is_empty() {
@@ -81,7 +78,7 @@ impl Programs {
             match RnaFold::new(&tools) {
                 Ok(f) => Some((f, version(upl_align::fold::PROGRAM), folds)),
                 Err(e) => {
-                    missing(e);
+                    missing(e, plan.spans.column(&folds[0]));
                     None
                 }
             }
@@ -90,7 +87,7 @@ impl Programs {
             match Blastn::new(&tools) {
                 Ok(b) => Some((b, version(upl_align::blast::PROGRAM))),
                 Err(e) => {
-                    missing(e);
+                    missing(e, plan.spans.step("cross_hybridization"));
                     None
                 }
             }

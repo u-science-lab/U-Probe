@@ -13,6 +13,8 @@ use crate::span::Span;
 
 #[path = "import.rs"]
 mod import;
+#[path = "yamlism.rs"]
+mod yamlism;
 pub use import::parse_at;
 
 /// Deepest nesting of values, expressions and conditions that is accepted.
@@ -533,6 +535,10 @@ impl Parser<'_> {
 
     fn file(&mut self) -> File {
         let mut protocol = None;
+        if self.at_kw(Kw::Protocol) && self.kind_at(1) == &TokenKind::Colon {
+            // `protocol: NAME`: reported, and read as `protocol NAME`.
+            self.yaml_line(&mut Vec::new());
+        }
         if self.at_kw(Kw::Protocol) || self.at_library() {
             match self.protocol() {
                 Ok(p) => protocol = Some(p),
@@ -543,13 +549,20 @@ impl Parser<'_> {
                 "a file must start with `protocol NAME`, found {}",
                 self.found()
             );
-            self.error(codes::MISSING_PROTOCOL, self.span(), message);
-            self.sync();
+            // A YAML line is reported by the loop below; at `name: x` (or another key of a
+            // YAML protocol) that diagnostic names the header, and this one would repeat it.
+            if !self.at_yaml_key() {
+                self.error(codes::MISSING_PROTOCOL, self.span(), message);
+            }
+            if !self.at_yaml_line() {
+                self.sync();
+            }
         }
         let mut decls = Vec::new();
         loop {
             match self.kind() {
                 TokenKind::Eof => break,
+                _ if self.at_yaml_line() => self.yaml_line(&mut decls),
                 TokenKind::Kw(Kw::Protocol) => {
                     let span = self.span();
                     self.error(
@@ -604,7 +617,10 @@ impl Parser<'_> {
             "a protocol name"
         })?;
         let description = match self.kind() {
-            TokenKind::Str(_) => Some(self.string("a description")?),
+            // `"key": ...` on the next line is a quoted key (`E0044`), not the description.
+            TokenKind::Str(_) if self.kind_at(1) != &TokenKind::Colon => {
+                Some(self.string("a description")?)
+            }
             _ => None,
         };
         let (trivia, span) = self.finish(item, true);
@@ -773,6 +789,8 @@ impl Parser<'_> {
                         self.skip_in_block(Self::at_target);
                     }
                 }
+            } else if self.yaml_target_item() {
+                // `- NAME`: reported, and now read as `gene NAME`.
             } else if self.at_decl_start() {
                 self.unclosed_brace(open, "a target");
                 return Err(());
@@ -837,6 +855,13 @@ impl Parser<'_> {
                 "a table needs at least one column",
             );
         }
+        // `shared` is a contextual word: it marks the table only between `)` and `{`.
+        let shared = matches!(self.kind(), TokenKind::Ident)
+            && self.text(self.span()) == "shared"
+            && self.kind_at(1) == &TokenKind::LBrace;
+        if shared {
+            self.bump();
+        }
         let open = self.expect(&TokenKind::LBrace, "`{` and the table rows")?;
         let mut rows = Vec::new();
         let mut failed = false;
@@ -868,6 +893,7 @@ impl Parser<'_> {
         Ok(Table {
             name,
             columns,
+            shared,
             rows,
             dangling,
             from: self.froms()?,
@@ -1198,6 +1224,8 @@ impl Parser<'_> {
             } else if self.at_decl_start() {
                 self.unclosed_brace(open, "a select step");
                 return Err(());
+            } else if self.yaml_switch() {
+                // `step: true`: reported and skipped.
             } else {
                 match self.step() {
                     Ok(s) => steps.push(s),
@@ -1294,8 +1322,15 @@ impl Parser<'_> {
                     self.keyword_as_name(kw, "an argument name");
                     return Err(());
                 }
+                TokenKind::Str(_) => {
+                    name = Some(self.quoted_arg_name()?);
+                    self.bump();
+                }
                 _ => {}
             }
+        }
+        if name.is_some() {
+            self.yaml_boolean_value();
         }
         let value = self.value()?;
         let from = self.froms()?;

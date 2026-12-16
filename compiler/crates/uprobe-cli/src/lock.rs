@@ -1,6 +1,6 @@
 //! Lock verification (`compiler/spec/lock.md`): the `source` and `output` records of the lock
 //! file, the comparison of two locks with its classification into errors and notes,
-//! `run --locked`, `lock diff` and `lock verify`. Codes `E0760`-`E0763`, `W0760`, `W0761`.
+//! `run --locked`, `lock diff` and `lock verify`. Codes `E0760`-`E0763`, `W0760`-`W0762`.
 
 use clap::Subcommand;
 use serde_json::{json, Value};
@@ -22,6 +22,8 @@ pub const NOTHING_TO_VERIFY: &str = "E0763";
 pub const NOTE_DIFFERS: &str = "W0760";
 /// A value is not recorded on one side (a lock of version 1, or one written without the CLI).
 pub const NOTE_NOT_RECORDED: &str = "W0761";
+/// `lock diff`: the two runs used equivalent back ends and wrote the same table.
+pub const NOTE_EQUIVALENT_BACKEND: &str = "W0762";
 
 /// The newest lock version this compiler reads and the one it writes.
 pub const LOCK_VERSION: u64 = 2;
@@ -77,18 +79,29 @@ pub struct Difference {
 impl Difference {
     fn text(&self) -> String {
         format!(
-            "{}[{}]: lock: {}: locked {}, current {}",
+            "{}[{}]: lock: {}: locked {}, current {}{}",
             if self.error { "error" } else { "note" },
             self.code,
             self.what,
             show(self.locked.as_ref()),
-            show(self.current.as_ref())
+            show(self.current.as_ref()),
+            if self.same_result_expected() {
+                " (equivalent back end, equal output checksums: same result expected)"
+            } else {
+                ""
+            }
         )
+    }
+
+    /// The note of `lock diff` for a back end replaced by an equivalent one (`W0762`).
+    fn same_result_expected(&self) -> bool {
+        self.code == NOTE_EQUIVALENT_BACKEND
     }
 
     fn json(&self) -> Value {
         json!({
             "class": if self.error { "error" } else { "note" },
+            "same_result_expected": self.same_result_expected(),
             "code": self.code,
             "what": self.what,
             "locked": self.locked,
@@ -281,6 +294,68 @@ pub fn compare(locked: &Value, current: &Value, keys: Keys) -> Vec<Difference> {
         walk(&mut path, a.get(key), b.get(key), &mut out);
     }
     out
+}
+
+/// Two programs that answer the same search with the same result (`native-index.md`): the
+/// in-process FM-index for Bowtie 1, the in-process k-mer scan for Jellyfish.
+fn equivalent_programs(a: &str, b: &str) -> bool {
+    const NATIVE: &str = "upl-index";
+    const EXTERNAL: [&str; 2] = ["bowtie", "jellyfish"];
+    (a == NATIVE && EXTERNAL.contains(&b)) || (b == NATIVE && EXTERNAL.contains(&a))
+}
+
+/// `lock diff` only (`lock.md` 3, "Equivalent back ends"): when both locks record the same
+/// table (`output.sha256`, `output.rows`), the differences that follow from answering a
+/// search with the equivalent implementation (`program`, `version`, the index searched)
+/// become notes `W0762`. What says another reference was indexed (`index.built_from.fasta`,
+/// `.gtf`) or another search was asked (`parameters`, `index_verified`) stays an error.
+/// Returns the number of differences reclassified. `run --locked` does not call this: a
+/// lock holds a run to the back end recorded.
+fn expect_same_result(locked: &Value, current: &Value, found: &mut [Difference]) -> usize {
+    let recorded = |lock: &Value| {
+        let output = &lock["output"];
+        output["sha256"]
+            .as_str()
+            .map(|sha| (sha.to_string(), output["rows"].clone()))
+    };
+    match (recorded(locked), recorded(current)) {
+        (Some(a), Some(b)) if a == b => {}
+        _ => return 0,
+    }
+    let entries = |lock: &Value| lock["backends"].as_array().cloned().unwrap_or_default();
+    let (a, b) = (entries(locked), entries(current));
+    let (Some(in_a), Some(in_b)) = (labels("backends", &a), labels("backends", &b)) else {
+        return 0;
+    };
+    let mut changed = 0;
+    for (label, x) in in_a.iter().zip(&a) {
+        let Some(y) = in_b.iter().position(|l| l == label).map(|i| &b[i]) else {
+            continue;
+        };
+        let (Some(p), Some(q)) = (x["program"].as_str(), y["program"].as_str()) else {
+            continue;
+        };
+        if !equivalent_programs(p, q) {
+            continue;
+        }
+        let entry = format!("backends[{label}].");
+        for d in found.iter_mut().filter(|d| d.error) {
+            let Some(field) = d.what.strip_prefix(&entry) else {
+                continue;
+            };
+            let reference = ["index.built_from.fasta", "index.built_from.gtf"]
+                .iter()
+                .any(|r| field == *r || field.starts_with(&format!("{r}.")));
+            let of_the_program = matches!(field, "program" | "version" | "index")
+                || (field.starts_with("index.") && !reference);
+            if of_the_program {
+                d.error = false;
+                d.code = NOTE_EQUIVALENT_BACKEND;
+                changed += 1;
+            }
+        }
+    }
+    changed
 }
 
 fn count(differences: &[Difference]) -> (usize, usize) {
@@ -537,17 +612,26 @@ fn usage(message: String) -> ExitCode {
 fn diff(a: &Path, b: &Path, json: bool) -> Result<ExitCode, ExitCode> {
     let locked = read(a).map_err(usage)?;
     let current = read(b).map_err(usage)?;
-    let found = compare(&locked, &current, Keys::All);
+    let mut found = compare(&locked, &current, Keys::All);
+    let expected = expect_same_result(&locked, &current, &mut found);
     let (errors, notes) = count(&found);
     if json {
-        let head = json!({"a": a.display().to_string(), "b": b.display().to_string()});
+        let head = json!({
+            "a": a.display().to_string(),
+            "b": b.display().to_string(),
+            "same_result_expected": expected,
+        });
         crate::emit(&format!("{:#}\n", report_json(head, &found)));
     } else {
         for d in &found {
             crate::emit(&format!("{}\n", d.text()));
         }
+        let same = match expected {
+            0 => String::new(),
+            n => format!(" ({n} of an equivalent back end: same result expected)"),
+        };
         crate::emit(&format!(
-            "{}: {errors} error-class difference(s), {notes} note(s)\n",
+            "{}: {errors} error-class difference(s), {notes} note(s){same}\n",
             if errors == 0 {
                 "equivalent"
             } else {

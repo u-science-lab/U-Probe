@@ -407,6 +407,23 @@ impl Lexer<'_> {
         let start = self.pos;
         let first = self.src[start..].chars().next().unwrap_or(' ');
         let mut end = start + first.len_utf8();
+        if first == '#' {
+            // A YAML (or Python) comment: reported once, and the rest of the line is skipped
+            // like the comment it was meant to be.
+            self.pos = self.src[start..]
+                .find('\n')
+                .map_or(self.src.len(), |n| start + n);
+            let span = Span::new(start, end);
+            self.diagnostics.push(
+                Diagnostic::error(
+                    codes::HASH_COMMENT,
+                    span,
+                    "`#` does not start a comment in UPL; comments start with `//` and run to the end of the line",
+                )
+                .with_fix(span, "//"),
+            );
+            return;
+        }
         if first.is_ascii() {
             self.pos = end;
             let hint = match first {

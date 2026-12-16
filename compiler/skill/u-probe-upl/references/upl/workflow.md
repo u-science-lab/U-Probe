@@ -204,7 +204,7 @@ Do these on the final TSV and `summary.json`; report any failure instead of hidi
 | Spacing | next `start` - previous `end` - 1 per target; `check_probes.py --min-gap` (with `--transcripts` also over every site of a repeated window) | >= the gap of `spacing` |
 | Method's own values | the last command of the technique checklist (`--gc`, `--tm`, `--min-gap`, per-half `--part-gc`/`--part-tm`) | the values of the technique file's table, not those of the protocol you wrote |
 | Sequences | oligo columns | only ACGT (no `N` placeholders left), the lengths `explain` showed |
-| Barcodes | table rows per target | the intended readout/initiator per gene; no two genes bind the same row unless intended (`check` does not warn) |
+| Barcodes | table rows per target | the intended readout/initiator per gene; no two genes bind the same row unless intended (`check` warns with `W0013` unless the table is declared `shared`) |
 | Relaxation | column `relaxed`, `summary.json` -> `relax` | 0 everywhere, or every level reported per target |
 
 Deliver: the TSV (or a derived order sheet), `protocol.upl` (and imported libraries),

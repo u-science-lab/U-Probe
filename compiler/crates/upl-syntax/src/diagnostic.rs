@@ -33,6 +33,12 @@ pub mod codes {
     pub const MISSING_DECLARATION: &str = "E0030";
     pub const REPEATED_DECLARATION: &str = "E0031";
 
+    pub const YAML_KEY: &str = "E0041";
+    pub const YAML_LIST_ITEM: &str = "E0042";
+    pub const HASH_COMMENT: &str = "E0043";
+    pub const QUOTED_KEY: &str = "E0044";
+    pub const YAML_BOOLEAN: &str = "E0045";
+
     /// Every code of this crate with its one-line title.
     pub const ALL: &[(&str, &str)] = &[
         (UNEXPECTED_CHARACTER, "unexpected character"),
@@ -64,6 +70,17 @@ pub mod codes {
         (BAD_EXTERN_TYPE, "unknown type in an extern signature"),
         (MISSING_DECLARATION, "required declaration missing"),
         (REPEATED_DECLARATION, "single declaration repeated"),
+        (
+            YAML_KEY,
+            "YAML `key: value` where a declaration is expected",
+        ),
+        (YAML_LIST_ITEM, "YAML `- item` list line"),
+        (HASH_COMMENT, "`#` comment; comments start with `//`"),
+        (QUOTED_KEY, "quoted key"),
+        (
+            YAML_BOOLEAN,
+            "YAML boolean, or a step switched with true/false",
+        ),
     ];
 }
 

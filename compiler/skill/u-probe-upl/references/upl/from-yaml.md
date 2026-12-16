@@ -16,8 +16,10 @@ uprobe-upl check protocol.upl
   was written out, renamed or dropped without effect; a warning marks something that needs review
   (next to a `// TODO(migrate): ...` comment); an error means no UPL was written.
 - `migrate` keeps citations as header comments and `meta.parameter_sources` as `from "..."`
-  (long ones are cut with `[...]`); it does not carry free-form `meta` notes (`limitations`,
-  `replace`, `hybridization`, `tm_window`). The templates of this skill carry them by hand.
+  (long ones are cut with `[...]`), and writes the whole `meta` block, free-form notes included
+  (`limitations`, `replace`, `hybridization`, `tm_window`), as a `// meta (...):` comment block
+  at the top of the file. The templates of this skill place those notes by hand, next to the
+  values they explain.
 - `uprobe-upl run protocol.yaml --profile upl` and `uprobe-upl run protocol.upl` write the same
   table.
 
@@ -56,6 +58,16 @@ uprobe-upl check protocol.upl
 | `summary: {report_name: rna_report, attributes: [...]}` | `summary(columns: [...], report: rna)` |
 | `meta.parameter_sources`, comments | `from "..."`, `//` comments |
 | `threads`, `size`, `aligner` program names, `align_index` | not in the language: back ends are chosen at run time (`--backend`, `-t`) |
+
+## YAML spelling in a `.upl` file
+
+`check` names each habit and shows the UPL form (`E0041`-`E0045`): no colon after a
+declaration keyword (`reference hg38`, not `reference: hg38`); targets are `gene NAME` inside
+`targets { }`, not `- NAME` lines; comments start with `//`, not `#`; names are not quoted
+(`temperature: 37 C`); booleans are `true` / `false`; a step in `select { }` is a call and is
+left out to switch it off (no `step: true`). A YAML section key (`name:`, `genome:`,
+`extracts:`, `probes:`, `attributes:`, `post_process:`) is answered with the declaration that
+replaces it.
 
 ## What behaves differently
 

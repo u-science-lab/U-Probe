@@ -29,6 +29,11 @@ Start every diagnosis from the exit code, the diagnostic on standard error and `
   (SKILL.md "Common mistakes", `references/upl/diagnostics.md`); rerun until `ok`. Unlike a YAML
   protocol, nothing misspelt is ignored silently: an unknown step, argument, column or word is an
   error with the closest name.
+- **Symptom:** `E0041`-`E0045`. **Cause:** YAML spelling in a `.upl` file: `reference: hg38`,
+  `targets:` with `- GAPDH` lines, `# comment`, `"key": value`, `True` / `yes`, `step: true`.
+  **Fix:** the message shows the UPL form (`reference hg38`, `targets { gene GAPDH }`, `//`,
+  bare names, `true`, the step written as a call); a whole YAML protocol goes through
+  `uprobe-upl migrate` (`references/upl/from-yaml.md`).
 - **Symptom:** a condition is rejected. **Cause:** `&`, `|`, text after a number. **Fix:** `and`,
   `or`, `not`, parentheses; quantities carry their unit (`dg >= -36 kcal/mol`); `fold` is >= 0, so
   `require target_fold <= 5 kcal/mol`, never `>= -5`.
@@ -43,6 +48,18 @@ Start every diagnosis from the exit code, the diagnostic on standard error and `
 - **Symptom:** `W0005`, or the top-ranked probes have the highest fold, self-match or k-mer count.
   **Cause:** lower is better for these measurements. **Fix:** `ascending`.
 - **Symptom:** `E0300 unknown name` for a literal. **Fix:** sequences are quoted: `"ACGT"`.
+- **Symptom:** `E0219` on a `require`. **Cause:** the bound lies outside what the measurement can
+  be, most often a GC percentage without its unit (`gc in 40 .. 60`). **Fix:** `40 % .. 60 %` or
+  `0.40 .. 0.60`. `W0015` is the mild form: the bound holds for every candidate (`gc <= 60`,
+  `genes >= 0`), so it filters nothing.
+- **Symptom:** `W0013`. **Cause:** two targets bind the same table row and an emitted oligo reads
+  a sequence from it (the same barcode for two genes). **Fix:** give each target its own row; if
+  the sharing is meant (one amplifier for all genes), declare `table NAME(...) shared { ... }`.
+  `W0014` names a row that no target binds.
+- **Symptom:** `E0518` or `E0519` on a `sample`. **Cause:** the expression table is not where
+  `file:` says (relative to the protocol file), or its header lacks the `ids`/`value` columns, or
+  the value column holds text. **Fix:** correct the path or the column names (a comma-separated
+  table needs `.csv` in its name; `#` lines before the header are skipped).
 
 ## Optional probe-set steps
 
@@ -61,7 +78,8 @@ Start every diagnosis from the exit code, the diagnostic on standard error and `
 
 ## Reference, indexes and programs
 
-- **Symptom:** `E0751 ... is not built`. **Cause:** a UPL run does not build indexes. **Fix:** the
+- **Symptom:** `E0751 ... is not built`, shown at the `measure` line that needs the index (YAML:
+  at the attribute key). **Cause:** a UPL run does not build indexes. **Fix:** the
   command in the message (`uprobe-upl reference build NAME --genomes FILE --index bowtie`), or
   `--protocol protocol.upl` for all the protocol needs, or `run --build-missing`.
 - **Symptom:** `E0750 the program bowtie is not installed`. **Cause:** Bowtie 1 is a separate
@@ -126,6 +144,11 @@ the count with a different length:
 Which requirement fails: `execution.steps` lists every `require` with rows before and after, in
 plan order (cheap ones first, so an alignment requirement only sees what GC and Tm left). To count
 one requirement over all candidates, check a scratch copy without the other requirements.
+
+- **Symptom:** with `relax`, `summary.json` shows `relax_level_reached: 2` for a target whose rows
+  all have `relaxed` 0. **Cause:** the levels were tried and admitted nothing; `relax_level_used`
+  (0 here) is the level the rows come from. **Fix:** nothing to fix in the table; the levels do not
+  loosen what limits this target (read `top_removal_stage`).
 
 ### Keep the rules, change the selection
 
@@ -257,9 +280,11 @@ lengths of the same start only; it does not move starts (see "Overlapping or clu
 - `spacing` is first-fit from the 5' end: it takes a start, then the next start beyond the gap, and
   never looks back, so when the passing pool is barely enough it leaves no alternative for a weak
   window. It does not choose between different starts: put quality into `require`, and prefer a
-  method's published criteria to extra ones. If you must choose among overlapping candidates by an
-  objective, rank them yourself on the table of a scratch copy without `select` and verify the pick
-  with `check_probes.py`, instead of adding a requirement the method does not publish (SKILL.md
+  method's published criteria to extra ones. To keep the N best units of a
+  target by a measurement, use `take_best(N, by: m ascending)` after `spacing`. If you must choose
+  among overlapping candidates by an objective (`spacing` runs first and does not look at it), rank
+  them yourself on the table of a scratch copy without `select` and verify the pick with
+  `check_probes.py`, instead of adding a requirement the method does not publish (SKILL.md
   rule 10).
 - Probes cluster in one region: the rest of the target failed requirements; `take_evenly` spaces by
   rank among survivors, not by distance.
@@ -292,3 +317,10 @@ lengths of the same start only; it does not move starts (see "Overlapping or clu
   first. Trust `summary.json` -> `output_files`.
 - `run --locked` fails with `E0761`: an input changed since the lock was written (the list says
   which); run without `--locked` to write a new lock.
+- `lock diff` between a Bowtie/Jellyfish run and a `--backend native` run: `note[W0762]` lines
+  ("same result expected") and exit 0 when the two tables have the same checksum. `error[E0761]`
+  on `backends[...]` together with `error[E0762]: lock: output.sha256` means the tables really
+  differ: compare them and report it. `run --locked` with the other `--backend` is always `E0761`.
+- `--profile uprobe` on a `.upl` file: the table starts with the U-Probe 0.7.0 columns and
+  continues with the UPL columns (`references/upl/results.md`); omit the option for the table
+  the scripts of this skill read.

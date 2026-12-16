@@ -531,6 +531,8 @@ impl Cond {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Reference {
+    /// The `reference` declaration.
+    pub span: Span,
     pub name: String,
     pub from: Vec<String>,
 }

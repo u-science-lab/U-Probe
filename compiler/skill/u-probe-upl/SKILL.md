@@ -149,7 +149,7 @@ diagnostic; `summary.json` has `stopped_at`, `error` once the run had started); 
 
 `summary.json`: `status`, `warnings[].code`; per target `final` vs `requested_probes`,
 `top_removal_stage`, `after_stage`, `transcripts` (`chosen_by`, `ids`); `attributes`; `off_targets`;
-with `relax`, `relax.targets.<t>` (`level`, `by_level`, `reached_threshold`). The table
+with `relax`, `relax.targets.<t>` (`level_reached`, `level_used`, `by_level`, `reached_threshold`). The table
 `<name>_probes.tsv` has one row per unit in the order `select` leaves it (`order(...)` sorts the
 whole table across targets: sort by `target`, `start` for the tiling). Columns, `optimizer` and the
 lock file: `references/upl/results.md`.
@@ -198,7 +198,8 @@ Produce the format the user asks for (TSV, CSV, FASTA, an order sheet) from the 
 never by retyping: sequences 5'->3' with probe ids (`<target>_<index>`) and targets; `protocol.upl`,
 `summary.json` and `<name>.lock.json` (compiler version, hashes of protocol, reference, indexes and
 table; `uprobe-upl run ... --locked` repeats the run and fails on any difference, `uprobe-upl lock
-verify out/run1` re-hashes the table); the reference (`summary.json` -> `reference`) and transcript
+verify out/run1` re-hashes the table, `uprobe-upl lock diff A B` compares two runs: exit 0 and
+`W0762` notes when only the back end differs and the tables are equal); the reference (`summary.json` -> `reference`) and transcript
 ids; the conditions the Tm values refer to; modifications (a `modify` declaration is recorded in the
 protocol and `explain` only, not in the table: copy it into the order sheet, with dyes and 5'
 phosphates the protocol does not declare); every non-default choice, template departure and shortfall.
@@ -307,9 +308,11 @@ mapped_sites(s)  kmer_count(s, k = 35 nt, strand = both, scope?: genome | locus)
 **Select steps:** `spacing(2 nt, prefer?: m)`, `take_evenly(N)` or `take_evenly(per_target: {GAPDH:
 48, ACTB: 24})`, `take_uniform(N, by: {m: 1.0}, seed: 1)`, `pool_limit(m, max_per_gene: 2, rank?:
 [m ascending])`, `cross_hybridization(oligos: [a, b])`, `avoid_clusters(m, on_target: {...})`,
-`order(m ascending, n descending)`, `isoform_coverage()` (last). There is no "best N by a score"
-step: `take_evenly` picks by position; put quality into `require`, or rank among windows of one
-start with `prefer:`.
+`take_best(N, by: m ascending)` or `by: [m ascending, n descending]`, `order(m ascending, n
+descending)`, `isoform_coverage()` (last). `take_evenly` picks by position, `take_best` the N best
+per target by a ranking (ties to the 5'-most; it filters, the kept units keep their order). Use
+`take_best` only when the user or the method asks for a ranking; otherwise quality goes into
+`require`, and `prefer:` ranks among windows of one start.
 
 **Per-target parameters.** A number column of a table (`panel.count`, `panel.min_tm`,
 `panel.len`) may stand as a slice position (`rc(site)[1 .. panel.len]`), as an argument of a
@@ -321,7 +324,7 @@ select step (`take_evenly(panel.count)`, `spacing(panel.gap)`), on the right of 
 still short with level 2 (cumulative, at most 8). A level restates, one per line, a `require` that
 is a simple bound on one measurement (`m <= v`, `m >= v`, `m in a .. b`; it replaces the one of the
 same form) or `spacing(G nt)`, and may only loosen. Only with the steps `spacing`, `take_evenly`,
-`order`, `isoform_coverage`.
+`take_best`, `order`, `isoform_coverage`.
 
 **extern.** A plugin is a program the user registered (`uprobe-upl plugin add NAME -- COMMAND`);
 `uprobe-upl plugin describe NAME` prints the `extern NAME { ... }` block to paste, and
@@ -336,7 +339,10 @@ same form) or `spacing(G nt)`, and may only loosen. Only with the steps `spacing
 | `length: 20 bp` | `E0005` unknown unit | `nt` |
 | `formamide: 30` | `E0207` must be between 0 and 1 | `30 %` |
 | `require gc(site) in 0.4 .. 0.6` | `E0309` | `measure target_gc = gc(site)`, then `require target_gc in ...` |
-| `require target_gc in 40 .. 60` | none: `check` and `plan` pass, the run ends with no probes | `0.40 .. 0.60` |
+| `require target_gc in 40 .. 60` | `E0219` no value can satisfy it (`gc <= 60` alone: `W0015`, always true) | `40 % .. 60 %` or `0.40 .. 0.60` |
+| two targets `with code g1` (same barcode row) | `W0013` | one row per target; `table amp(...) shared { ... }` for a common amplifier |
+| a table row no target binds | `W0014` | bind it or delete it |
+| `sample s(file: "quant.sf", ...)` with no such file, or `ids`/`value` not in its header | `E0518`; `E0519` | path relative to the protocol file; the header's column names |
 | an `oligo` missing from `emit`; a `part` in `emit` | `E0104`; `E0105` | emit every oligo; declare pieces with `part` |
 | `mapped_genes(site, method: end_to_end, mismatches: 2)` | `E0201` needs `strand:` | `strand: sense` on `site` (rule 4) |
 | `tm(s, hyb)` or `tm(s)` | `E0201`/`E0202` | `tm(s, at: hyb)` |
@@ -353,7 +359,7 @@ same form) or `spacing(G nt)`, and may only loosen. Only with the steps `spacing
 | parts that do not sum to `length` | `E0400` | fix the lengths, or leave `length` out when all parts are fixed |
 | `order(genes)` | `E0200` | `order(genes ascending)` |
 | `require genes.off_targets ...` | `E0312` | detail columns are output only |
-| YAML habits: `reference: hg38`, trailing comma, a non-ASCII character in a comment | `E0012`; `E0016`; `E0004` | no colon after a declaration keyword; delete; ASCII |
+| YAML habits: `reference: hg38`, `- GAPDH`, `# comment`, `"key":`, `True`; trailing comma; a non-ASCII character in a comment | `E0041`-`E0045` (the message shows the UPL spelling); `E0016`; `E0004` | no colon after a declaration keyword, `gene GAPDH`, `//`, bare names, `true`; delete; ASCII |
 | `strand: both` on `site`; `order(genes descending)` | `W0008`; `W0005` | `sense`; `ascending` (lower is better) |
 | gene not in the annotation (at `run`) | `E0603`, closest names | the GTF `gene_name`, case-sensitive |
 | index not built; program missing (at `run`) | `E0751`; `E0750` | the printed `reference build` command, `--build-missing` or `--backend native`; install |

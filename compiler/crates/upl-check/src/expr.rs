@@ -691,6 +691,7 @@ impl Checker<'_> {
                 let fits = |t: &Ty| match (t, kind) {
                     (Ty::Enum(_) | Ty::Measure(_), _) => name.is_some(),
                     (Ty::List(_), ast::ValueKind::List(_)) => true,
+                    (Ty::SortKey, ast::ValueKind::SortKey { .. }) => true,
                     (Ty::Call(_), ast::ValueKind::Expr(e)) => {
                         matches!(e.kind, ast::ExprKind::Call(_))
                     }

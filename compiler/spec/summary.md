@@ -1,13 +1,15 @@
 # Output of `uprobe-upl run`: `probes.tsv`, `summary.json`, exit codes
 
-`uprobe-upl run FILE [-o DIR] [--json] [--no-opt]` executes the plan of a protocol
-(`plan.md`) with the crate `upl-exec` and writes two files into `DIR` (default: the current
+`uprobe-upl run FILE [-g GENOMES] [-o DIR] [--json] [--no-opt] [--backend B] [--locked]`
+executes the plan of a protocol (`plan.md`) with the crate `upl-exec` and writes the table,
+the summary and the lock file (`<protocol>.lock.json`, `lock.md`) into `DIR` (default: the current
 directory; created if missing):
 
 - `<protocol>_probes.tsv`: the emitted units (characters of the protocol name other than
   letters, digits, `_`, `-` and `.` become `_`). Not written when there is no probe; a table
   left by an earlier run in the same directory is then removed.
 - `summary.json`: always written once the run has started.
+- `<protocol>.lock.json`: written by every run that reaches binding (`lock.md`).
 
 File names carry no time stamp and the files no clock time, host name or path: the same
 protocol gives the same bytes. With `--json` the text of `summary.json` is also printed to
@@ -18,7 +20,10 @@ This file describes the `upl` output profile, the default for UPL input. A YAML 
 run with the `uprobe` profile by default: the table of `uprobe run` (column names, set, order,
 number format), described in `yaml.md` 3; `--profile upl|uprobe` chooses.
 
-Only protocols whose targets are literal sequences run in this version (section 5).
+Every kind of target runs: literal sequences without a reference, gene and region targets
+with one (`--genomes`, section 3); alignment measurements run on the external programs or the
+in-process back ends (`--backend`, `native-index.md`). Each run also writes the lock file
+`<protocol>.lock.json` (`lock.md`). Section 5 lists what is refused before any work.
 
 ## 1. Exit codes
 
@@ -30,7 +35,7 @@ Only protocols whose targets are literal sequences run in this version (section 
 | 3 | the run finished without any probe | `no_probes`, `no_target_sequences` |
 
 These are the codes of `uprobe run` 0.7.0. `partial`: at least one target has no probe, or
-fewer than the count its `take_evenly` / `take_uniform` asked for.
+fewer than the count its `take_uniform`, else `take_evenly`, else `take_best` asked for.
 
 ## 2. `<protocol>_probes.tsv`
 
@@ -83,7 +88,7 @@ changes to the fields UPL adds.
 
 | Key | Content |
 |---|---|
-| `schema_version`, `upl_summary_version` | `1`, `2` (2: `reference`, `inputs.transcripts`, `targets.<t>.transcripts`, `output_files.lock`, status `no_valid_targets`) |
+| `schema_version`, `upl_summary_version` | `1`, `3` (3: `targets.<t>.relaxed` and `relax.targets.<t>.level` are replaced by `relax_level_reached` / `relax_level_used` and `level_reached` / `level_used`; 2: `reference`, `inputs.transcripts`, `targets.<t>.transcripts`, `output_files.lock`, status `no_valid_targets`) |
 | `reference` | `null` without a reference; else `name`, `registry`, and for `fasta` and `gtf`: `path`, `size`, `sha256`, `checksum_scope` (`lock.md`) |
 | `inputs.transcripts`, `targets.<t>.transcripts` | as 0.7.0: the `transcripts` setting, and per gene target `{selection, chosen_by, ids}`; `null` when the run stopped before extraction |
 | `inputs.valid_targets`, `inputs.invalid_targets`, warning `invalid_targets` | as 0.7.0; with `--continue-invalid` the skipped targets are absent from `targets` and the status is `partial`, or `no_valid_targets` (exit 3) when none is left |
@@ -100,12 +105,13 @@ changes to the fields UPL adds.
 | `output_files` | `tsv` (file name or `null`), `summary` |
 | `flags` | `no_filtered_probes` |
 | `warnings` | array of `{code, message, ...}` with the 0.7.0 codes `no_candidate_windows`, `stage_removed_all`, `targets_without_probes`, `fewer_probes_than_requested`, `multi_site_oligos` |
-| `relax`, `targets.<t>.relaxed` | only with a `relax` declaration: `threshold` (as written), `levels` (`level`, `changes`, `targets` it ran for), `targets.<t>` = `{threshold, level, final, by_level, reached_threshold}` (`level`: the last level evaluated for the target, `by_level[k]`: units admitted by level `k`), `measurements` = `{computed, reused}` |
+| `relax`, `targets.<t>.relax_level_reached`, `targets.<t>.relax_level_used` | only with a `relax` declaration: `threshold` (as written), `levels` (`level`, `changes`, `targets` it ran for), `targets.<t>` = `{threshold, level_reached, level_used, final, by_level, reached_threshold}`, `measurements` = `{computed, reused}`. `level_reached`: the last level evaluated for the target (0: it had enough units as written); a level can be evaluated and admit nothing. `level_used`: the highest level a unit of the final table comes from, i.e. the largest value of the column `relaxed` among the target's rows (0: every row is from the protocol as written, also when the target has no row). `level_used <= level_reached`. `by_level[k]`: units of the final table admitted by level `k`. `targets.<t>.relax_level_reached` and `targets.<t>.relax_level_used` repeat the two numbers. Until `upl_summary_version` 2 the first was `relax.targets.<t>.level` and `targets.<t>.relaxed`, and the second was not reported |
 | `notes` | run-time diagnostics (`W0740`, `W0741`): `{code, message}` |
 | `execution` | `passes` (the plan passes applied) and `steps`: one `{step, detail, before, after, removed}` per schedule step that can remove rows |
 
 Stage names are those of 0.7.0: `Filters`, `Remove overlap` (`spacing`), `Equal spacing`
-(`take_evenly`), `Homogeneity` (`take_uniform`), `Sort` (`order`); an external step is named
+(`take_evenly`), `Homogeneity` (`take_uniform`), `Sort` (`order`); `take_best` has no 0.7.0
+stage and is named `take_best`; an external step is named
 `plugin.function`. `execution` is the only part that depends on whether the plan was
 optimised; everything else, and the table, is the same for both.
 
@@ -229,7 +235,7 @@ The step of an external measurement has `cache` (`items`, `hits`, `misses`, `plu
 `stored`), and the top level `plugin_cache` with the totals and one entry per measurement: the
 use of the cache of plugin results (`extern.md` 7.5). The run log shows the same counts.
 
-## 5. Not executable yet
+## 5. Nodes refused before the run
 
 Checked before any work; one diagnostic per plan node, naming the node and what is missing.
 
@@ -241,5 +247,6 @@ Checked before any work; one diagnostic per plan node, naming the node and what 
 | `E0743` | an external function that asks for the reference |
 
 A function of a registered plugin is executed whatever its name. `isoform_coverage` reports
-literal and region targets as `not_applicable` (`W0740` when no target is a gene). Not implemented in this version: the lock file and the
-cache of external results (`extern.md`).
+literal and region targets as `not_applicable` (`W0740` when no target is a gene). The lock file (`lock.md`) and the cache
+of external results (`extern.md` 7) are implemented; what the plugin interface leaves out is
+listed in `extern.md` 9.

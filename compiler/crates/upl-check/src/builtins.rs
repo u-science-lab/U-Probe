@@ -674,6 +674,16 @@ pub static BUILTINS: &[Sig] = &[
         ],
     ),
     sig(
+        "take_best",
+        Kind::Step,
+        Res::None,
+        &[
+            COUNT,
+            PER_TARGET,
+            named("by", Ty::Either(&Ty::SortKey, &Ty::List(&Ty::SortKey))),
+        ],
+    ),
+    sig(
         "order",
         Kind::Step,
         Res::None,

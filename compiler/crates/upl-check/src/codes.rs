@@ -46,6 +46,7 @@ codes! {
     BAD_NUMBER = "E0216", "number that cannot be used";
     BAD_BASES = "E0217", "invalid `bases` string";
     BAD_REGION = "E0218", "malformed region";
+    IMPOSSIBLE_REQUIREMENT = "E0219", "requirement that no value of the measurement can satisfy";
 
     // E0300-E0399: name resolution.
     UNKNOWN_NAME = "E0300", "unknown name";
@@ -96,6 +97,8 @@ codes! {
     POSITION_OF = "E0515", "`start`/`end` of something that is not the site or a site part";
     INDEX_MISUSE = "E0516", "`index` used outside `part` and `oligo`";
     REFERENCE_NEEDED = "E0517", "no `reference` although the protocol reads the reference";
+    SAMPLE_FILE_MISSING = "E0518", "sample file not found";
+    SAMPLE_FILE_FORMAT = "E0519", "sample file without the named columns or with a non-numeric value column";
     RELAX_EMPTY = "E0520", "`relax` without levels, with an empty level or with too many";
     RELAX_THRESHOLD = "E0521", "threshold of `relax` is not a count";
     RELAX_NOT_SIMPLE = "E0522", "requirement of a level is not a simple bound on a measurement";
@@ -130,6 +133,9 @@ codes! {
     UNUSED_PLUGIN = "W0010", "plugin declared but never called";
     MIXED_SPREAD = "W0011", "difference of attributes of different kinds (YAML protocols)";
     RELAX_NO_EFFECT = "W0012", "level of `relax` that changes nothing";
+    SHARED_ROW = "W0013", "table row with an emitted sequence bound by several targets";
+    UNUSED_ROW = "W0014", "table row that no target binds";
+    VACUOUS_REQUIREMENT = "W0015", "requirement that every value of the measurement satisfies";
 }
 
 /// Binding an `extern` block to an installed plugin (`uprobe-upl plugin check`, later `run`).

@@ -435,11 +435,15 @@ pub struct Binding {
     pub row: Name,
 }
 
-/// `"table" IDENT "(" Column { "," Column } ")" "{" Row { Row } "}" [ From ]`.
+/// `"table" IDENT "(" Column { "," Column } ")" [ "shared" ] "{" Row { Row } "}" [ From ]`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Table {
     pub name: Ident,
     pub columns: Vec<Column>,
+    /// `shared` after the column list: several targets may bind one row (`W0013` is not
+    /// reported for this table).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub shared: bool,
     pub rows: Vec<Row>,
     /// Comments before the closing brace.
     pub dangling: Vec<Comment>,

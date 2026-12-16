@@ -50,7 +50,7 @@ same directory overwrites the first. Use a new `-o` per run.
 
 | Exit | Meaning | `status` |
 | --- | --- | --- |
-| 0 | probes designed | `ok`, or `partial` (a target has no probe or fewer than its `take_evenly` / `take_uniform` asked for, or targets were skipped with `--continue-invalid`) |
+| 0 | probes designed | `ok`, or `partial` (a target has no probe or fewer than its `take_evenly` / `take_uniform` / `take_best` asked for, or targets were skipped with `--continue-invalid`) |
 | 1 | error | `error` with `stopped_at`, `error` when the run had started; before that only the diagnostic on standard error |
 | 2 | usage error, unreadable file | no summary |
 | 3 | finished without any probe | `no_probes`, `no_target_sequences`, `no_valid_targets` |
@@ -79,6 +79,11 @@ Tab-separated, one row per unit, in the order the `select` block leaves it.
   `start` to see the tiling. Gap between neighbours = next `start` - previous `end` - 1.
 - An oligo that occurs at several places of its target (internal repeat) is one row; the table has
   no column listing its other sites: `check_probes.py --transcripts` finds them.
+- `--profile uprobe` on a `.upl` file (for tools that read U-Probe 0.7.0 tables) writes
+  `probe_id`, `target`, `sub_region`, `target_region` (= `site`), `start`, `end`,
+  `transcript_names`, `n_trans`, `exon_name` and the layout parts as `target_parts.<p>` first, then
+  every other column of this table (oligos, parts, measurements, `index`, ...) under the names used
+  here. Nothing is left out; `check_probes.py` expects the default table.
 - There is no raw (pre-filter) table in this profile. To see why candidates fail, use
   `targets.<t>.after_stage`, `execution.steps` (below) and, for one requirement, a scratch copy of
   the protocol with that `require` removed and neither `select` nor `relax` (without `select` every
@@ -112,8 +117,14 @@ Keys to read first:
   `candidates_measured` (the statistics describe the candidates that reached the measurement,
   i.e. those left by the cheaper filters).
 - `relax`: `threshold`, `levels` (`level`, `changes`, the `targets` it ran for), `targets.<t>` =
-  `{threshold, level, final, by_level, reached_threshold}`: `level` is the last level *tried* for
-  the target, `by_level[k]` the units level `k` admitted (the column `relaxed` of each row).
+  `{threshold, level_reached, level_used, final, by_level, reached_threshold}`: `level_reached` is
+  the last level *tried* for the target, `level_used` the highest level a row of its final table
+  comes from (the largest `relaxed` of its rows; a level can be tried and admit nothing, so
+  `level_used <= level_reached`), `by_level[k]` the units level `k` admitted (the column `relaxed`
+  of each row). `targets.<t>.relax_level_reached` / `relax_level_used` repeat them. Report
+  `level_used` as "what was relaxed"; `level_reached > level_used` means the later levels did not
+  help. (Summaries with `upl_summary_version` <= 2 had only the first, as `level` and
+  `targets.<t>.relaxed`.)
 - `optimizer.cross_hybridization` (`conflicts_before`, `conflicts_after`,
   `allowed_interaction_count`, `removed_units`, `per_target_counts`) and
   `optimizer.isoform_coverage.<target>` (`status`, `isoform_probe_counts`, `isoform_coverage`,
@@ -138,4 +149,18 @@ uprobe-upl lock diff out/run1/NAME.lock.json out/run2/NAME.lock.json
 
 `--locked` lists every difference (what, locked value, current value) and writes nothing when one
 is found. A lock made with one back end differs from a run with the other in the `backends`
-entries, although the tables are equal: repeat a run with the `--backend` it was made with.
+entries, although the tables are equal: repeat a run with the `--backend` it was made with
+(`--locked` refuses the other one, `E0761`).
+
+`lock diff` prints one line per difference and a verdict; exit 0 = no real difference:
+
+| Line | Meaning |
+|---|---|
+| `error[E0761]` / `error[E0762]` | real difference: an input, or the table (`output.sha256`) |
+| `note[W0762] ... (equivalent back end, equal output checksums: same result expected)` | one run used Bowtie 1 / Jellyfish, the other `--backend native`, and both tables have the same checksum: not a difference of the result |
+| `note[W0760]`, `note[W0761]` | platform, file locations, names; a value one lock does not record |
+
+Last line: `equivalent: 0 error-class difference(s), N note(s) (K of an equivalent back end: same
+result expected)` or `different: ...`. A back-end change with differing table checksums is
+reported as errors: then the two runs did not give the same probes. `--json`: `class` and
+`same_result_expected` per difference.

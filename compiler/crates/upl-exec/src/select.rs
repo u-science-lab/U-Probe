@@ -683,6 +683,83 @@ pub fn order(table: &Table, step: &Step) -> Result<Kept, RunError> {
     Ok(Kept { rows, sites: None })
 }
 
+/// `take_best(count, per_target:, by:)`: per target the `count` best rows by the keys of `by`
+/// (each in its own direction, undefined values last); equal keys are decided by the start
+/// along the target, then by the candidate number, so the choice does not depend on the
+/// incoming order. The step only removes rows: the kept ones stay in the order they had.
+/// A target with at most `count` rows keeps them all.
+///
+/// With `pinned` (a level of `relax`): the pinned rows of a target stay and the best of the
+/// others fill what is missing.
+pub fn take_best(
+    plan: &Plan,
+    table: &Table,
+    step: &Step,
+    pinned: Option<&[bool]>,
+) -> Result<Kept, RunError> {
+    let start = ints(table, extract_of(plan).start);
+    let items: &[Value] = match arg(&step.args, "by") {
+        Some(Value::List(items)) => items,
+        Some(one) => std::slice::from_ref(one),
+        None => &[],
+    };
+    let mut keys: Vec<(Vec<f64>, bool)> = Vec::new();
+    for item in items {
+        if let Value::SortKey { column, descending } = item {
+            let cells = table.col(*column).ok_or_else(|| {
+                RunError::new(STEP_FAILED, "a `by` key of `take_best` is not measured yet")
+            })?;
+            keys.push((
+                (0..table.rows()).map(|r| cells.num(r)).collect(),
+                *descending,
+            ));
+        }
+    }
+    let better = |a: &usize, b: &usize| {
+        for (values, descending) in &keys {
+            let (x, y) = (values[*a], values[*b]);
+            let o = match (x.is_nan(), y.is_nan()) {
+                (false, false) => {
+                    let o = x.partial_cmp(&y).expect("no NaN");
+                    if *descending {
+                        o.reverse()
+                    } else {
+                        o
+                    }
+                }
+                (x_nan, y_nan) => x_nan.cmp(&y_nan),
+            };
+            if o != std::cmp::Ordering::Equal {
+                return o;
+            }
+        }
+        (start[*a], table.candidate[*a], *a).cmp(&(start[*b], table.candidate[*b], *b))
+    };
+    let is_pinned = |r: usize| pinned.is_some_and(|p| p[r]);
+    let mut keep = vec![true; table.rows()];
+    for t in targets_in_order(table) {
+        let rows: Vec<usize> = (0..table.rows())
+            .filter(|r| table.target[*r] == t)
+            .collect();
+        let Some(n) = desired(plan, step, t).filter(|n| (rows.len() as i64) > *n) else {
+            continue;
+        };
+        let fixed = rows.iter().filter(|r| is_pinned(**r)).count();
+        let mut free: Vec<usize> = rows.into_iter().filter(|r| !is_pinned(*r)).collect();
+        free.sort_by(better);
+        for r in free
+            .into_iter()
+            .skip((n.max(0) as usize).saturating_sub(fixed))
+        {
+            keep[r] = false;
+        }
+    }
+    Ok(Kept {
+        rows: (0..table.rows()).filter(|r| keep[*r]).collect(),
+        sites: None,
+    })
+}
+
 /// Numbers the units of each target from 1 along the target (by start, ties in table order),
 /// as 0.7.0 `_number_final_probes` (`probe_index` + 1).
 pub fn assign_index(plan: &Plan, table: &Table) -> Vec<Option<i64>> {

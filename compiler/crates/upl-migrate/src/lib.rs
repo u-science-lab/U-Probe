@@ -192,7 +192,7 @@ pub const CODES: &[(&str, &str)] = &[
     ("M0032", "`barcode_generation` and HTTP API keys dropped"),
     ("M0033", "name changed to a UPL identifier"),
     ("M0034", "not expressible in UPL"),
-    ("M0035", "`meta` entry kept as a comment or not carried"),
+    ("M0035", "`meta` entry kept as a header comment only"),
     ("M0036", "legacy `overlap` written as `step`"),
     ("M0037", "`genome` not carried: nothing reads a reference"),
     (

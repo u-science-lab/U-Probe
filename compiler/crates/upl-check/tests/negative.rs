@@ -363,6 +363,16 @@ const CASES: &[Case] = &[
         &[("", "relax when count < 20 { level { require genes <= 1 } }")],
         "level { require genes <= 1 }",
     ),
+    c(
+        "E0219",
+        &[("gc_left in 0.4 .. 0.6", "gc_left in 40 .. 60")],
+        "gc_left in 40 .. 60",
+    ),
+    c("E0219", &[("genes <= 1", "genes < 0")], "genes < 0"),
+    c("W0013", &[("with amp B2", "with amp B1")], "with amp B1"),
+    c("W0014", &[("with amp B2", "with amp B1")], "B2"),
+    c("W0015", &[("genes <= 1", "genes >= 0")], "genes >= 0"),
+    c("W0015", &[("0.4 .. 0.6", "0.4 .. 60")], "60"),
 ];
 
 fn apply(edits: Edits) -> String {
@@ -457,11 +467,17 @@ fn every_case_reports_its_code_at_its_span() {
 /// Codes only the rules of U-Probe YAML give (`check_dialect`): tested below.
 const DIALECT_ONLY: &[&str] = &["W0011"];
 
+/// Codes that need the directory of the protocol file: reported by `upl-front` when it reads
+/// the file, tested in `upl-front/tests/sample_file.rs`.
+const FILE_ONLY: &[&str] = &["E0518", "E0519"];
+
 #[test]
 fn every_code_has_a_case() {
     for (code, _) in upl_check::codes::ALL {
         assert!(
-            DIALECT_ONLY.contains(code) || CASES.iter().any(|c| c.code == *code),
+            DIALECT_ONLY.contains(code)
+                || FILE_ONLY.contains(code)
+                || CASES.iter().any(|c| c.code == *code),
             "no negative test for {code}"
         );
     }

@@ -168,6 +168,34 @@ struct Lowerer<'a> {
     shadow_measures: Vec<Option<ColumnId>>,
 }
 
+/// Where the declarations are in the source, for the diagnostics of a run.
+fn source_spans(p: &Protocol) -> Spans {
+    let mut columns = vec![("site".to_string(), p.site.span)];
+    columns.extend(
+        p.site
+            .parts
+            .iter()
+            .map(|part| (part.name.clone(), p.site.span)),
+    );
+    columns.extend(p.sequences.iter().map(|s| (s.name.clone(), s.span)));
+    columns.extend(p.measures.iter().map(|m| (m.name.clone(), m.span)));
+    Spans {
+        reference: p.reference.as_ref().map(|r| r.span).unwrap_or_default(),
+        columns,
+        steps: p
+            .select
+            .iter()
+            .flatten()
+            .map(|s| (s.call.name.to_string(), s.call.span))
+            .collect(),
+        summary: if p.summary_written {
+            p.summary.span
+        } else {
+            Default::default()
+        },
+    }
+}
+
 /// Lowers a checked protocol to the unoptimised plan.
 pub fn lower(p: &Protocol) -> Res<Plan> {
     let targets = p
@@ -202,6 +230,7 @@ pub fn lower(p: &Protocol) -> Res<Plan> {
             batches: Vec::new(),
             notes: Vec::new(),
             relax: None,
+            spans: source_spans(p),
         },
         params: HashMap::new(),
         seq_cols: vec![None; p.sequences.len()],

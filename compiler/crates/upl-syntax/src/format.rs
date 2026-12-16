@@ -228,6 +228,25 @@ fn leading(trivia: &Trivia, out: &mut Vec<Doc>) {
     }
 }
 
+/// The leading comments of an entry of a block or of an argument: as `leading`, and an empty
+/// line in front of the first comment is kept (`block` and `bracketed` drop it again for the
+/// first entry, where it would follow the opening bracket).
+fn entry_leading(trivia: &Trivia, out: &mut Vec<Doc>) {
+    if trivia.leading.first().is_some_and(|c| c.blank_before) {
+        out.push(Doc::Blank);
+    }
+    leading(trivia, out);
+}
+
+/// Removes the empty line `entry_leading` put in front of the first entry.
+fn strip_blank(doc: &mut Doc) {
+    if let Doc::Concat(items) = doc {
+        if matches!(items.first(), Some(Doc::Blank)) {
+            items.remove(0);
+        }
+    }
+}
+
 fn trailing(trivia: &Trivia, out: &mut Vec<Doc>) {
     if let Some(c) = &trivia.trailing {
         out.push(text(" "));
@@ -280,7 +299,10 @@ fn bracketed(open: &str, items: Vec<(Doc, Vec<Doc>)>, close: &str) -> Doc {
     }
     let count = items.len();
     let mut inner = vec![Doc::Soft];
-    for (i, (item, after)) in items.into_iter().enumerate() {
+    for (i, (mut item, after)) in items.into_iter().enumerate() {
+        if i == 0 {
+            strip_blank(&mut item);
+        }
         inner.push(item);
         if i + 1 < count {
             inner.push(text(","));
@@ -337,13 +359,17 @@ fn block(head: Doc, entries: Vec<Doc>, dangling: &[Comment]) -> Vec<Doc> {
         return vec![head, text(" {}")];
     }
     let mut inner = Vec::new();
-    for entry in entries {
+    let has_entries = !entries.is_empty();
+    for (i, mut entry) in entries.into_iter().enumerate() {
+        if i == 0 {
+            strip_blank(&mut entry);
+        }
         inner.push(Doc::Hard);
         inner.push(entry);
     }
     for (i, c) in dangling.iter().enumerate() {
         inner.push(Doc::Hard);
-        if i > 0 && c.blank_before {
+        if (i > 0 || has_entries) && c.blank_before {
             inner.push(Doc::Blank);
         }
         inner.push(Doc::Comment(c.text.clone()));
@@ -382,10 +408,14 @@ fn decl_doc(kind: &DeclKind) -> Doc {
                     (text(s), Vec::new())
                 })
                 .collect();
-            let head = Doc::Concat(vec![
+            let mut head = vec![
                 text(format!("table {}", d.name.name)),
                 bracketed("(", columns, ")"),
-            ]);
+            ];
+            if d.shared {
+                head.push(text(" shared"));
+            }
+            let head = Doc::Concat(head);
             let entries = d.rows.iter().map(row_doc).collect();
             out.extend(block(head, entries, &d.dangling));
         }
@@ -447,7 +477,7 @@ fn record_doc(keyword: &str, d: &Record, out: &mut Vec<Doc>) {
 
 fn target_doc(t: &Target) -> Doc {
     let mut out = Vec::new();
-    leading(&t.trivia, &mut out);
+    entry_leading(&t.trivia, &mut out);
     let mut s = match &t.kind {
         TargetKind::Gene(n) => format!("gene {}", name(n)),
         TargetKind::Region(r) => format!("region {}", quote(&r.value)),
@@ -466,7 +496,7 @@ fn target_doc(t: &Target) -> Doc {
 
 fn row_doc(r: &Row) -> Doc {
     let mut out = Vec::new();
-    leading(&r.trivia, &mut out);
+    entry_leading(&r.trivia, &mut out);
     out.push(text(format!("{} = ", name(&r.name))));
     out.push(cells_doc(&r.cells));
     from_tail(&r.from, false, &mut out);
@@ -495,7 +525,7 @@ fn cells_doc(cells: &[Cell]) -> Doc {
 
 fn step_doc(s: &Step) -> Doc {
     let mut out = Vec::new();
-    leading(&s.trivia, &mut out);
+    entry_leading(&s.trivia, &mut out);
     out.push(call_doc(&s.call));
     from_tail(&s.from, false, &mut out);
     trailing(&s.trivia, &mut out);
@@ -504,13 +534,13 @@ fn step_doc(s: &Step) -> Doc {
 
 fn level_doc(l: &Level) -> Doc {
     let mut out = Vec::new();
-    leading(&l.trivia, &mut out);
+    entry_leading(&l.trivia, &mut out);
     let entries = l
         .items
         .iter()
         .map(|i| {
             let mut item = Vec::new();
-            leading(&i.trivia, &mut item);
+            entry_leading(&i.trivia, &mut item);
             match &i.kind {
                 LevelItemKind::Require(c) => {
                     item.push(text("require "));
@@ -576,7 +606,7 @@ pub fn extern_sig_text(sig: &ExternSig) -> String {
 
 fn sig_doc(sig: &ExternSig, pad: bool) -> Doc {
     let mut out = Vec::new();
-    leading(&sig.trivia, &mut out);
+    entry_leading(&sig.trivia, &mut out);
     let head = match (sig.kind, pad) {
         (SigKind::Step, true) => "step    ",
         (SigKind::Step, false) => "step ",
@@ -600,7 +630,7 @@ fn args_doc(args: &Args) -> Doc {
         .iter()
         .map(|a| {
             let mut out = Vec::new();
-            leading(&a.trivia, &mut out);
+            entry_leading(&a.trivia, &mut out);
             if let Some(n) = &a.name {
                 out.push(text(format!("{}: ", n.name)));
             }

@@ -740,9 +740,13 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
             raw: true,
             ..source.uprobe_spec()
         };
-        upl_exec::run(&plan, &raw_options)
-            .ok()
-            .and_then(|raw| upl_exec::uprobe::table(&plan, &raw, &spec))
+        upl_exec::run(&plan, &raw_options).ok().and_then(|raw| {
+            if yaml {
+                upl_exec::uprobe::table(&plan, &raw, &spec)
+            } else {
+                upl_exec::uprobe::table_upl(&plan, &raw, true)
+            }
+        })
     } else {
         None
     };
@@ -750,6 +754,9 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
     let name = outcome.table_name(stamp.as_deref());
     let table = match source.profile {
         upl_front::Profile::Upl => outcome.tsv.clone(),
+        // A UPL file has no 0.7.0 column list: its columns keep their UPL names next to
+        // the columns `uprobe run` always writes (`spec/yaml.md` 3a).
+        upl_front::Profile::Uprobe if !yaml => upl_exec::uprobe::table_upl(&plan, &outcome, false),
         upl_front::Profile::Uprobe => {
             upl_exec::uprobe::table(&plan, &outcome, &source.uprobe_spec())
         }

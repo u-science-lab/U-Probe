@@ -23,7 +23,7 @@ the protocol was written in, except the writer of the output table.
 | Question | Answer |
 |---|---|
 | Format | `.upl` is UPL; `.yaml` / `.yml` is YAML; `--format upl\|yaml` overrides. Another extension: the content decides (a first line `protocol NAME` is UPL, anything else YAML) and a note says so. |
-| Profile | YAML input: `uprobe`. UPL input: `upl`. `run --profile upl\|uprobe` overrides (for YAML; a UPL file has no 0.7.0 column list, so `uprobe` on UPL input writes only the bookkeeping columns and is not useful). |
+| Profile | YAML input: `uprobe`. UPL input: `upl`. `run --profile upl\|uprobe` overrides for either input. A UPL file has no 0.7.0 column list: `uprobe` on UPL input writes the 0.7.0 names for the columns that have one and every other column under its UPL name (section 3a). |
 | `fmt` | UPL only. On a YAML file: exit 2 and a message that names `migrate`. |
 | `migrate` | Unchanged: the explicit translation, UPL on standard output, every note on standard error. |
 | `--show-upl` | Prints the UPL the YAML was translated to (standard error). |
@@ -120,6 +120,42 @@ Same names, same set, same order as 0.7.0. All are produced; none is left out.
 - A `fold_score` of 0 is `-0.0`: 0.7.0 writes the negated energy.
 - Booleans `True` / `False`.
 - Sequences keep the letter case of the input (section 5).
+
+### 3a. The `uprobe` profile of a UPL file
+
+`uprobe-upl run FILE.upl --profile uprobe`. The column list of section 3 comes from the YAML
+(`<probe>.<part>` names, attribute names, their order, the pandas cell formats); a UPL file
+has none, and its oligos and measurements already have the names the author gave them. The
+table is therefore in two parts, and no column of the UPL table (`summary.md` 2) is left out:
+
+1. The columns `uprobe run` writes for every protocol, under its names, in its order and
+   derived as in the table above: `probe_id`, `target`, `sub_region`, `target_region`,
+   `start`, `end`, `transcript_names`, `n_trans`, `exon_name` / `utr_name`, `target_start`,
+   `target_end` (which of them: by source, as for YAML), then for a window layout
+   `layout_id` and `target_parts.<p>`, `.length`, `.start`, `.end`, and `n_sites`,
+   `oligo_sites` when a kept oligo binds several sites.
+2. Every column of the UPL table that part 1 does not hold cell for cell, under its UPL
+   name, in UPL order, with the UPL cell formats (`summary.md` 2): `index`, `relaxed`,
+   `transcripts`, `segment`, `chrom`, `strand`, `genome_start`, `genome_end`, every oligo,
+   part and measurement and their detail columns.
+
+| UPL column | In part 1 as | Written again in part 2 |
+|---|---|---|
+| `target` | `target` | no |
+| `site` | `target_region` | no |
+| `site.<p>` | `target_parts.<p>` | no |
+| `start`, `end` | `start`, `end` (literal targets only); `target_start`, `target_end` (RNA sources); `genome`: none (0.7.0 has `sub_region` only) | literal targets, RNA sources: no. `genome`: yes; with literal targets next to regions, where 0.7.0 fills `start` / `end` on the literal rows only, as `upl.start`, `upl.end` |
+| `segment_start`, `segment_end` | `start`, `end` (RNA sources) | only when literal targets next to transcripts make the cells differ |
+| `transcripts`, `segment` | `transcript_names`, `n_trans`, `exon_name` in the 0.7.0 spelling | yes: the UPL spelling is not recoverable from every 0.7.0 cell |
+| everything else | - | yes |
+
+A UPL column is left out of part 2 only when the part 1 column named here has the same cells
+in every row; a UPL column whose name part 1 uses for other content is written as
+`upl.<name>`. As for YAML, the profile keeps measurements nothing reads (no `dead` pass),
+builds a missing index, and records `output.profile: "uprobe"` in the lock file. `--raw`
+writes the same two parts for the candidates before selection. Not part of this profile for
+UPL input: the letter case of literal targets (UPL upper-cases) and `probe_index` (the UPL
+`index`, from 1, is in part 2). Test: `crates/uprobe-cli/tests/profile_upl.rs`.
 
 ### How close
 

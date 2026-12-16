@@ -17,7 +17,13 @@ pub const MAX_LEVELS: usize = 8;
 
 /// The select steps a protocol with `relax` may use: those that can keep the units of an
 /// earlier level in place while filling a target.
-pub const STEPS: [&str; 4] = ["spacing", "take_evenly", "order", "isoform_coverage"];
+pub const STEPS: [&str; 5] = [
+    "spacing",
+    "take_evenly",
+    "take_best",
+    "order",
+    "isoform_coverage",
+];
 
 fn strip(c: &ast::Cond) -> &ast::Cond {
     match &c.kind {

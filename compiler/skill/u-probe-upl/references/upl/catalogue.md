@@ -71,6 +71,7 @@ Steps run top to bottom, each per target unless stated. Stage names are those of
 | `spacing(gap, prefer?: m)` | `gap`: length >= 0 nt; `prefer`: numeric measurement, lowest wins | visits candidates by start along the target and keeps one when it starts more than `gap` after the end of the last kept one (first fit from the 5' end). Among candidates of one start: lowest `prefer`, else the shortest. Identical sequences of a target are one oligo, kept once | `Remove overlap` |
 | `take_evenly(count?, per_target?: {GENE: n})` | int >= 1; at least one of the two | keeps that many units at evenly spaced ranks along the target (first and last kept); fewer candidates: all kept, target status `partial` | `Equal spacing` |
 | `take_uniform(count?, per_target?:, by: {m: weight}, seed: n, normalize = minmax, iterations = 1000)` | weights >= 0, one > 0; `normalize`: `minmax` \| `zscore` \| `none` | keeps the units whose weighted measurements are least dispersed; replaces `take_evenly` | `Homogeneity` |
+| `take_best(count?, per_target?: {GENE: n}, by: m ascending)` or `by: [m ascending, n descending]` | int >= 1, at least one of the two; `by`: sort keys on numeric measurements, required | per target, keeps the `count` best units by the keys (undefined values last); ties go to the 5'-most unit (start, then candidate number), never to table order. Filters only: the kept units stay in the order they had. Fewer candidates: all kept, target status `partial`. Lower-is-better key sorted `descending`: `W0005` | `take_best` |
 | `pool_limit(m, ..., max_per_gene: n, rank?: [m ascending, n descending])` | `mapped_genes` measurements | visits the units of each target from best to worst (`rank`, else the current order) and drops a unit when one of its off-target genes is already hit by `max_per_gene` kept units. No effect next to `require m <= 1` (`W0006`) | `Off-target pool limit` |
 | `cross_hybridization(oligos: [a, b], identity = 80 %, coverage = 0 %, min_length = 10 nt, strategy = by_degree, allow = [])` | `oligos`: oligos or parts; `strategy`: `by_degree` \| `by_larger_region`; `allow`: `[within_unit(a, b), across_pool(a, b)]` | whole set: aligns the listed sequences against each other's reverse complements (blastn) and removes units until no pair meets all three minima, except inside an allowed pair | `Cross-hybridization` |
 | `avoid_clusters(m, on_target: {"chr:s-e": ["chr:s-e"]}, density = 0.0001, upstream = 1_000_000 nt, downstream = 1_000_000 nt, overlap_target = true)` | `m`: a `mapped_sites` measurement or a list of them | removes units whose off-target genome hits cluster with other units' hits; `genome` source only; adds columns `on_target`, `off_target`, `target_ratio` | |
@@ -78,10 +79,11 @@ Steps run top to bottom, each per target unless stated. Stage names are those of
 | `isoform_coverage(min_probes = 1)` | int >= 1 | evaluation only, removes nothing: per target, the share of annotated isoforms bound by at least `min_probes` final units; must be last; gene targets | |
 | `PLUGIN.step(...)` | as declared in `extern` | returns a subset of the candidates | `plugin.function` |
 
-With `relax`, only `spacing`, `take_evenly`, `order` and `isoform_coverage` are allowed.
+With `relax`, only `spacing`, `take_evenly`, `take_best`, `order` and `isoform_coverage` are
+allowed (`take_best` in a level keeps the earlier units and fills with the best new ones).
 
-Usual order: `spacing`, then `pool_limit` and `cross_hybridization` if used, then `take_evenly` or
-`take_uniform`, then `order`, then `isoform_coverage`. `take_evenly` before or without `spacing`
+Usual order: `spacing`, then `pool_limit` and `cross_hybridization` if used, then `take_evenly`,
+`take_uniform` or `take_best` (one of them), then `order`, then `isoform_coverage`. `take_evenly` before or without `spacing`
 picks evenly spaced ranks of overlapping windows.
 
 ## What each search needs at run time

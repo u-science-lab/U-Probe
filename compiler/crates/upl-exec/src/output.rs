@@ -136,7 +136,7 @@ fn stage_label(step: &str) -> String {
 }
 
 /// The number of probes the selector asks for per target (0.7.0 `_requested_probes`):
-/// `take_uniform` when the protocol has one, else `take_evenly`.
+/// `take_uniform` when the protocol has one, else `take_evenly`, else `take_best`.
 fn requested(plan: &Plan, t: usize) -> Option<i64> {
     let steps: Vec<&upl_plan::Step> = plan
         .nodes
@@ -149,7 +149,8 @@ fn requested(plan: &Plan, t: usize) -> Option<i64> {
     let step = steps
         .iter()
         .find(|s| s.function == "take_uniform")
-        .or_else(|| steps.iter().find(|s| s.function == "take_evenly"))?;
+        .or_else(|| steps.iter().find(|s| s.function == "take_evenly"))
+        .or_else(|| steps.iter().find(|s| s.function == "take_best"))?;
     let number = |v: &Value| match v {
         Value::Param(p) => plan.targets[t].values[*p].number(),
         other => other.number(),
@@ -497,7 +498,7 @@ pub(crate) fn summary(
     });
     let summary = json!({
         "schema_version": 1,
-        "upl_summary_version": 2,
+        "upl_summary_version": 3,
         "generator": format!("uprobe-upl {}", env!("CARGO_PKG_VERSION")),
         "protocol_name": plan.protocol,
         "status": status.as_str(),

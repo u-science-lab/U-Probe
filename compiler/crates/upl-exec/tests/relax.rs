@@ -134,9 +134,9 @@ fn levels_fill_short_targets_and_keep_earlier_units() {
     }
     // The summary names the level each target reached.
     let report = &relaxed.summary["relax"];
-    assert_eq!(report["targets"]["easy"]["level"], 0);
-    assert!(report["targets"]["hard"]["level"].as_u64().unwrap() >= 1);
-    assert_eq!(relaxed.summary["targets"]["easy"]["relaxed"], 0);
+    assert_eq!(report["targets"]["easy"]["level_reached"], 0);
+    assert!(report["targets"]["hard"]["level_reached"].as_u64().unwrap() >= 1);
+    assert_eq!(relaxed.summary["targets"]["easy"]["relax_level_used"], 0);
     let by_level: u64 = report["targets"]["mixed"]["by_level"]
         .as_array()
         .unwrap()
@@ -173,11 +173,11 @@ fn only_targets_below_the_count_are_relaxed() {
     for target in ["easy", "hard", "mixed"] {
         let strict = report[target]["by_level"][0].as_u64().unwrap();
         assert_eq!(
-            report[target]["level"].as_u64().unwrap(),
+            report[target]["level_reached"].as_u64().unwrap(),
             u64::from(strict == 0)
         );
     }
-    assert_eq!(report["easy"]["level"], 0);
+    assert_eq!(report["easy"]["level_reached"], 0);
 }
 
 #[test]

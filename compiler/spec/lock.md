@@ -112,6 +112,9 @@ With `--json`, a failed locked run prints one object to standard output instead 
                   "recorded": {"locked": true, "current": true}}]}
 ```
 
+Each difference also has `same_result_expected` (boolean): true only for the `W0762` notes of
+`lock diff` (section 3, "Equivalent back ends"), never in a locked run.
+
 `stage`: `lock` (the file cannot be used; `error: {code, message}` is added), `inputs`,
 `backends`, `output`, `run` (the run itself failed). `recorded` tells a side that does not
 record the value from one that records `null`.
@@ -122,7 +125,17 @@ Compares two lock files over all keys with the classification of section 3; `A` 
 `locked` side of each line, `B` the `current` one. Lines go to standard output, then
 `equivalent: 0 error-class difference(s), M note(s)` or `different: N ...`. Exit 0 when no
 difference is of class error, 1 otherwise, 2 when a file cannot be read or is not a lock
-file. `--json`: the object above with `a` and `b` in place of `lock` and `stage`.
+file. `--json`: the object above with `a` and `b` in place of `lock` and `stage`, and
+`same_result_expected`: the number of `W0762` notes.
+
+`lock diff` has one class `run --locked` does not have: differences that follow from an
+equivalent back end when both tables are the same (`W0762`, section 3, "Equivalent back
+ends"). They are notes, do not count for the exit code, and are marked in every form:
+
+```
+note[W0762]: lock: backends[transcriptome/end_to_end: genes].program: locked "bowtie", current "upl-index" (equivalent back end, equal output checksums: same result expected)
+equivalent: 0 error-class difference(s), 12 note(s) (11 of an equivalent back end: same result expected)
+```
 
 ### `uprobe-upl lock verify DIR [--lock FILE] [--json]`
 
@@ -143,17 +156,38 @@ hashed (section 1). Nothing is run and no reference is needed.
 | `plan.sha256`, `plan.passes` | error | `E0761` | another plan was executed (`--no-opt` included) |
 | `reference`: present on one side only, `name`, `fasta` / `gtf` `size`, `sha256`, `checksum_scope`, `transcripts` | error | `E0761` | other reference data, or other transcripts chosen (`--continue-invalid` shows here too) |
 | `plugins`: one added or removed, `version`, `sha256` | error | `E0761` | other code measured |
-| `backends`: one added or removed, `program`, `version`, `measures`, `parameters`, `index.files`, `index.sha256`, `index.built_from`, `index_verified`, other `index` fields | error | `E0761` | another program or another index searched. A change of back end is one: `program` `bowtie` / `jellyfish` against `upl-index` (`--backend`, or `auto` finding another index ready), and for the in-process index `index.format_version`, `index.parameters`, `index.source`, `index.index` (`native-index.md`). The table would be the same; the lock holds the run to what was recorded |
+| `backends`: one added or removed, `program`, `version`, `measures`, `parameters`, `index.files`, `index.sha256`, `index.built_from`, `index_verified`, other `index` fields | error | `E0761` | another program or another index searched. A change of back end is one: `program` `bowtie` / `jellyfish` against `upl-index` (`--backend`, or `auto` finding another index ready), and for the in-process index `index.format_version`, `index.parameters`, `index.source`, `index.index` (`native-index.md`). The table would be the same; the lock holds the run to what was recorded. `lock diff` reports this case as `W0762` when the two tables are the same ("Equivalent back ends" below) |
 | `output.profile` | error | `E0761` | another table is written; known before the run |
 | `output.sha256`, `output.rows` | error | `E0762` | the result differs although the inputs agree |
 | `platform.os`, `platform.arch` | note | `W0760` | the last digits of floats can differ across architectures (`real-genome.md`); if they do, `output.sha256` says so |
 | `reference.registry`, every `path` (`reference.fasta.path`, `reference.gtf.path`, `backends[..].index.path`) | note | `W0760` | where a file lies does not change what is in it; sizes and checksums are compared |
 | `source.file`, `output.table` | note | `W0760` | a renamed protocol file, a table name with a time stamp |
 | `lock_version` | note | `W0760` | section 4 |
+| `lock diff` only: `backends[..]` `program`, `version`, `index` and its fields, between equivalent back ends, when `output.sha256` and `output.rows` are recorded and equal on both sides | note | `W0762` | "Equivalent back ends" below: the same search answered by the other implementation, and the tables say it gave the same result |
 | `source`, `output` or `platform` absent or `null` on one side | note | `W0761` | not recorded (lock version 1, or a lock written without the command line); the value cannot be compared |
 | thread count, times, host, output directory | - | - | not recorded |
 
 Any other key present on one side only is an error.
+
+### Equivalent back ends (`lock diff`)
+
+`native-index.md` defines two pairs of implementations of the same search: Bowtie 1
+(`program: "bowtie"`) and the in-process FM-index, Jellyfish (`program: "jellyfish"`) and the
+in-process k-mer scan (both `program: "upl-index"`). A run with `--backend external` and one
+with `--backend native` therefore differ in `backends` although nothing that decides the
+result differs. `lock diff` separates the two cases:
+
+| Case | Class | Code |
+|---|---|---|
+| a `backends` entry of the same label (back end and measurements) has `program` of one such pair on the two sides, **and** both locks record `output.sha256` and `output.rows` and they are equal: its differences in `program`, `version`, `index` and every field of `index` except `index.built_from.fasta` / `.gtf` | note, *same result expected* | `W0762` |
+| the same change of back end, but the output checksums differ or one side records no `output` (lock version 1) | error (a real difference; with `E0762` for the table) | `E0761` |
+| in such an entry: `parameters`, `index_verified`, `index.built_from.fasta` / `.gtf`; any other pair of programs (`bowtie2`, `blastn`, `RNAfold`, another version of the same program, another index of the same program) | error | `E0761` |
+
+The exit code of `lock diff` counts errors only, so two runs that differ by an equivalent
+back end and wrote the same table compare as `equivalent` (exit 0). `run --locked` does not
+apply this rule: there a change of back end is `E0761` before anything runs (section 2,
+step 3), because the table of the run does not exist yet and the lock holds the run to what
+was recorded. Tests: `crates/uprobe-cli/tests/lock_diff_backend.rs`.
 
 ## 4. Lock files of version 1
 

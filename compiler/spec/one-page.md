@@ -15,7 +15,8 @@ Decl   = "reference" Name
        | "extern" IDENT "{" { ("measure" IDENT Params "->" Type | "step" IDENT Params) { Flag } } "}"
        | "targets" "{" { ("gene" Name | "region" STRING | "sequence" Name "=" STRING)
                          { "with" IDENT Name } } "}"
-       | "table" IDENT "(" IDENT ":" Type { "," IDENT ":" Type } ")" "{" { Name "=" "[" Cells "]" } "}"
+       | "table" IDENT "(" IDENT ":" Type { "," IDENT ":" Type } ")" [ "shared" ]
+                 "{" { Name "=" "[" Cells "]" } "}"
        | "conditions" IDENT Args | "sample" IDENT Args
        | "site" "=" "windows" Args
        | "part" IDENT "=" Expr | "oligo" IDENT "=" Expr | "modify" IDENT Args
@@ -44,6 +45,14 @@ Rules that are easy to get wrong:
 
 - Quantities carry units: `20 nt`, `37 C`, `390 mM`, `2.6 nM`, `-33 kcal/mol`; `10 %` = `0.10`.
   Every length in nucleotides needs `nt`; counts are plain integers. `tm >= 37` is an error.
+- `gc` and `base_fraction` are fractions (0 .. 1): `require gc in 40 % .. 60 %` or `0.40 .. 0.60`;
+  `gc in 40 .. 60` is an error (`E0219`: no value can satisfy it), a bound every value satisfies
+  a warning (`W0015`).
+- Each target normally binds its own table row. Two targets on one row that gives a sequence
+  to an emitted oligo draw `W0013`; write `table t(...) shared { ... }` when the sharing is
+  meant (a common amplifier). A row no target binds draws `W0014`.
+- A `sample` file is looked up next to the protocol file already by `check` (`E0518` missing,
+  `E0519` wrong columns or non-numeric values).
 - Arguments shown as `name = value` below have that default and may be omitted; `name?` may be
   omitted (feature off); all others are required. Defaults are constants, never guessed.
 - `site` is the window on the target, sense strand; its parts are `site.NAME`. A probe that
@@ -109,6 +118,8 @@ select steps:
   take_evenly(n?, per_target?: {GENE: n})
   take_uniform(n?, per_target?:, by: {m: weight}, seed: n, normalize = minmax, iterations = 1000)
                                                              normalize: minmax | zscore | none
+  take_best(n?, per_target?:, by: m asc|desc or [m asc|desc, ...])   the n best per target; ties: 5'-most;
+                                                             filters only, kept units keep their order
   avoid_clusters(m, on_target: {"chr:s-e": ["chr:s-e"]}, density = 0.0001, upstream = 1_000_000 nt,
                  downstream = 1_000_000 nt, overlap_target = true)   m: mapped_sites or [m1, m2]; genome source only
   order(m ascending, n descending)             isoform_coverage(min_probes = 1)   (last; evaluation only)
@@ -119,8 +130,8 @@ relax when count < N { level { require m in a .. b } level { require g <= 2  spa
   with level 1, if still short with level 2, ... (cumulative; at most 8). A level restates, one per
   line, a `require` that is a bound on one measurement (replaces the one of the same form) or
   `spacing(L)`; it may only loosen (checked). Units of earlier levels are kept, the level fills.
-  Output column `relaxed` (0 = as written). Only with select steps spacing, take_evenly, order,
-  isoform_coverage. `relax`, `when`, `count`, `level` are not reserved.
+  Output column `relaxed` (0 = as written). Only with select steps spacing, take_evenly, take_best,
+  order, isoform_coverage. `relax`, `when`, `count`, `level` are not reserved.
 summary(columns = every numeric measurement, stats = [count, mean, std, min, max], report = none,
         embed_raw = false)                     report: rna | dna | none; stats also: median q25 q75 range
 ```
