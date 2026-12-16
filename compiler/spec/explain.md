@@ -20,7 +20,7 @@ Object keys are printed in alphabetical order.
 |---|---|
 | `explain_version` | integer, `1`. Raised on any incompatible change of this schema; new keys may appear without a change. |
 | `protocol` | `{"name", "description"}`; `description` is `null` when absent |
-| `reference` | `{"name", "from"}` |
+| `reference` | `{"name", "from"}`; an inline reference (`reference NAME(fasta: ...)`) also has `files`: `{"fasta", "gtf", "index_dir"}` as written (`null` when not given) |
 | `targets` | array of TARGET, in source order |
 | `plugins` | array of PLUGIN, one per `extern` block in source order; always present, empty without plugins |
 | `declarations` | array of DECLARATION in dependency order (below) |

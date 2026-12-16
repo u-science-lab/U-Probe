@@ -13,7 +13,7 @@ Start every diagnosis from the exit code, the diagnostic on standard error and `
 | --- | --- | --- |
 | 2, no summary | the command line | a path that does not exist, an unknown option |
 | 1, no summary, `E0xxx`-`E05xx` | the diagnostic | the protocol does not check: run `uprobe-upl check` |
-| 1, no summary, `E0600`-`E0602` | the diagnostic | no `-g`, reference name not in `genomes.yaml`, FASTA/GTF path missing or gzip |
+| 1, no summary, `E0600`-`E0602` | the diagnostic; the `note: reference registry` line | no registry found (`-g`, `$UPL_GENOMES`, `./genomes.yaml`, `~/.config/uprobe/genomes.yaml`; the message lists them), reference name not in that registry, FASTA/GTF path missing or gzip |
 | 1, no summary, `E0750`, `E0751` | the diagnostic | program not installed; index not built |
 | 1, no summary, `E0720`-`E0723` | the diagnostic | plugin not registered or changed |
 | 1 `error`, `stopped_at: validate_targets` | `error`, `inputs.invalid_targets` | a target is not a GTF `gene_name` (`E0603`), a region is outside its sequence (`E0604`), `transcripts:` does not fit (`E0605`) |

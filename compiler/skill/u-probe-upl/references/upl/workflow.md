@@ -37,18 +37,28 @@ hg38:
 uprobe-upl reference hg38 -g genomes.yaml     # sequences, genes, transcripts; reads and caches the GTF
 ```
 
-- Getting a genome: when the Python package is installed, `uprobe genome search mouse` and `uprobe
-  genome fetch --species mus_musculus --release 113 --out ./genomes --genomes genomes.yaml` download
-  Ensembl FASTA + GTF and write the entry (`--soft-masked` for repeats in lower case, needed by
-  `genome(masked: drop)`); `uprobe genome add NAME --transcriptome tx.fa --records tx.tsv` registers
-  a transcriptome FASTA with a transcript table. `uprobe-upl` has no download command: otherwise
-  fetch the primary-assembly FASTA and the GTF of one release yourself and write the entry by hand.
-  Pin the release for reproducible work.
+- Which registry: `-g FILE`; else the file named by `$UPL_GENOMES`; else `./genomes.yaml`; else the
+  user's `$XDG_CONFIG_HOME/uprobe/genomes.yaml` (`~/.config/uprobe/genomes.yaml`). `run` prints
+  `note: reference registry FILE (...)` and the lock records it; `E0600` lists the places searched.
+- Getting a genome: `uprobe-upl genome search mouse`, then `uprobe-upl genome fetch --species
+  mus_musculus --release 113` downloads the Ensembl FASTA + GTF to `./genomes/<name>/` (resumable,
+  checked against Ensembl's CHECKSUMS) and writes the entry to the registry found as above (the
+  user's registry when there is none; `-g FILE` to choose). `--soft-masked` for repeats in lower
+  case (needed by `genome(masked: drop)`); `--index native` (or `--build-index`) also builds the
+  indexes. `uprobe-upl genome add NAME --fasta genome.fa --gtf genes.gtf` registers files already
+  on disk; `uprobe-upl genome list` shows every entry, its files and indexes. The transcriptome
+  form (`--transcriptome tx.fa --records tx.tsv`) is only in Python's `uprobe genome add`. Pin
+  the release for reproducible work.
+- One-off use without a registry: `reference mine(fasta: "genome.fa", gtf: "genes.gtf")` in the
+  protocol (optional `index_dir:`; paths relative to the protocol file). `check` warns `W0016`;
+  `uprobe-upl reference build --protocol protocol.upl` builds its indexes. A protocol meant to be
+  shared names a registry entry instead.
 - GTF `gene_name` attributes are what `gene` targets match; `mane`/`canonical` need `tag
   "MANE_Select"` / `tag "Ensembl_canonical"` on the transcript lines (Ensembl and GENCODE write
   them; MANE exists for human only). Regions use the FASTA's sequence names as they are.
 - Of an entry, `fasta`, `gtf`, `index_dir` and `indexes` (existing indexes, used as they are) are
-  read; `align_index` and `jellyfish` (keys of `uprobe`) are accepted and have no effect.
+  read; `align_index`, `jellyfish`, `description`, `species`, `out` and `source` (keys `genome
+  fetch` writes) are accepted and have no effect.
 
 ### Indexes
 

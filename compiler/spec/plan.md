@@ -245,7 +245,7 @@ that `finalize` unfolds into `assign_index`, its builds and its measurements.
 |---|---|
 | `plan_version` | `1` |
 | `file` | the path as given |
-| `protocol`, `description`, `reference` | from the protocol header and `reference` |
+| `protocol`, `description`, `reference` | from the protocol header and `reference`; an inline reference adds `reference_files` (`{fasta, gtf, index_dir}` as written) and the text form prints `reference NAME (inline)` |
 | `passes` | the passes applied, in order; empty for `--no-opt` |
 | `params`, `targets` | the per-target parameter table (section 2) |
 | `columns` | section 1 |

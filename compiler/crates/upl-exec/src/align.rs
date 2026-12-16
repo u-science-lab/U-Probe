@@ -746,21 +746,11 @@ impl Context {
         );
         let error =
             |code: &'static str, message: String| Diagnostic::error(code, here.get(), message);
-        let named = plan.reference.as_deref().filter(|r| *r != "none");
-        let (Some(name), Some(registry_path)) = (named, genomes) else {
-            return Err(vec![error(
-                MISSING_INDEX,
-                "alignment measurements need a reference: declare `reference NAME` and pass \
-                 `--genomes FILE`"
-                    .into(),
-            )]);
-        };
-        let reference = upl_ref::Registry::load(registry_path)
-            .and_then(|r| r.resolve(name).cloned())
-            .map_err(|e| vec![error(MISSING_INDEX, e.to_string())])
-            .and_then(|entry| {
-                Reference::from_entry(&entry).map_err(|e| vec![error(MISSING_INDEX, e.message)])
-            })?;
+        let resolved = crate::bind::resolve_reference(plan, genomes, base_dir)
+            .map_err(|(_, message)| vec![error(MISSING_INDEX, message)])?;
+        let build_args = resolved.build_args();
+        let reference = Reference::from_entry(&resolved.entry)
+            .map_err(|e| vec![error(MISSING_INDEX, e.message)])?;
         let tools = Tools::with_dir(tools_dir);
         let mut ctx = Context {
             reference,
@@ -988,7 +978,7 @@ impl Context {
                 }
             }
             if index::files(kind, &path).is_none() {
-                let e = index::missing(&ctx.reference, kind, registry_path);
+                let e = index::missing(&ctx.reference, kind, &build_args);
                 errors.push(error(
                     MISSING_INDEX,
                     format!("measurement `{name}`: {}", e.message),
@@ -1016,9 +1006,7 @@ impl Context {
                             STALE_INDEX,
                             format!(
                                 "measurement `{name}`: {why}; delete it and run `uprobe-upl \
-                                 reference build {} --genomes {} --index {}`",
-                                ctx.reference.name,
-                                registry_path.display(),
+                                 reference build {build_args} --index {}`",
                                 kind.word()
                             ),
                         ));

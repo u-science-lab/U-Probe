@@ -188,7 +188,8 @@ pub(crate) fn lock(plan: &Plan, bound: &Bound, plugins: &[(String, String, Strin
     }
     let reference = bound.reference.as_ref().map(|r| {
         let mut json = r.json();
-        json["registry"] = json!(r.registry.display().to_string());
+        // `null` for an inline reference (`reference NAME(fasta: ...)`): no registry was read.
+        json["registry"] = json!(r.registry.as_ref().map(|p| p.display().to_string()));
         json["transcripts"] = Json::Object(transcripts);
         json
     });
