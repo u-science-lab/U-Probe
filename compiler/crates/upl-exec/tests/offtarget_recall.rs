@@ -27,7 +27,7 @@ impl Rng {
         (0..n)
             .map(|_| {
                 let strong = self.next() % 100 < gc;
-                let pick = self.next() % 2 == 0;
+                let pick = self.next().is_multiple_of(2);
                 match (strong, pick) {
                     (true, true) => b'G',
                     (true, false) => b'C',
@@ -54,7 +54,7 @@ fn revcomp(s: &[u8]) -> Vec<u8> {
 /// A copy of `site` with random substitutions, insertions and deletions, possibly cut.
 fn mutate(rng: &mut Rng, site: &[u8]) -> Vec<u8> {
     let mut s = site.to_vec();
-    if rng.next() % 3 == 0 {
+    if rng.next().is_multiple_of(3) {
         let len = rng.range(6.min(s.len()), s.len());
         let from = rng.range(0, s.len() - len);
         s = s[from..from + len].to_vec();
@@ -126,7 +126,7 @@ fn recall_equals_brute_force() {
             for _ in 0..rng.range(0, 3) {
                 let p = &probes[rng.range(0, probes.len() - 1)];
                 let mut site = mutate(&mut rng, &revcomp(p));
-                if rng.next() % 3 == 0 {
+                if rng.next().is_multiple_of(3) {
                     site = revcomp(&site);
                 }
                 let at = rng.range(0, r.len());
@@ -144,8 +144,20 @@ fn recall_equals_brute_force() {
         upl_index::build(&fasta, &path, &upl_index::BuildOptions::default()).unwrap();
         let index = upl_index::Index::open(&path).unwrap();
         for (spec, both) in [
-            (Spec { max_loop: 6, ..Spec::rna() }, false),
-            (Spec { max_loop: 6, ..Spec::dna() }, true),
+            (
+                Spec {
+                    max_loop: 6,
+                    ..Spec::rna()
+                },
+                false,
+            ),
+            (
+                Spec {
+                    max_loop: 6,
+                    ..Spec::dna()
+                },
+                true,
+            ),
         ] {
             let model = Model::new(spec);
             for (temp, na, fa, theta) in [

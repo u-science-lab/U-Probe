@@ -35,6 +35,9 @@ pub struct Site {
     /// The free energy of the most stable duplex of the site (kcal/mol), at each engine
     /// given to [`recall`], in order.
     pub dg: Vec<f64>,
+    /// The duplex (at the first engine) pairs every probe base with no mismatch or loop: a
+    /// perfect full-length site, such as the designed one.
+    pub perfect: bool,
 }
 
 /// What a recall did, for reports.
@@ -61,7 +64,10 @@ fn complement(b: u8) -> u8 {
 }
 
 fn revcomp(s: &[u8]) -> Vec<u8> {
-    s.iter().rev().map(|b| complement(b.to_ascii_uppercase())).collect()
+    s.iter()
+        .rev()
+        .map(|b| complement(b.to_ascii_uppercase()))
+        .collect()
 }
 
 /// The sites of `probe` (5'->3', DNA, as synthesised) in `index` whose duplex at
@@ -159,6 +165,7 @@ pub fn recall(
                         start: (lo as usize + s0) as u64,
                         end: (lo as usize + s1) as u64,
                         dg,
+                        perfect: best.energy.pairs == n && t1 - t0 == n,
                     });
                 }
                 break;
@@ -168,7 +175,9 @@ pub fn recall(
     sites.sort_by(|x, y| {
         (x.record, !x.forward, x.start, x.end).cmp(&(y.record, !y.forward, y.start, y.end))
     });
-    sites.dedup_by(|x, y| (x.record, x.forward, x.start, x.end) == (y.record, y.forward, y.start, y.end));
+    sites.dedup_by(|x, y| {
+        (x.record, x.forward, x.start, x.end) == (y.record, y.forward, y.start, y.end)
+    });
     (sites, work)
 }
 

@@ -545,7 +545,8 @@ mod tests {
                 .collect();
             for len in 1..=7usize {
                 for code in 0..4usize.pow(len as u32) {
-                    let target: Vec<u8> = (0..len).map(|i| b"ACGT"[(code >> (2 * i)) & 3]).collect();
+                    let target: Vec<u8> =
+                        (0..len).map(|i| b"ACGT"[(code >> (2 * i)) & 3]).collect();
                     if let Some(d) = eng.best_duplex(&target, probe).unwrap() {
                         let run = longest_run(&d);
                         assert!(bounds[run] <= d.energy.dg + 1e-9);
@@ -571,9 +572,16 @@ mod tests {
                 ..Conditions::default()
             })
             .unwrap();
-        let gc = eng.envelope(b"GCGGCCGCGGCCGCGCCGGCGCGG", -9.35, Some(3)).unwrap();
-        let at = eng.envelope(b"ATTAAATTATTAATTTAAATATTA", -9.35, Some(3)).unwrap();
-        assert!(gc.seed.unwrap() < at.seed.unwrap_or(usize::MAX), "{gc:?} {at:?}");
+        let gc = eng
+            .envelope(b"GCGGCCGCGGCCGCGCCGGCGCGG", -9.35, Some(3))
+            .unwrap();
+        let at = eng
+            .envelope(b"ATTAAATTATTAATTTAAATATTA", -9.35, Some(3))
+            .unwrap();
+        assert!(
+            gc.seed.unwrap() < at.seed.unwrap_or(usize::MAX),
+            "{gc:?} {at:?}"
+        );
         assert!(gc.exact);
     }
 }

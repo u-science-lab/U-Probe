@@ -7,7 +7,10 @@ fn main() {
     let rna = args.get(1).is_none_or(|t| t == "rna");
     let n: usize = args.get(2).and_then(|v| v.parse().ok()).unwrap_or(30);
     let spec = if rna { Spec::rna() } else { Spec::dna() };
-    let model = Model::new(Spec { max_loop: 6, ..spec });
+    let model = Model::new(Spec {
+        max_loop: 6,
+        ..spec
+    });
     let breaks: Option<usize> = args.get(3).and_then(|v| v.parse().ok());
     let mut state = 7u64;
     let mut next = || {
