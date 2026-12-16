@@ -451,7 +451,7 @@ measurements are built, and the table is written in the order the last step left
 | Step (0.7.0 name) | Parameters | Effect |
 |---|---|---|
 | `avoid_clusters(m, on_target:, density:, upstream:, downstream:, overlap_target:)` (`avoid_otp`) | `m`: a `mapped_sites` measurement, or a non-empty list of them whose hits are pooled (`[sites_a, sites_b]`, one per oligo of the unit); `on_target`: map target -> list of region strings; `density`: `float`; `upstream`, `downstream`: `length`; `overlap_target`: `true`\|`false` (0.7.0 `avoid_target_overlap`) | For each target in the map, removes units whose off-target genome hits cluster with other units' hits (hits per nt within the search range >= `density`). Targets not in the map are untouched. Needs `genome` source. Adds `on_target`, `off_target`, `target_ratio`. |
-| `spacing(gap, prefer:)` (`remove_overlap`) | `gap`: `length` >= 0 nt; `prefer` (opt.): numeric measurement, lowest wins | Visits candidates by start along the target and keeps one when it starts more than `gap` after the end of the last kept one (first fit from the 5' end). Among candidates of one start: lowest `prefer`, else the shortest. Identical sequences of a target are one oligo, kept once. |
+| `spacing(gap, overlap:, prefer:)` (`remove_overlap`) | `gap`: `length` >= 0 nt, or `overlap`: `length` >= 0 nt, exactly one of the two; `prefer` (opt.): numeric measurement, lowest wins | Visits candidates by start along the target and keeps one when it starts more than `gap` after the end of the last kept one (first fit from the 5' end); `overlap: o` is a gap of `-o`: a kept window may share up to `o` nt with the last kept one (0.7.0 negative `location_interval`). Among candidates of one start: lowest `prefer`, else the shortest. Identical sequences of a target are one oligo, kept once; it occupies all its sites (with `overlap`, as 0.7.0, each site is checked against the nearest kept site that starts before its end plus the gap). |
 | `pool_limit(m..., max_per_gene:, rank:)` (`off_target_pool`) | one or more `mapped_genes` measurements; `max_per_gene`: `int` >= 0; `rank` (optional): list of sort keys `[m ascending, n descending]` | Visits the units of each target from best to worst and drops a unit when one of its off-target genes is already hit by `max_per_gene` kept units. Best to worst is the order of `rank` (stable, each key in its own direction, undefined values last), or the current order without `rank`. The kept units stay in the order they had: `rank` decides who is kept, never where a row stands. |
 | `cross_hybridization(identity:, coverage:, min_length:, strategy:, search:, oligos:, allow:)` | `identity`, `coverage`: `float` 0-1; `min_length`: `length` >= 4 nt; `strategy`: `by_degree` \| `by_larger_region`; `search`: `seeded` (default; blastn-short as in U-Probe 0.7.0, so it runs blastn, under every back end) \| `exhaustive` (in process, every conflict of blastn and more, `cross-hybridization.md`); `oligos`: list of oligos or parts; `allow` : list of `within_unit(a, b)` / `across_pool(a, b)`, `a`, `b` oligos or parts | Whole set. Aligns the listed sequences against each other's reverse complements and removes units until no pair meets all three minima, except alignments lying inside an allowed pair of sequences. |
 | `dimer_limit(oligos:, at:, wash:, max_bound:, strategy:, allow:)` (no 0.7.0 name) | `oligos`: list of oligos or parts (default from `experiment`, section 18); `at`, `wash` (opt.): conditions (default from `experiment`); `max_bound`: `float` above 0, at most 1; `strategy`, `allow`: as `cross_hybridization` | Whole set. The thermodynamic successor of `cross_hybridization`: for every pair of listed sequences of the pool (a sequence with itself included) the most stable DNA/DNA duplex (`thermo.md` 4) at `at`; a pair conflicts when the bound fraction of that duplex at the `probe` concentration is at least `max_bound` (and, with `wash`, also at the wash). Removes units as `cross_hybridization`; same report, with the pairs evaluated and the time. |
@@ -501,6 +501,16 @@ order, or the spliced transcript when one transcript is tiled.
 | `segment_start`, `segment_end` | `mrna` `cds` `utr` | 1-based inclusive position within `segment` |
 | `chrom`, `strand` | `genome` `mrna` `cds` `utr` | FASTA sequence name; `+` or `-` |
 | `genome_start`, `genome_end` | `genome` `mrna` `cds` `utr` | smallest and largest reference coordinate covered, 1-based inclusive |
+
+Multi-site units. `spacing`, `take_evenly`, `take_uniform`, `cross_hybridization` and
+`dimer_limit` keep a unit that occurs at several sites of its target once (identical windows
+of a tandem or internal repeat; for the last three: identical emitted oligos). When a kept unit
+binds several sites, the table ends with two more columns, as `avoid_clusters` adds its own:
+`n_sites` (`int`, the number of distinct sites) and `sites` (`start-end;...` along the target,
+sorted; a unit with one site lists its own). They are absent when no kept unit binds two
+sites; `summary.json` then has no `multi_site_oligos` warning either. The steps that keep one
+row per unit (`take_uniform`, `cross_hybridization`, `dimer_limit`) also list on that row the
+transcripts of all rows of the unit.
 
 `literal()` adds none; a literal target next to gene targets has empty cells. The number of
 transcripts is the number of ids in `transcripts`. The run also writes `<protocol>.lock.json`
@@ -617,7 +627,8 @@ Consistency
 23. Patterns of `matches` follow the pattern grammar; repeat bounds are not reversed.
 24. `index` appears only in a `part` or `oligo`; `start`/`end` take `site` or a site part;
     `spread` takes two or more numeric measurements of one type.
-25. `take_evenly`, `take_uniform` and `take_best` have a count, `per_target` or both; `by` of
+25. `spacing` has a gap or an overlap, not both (`E0512`);
+    `take_evenly`, `take_uniform` and `take_best` have a count, `per_target` or both; `by` of
     `take_uniform` has a weight above 0, `by` of `take_best` at least one sort key; a sample of level `transcripts` has exactly one id column.
 26. A `region` is `"chrom:start-end"` with `1 <= start <= end`.
 
@@ -928,7 +939,7 @@ candidate (`plan.md` 10).
 | `require m < v`, `require m <= v` | the one `require` that is an upper bound on `m` alone | `v` is not smaller (at the same `v`: `<` may become `<=`, not the reverse) |
 | `require m > v`, `require m >= v` | the one `require` that is a lower bound on `m` alone | `v` is not larger |
 | `require m in a .. b` | the one `require m in ...` | the interval contains the old one |
-| `spacing(gap)` | the one `spacing` step of `select` | `gap` is not larger; `prefer` as in `select` |
+| `spacing(gap)`, `spacing(overlap: o)` | the one `spacing` step of `select` | the gap (`-o` for an overlap) is not larger; `prefer` as in `select` |
 
 `m` is a measurement; the bounds are literals. A `from` clause may follow an entry. A
 requirement that is part of a larger condition (`require a >= 1 C and b >= 2 C`), an equality, a

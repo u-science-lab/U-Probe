@@ -16,6 +16,78 @@ use upl_plan::{Extract, Key, Plan, Step, Value};
 pub struct Kept {
     pub rows: Vec<usize>,
     pub sites: Option<Vec<Option<Sites>>>,
+    /// For the steps that keep one row per unit (`cross_hybridization`, `dimer_limit`,
+    /// `take_uniform`): the unit of every row of the table the step read. Identical units
+    /// of a target are merged afterwards ([`collapse_units`]).
+    pub units: Option<Vec<usize>>,
+}
+
+/// 0.7.0 `_optimizer_units.collapse_units`: the steps that keep the first row of each unit
+/// (a target and the sequences of its oligos) merge the unit's other rows into it. When a unit
+/// occurs at several sites of its target, the kept row lists them (`n_sites`, `oligo_sites`);
+/// with only one site it is annotated only if the table already has the annotation. The
+/// transcripts of all its rows are listed on the kept row, whatever their sites.
+///
+/// `units` is the unit of every row of `table`, `kept` the rows the step keeps. Returns the
+/// sites of the kept rows, or `None` when no unit occurs twice (the table is unchanged).
+pub fn collapse_units(
+    plan: &Plan,
+    table: &mut Table,
+    units: &[usize],
+    kept: &[usize],
+) -> Option<Vec<Option<Sites>>> {
+    let mut members: HashMap<usize, Vec<usize>> = HashMap::new();
+    for (row, unit) in units.iter().enumerate() {
+        members.entry(*unit).or_default().push(row);
+    }
+    if members.values().all(|rows| rows.len() < 2) {
+        return None;
+    }
+    let x = extract_of(plan);
+    let (start, end) = (ints(table, x.start), ints(table, x.end));
+    let annotated = table.sites.iter().any(Option::is_some);
+    // Transcripts: the union over the unit's rows, on every row (only the kept one is seen).
+    if let Some((_, crate::table::Cells::Text(cells))) = table
+        .provenance
+        .iter_mut()
+        .find(|(name, _)| name == "transcripts")
+    {
+        for rows in members.values().filter(|rows| rows.len() > 1) {
+            let merged: std::collections::BTreeSet<&str> = rows
+                .iter()
+                .flat_map(|r| cells[*r].split(';').filter(|s| !s.is_empty()))
+                .collect();
+            let text = merged.into_iter().collect::<Vec<_>>().join(";");
+            for r in rows {
+                cells[*r].clone_from(&text);
+            }
+        }
+    }
+    Some(
+        kept.iter()
+            .map(|row| {
+                let rows = &members[&units[*row]];
+                if rows.len() < 2 {
+                    return table.sites[*row].clone();
+                }
+                let mut sites: Vec<(i64, i64)> = rows
+                    .iter()
+                    .map(|r| (start[*r], end[*r]))
+                    .chain(
+                        rows.iter()
+                            .flat_map(|r| table.sites[*r].iter().flat_map(|s| s.iter().copied())),
+                    )
+                    .collect();
+                sites.sort_unstable();
+                sites.dedup();
+                if sites.len() > 1 || (annotated && !sites.is_empty()) {
+                    Some(Rc::new(sites))
+                } else {
+                    table.sites[*row].clone()
+                }
+            })
+            .collect(),
+    )
 }
 
 fn extract_of(plan: &Plan) -> &Extract {
@@ -115,7 +187,17 @@ fn sites_by_oligo(
         .collect()
 }
 
-/// `spacing(gap, prefer:)`, 0.7.0 `remove_overlap` for windows numbered along the target.
+/// The gap of `spacing` for target `t`: `gap`, or minus `overlap` (0.7.0 `location_interval`,
+/// negative when windows may share bases). A window is kept when it starts more than this
+/// after the end of the last kept one.
+pub(crate) fn spacing_gap(plan: &Plan, step: &Step, t: usize) -> i64 {
+    match number_for(plan, arg(&step.args, "overlap"), t) {
+        Some(overlap) => -(overlap as i64),
+        None => number_for(plan, arg(&step.args, "gap"), t).unwrap_or(0.0) as i64,
+    }
+}
+
+/// `spacing(gap, overlap:, prefer:)`, 0.7.0 `remove_overlap` for windows numbered along the target.
 ///
 /// Rows are sorted (stably) by target **name**, start and `prefer`; along each target a row is
 /// kept when it starts more than `gap` after the end of the last kept row. When an oligo
@@ -140,7 +222,7 @@ pub fn spacing(plan: &Plan, table: &Table, step: &Step) -> Result<Kept, RunError
     let sites_of = repeated.then(|| sites_by_oligo(&ids, &all, &start, &end));
     let mut keep = Vec::new();
     for t in targets {
-        let gap = number_for(plan, arg(&step.args, "gap"), t).unwrap_or(0.0) as i64;
+        let gap = spacing_gap(plan, step, t);
         let mut rows: Vec<usize> = all
             .iter()
             .copied()
@@ -208,8 +290,12 @@ pub fn spacing(plan: &Plan, table: &Table, step: &Step) -> Result<Kept, RunError
                 .collect()
         })
     });
-    let sites = sites.or_else(|| Some(keep.iter().map(|r| table.sites[*r].clone()).collect()));
-    Ok(Kept { rows: keep, sites })
+    // `None`: the rows keep the annotation they have (`Table::take`).
+    Ok(Kept {
+        rows: keep,
+        sites,
+        units: None,
+    })
 }
 
 /// `spacing` for a level of `relax`: the pinned rows (units of earlier levels) are kept; the
@@ -231,7 +317,7 @@ pub fn spacing_pinned(
     let free: Vec<usize> = (0..table.rows())
         .filter(|r| {
             let t = table.target[*r];
-            let gap = number_for(plan, arg(&step.args, "gap"), t).unwrap_or(0.0) as i64;
+            let gap = spacing_gap(plan, step, t);
             !pinned[*r]
                 && !taken.contains(&(t, ids[*r]))
                 && !(0..table.rows()).any(|p| {
@@ -255,6 +341,7 @@ pub fn spacing_pinned(
     Ok(Kept {
         rows,
         sites: Some(sites),
+        units: None,
     })
 }
 
@@ -291,6 +378,7 @@ pub fn take_evenly_pinned(
     Ok(Kept {
         rows: keep,
         sites: Some(sites),
+        units: None,
     })
 }
 
@@ -359,6 +447,7 @@ pub fn take_evenly(plan: &Plan, table: &Table, step: &Step) -> Result<Kept, RunE
     Ok(Kept {
         rows: keep,
         sites: Some(sites),
+        units: None,
     })
 }
 
@@ -593,7 +682,8 @@ pub fn take_uniform(plan: &Plan, table: &Table, step: &Step) -> Result<Kept, Run
         .emit()
         .map(|e| e.oligos.iter().map(|o| table.col(o.column)).collect())
         .unwrap_or_default();
-    let mut seen: HashSet<(usize, Vec<&[u8]>, i64)> = HashSet::new();
+    let mut seen: HashMap<(usize, Vec<&[u8]>, i64), usize> = HashMap::new();
+    let mut unit_of = Vec::with_capacity(table.rows());
     let units: Vec<usize> = (0..table.rows())
         .filter(|row| {
             let key: Vec<&[u8]> = oligos.iter().flatten().map(|c| c.seq(*row)).collect();
@@ -602,7 +692,12 @@ pub fn take_uniform(plan: &Plan, table: &Table, step: &Step) -> Result<Kept, Run
             } else {
                 0
             };
-            seen.insert((table.target[*row], key, provisional))
+            let next = seen.len();
+            let unit = *seen
+                .entry((table.target[*row], key, provisional))
+                .or_insert(next);
+            unit_of.push(unit);
+            unit == next
         })
         .collect();
     let mut keep = Vec::new();
@@ -640,6 +735,7 @@ pub fn take_uniform(plan: &Plan, table: &Table, step: &Step) -> Result<Kept, Run
     Ok(Kept {
         rows: keep,
         sites: None,
+        units: Some(unit_of),
     })
 }
 
@@ -680,7 +776,11 @@ pub fn order(table: &Table, step: &Step) -> Result<Kept, RunError> {
         }
         std::cmp::Ordering::Equal
     });
-    Ok(Kept { rows, sites: None })
+    Ok(Kept {
+        rows,
+        sites: None,
+        units: None,
+    })
 }
 
 /// `take_best(count, per_target:, by:)`: per target the `count` best rows by the keys of `by`
@@ -757,6 +857,7 @@ pub fn take_best(
     Ok(Kept {
         rows: (0..table.rows()).filter(|r| keep[*r]).collect(),
         sites: None,
+        units: None,
     })
 }
 

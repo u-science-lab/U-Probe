@@ -60,6 +60,7 @@ the three the executor adds):
 | one per `part` | in declaration order |
 | one per measurement that is read or reported | in declaration order; a measurement nothing reads has no column in an optimised plan (`plan.md` 8.1) |
 | `<measure>.<key>` | detail columns returned by an external measurement, after their measurement, in order of first appearance |
+| `n_sites`, `sites` | last, only when a kept unit binds several sites of its target (`upl.md` 11, "Multi-site units"): the number of distinct sites and `start-end;...` along the target; a unit with one site: `1` and its own site |
 
 Number format, chosen so that reading a cell back gives the same value:
 
@@ -76,8 +77,10 @@ test can also compare text; it compares numerically with a bound of 1e-6.
 
 Columns of the 0.7.0 table that UPL does not write: `probe_id`, `sub_region`,
 `transcript_names`, `n_trans`, `exon_name` (extraction bookkeeping), `layout_id`,
-`target_parts.<p>.length/.start/.end`, `n_sites`, `oligo_sites`, and the automatic `tm_diff`
+`target_parts.<p>.length/.start/.end`, and the automatic `tm_diff`
 (declare `spread`). Renamed: `target_region` -> `site`, `target_parts.<p>` -> `site.<p>`,
+`oligo_sites` -> `sites` (0.7.0 leaves the cells of rows a unit step did not merge empty and
+writes the count as a float until `equal_space` fills them; UPL always fills them),
 `probe_index` (from 0) -> `index` (from 1), `<probe>.<part>` -> the part's UPL name (`M0031`).
 
 ## 3. `summary.json`

@@ -54,7 +54,7 @@ that is silently wrong. Fix the first error of a declaration first; later ones m
 | `E0507` | measurement of the wrong kind for a step | `pool_limit` takes `mapped_genes`, `avoid_clusters` `mapped_sites` measurements |
 | `E0509` | `isoform_coverage` is not the last step | move it |
 | `E0510` | invalid base pattern | patterns are not regular expressions (`references/upl/catalogue.md`) |
-| `E0512` | `take_evenly` / `take_uniform` / `take_best` without a count; `take_best(by: [])` | a number, `per_target:`, or both; at least one sort key |
+| `E0512` | `take_evenly` / `take_uniform` / `take_best` without a count; `take_best(by: [])`; `spacing` with neither or both of a gap and `overlap:` | a number, `per_target:`, or both; at least one sort key; `spacing(2 nt)` or `spacing(overlap: 5 nt)` |
 | `E0517` | no `reference` although the protocol reads one | add `reference NAME` |
 | `E0518` | `sample` file not found (looked up by `check`, relative to the protocol file) | correct `file:` or put the table there |
 | `E0519` | `sample` file lacks an `ids`/`value` column, or the value column is not numeric | the header's column names; `.csv` in the name of a comma-separated table |

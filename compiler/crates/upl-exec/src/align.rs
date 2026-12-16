@@ -2478,7 +2478,11 @@ pub fn pool_limit(plan: &Plan, table: &Table, step: &Step) -> Result<Kept, RunEr
         }
     }
     rows.sort_unstable();
-    Ok(Kept { rows, sites: None })
+    Ok(Kept {
+        rows,
+        sites: None,
+        units: None,
+    })
 }
 
 /// The alignments kept so far on one reference sequence: (start, end, unit), 0-based
@@ -2674,6 +2678,7 @@ pub fn avoid_clusters(plan: &Plan, table: &Table, step: &Step) -> Result<Cluster
         kept: Kept {
             rows: kept,
             sites: None,
+            units: None,
         },
     })
 }

@@ -65,8 +65,11 @@ UNSUPPORTED = {
 
 def run_suite(package, test):
     env = dict(os.environ, UPL_DIFF_TABLE='1')
+    # The comparison is against U-Probe's programs; the repeats of the suites on the in-process
+    # back end (`*_native_back_end`) would otherwise print their verdicts first.
     done = subprocess.run(['cargo', 'test', '-q', '-p', package, '--test', test, '--', '--nocapture',
-                           '--test-threads', '1'], cwd=COMPILER, env=env, capture_output=True, text=True)
+                           '--test-threads', '1', '--skip', 'native_back_end'], cwd=COMPILER, env=env,
+                          capture_output=True, text=True)
     return done.returncode, done.stdout + done.stderr
 
 
@@ -145,6 +148,10 @@ def features(name, protocol):
         if value not in (None, False, {}, []) or step in ('cross_hybridization', 'isoform_coverage'):
             group = 'Optimiser' if step in ('cross_hybridization', 'homogeneity', 'isoform_coverage') else 'Post-process'
             out.add((group, f'step `{step}`'))
+    overlap = post.get('remove_overlap')
+    if isinstance(overlap, dict) and isinstance(overlap.get('location_interval'), int) \
+            and overlap['location_interval'] < 0:
+        out.add(('Post-process', 'negative `location_interval` (overlapping probes)'))
     if protocol.get('gene_expression'):
         out.add(('Attribute', '`gene_expression` table'))
     text = yaml.safe_dump(protocol)

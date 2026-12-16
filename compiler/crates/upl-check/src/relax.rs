@@ -123,7 +123,15 @@ fn spacing(p: &hir::Protocol) -> Option<&hir::Call> {
         .find(|c| c.name == "spacing")
 }
 
+/// The gap of a `spacing` call; an `overlap` of `o` nt is a gap of `-o` nt.
 fn gap(c: &hir::Call) -> Option<f64> {
+    if let Some(overlap) = c.arg("overlap") {
+        return overlap
+            .value
+            .expr()
+            .and_then(hir::Expr::constant)
+            .map(|o| -o);
+    }
     c.arg("gap")
         .or(c.args.first())
         .and_then(|a| a.value.expr())

@@ -273,6 +273,7 @@ pub(crate) fn concat(mut a: Table, mut b: Table) -> Table {
         a.origin.extend(b.origin);
     }
     a.sites.extend(b.sites);
+    a.sites_unfilled |= b.sites_unfilled;
     a.cols = a
         .cols
         .into_iter()

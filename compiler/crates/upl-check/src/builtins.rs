@@ -651,7 +651,8 @@ pub static BUILTINS: &[Sig] = &[
         Kind::Step,
         Res::None,
         &[
-            pos("gap", LEN).within(0.0, INF),
+            pos("gap", LEN).optional().within(0.0, INF),
+            opt("overlap", LEN).within(0.0, INF),
             opt("prefer", Ty::Measure(MeasureOf::Numeric)),
         ],
     ),

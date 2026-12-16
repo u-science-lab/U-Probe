@@ -429,3 +429,53 @@ fn an_unregistered_plugin_is_a_binding_error_before_any_work() {
         .message
         .contains("uprobe-upl plugin add demo"));
 }
+
+/// A 30-mer twice in the target: `spacing` keeps it once and the table lists both sites;
+/// `spacing(overlap: o)` keeps windows that share up to `o` nt.
+#[test]
+fn multi_site_units_and_overlapping_spacing() {
+    let unit = "GATTACAGGCTTCAGGATCCAAGTTCAGGC";
+    let target = format!("{unit}TTGACCTAGGAATCGGATCATGCAT{unit}CCATGACGTTGCAAGTC");
+    let src = |step: &str| {
+        format!(
+            "protocol rep reference none
+             targets {{ sequence t = \"{target}\" }}
+             site = windows(literal(), length: 30 nt)
+             oligo probe = rc(site)
+             select {{ {step} }}
+             emit probe"
+        )
+    };
+    let table = run(&plan(&src("spacing(0 nt)"), true), &Options::default())
+        .unwrap()
+        .tsv
+        .unwrap();
+    let header: Vec<&str> = table.lines().next().unwrap().split('\t').collect();
+    assert_eq!(header[header.len() - 2..], ["n_sites", "sites"]);
+    assert!(table.contains("\t2\t1-30;56-85\n"), "{table}");
+    assert!(table
+        .lines()
+        .skip(1)
+        .all(|l| l.split('\t').count() == header.len()));
+
+    let starts = |table: &str| -> Vec<i64> {
+        let header: Vec<&str> = table.lines().next().unwrap().split('\t').collect();
+        let at = header.iter().position(|h| *h == "start").unwrap();
+        table
+            .lines()
+            .skip(1)
+            .map(|l| l.split('\t').nth(at).unwrap().parse().unwrap())
+            .collect()
+    };
+    // An overlap of 10 nt: the second window starts 20 nt after the first.
+    let overlapped = run(
+        &plan(&src("spacing(overlap: 10 nt)"), true),
+        &Options::default(),
+    )
+    .unwrap()
+    .tsv
+    .unwrap();
+    let kept = starts(&overlapped);
+    assert!(kept.len() > starts(&table).len(), "{overlapped}");
+    assert_eq!(kept[0..2], [1, 21]);
+}

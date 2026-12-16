@@ -317,7 +317,7 @@ mapped_genes(s, method: end_to_end | local, mismatches: 0-3 (end_to_end only), s
 mapped_sites(s)  kmer_count(s, k = 35 nt, strand = both, scope?: genome | locus)                -> int
 ```
 
-**Select steps:** `spacing(2 nt, prefer?: m)`, `take_evenly(N)` or `take_evenly(per_target: {GAPDH:
+**Select steps:** `spacing(2 nt, prefer?: m)` (`spacing(overlap: 5 nt)`: may share 5 nt), `take_evenly(N)` or `take_evenly(per_target: {GAPDH:
 48, ACTB: 24})`, `take_uniform(N, by: {m: 1.0}, seed: 1)`, `pool_limit(m, max_per_gene: 2, rank?:
 [m ascending])`, `cross_hybridization(oligos: [a, b])`, `avoid_clusters(m, on_target: {...})`,
 `take_best(N, by: m ascending)` or `by: [m ascending, n descending]`, `order(m ascending, n

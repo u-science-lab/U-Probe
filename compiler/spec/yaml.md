@@ -101,7 +101,7 @@ Same names, same set, same order as 0.7.0. All are produced; none is left out.
 | `<probe>.<part>`, `<probe>` | every part and probe, children before the parent, in YAML order (reverse of `M0031`) |
 | attributes | in YAML order under their YAML names; `<name>_num` and `<name>` for `mapped_sites`; `<name>_off_targets`, `_unexpressed`, `_copies`, `_hit_transcripts` for off-target attributes; then `tm_diff` |
 | `on_target`, `off_target`, `target_ratio` | `avoid_otp` |
-| `n_sites`, `oligo_sites` | when a kept oligo binds several sites of its target |
+| `n_sites`, `oligo_sites` | when a kept oligo binds several sites of its target: the UPL `n_sites` and `sites`. After `remove_overlap` or `equal_space` every row has both (integers); after `cross_hybridization` or `homogeneity` (0.7.0 `collapse_units`) only the merged rows have them and the counts are floats (`16.0`), until `equal_space` fills the others |
 | `probe_index` | when a probe reads `probe_index`: the UPL `index` minus 1 |
 
 ### Cell formats
@@ -133,7 +133,8 @@ table is therefore in two parts, and no column of the UPL table (`summary.md` 2)
    `start`, `end`, `transcript_names`, `n_trans`, `exon_name` / `utr_name`, `target_start`,
    `target_end` (which of them: by source, as for YAML), then for a window layout
    `layout_id` and `target_parts.<p>`, `.length`, `.start`, `.end`, and `n_sites`,
-   `oligo_sites` when a kept oligo binds several sites.
+   `oligo_sites` when a kept oligo binds several sites (the UPL `n_sites` and `sites` are
+   written again in part 2 only where the 0.7.0 cells are empty or floats).
 2. Every column of the UPL table that part 1 does not hold cell for cell, under its UPL
    name, in UPL order, with the UPL cell formats (`summary.md` 2): `index`, `relaxed`,
    `transcripts`, `segment`, `chrom`, `strand`, `genome_start`, `genome_end`, every oligo,

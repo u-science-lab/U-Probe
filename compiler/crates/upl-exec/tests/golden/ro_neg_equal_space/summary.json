@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "ro_neg_equal_space",
+  "status": "ok",
+  "message": "12 probes designed for all 2 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-16T15:02:52-08:00",
+  "finished_at": "2026-12-16T15:02:52-08:00",
+  "duration_seconds": 0.053,
+  "inputs": {
+    "genome": "ref",
+    "extract_source": "exon",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 1,
+    "requested_targets": [
+      "geneA",
+      "geneB"
+    ],
+    "valid_targets": [
+      "geneA",
+      "geneB"
+    ],
+    "invalid_targets": [],
+    "hybridization": null,
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 50.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.6,
+        "probe_nM": 50.0,
+        "formamide_pct": 0.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 2,
+    "valid_targets": 2,
+    "candidate_windows": 542,
+    "probes_constructed": 542,
+    "final_probes": 12,
+    "targets_with_probes": 2
+  },
+  "stages": [
+    {
+      "stage": "Remove overlap",
+      "before": 542,
+      "after": 28,
+      "removed": 514
+    },
+    {
+      "stage": "Equal spacing",
+      "before": 28,
+      "after": 12,
+      "removed": 16
+    }
+  ],
+  "targets": {
+    "geneA": {
+      "candidate_windows": 271,
+      "probes_constructed": 271,
+      "after_stage": {
+        "Remove overlap": 14,
+        "Equal spacing": 6
+      },
+      "final": 6,
+      "requested_probes": 6,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": null
+    },
+    "geneB": {
+      "candidate_windows": 271,
+      "probes_constructed": 271,
+      "after_stage": {
+        "Remove overlap": 14,
+        "Equal spacing": 6
+      },
+      "final": 6,
+      "requested_probes": 6,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 12,
+      "min": 0.4333,
+      "median": 0.55,
+      "max": 0.8
+    },
+    "tm": {
+      "count": 12,
+      "min": 58.0674,
+      "median": 64.8972,
+      "max": 76.1046
+    },
+    "sm": {
+      "count": 12,
+      "min": 0.0,
+      "median": 3.5,
+      "max": 15.0
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "ro_neg_equal_space_20261216_150252.xlsx",
+    "raw_xlsx": null,
+    "tsv": "ro_neg_equal_space_20261216_150252_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

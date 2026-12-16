@@ -77,8 +77,9 @@ Tab-separated, one row per unit, in the order the `select` block leaves it.
   are not in the table, the summary or the lock file: read them from the protocol or `explain`.
 - Rows are in `order(...)` order when the protocol sorts, all targets together: sort by `target`,
   `start` to see the tiling. Gap between neighbours = next `start` - previous `end` - 1.
-- An oligo that occurs at several places of its target (internal repeat) is one row; the table has
-  no column listing its other sites: `check_probes.py --transcripts` finds them.
+- An oligo that occurs at several places of its target (internal repeat) is one row. When a kept
+  oligo binds several sites, the table ends with `n_sites` and `sites` (`start-end;...` along
+  the target; `1` and the row's own site for the others), as U-Probe's `n_sites`/`oligo_sites`.
 - `--profile uprobe` on a `.upl` file (for tools that read U-Probe 0.7.0 tables) writes
   `probe_id`, `target`, `sub_region`, `target_region` (= `site`), `start`, `end`,
   `transcript_names`, `n_trans`, `exon_name` and the layout parts as `target_parts.<p>` first, then

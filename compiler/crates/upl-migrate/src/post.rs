@@ -1785,18 +1785,23 @@ impl Mig<'_> {
             let gap = match ro.get("location_interval") {
                 None => 0,
                 Some(v) => match v.as_int() {
-                    Some(x) if x >= 0 => x,
+                    Some(x) => x,
                     _ => {
                         return self.fatal(
                             "M0002",
                             &format!("{path}.location_interval"),
                             line,
-                            "location_interval must be a non-negative integer",
+                            "location_interval must be an integer",
                         )
                     }
                 },
             };
-            let mut text = format!("spacing({gap} nt");
+            // A negative interval lets kept windows share up to that many bases.
+            let mut text = if gap < 0 {
+                format!("spacing(overlap: {} nt", -gap)
+            } else {
+                format!("spacing({gap} nt")
+            };
             if let Some(prefer) = ro.get("prefer").filter(|n| !n.is_null()) {
                 match self.column(&prefer.key_text()) {
                     Some(i) if !self.measures[i].index_dep => {

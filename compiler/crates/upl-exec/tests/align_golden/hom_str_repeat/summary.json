@@ -1,0 +1,167 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "hom_str_repeat",
+  "status": "ok",
+  "message": "320 probes designed for all 1 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-16T15:04:36-08:00",
+  "finished_at": "2026-12-16T15:04:36-08:00",
+  "duration_seconds": 0.061,
+  "inputs": {
+    "genome": "offt",
+    "extract_source": "mRNA",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 3,
+    "requested_targets": [
+      "STR1"
+    ],
+    "valid_targets": [
+      "STR1"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": null,
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 1,
+    "valid_targets": 1,
+    "candidate_windows": 340,
+    "probes_constructed": 340,
+    "final_probes": 320,
+    "targets_with_probes": 1
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 340,
+      "after": 340,
+      "removed": 0
+    },
+    {
+      "stage": "Homogeneity",
+      "before": 340,
+      "after": 320,
+      "removed": 20
+    }
+  ],
+  "targets": {
+    "STR1": {
+      "candidate_windows": 340,
+      "probes_constructed": 340,
+      "after_stage": {
+        "Filters": 340,
+        "Homogeneity": 320
+      },
+      "final": 320,
+      "requested_probes": 320,
+      "top_removal_stage": "Homogeneity",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "STR1-201"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 320,
+      "min": 0.3,
+      "median": 0.5,
+      "max": 0.7
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "hom_str_repeat_20261216_150436.xlsx",
+    "raw_xlsx": null,
+    "tsv": "hom_str_repeat_20261216_150436_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": [
+    {
+      "code": "multi_site_oligos",
+      "count": 1,
+      "oligos": [
+        {
+          "target": "STR1",
+          "sequence": "CAGCAGCAGCAGCAGCAGCAGCAGCAGCAG",
+          "n_sites": 16,
+          "sites": [
+            "301-330",
+            "304-333",
+            "307-336",
+            "310-339",
+            "313-342",
+            "316-345",
+            "319-348",
+            "322-351",
+            "325-354",
+            "328-357",
+            "331-360",
+            "334-363",
+            "337-366",
+            "340-369",
+            "343-372",
+            "346-375"
+          ]
+        }
+      ],
+      "message": "1 kept oligo(s) bind several sites of their target (internal repeats). Each is counted once and occupies all its sites for remove_overlap and equal_space; the n_sites and oligo_sites columns of the result table list them."
+    }
+  ],
+  "optimizer": {
+    "homogeneity": {
+      "STR1": {
+        "input_units": 325,
+        "requested_units": 320,
+        "output_units": 320,
+        "shortfall": 0,
+        "normalization": "minmax",
+        "properties": [
+          "gc"
+        ],
+        "weights": {
+          "gc": 1.0
+        },
+        "loss": 0.030464764030612247,
+        "input_attribute_statistics": {
+          "gc": {
+            "mean": 0.5068717948717948,
+            "std": 0.08579816690225368,
+            "variance": 0.0073613254437869795,
+            "min": 0.26666666666666666,
+            "max": 0.7333333333333333
+          }
+        },
+        "attribute_statistics": {
+          "gc": {
+            "mean": 0.5062500000000001,
+            "std": 0.08145273851204211,
+            "variance": 0.006634548611111108,
+            "min": 0.3,
+            "max": 0.7
+          }
+        }
+      }
+    }
+  }
+}
