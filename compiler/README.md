@@ -42,8 +42,12 @@ uprobe-upl run -p protocol.yaml -g genomes.yaml -o results
   `$UPL_GENOMES`, else `./genomes.yaml`, else the user's
   `$XDG_CONFIG_HOME/uprobe/genomes.yaml` (`~/.config/uprobe/genomes.yaml`); the run says which
   (`note: reference registry ...`) and the lock file records it (`spec/yaml.md` 4).
+- Also as `uprobe run`: the workbook `results/<name>.xlsx` and, when `summary.report_name` is
+  set (or the protocol has no `summary`), the HTML report `results/<name>_report.html`
+  (`--no-report`: neither; `--report`: both for UPL input). `uprobe-upl report -p protocol
+  --probes table.tsv` is `uprobe generate-report` (`spec/yaml.md` 3b).
 - `--continue-invalid`, `-t/--threads`, `--json` as in `uprobe run`; `--raw` writes
-  `results/<name>_raw.tsv`, the candidates before post-processing. Exit codes: 0 probes designed, 1 error, 2 usage, 3 no probes.
+  `results/<name>_raw.xlsx`, the candidates before post-processing. Exit codes: 0 probes designed, 1 error, 2 usage, 3 no probes.
 - The run log ends every step with its wall-clock seconds (and the parts of an alignment
   measurement); `--timings` also writes them to `results/timings.json` (`spec/summary.md` 4c).
   A large synthetic reference for timing: `tools/gen_perf_ref.py` (writes `.perf/`).

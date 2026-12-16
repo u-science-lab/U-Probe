@@ -1,0 +1,15 @@
+{
+ "exit_code": 0,
+ "args": [
+  "--threads",
+  "1",
+  "--raw"
+ ],
+ "files": [
+  "homogeneity_TIME.xlsx",
+  "homogeneity_TIME_probes.tsv",
+  "homogeneity_TIME_raw.xlsx",
+  "homogeneity_report_TIME.html",
+  "summary.json"
+ ]
+}

@@ -85,9 +85,10 @@ replaces it.
   `probe_index` (from 0), detail columns `<m>.off_targets` instead of `<m>_off_targets`, and no
   `probe_id`, `n_sites`, `oligo_sites`, `tm_diff` (`references/upl/results.md`).
   `scripts/check_probes.py` reads both tables.
-- **Files.** `<name>_probes.tsv` without a time stamp, `summary.json`, `<name>.lock.json`; no
-  `.xlsx`, no HTML report file and no raw table in the UPL profile (`execution.steps` of
-  `summary.json` says which requirement removed how many).
+- **Files.** `<name>_probes.tsv` without a time stamp, `summary.json`, `<name>.lock.json`; a
+  YAML run also writes `<name>.xlsx`, the HTML report and with `--raw` `<name>_raw.xlsx`, as
+  `uprobe run`. The UPL profile writes no raw table (`execution.steps` of `summary.json` says
+  which requirement removed how many) and the workbook and report only with `--report`.
 - **Indexes.** A UPL run builds a missing index only with `--build-missing`; build ahead with
   `uprobe-upl reference build` (was `uprobe build-index`).
 - **Checks.** `uprobe-upl check` replaces `uprobe validate`; it needs no genome and reports every

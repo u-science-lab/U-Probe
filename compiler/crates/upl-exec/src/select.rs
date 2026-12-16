@@ -546,19 +546,73 @@ fn improve(values: &[Vec<f64>], size: usize, iterations: i64, rng: &mut Pcg64) -
     selected
 }
 
+/// 0.7.0 `homogeneity._statistics` of one property: mean and population standard deviation
+/// of the values scaled by their largest magnitude, then scaled back; `None` everywhere for
+/// no value. `input_pool`: a variance that overflows is `null` instead of an error.
+fn property_statistics(values: &[f64], input_pool: bool) -> Result<serde_json::Value, RunError> {
+    use serde_json::json;
+    if values.is_empty() {
+        return Ok(json!({"mean": null, "std": null, "variance": null, "min": null, "max": null}));
+    }
+    let top = values.iter().fold(f64::NEG_INFINITY, |m, x| m.max(x.abs()));
+    let scale = if top == 0.0 { 1.0 } else { top };
+    let scaled: Vec<f64> = values.iter().map(|x| x / scale).collect();
+    let n = scaled.len() as f64;
+    let mean = pairwise_sum(&scaled) / n;
+    let squares: Vec<f64> = scaled.iter().map(|x| (x - mean) * (x - mean)).collect();
+    let std = (pairwise_sum(&squares) / n).sqrt() * scale;
+    let variance = std * std;
+    if !variance.is_finite() && !input_pool {
+        return Err(RunError::new(
+            STEP_FAILED,
+            "take_uniform: the variance of the selected values exceeds the representable range",
+        ));
+    }
+    let min = values.iter().copied().fold(f64::INFINITY, f64::min);
+    let max = values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    Ok(json!({
+        "mean": mean * scale,
+        "std": std,
+        "variance": if variance.is_finite() { json!(variance) } else { json!(null) },
+        "min": min,
+        "max": max,
+    }))
+}
+
+/// `homogeneity._loss` with one property: the column reductions of NumPy are pairwise.
+fn loss_one(values: &[f64]) -> f64 {
+    if values.len() < 2 {
+        return 0.0;
+    }
+    let d: Vec<f64> = values.iter().map(|x| x - values[0]).collect();
+    let k = d.len() as f64;
+    let mean = pairwise_sum(&d) / k;
+    let sq: Vec<f64> = d.iter().map(|x| (x - mean) * (x - mean)).collect();
+    pairwise_sum(&sq) / k
+}
+
 /// `take_uniform(count, per_target:, by:, normalize:, iterations:, seed:)`, 0.7.0
 /// `homogeneity`: units with identical oligos count once; with one weighted property the best
 /// window of the sorted values (exact), with several a local search seeded with
 /// `numpy.random.default_rng(seed)`, whose stream is reproduced. Kept rows stay in place.
-pub fn take_uniform(plan: &Plan, table: &Table, step: &Step) -> Result<Kept, RunError> {
+/// The report is 0.7.0's `optimizer.homogeneity` of `summary.json`: per target the units in
+/// and out, the normalised weights, the loss and the statistics of every property before and
+/// after, under the plan's column names.
+pub fn take_uniform(
+    plan: &Plan,
+    table: &Table,
+    step: &Step,
+) -> Result<(Kept, serde_json::Map<String, serde_json::Value>), RunError> {
     let fail = |m: String| RunError::new(STEP_FAILED, m);
     let Some(Value::Map(by)) = arg(&step.args, "by") else {
         return Err(fail("`take_uniform` has no `by`".into()));
     };
     let mut columns = Vec::new();
     let mut weights = Vec::new();
+    let mut names = Vec::new();
     for (k, v) in by {
         let Key::Column(c) = k else { continue };
+        names.push(plan.columns[*c].name.clone());
         let cells = table
             .col(*c)
             .ok_or_else(|| fail(format!("`{}` is not measured yet", plan.columns[*c].name)))?;
@@ -606,41 +660,83 @@ pub fn take_uniform(plan: &Plan, table: &Table, step: &Step) -> Result<Kept, Run
         })
         .collect();
     let mut keep = Vec::new();
+    let mut report = serde_json::Map::new();
     for t in targets_in_order(table) {
         let pool: Vec<usize> = units
             .iter()
             .copied()
             .filter(|r| table.target[*r] == t)
             .collect();
-        let requested = desired(plan, step, t).unwrap_or(pool.len() as i64).max(0) as usize;
+        let wanted = desired(plan, step, t).unwrap_or(pool.len() as i64);
+        let requested = wanted.max(0) as usize;
         let size = requested.min(pool.len());
+        let cols: Vec<Vec<f64>> = active
+            .iter()
+            .map(|j| {
+                let raw: Vec<f64> = pool.iter().map(|r| columns[*j][*r]).collect();
+                let root = weights[*j].sqrt();
+                normalize(&raw, method).iter().map(|x| x * root).collect()
+            })
+            .collect();
+        let rows: Vec<Vec<f64>> = (0..pool.len())
+            .map(|i| cols.iter().map(|c| c[i]).collect())
+            .collect();
         let selection: Vec<usize> = if size == pool.len() || size == 0 {
             (0..size).collect()
+        } else if cols.len() == 1 {
+            best_window(&cols[0], size)
         } else {
-            let cols: Vec<Vec<f64>> = active
-                .iter()
-                .map(|j| {
-                    let raw: Vec<f64> = pool.iter().map(|r| columns[*j][*r]).collect();
-                    let root = weights[*j].sqrt();
-                    normalize(&raw, method).iter().map(|x| x * root).collect()
-                })
-                .collect();
-            if cols.len() == 1 {
-                best_window(&cols[0], size)
-            } else {
-                let rows: Vec<Vec<f64>> = (0..pool.len())
-                    .map(|i| cols.iter().map(|c| c[i]).collect())
-                    .collect();
-                improve(&rows, size, iterations, &mut rng)
-            }
+            improve(&rows, size, iterations, &mut rng)
         };
+        let loss = match (size, cols.len()) {
+            (0, _) => None,
+            (_, 1) => Some(loss_one(
+                &selection.iter().map(|i| cols[0][*i]).collect::<Vec<_>>(),
+            )),
+            _ => Some(loss(&rows, &selection)),
+        };
+        if loss.is_some_and(|l| !l.is_finite()) {
+            return Err(fail(
+                "take_uniform: the loss exceeds the representable range".into(),
+            ));
+        }
+        let mut before = serde_json::Map::new();
+        let mut after = serde_json::Map::new();
+        for (j, name) in names.iter().enumerate() {
+            let all: Vec<f64> = pool.iter().map(|r| columns[j][*r]).collect();
+            let chosen: Vec<f64> = selection.iter().map(|i| all[*i]).collect();
+            before.insert(name.clone(), property_statistics(&all, true)?);
+            after.insert(name.clone(), property_statistics(&chosen, false)?);
+        }
+        report.insert(
+            plan.targets[t].name.clone(),
+            serde_json::json!({
+                "input_units": pool.len(),
+                "requested_units": wanted,
+                "output_units": size,
+                "shortfall": wanted - size as i64,
+                "normalization": method,
+                "properties": names,
+                "weights": names
+                    .iter()
+                    .zip(&weights)
+                    .map(|(n, w)| (n.clone(), serde_json::json!(w)))
+                    .collect::<serde_json::Map<String, serde_json::Value>>(),
+                "loss": loss,
+                "input_attribute_statistics": before,
+                "attribute_statistics": after,
+            }),
+        );
         keep.extend(selection.into_iter().map(|i| pool[i]));
     }
     keep.sort_unstable();
-    Ok(Kept {
-        rows: keep,
-        sites: None,
-    })
+    Ok((
+        Kept {
+            rows: keep,
+            sites: None,
+        },
+        report,
+    ))
 }
 
 /// `order(key ascending | descending, ...)`, U-Probe `sort_table` (`DataFrame.sort_values`

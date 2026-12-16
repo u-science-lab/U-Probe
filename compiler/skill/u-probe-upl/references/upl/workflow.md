@@ -168,6 +168,10 @@ echo $?
 - Other options: `--backend external|native|auto`, `--build-missing`, `--timings`, `--locked`
   (`references/upl/results.md`), `--no-opt` (run the plan as written, without reordering; same table).
 - Exit codes and files: `references/upl/results.md`. Use a fresh `-o` per run.
+- For people who review in Excel or a browser: `--report` adds `<name>.xlsx` and the HTML report
+  `<name>_report.html` (a YAML run writes them as `uprobe run` does; `--no-report` skips them and
+  the second pass the report costs). `uprobe-upl report -p protocol --probes table.tsv` reports
+  an existing table.
 
 ## 6. Read the outputs
 

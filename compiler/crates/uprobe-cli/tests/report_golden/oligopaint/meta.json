@@ -1,0 +1,15 @@
+{
+ "exit_code": 0,
+ "args": [
+  "--threads",
+  "1",
+  "--raw"
+ ],
+ "files": [
+  "oligopaint_TIME.xlsx",
+  "oligopaint_TIME_probes.tsv",
+  "oligopaint_TIME_raw.xlsx",
+  "oligopaint_report_TIME.html",
+  "summary.json"
+ ]
+}

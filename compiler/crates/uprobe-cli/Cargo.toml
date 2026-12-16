@@ -19,6 +19,7 @@ upl-exec = { path = "../upl-exec" }
 upl-ref = { path = "../upl-ref" }
 upl-align = { path = "../upl-align" }
 upl-front = { path = "../upl-front" }
+upl-report = { path = "../upl-report" }
 clap.workspace = true
 serde_json.workspace = true
 # `genome fetch`: HTTPS with rustls and the `ring` provider (no OpenSSL, no aws-lc).
@@ -28,3 +29,5 @@ flate2 = "1"
 
 [dev-dependencies]
 flate2 = "1"
+# Reading the workbooks back in tests/report.rs (the version rust_xlsxwriter uses).
+zip = { version = "9", default-features = false, features = ["deflate"] }

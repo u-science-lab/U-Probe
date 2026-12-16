@@ -79,11 +79,72 @@ Snapshots of 24 mistakes: `crates/uprobe-cli/tests/yaml_snapshots/`.
 |---|---|
 | `<name>_<YYYYmmdd_HHMMSS>_probes.tsv` | `<name>_probes.tsv` (reproducible: the same protocol gives the same file). With `--python-names`: `<name>_<YYYYmmdd_HHMMSS>_probes.tsv`, local time, as Python. The names differ only by the time stamp. |
 | `summary.json` | `summary.json` (section "summary.json" below) |
-| `<name>_<time>.xlsx`, the HTML report | not written (out of scope: binary and presentation formats) |
-| `--raw`: `<name>_<time>_raw.xlsx`; `<name>_<time>_raw.tsv` only when the table has more rows than an Excel worksheet | `--raw`: `<name>_raw.tsv` (with `--python-names`: `<name>_<time>_raw.tsv`), always. Its content is byte for byte the raw TSV U-Probe writes: every candidate before post-processing, probes that read `probe_index` built with provisional numbers, no `probe_index` column. Not written: `_raw.xlsx`, and the raw table U-Probe saves unasked when no candidate passes. |
+| `<name>_<time>.xlsx` | `<name>.xlsx`: the same sheet, cells, values and formats (section 3b) |
+| `<name>_report_<time>.html` when `summary.report_name` is set or the protocol has no `summary` | `<name>_report.html`, same rule; the same page and data (section 3b) |
+| `--raw`: `<name>_<time>_raw.xlsx`; `<name>_<time>_raw.tsv` only when the table has more rows than an Excel worksheet (or a cell more characters than Excel holds) | the same: `<name>_raw.xlsx`, and `<name>_raw.tsv` on the same condition, or with `--no-report`. The raw table is every candidate before post-processing, probes that read `probe_index` built with provisional numbers, no `probe_index` column; its TSV is byte for byte U-Probe's. |
+| no candidate passes: the raw workbook, unasked (`flags.raw_file`) | the same |
 | - | `<name>.lock.json` (`lock.md`) |
 
 Default output directory: `./results` for YAML input (as `uprobe run`), `.` for UPL input.
+
+### 3b. Workbooks and the HTML report
+
+Code: `crates/upl-report` (workbook, report page, pandas number formats and binning) and
+`crates/uprobe-cli/src/report.rs` (which files a run writes). With `--python-names` the names
+carry 0.7.0's time stamp (`<name>_<time>.xlsx`, `<name>_report_<time>.html`);
+`output_files.xlsx`, `.raw_xlsx`, `.html`, `.raw_tsv` name what was written (else `null`), and
+a table too large for Excel adds the warning `excel_limits` as 0.7.0.
+
+- `--no-report`: no workbook, no report (with `--raw` the raw table is `<name>_raw.tsv`).
+- `--report`: workbook and report for a run that does not write them by default (UPL input,
+  or `--profile upl`, whose table is the UPL TSV); a UPL protocol is shown as a protocol
+  synthesised from the plan (name, genome, targets, region source).
+- The report shows the candidates before post-processing (`rawRows`, filter diagnostics,
+  per-target counts), so writing it costs a second pass over the plan with filters and
+  selections off, as `--raw` does.
+- `uprobe-upl report -p PROTOCOL --probes TABLE [-o DIR] [--python-names]` is `uprobe
+  generate-report`: the report of a result table (TSV, or CSV by extension; 0.7.0 reads a
+  comma-separated file), without raw candidates, stages or optimiser panel, and without `-g`.
+
+**Workbook.** One sheet `Probes` as 0.7.0's XlsxWriter code writes it: header row 26 pt, bold
+`#25313C` on the column group colour, per-column format (Consolas for sequences, Calibri
+otherwise, vertical centring, thin `#BBC7D2` border, `0.00` for `tm_diff`, the group's
+background), widths 48 / 27 / 20, frozen header and first two columns, autofilter, zoom 90,
+no gridlines, custom properties `hybridization:<attribute>` (conditions in effect, JSON). The
+writer is `rust_xlsxwriter`; the bytes differ from XlsxWriter's (zip metadata), so the test
+defines equivalence as what Excel reads: the same parts, each byte-identical except the
+worksheet, the shared strings, the clock in `docProps/core.xml` and a trailing newline of the
+theme; the worksheet outside the cells byte-identical; the same rows and heights in pixels;
+the same cells with the same style index and value. Numbers are written as XlsxWriter writes
+them (`%.16G`). Differences: an empty text cell is a blank styled cell (XlsxWriter: an empty
+shared string; Excel shows both empty); the header height is written `26.25` (the 35 px both
+are shown at; XlsxWriter writes `26`); the creation time is fixed (1980-01-01) so the same
+table gives the same file.
+
+**Report.** The page is 0.7.0's template verbatim (`crates/upl-report/src/report.html`,
+`optimizer.css`, `optimizer.js`, from `compact.py`), self-contained, with the data block
+`<script type="application/json" id="report-data">`: the same keys in the same order and the
+same values (rows with pandas `to_json` numbers, statistics binned as pandas `cut` with its
+labels, targets, filter diagnostics per `post_process.filters` entry, post-processing stages,
+optimiser panels, hybridization, the embedded workbooks, file names). Differences:
+`generated` is the clock on both sides; `protocol` is the YAML as written, where 0.7.0 shows
+it after normalisation (added filters and summary attributes, defaults); file names differ by
+the time stamp.
+
+**Parity.** `tools/gen_report_golden.py` runs 12 protocols from both corpora
+(`crates/uprobe-cli/tests/report_corpus/`: filters, Tm conditions, layouts, homogeneity,
+sequence patterns, no survivor, mixed case, `report.embed_raw`, no `summary`, the optimiser,
+smFISH with off-targets, Oligopaint) with `python -m uprobe run --threads 1 [--raw]` and keeps
+the workbooks, data block, page and `summary.json` (`tests/report_golden/`, versions in
+`VERSIONS.json`: Python 3.12.13, NumPy 1.26.4, pandas 3.0.6, XlsxWriter 3.2.9).
+`crates/uprobe-cli/tests/report.rs` compares the files written, every workbook (embedded ones
+too) for equivalence with numbers to 1e-12 relative (Tm values differ in the last digit for a
+few candidates, `kernels.md`), the page byte for byte, the data block to 1e-9, and
+`output_files`, `flags`, `optimizer.homogeneity` of `summary.json`. One exception: in the raw
+workbook of `oligopaint`, `homology_sites` and `homology_sites_num` of candidates with more
+sites than allowed (removed by the filter; the final table agrees) list the sites in another
+order and, for 451 of 6,741 candidates, one site more than 0.7.0's k-mer search; those two
+columns are not compared there.
 
 ### Columns
 
@@ -183,10 +244,9 @@ Schema 1 of 0.7.0 (`summary.md` 3): the same keys with the same meaning for `sta
 `hybridization`: the block as written, `hybridization_conditions`: the conditions in effect
 per Tm and fold attribute), `counts`, `stages`, `targets`, `attributes`, `warnings`
 (including `provisional_probe_index_values` with U-Probe's `filters`, `sorts` and message),
-`flags.no_filtered_probes`, `output_files.tsv`, `output_files.raw_tsv` (with `--raw`),
-`output_files.summary`. `output_files.xlsx`, `.html`, `.raw_xlsx` are always `null` (not
-written); `flags.raw_file` names the raw TSV when `--raw` was given and no candidate passed,
-else `null`. Not present: `started_at`, `finished_at`, `duration_seconds` (clock; the file is
+`flags.no_filtered_probes`, `output_files` (`tsv`, `xlsx`, `raw_xlsx`, `raw_tsv`, `html`,
+`summary`: the files written, section 3b), `flags.raw_file` (the raw workbook, else the raw
+TSV, when no candidate passed), `optimizer.homogeneity` (`summary.md` 4). Not present: `started_at`, `finished_at`, `duration_seconds` (clock; the file is
 reproducible), `uprobe_version` (`generator` names the compiler instead) and
 `inputs.genome_source`. `off_targets` is the 0.7.0 object under the YAML attribute names
 (`summary.md` 4; compared with U-Probe in `tests/align.rs`), with one documented difference:
@@ -204,16 +264,17 @@ than all candidates; `--no-opt` gives the numbers of 0.7.0. Added by the compile
 | `-p`, `--protocol FILE` (required) | `-p`, `--protocol FILE`, or `FILE` as positional argument | same |
 | `-g`, `--genomes FILE` (optional) | `-g`, `--genomes FILE` | same; in addition, without `-g`, `genomes.yaml` of the current directory is used when it exists (see below) |
 | `-o`, `--output DIR` (default `./results`) | `-o`, `--output DIR` | same; default `./results` for YAML, `.` for UPL |
-| `--raw` | `--raw` | writes the raw table as TSV (section 3); costs a second pass over the candidates |
+| `--raw` | `--raw` | same: the raw workbook (section 3b); costs a second pass over the candidates |
 | `--continue-invalid` | `--continue-invalid` | same |
 | `-t`, `--threads N` (default 10) | `-t`, `--threads N` (default 1) | same meaning; the default differs, results do not depend on it |
 | `--json` | `--json` | same: `summary.json` on standard output, the log on standard error |
 | exit codes 0 / 1 / 2 / 3 | 0 / 1 / 2 / 3 | same |
-| - | `--profile`, `--python-names`, `--format`, `--show-upl`, `--notes`, `--no-opt`, `--cache-dir` | compiler only |
+| - | `--profile`, `--python-names`, `--format`, `--show-upl`, `--notes`, `--no-opt`, `--cache-dir`, `--report`, `--no-report` | compiler only |
 
 Other `uprobe` subcommands (`validate-targets`, `generate-targets`, `construct-probes`,
-`post-process`, `generate-report`, `generate-barcodes`, `genome ...`, `agent ...`) have no
-counterpart in `uprobe-upl`; `uprobe-upl check FILE.yaml` covers `uprobe validate`.
+`post-process`, `generate-barcodes`, `agent ...`) have no counterpart in `uprobe-upl`;
+`uprobe-upl check FILE.yaml` covers `uprobe validate`, `uprobe-upl report` covers
+`generate-report` (section 3b), `uprobe-upl genome` the genome commands (4a).
 
 ### The genome registry
 
@@ -326,7 +387,8 @@ Differences from 0.7.0:
 | Unknown top-level keys, unknown steps, unknown attribute options (also the removed `blocks`) | ignored | warning `M0003` naming the YAML key; ignored | same behaviour, said aloud |
 | Not expressible (`M0034`: an empty template, an `avoid_otp` range not around the hit; `M0024`/`M0025`: Python expressions without a typed form) | accepted | one error at the YAML key | error |
 | A count column (`kmer_count`) where a candidate had no value (a window with `N`) | pandas keeps the column as floats (`5.0`), also after the filters removed that candidate | the same, also for a column the optimised plan measures after that candidate was removed (section 3, cell formats) | **implemented** (`kmer_n_filtered`) |
-| `summary.json` clock fields, `uprobe_version`, `inputs.genome_source`; XLSX (final and raw); HTML report; the raw table saved unasked when no candidate passes | written | not written | difference (section 3) |
+| `summary.json` clock fields, `uprobe_version`, `inputs.genome_source` | written | not written | difference (section 3) |
+| XLSX (final and raw), HTML report, the raw workbook saved unasked when no candidate passes | written | written, equivalent (section 3b): no time stamp in the names, fixed workbook creation time, empty text as blank cells, the report's `protocol` as written | **implemented** |
 | `summary.json` `off_targets` counts | over all candidates | over the candidates that reached the measurement in the optimised plan (`candidates_measured`); equal with `--no-opt` | difference, documented (`summary.md` 4) |
 
 ## 6. Tests
@@ -336,6 +398,7 @@ Differences from 0.7.0:
 | 415 YAML protocols through the front end, both profiles, against Python | `crates/upl-exec/tests/{differential,reference,align}.rs` (UPL profile: the existing comparisons; `uprobe` profile: byte comparison) |
 | 24 YAML mistakes with snapshots at YAML positions | `crates/uprobe-cli/tests/yaml.rs`, `tests/yaml_cases/`, `tests/yaml_snapshots/` |
 | The raw table (`--raw`) of 8 protocols against the raw TSV of U-Probe (`tools/gen_raw_golden.py`) | `crates/upl-exec/tests/differential.rs`, `tests/raw_golden/` |
+| Workbooks, HTML report, `--raw` files and `summary.json` file entries of 12 protocols against `uprobe run` (`tools/gen_report_golden.py`) | `crates/uprobe-cli/tests/report.rs`, `tests/report_corpus/`, `tests/report_golden/` |
 | `summary.json`: `inputs.hybridization*` and `warnings` equal to U-Probe's, provisional `probe_index` | `crates/uprobe-cli/tests/yaml.rs` |
 | The rules of U-Probe YAML in the checker (`check_dialect`) | `crates/upl-check/tests/negative.rs` |
 | Format detection, `--show-upl`, `--notes`, the flags of `uprobe run`, profiles, `--python-names`, `./genomes.yaml` | `crates/uprobe-cli/tests/yaml.rs` |

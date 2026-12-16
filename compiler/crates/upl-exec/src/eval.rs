@@ -611,7 +611,7 @@ pub(crate) fn operand(plan: &Plan, table: &Table, o: &Operand, row: usize) -> f6
     }
 }
 
-pub(crate) fn holds(plan: &Plan, table: &Table, c: &Cond, row: usize) -> bool {
+pub fn holds(plan: &Plan, table: &Table, c: &Cond, row: usize) -> bool {
     match c {
         Cond::Const(b) => *b,
         Cond::And(items) => items.iter().all(|i| holds(plan, table, i, row)),

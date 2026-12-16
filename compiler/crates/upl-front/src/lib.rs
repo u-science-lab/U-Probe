@@ -350,6 +350,37 @@ impl Source {
                 .collect();
             *attributes = renamed;
         }
+        // `optimizer.homogeneity`: the properties under their YAML names.
+        let yaml_name = |upl: &str| {
+            self.columns
+                .attributes
+                .iter()
+                .find(|(_, u)| u == upl)
+                .map_or(upl.to_string(), |(py, _)| py.clone())
+        };
+        if let Some(targets) = summary["optimizer"]["homogeneity"].as_object_mut() {
+            for entry in targets.values_mut() {
+                if let Some(names) = entry["properties"].as_array_mut() {
+                    for name in names.iter_mut() {
+                        if let Some(upl) = name.as_str() {
+                            *name = json!(yaml_name(upl));
+                        }
+                    }
+                }
+                for key in [
+                    "weights",
+                    "input_attribute_statistics",
+                    "attribute_statistics",
+                ] {
+                    if let Some(map) = entry[key].as_object_mut() {
+                        *map = std::mem::take(map)
+                            .into_iter()
+                            .map(|(upl, v)| (yaml_name(&upl), v))
+                            .collect();
+                    }
+                }
+            }
+        }
         // Filters and sort keys the translation kept on provisional values (`M0014`).
         let mut filters: Vec<(String, Vec<String>)> = Vec::new();
         let mut sorts: Vec<String> = Vec::new();
@@ -419,6 +450,11 @@ impl Source {
             (false, Profile::Upl) => None,
             (false, Profile::Uprobe) => Some(vec!["fold", "cse", "finalize", "filters", "batch"]),
         }
+    }
+
+    /// YAML: the protocol tree as the file has it (the reports read it as 0.7.0 does).
+    pub fn yaml_tree(&self) -> Option<&upl_migrate::yaml::Node> {
+        self.yaml.as_ref()
     }
 
     /// The YAML path a span of the generated UPL comes from.
