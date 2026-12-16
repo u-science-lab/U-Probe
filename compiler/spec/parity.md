@@ -197,9 +197,11 @@ Features by status: 2 documented difference, 1 error on both sides, 66 exact, 1 
 Not supported: attribute `blocks`; `base_fraction` positions of mixed sign; `difference` of attributes of different kinds.
 Not exercised: none.
 
-Outside this comparison (see `summary.md` 3, `yaml-mapping.md`): the HTML and XLSX reports, the
-raw candidate table, clock fields of `summary.json`, the `homogeneity` entry of `optimizer` in
-`summary.json`, and genome download (`genome_fetch.py`). Index building during `run` is compared for
+Outside this comparison (see `summary.md` 3, `yaml-mapping.md`): clock fields of `summary.json`
+and genome download (`genome_fetch.py`). The HTML and XLSX reports and the raw candidate table
+have their own comparison (`yaml.md` 3b, `crates/uprobe-cli/tests/report.rs`; the raw TSV in
+`tests/differential.rs`), the `homogeneity` entry of `optimizer` is compared with the summaries
+(`summary.md` 4). Index building during `run` is compared for
 the shipped templates (`tpl_*`, `work_*`) and `kmer_locus_only`, which start from an empty index
 directory; the other alignment protocols run on indexes built ahead (`align.md` 3). The x86-64
 evaluation order of Tm (`kernels.md` 1.1) is not covered: the goldens are made on macOS arm64.

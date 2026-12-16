@@ -1,0 +1,2997 @@
+{
+ "name": "oligopaint",
+ "genome": "offt",
+ "source": "genome",
+ "state": "complete",
+ "finalCount": 19,
+ "rawCount": 6741,
+ "filterCount": 2261,
+ "filtersConfigured": true,
+ "covered": 1,
+ "targetCount": 1,
+ "targets": [
+  {
+   "target": "chrA:18301-19300",
+   "raw": 6741,
+   "final": 19
+  }
+ ],
+ "diagnostics": [
+  {
+   "metric": "homology_gc",
+   "condition": "homology_gc >= 0.2 & homology_gc <= 0.8",
+   "passed": 6741,
+   "rejected": 0
+  },
+  {
+   "metric": "homology_tm",
+   "condition": "homology_tm >= 42 & homology_tm <= 47",
+   "passed": 3375,
+   "rejected": 3366
+  },
+  {
+   "metric": "homopolymers",
+   "condition": "oligopaint_oligo.homology: exclude AAAAA, TTTTT, CCCCC, GGGGG (case insensitive)",
+   "passed": 5726,
+   "rejected": 1015
+  },
+  {
+   "metric": "n_bases",
+   "condition": "oligopaint_oligo.homology: exclude N (case insensitive)",
+   "passed": 6741,
+   "rejected": 0
+  },
+  {
+   "metric": "homology_kmer_count",
+   "condition": "homology_kmer_count <= 4",
+   "passed": 6741,
+   "rejected": 0
+  },
+  {
+   "metric": "homology_sites_num",
+   "condition": "homology_sites_num == 1",
+   "passed": 5741,
+   "rejected": 1000
+  }
+ ],
+ "postProcessStages": [
+  {
+   "stage": "Filters",
+   "before": 6741,
+   "after": 2261,
+   "removed": 4480
+  },
+  {
+   "stage": "Remove overlap",
+   "before": 2261,
+   "after": 19,
+   "removed": 2242
+  },
+  {
+   "stage": "Sort",
+   "before": 19,
+   "after": 19,
+   "removed": 0
+  }
+ ],
+ "metrics": [
+  "homology_gc",
+  "homology_tm",
+  "homology_kmer_count"
+ ],
+ "statistics": [
+  {
+   "name": "homology_gc",
+   "median": 0.4857142857142857,
+   "min": 0.41025641025641024,
+   "max": 0.6,
+   "unit": "",
+   "bins": [
+    {
+     "label": "(0.409, 0.426]",
+     "count": 2
+    },
+    {
+     "label": "(0.426, 0.442]",
+     "count": 2
+    },
+    {
+     "label": "(0.442, 0.458]",
+     "count": 1
+    },
+    {
+     "label": "(0.458, 0.474]",
+     "count": 2
+    },
+    {
+     "label": "(0.474, 0.489]",
+     "count": 6
+    },
+    {
+     "label": "(0.489, 0.505]",
+     "count": 2
+    },
+    {
+     "label": "(0.505, 0.521]",
+     "count": 0
+    },
+    {
+     "label": "(0.521, 0.537]",
+     "count": 0
+    },
+    {
+     "label": "(0.537, 0.553]",
+     "count": 0
+    },
+    {
+     "label": "(0.553, 0.568]",
+     "count": 0
+    },
+    {
+     "label": "(0.568, 0.584]",
+     "count": 3
+    },
+    {
+     "label": "(0.584, 0.6]",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "name": "homology_tm",
+   "median": 42.86,
+   "min": 42.0,
+   "max": 46.97,
+   "unit": "°C",
+   "bins": [
+    {
+     "label": "(41.994, 42.414]",
+     "count": 6
+    },
+    {
+     "label": "(42.414, 42.828]",
+     "count": 3
+    },
+    {
+     "label": "(42.828, 43.242]",
+     "count": 3
+    },
+    {
+     "label": "(43.242, 43.657]",
+     "count": 0
+    },
+    {
+     "label": "(43.657, 44.071]",
+     "count": 1
+    },
+    {
+     "label": "(44.071, 44.485]",
+     "count": 0
+    },
+    {
+     "label": "(44.485, 44.899]",
+     "count": 0
+    },
+    {
+     "label": "(44.899, 45.313]",
+     "count": 0
+    },
+    {
+     "label": "(45.313, 45.728]",
+     "count": 1
+    },
+    {
+     "label": "(45.728, 46.142]",
+     "count": 0
+    },
+    {
+     "label": "(46.142, 46.556]",
+     "count": 2
+    },
+    {
+     "label": "(46.556, 46.97]",
+     "count": 3
+    }
+   ]
+  },
+  {
+   "name": "homology_kmer_count",
+   "median": 1.0,
+   "min": 1.0,
+   "max": 4.0,
+   "unit": "",
+   "bins": [
+    {
+     "label": "(0.996, 1.25]",
+     "count": 18
+    },
+    {
+     "label": "(1.25, 1.5]",
+     "count": 0
+    },
+    {
+     "label": "(1.5, 1.75]",
+     "count": 0
+    },
+    {
+     "label": "(1.75, 2.0]",
+     "count": 0
+    },
+    {
+     "label": "(2.0, 2.25]",
+     "count": 0
+    },
+    {
+     "label": "(2.25, 2.5]",
+     "count": 0
+    },
+    {
+     "label": "(2.5, 2.75]",
+     "count": 0
+    },
+    {
+     "label": "(2.75, 3.0]",
+     "count": 0
+    },
+    {
+     "label": "(3.0, 3.25]",
+     "count": 0
+    },
+    {
+     "label": "(3.25, 3.5]",
+     "count": 0
+    },
+    {
+     "label": "(3.5, 3.75]",
+     "count": 0
+    },
+    {
+     "label": "(3.75, 4.0]",
+     "count": 1
+    }
+   ]
+  }
+ ],
+ "columns": [
+  "probe_id",
+  "target",
+  "sub_region",
+  "homology_sites_num",
+  "target_region",
+  "oligopaint_oligo",
+  "oligopaint_oligo.primer_1",
+  "oligopaint_oligo.homology",
+  "oligopaint_oligo.primer_2_rc",
+  "homology_gc",
+  "homology_tm",
+  "homology_kmer_count",
+  "homology_sites"
+ ],
+ "tableColumns": [
+  "probe_id",
+  "target",
+  "sub_region",
+  "homology_sites_num",
+  "target_region",
+  "oligopaint_oligo",
+  "oligopaint_oligo.primer_1",
+  "oligopaint_oligo.homology",
+  "oligopaint_oligo.primer_2_rc",
+  "homology_gc",
+  "homology_tm",
+  "homology_kmer_count",
+  "homology_sites"
+ ],
+ "columnStyles": {
+  "target_region": {
+   "group": "target_region",
+   "background": "E5EDFA",
+   "header": "C9D8F0",
+   "sequence": true
+  },
+  "oligopaint_oligo": {
+   "group": "oligopaint_oligo",
+   "background": "E1F0EA",
+   "header": "BFDCCC",
+   "sequence": true
+  },
+  "oligopaint_oligo.primer_1": {
+   "group": "oligopaint_oligo",
+   "background": "F1F8F4",
+   "header": "BFDCCC",
+   "sequence": true
+  },
+  "oligopaint_oligo.homology": {
+   "group": "oligopaint_oligo",
+   "background": "F1F8F4",
+   "header": "BFDCCC",
+   "sequence": true
+  },
+  "oligopaint_oligo.primer_2_rc": {
+   "group": "oligopaint_oligo",
+   "background": "F1F8F4",
+   "header": "BFDCCC",
+   "sequence": true
+  },
+  "homology_gc": {
+   "group": "oligopaint_oligo",
+   "background": "F1F8F4",
+   "header": "BFDCCC",
+   "sequence": false
+  },
+  "homology_tm": {
+   "group": "oligopaint_oligo",
+   "background": "F1F8F4",
+   "header": "BFDCCC",
+   "sequence": false
+  },
+  "homology_kmer_count": {
+   "group": "oligopaint_oligo",
+   "background": "F1F8F4",
+   "header": "BFDCCC",
+   "sequence": false
+  },
+  "homology_sites": {
+   "group": "oligopaint_oligo",
+   "background": "F1F8F4",
+   "header": "BFDCCC",
+   "sequence": false
+  }
+ },
+ "sequenceColumns": [
+  "target_region",
+  "oligopaint_oligo"
+ ],
+ "rows": [
+  {
+   "probe_id": "chrA:18301-19300_1",
+   "target": "chrA:18301-19300",
+   "sub_region": "1-35",
+   "homology_sites_num": 1,
+   "target_region": "ACGCAATAACCGCATAATATCCGAGTATCCGGCGT",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNACGCAATAACCGCATAATATCCGAGTATCCGGCGTNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "ACGCAATAACCGCATAATATCCGAGTATCCGGCGT",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4857142857,
+   "homology_tm": 43.82,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18301,
+     18335
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_246",
+   "target": "chrA:18301-19300",
+   "sub_region": "36-70",
+   "homology_sites_num": 1,
+   "target_region": "CATAGGGCGATGTGAAATCAGGATACGTCGGCTAT",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCATAGGGCGATGTGAAATCAGGATACGTCGGCTATNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CATAGGGCGATGTGAAATCAGGATACGTCGGCTAT",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4857142857,
+   "homology_tm": 42.31,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18336,
+     18370
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_491",
+   "target": "chrA:18301-19300",
+   "sub_region": "71-105",
+   "homology_sites_num": 1,
+   "target_region": "GATCTTGCTATGGTACCATGAACCTCAACATGCGG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNGATCTTGCTATGGTACCATGAACCTCAACATGCGGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "GATCTTGCTATGGTACCATGAACCTCAACATGCGG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4857142857,
+   "homology_tm": 42.0,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18371,
+     18405
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_751",
+   "target": "chrA:18301-19300",
+   "sub_region": "108-143",
+   "homology_sites_num": 1,
+   "target_region": "CGGGTGGTGGACAGTATCCGTGTCCTGTGTAGCCTA",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCGGGTGGTGGACAGTATCCGTGTCCTGTGTAGCCTANNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CGGGTGGTGGACAGTATCCGTGTCCTGTGTAGCCTA",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5833333333,
+   "homology_tm": 46.82,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18408,
+     18443
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_1008",
+   "target": "chrA:18301-19300",
+   "sub_region": "144-184",
+   "homology_sites_num": 1,
+   "target_region": "TTGTGAGATCCTTTATGCACTCGTATATCAAAATACCGGGC",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNTTGTGAGATCCTTTATGCACTCGTATATCAAAATACCGGGCNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "TTGTGAGATCCTTTATGCACTCGTATATCAAAATACCGGGC",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4146341463,
+   "homology_tm": 42.14,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18444,
+     18484
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_1412",
+   "target": "chrA:18301-19300",
+   "sub_region": "202-240",
+   "homology_sites_num": 1,
+   "target_region": "AACTTCATGTCAGTAGATAACACAATCGAAACTCCGGCA",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNAACTTCATGTCAGTAGATAACACAATCGAAACTCCGGCANNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "AACTTCATGTCAGTAGATAACACAATCGAAACTCCGGCA",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4102564103,
+   "homology_tm": 42.11,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18502,
+     18540
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_1681",
+   "target": "chrA:18301-19300",
+   "sub_region": "241-275",
+   "homology_sites_num": 1,
+   "target_region": "TATCAGGTATCAAGAGCAGGGGACTGGTCGACGGG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNTATCAGGTATCAAGAGCAGGGGACTGGTCGACGGGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "TATCAGGTATCAAGAGCAGGGGACTGGTCGACGGG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5714285714,
+   "homology_tm": 45.58,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18541,
+     18575
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_1926",
+   "target": "chrA:18301-19300",
+   "sub_region": "276-310",
+   "homology_sites_num": 1,
+   "target_region": "GGAGCTGCCTGTCGTATGAAGGCGTAAAAGTGAAT",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNGGAGCTGCCTGTCGTATGAAGGCGTAAAAGTGAATNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "GGAGCTGCCTGTCGTATGAAGGCGTAAAAGTGAAT",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4857142857,
+   "homology_tm": 43.12,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18576,
+     18610
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_2171",
+   "target": "chrA:18301-19300",
+   "sub_region": "311-345",
+   "homology_sites_num": 1,
+   "target_region": "AGAAGCAGCTTTGACATATTTGAATTGCGGGACGC",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNAGAAGCAGCTTTGACATATTTGAATTGCGGGACGCNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "AGAAGCAGCTTTGACATATTTGAATTGCGGGACGC",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4571428571,
+   "homology_tm": 42.86,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18611,
+     18645
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_2815",
+   "target": "chrA:18301-19300",
+   "sub_region": "403-437",
+   "homology_sites_num": 1,
+   "target_region": "CTTTGCCCGTCCCACATGATCAGCGCCACTACATC",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCTTTGCCCGTCCCACATGATCAGCGCCACTACATCNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CTTTGCCCGTCCCACATGATCAGCGCCACTACATC",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5714285714,
+   "homology_tm": 46.28,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18703,
+     18737
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_3060",
+   "target": "chrA:18301-19300",
+   "sub_region": "438-472",
+   "homology_sites_num": 1,
+   "target_region": "AGGTGGTGTGATCGTAGTAGTGATCACCATCCGAA",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNAGGTGGTGTGATCGTAGTAGTGATCACCATCCGAANNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "AGGTGGTGTGATCGTAGTAGTGATCACCATCCGAA",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4857142857,
+   "homology_tm": 42.79,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18738,
+     18772
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_3326",
+   "target": "chrA:18301-19300",
+   "sub_region": "476-510",
+   "homology_sites_num": 1,
+   "target_region": "GGAAATCCCCAGTTAACGCCCGCGATCCAGAGGAG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNGGAAATCCCCAGTTAACGCCCGCGATCCAGAGGAGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "GGAAATCCCCAGTTAACGCCCGCGATCCAGAGGAG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.6,
+   "homology_tm": 46.97,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18776,
+     18810
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_3661",
+   "target": "chrA:18301-19300",
+   "sub_region": "523-563",
+   "homology_sites_num": 1,
+   "target_region": "TACTATTCACCTTGTCTTCTTGTTAGGACAAGATACCCGGC",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNTACTATTCACCTTGTCTTCTTGTTAGGACAAGATACCCGGCNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "TACTATTCACCTTGTCTTCTTGTTAGGACAAGATACCCGGC",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4390243902,
+   "homology_tm": 42.58,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18823,
+     18863
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_3987",
+   "target": "chrA:18301-19300",
+   "sub_region": "570-607",
+   "homology_sites_num": 1,
+   "target_region": "ACCGGACGCGGGCCAAGGAACTATTGGCCAATTTTATT",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNACCGGACGCGGGCCAAGGAACTATTGGCCAATTTTATTNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "ACCGGACGCGGGCCAAGGAACTATTGGCCAATTTTATT",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5,
+   "homology_tm": 46.96,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18870,
+     18907
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_5365",
+   "target": "chrA:18301-19300",
+   "sub_region": "767-803",
+   "homology_sites_num": 1,
+   "target_region": "ACGTAACAAAGTTGCCCCTTTGGACACAAGATTAACC",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNACGTAACAAAGTTGCCCCTTTGGACACAAGATTAACCNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "ACGTAACAAAGTTGCCCCTTTGGACACAAGATTAACC",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4324324324,
+   "homology_tm": 42.17,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     19067,
+     19103
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_5764",
+   "target": "chrA:18301-19300",
+   "sub_region": "824-860",
+   "homology_sites_num": 1,
+   "target_region": "GGGGATACAACTTGCTGGCGTTGACTAACTGTAAAGA",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNGGGGATACAACTTGCTGGCGTTGACTAACTGTAAAGANNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "GGGGATACAACTTGCTGGCGTTGACTAACTGTAAAGA",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4594594595,
+   "homology_tm": 42.59,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     19124,
+     19160
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_6023",
+   "target": "chrA:18301-19300",
+   "sub_region": "861-897",
+   "homology_sites_num": 1,
+   "target_region": "GTTGTCAGGTAGCAAACGCCATCGAGAGAAGTAAACG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNGTTGTCAGGTAGCAAACGCCATCGAGAGAAGTAAACGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "GTTGTCAGGTAGCAAACGCCATCGAGAGAAGTAAACG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4864864865,
+   "homology_tm": 43.14,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     19161,
+     19197
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_6284",
+   "target": "chrA:18301-19300",
+   "sub_region": "898-936",
+   "homology_sites_num": 1,
+   "target_region": "GTATCTCAGAAGATGTAGTTCAGCGACTGTTATGCCAGG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNGTATCTCAGAAGATGTAGTTCAGCGACTGTTATGCCAGGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "GTATCTCAGAAGATGTAGTTCAGCGACTGTTATGCCAGG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4615384615,
+   "homology_tm": 42.0,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     19198,
+     19236
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_5100",
+   "target": "chrA:18301-19300",
+   "sub_region": "729-766",
+   "homology_sites_num": 1,
+   "target_region": "TAGTGGTTGCTATTCGCGCATTCGCAGGGATCATGTGA",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNTAGTGGTTGCTATTCGCGCATTCGCAGGGATCATGTGANNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "TAGTGGTTGCTATTCGCGCATTCGCAGGGATCATGTGA",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5,
+   "homology_tm": 46.3,
+   "homology_kmer_count": 4,
+   "homology_sites": [
+    [
+     "chrA",
+     19029,
+     19066
+    ]
+   ]
+  }
+ ],
+ "rawColumns": [
+  "probe_id",
+  "target",
+  "sub_region",
+  "homology_sites_num",
+  "target_region",
+  "oligopaint_oligo",
+  "oligopaint_oligo.primer_1",
+  "oligopaint_oligo.homology",
+  "oligopaint_oligo.primer_2_rc",
+  "homology_gc",
+  "homology_tm",
+  "homology_kmer_count",
+  "homology_sites"
+ ],
+ "rawRows": [
+  {
+   "probe_id": "chrA:18301-19300_1",
+   "target": "chrA:18301-19300",
+   "sub_region": "1-35",
+   "homology_sites_num": 1,
+   "target_region": "ACGCAATAACCGCATAATATCCGAGTATCCGGCGT",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNACGCAATAACCGCATAATATCCGAGTATCCGGCGTNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "ACGCAATAACCGCATAATATCCGAGTATCCGGCGT",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4857142857,
+   "homology_tm": 43.82,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18301,
+     18335
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_2",
+   "target": "chrA:18301-19300",
+   "sub_region": "1-36",
+   "homology_sites_num": 1,
+   "target_region": "ACGCAATAACCGCATAATATCCGAGTATCCGGCGTC",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNACGCAATAACCGCATAATATCCGAGTATCCGGCGTCNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "ACGCAATAACCGCATAATATCCGAGTATCCGGCGTC",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5,
+   "homology_tm": 43.95,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18301,
+     18336
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_3",
+   "target": "chrA:18301-19300",
+   "sub_region": "1-37",
+   "homology_sites_num": 1,
+   "target_region": "ACGCAATAACCGCATAATATCCGAGTATCCGGCGTCA",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNACGCAATAACCGCATAATATCCGAGTATCCGGCGTCANNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "ACGCAATAACCGCATAATATCCGAGTATCCGGCGTCA",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4864864865,
+   "homology_tm": 44.72,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18301,
+     18337
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_4",
+   "target": "chrA:18301-19300",
+   "sub_region": "1-38",
+   "homology_sites_num": 1,
+   "target_region": "ACGCAATAACCGCATAATATCCGAGTATCCGGCGTCAT",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNACGCAATAACCGCATAATATCCGAGTATCCGGCGTCATNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "ACGCAATAACCGCATAATATCCGAGTATCCGGCGTCAT",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4736842105,
+   "homology_tm": 44.64,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18301,
+     18338
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_5",
+   "target": "chrA:18301-19300",
+   "sub_region": "1-39",
+   "homology_sites_num": 1,
+   "target_region": "ACGCAATAACCGCATAATATCCGAGTATCCGGCGTCATA",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNACGCAATAACCGCATAATATCCGAGTATCCGGCGTCATANNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "ACGCAATAACCGCATAATATCCGAGTATCCGGCGTCATA",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4615384615,
+   "homology_tm": 44.21,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18301,
+     18339
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_6",
+   "target": "chrA:18301-19300",
+   "sub_region": "1-40",
+   "homology_sites_num": 1,
+   "target_region": "ACGCAATAACCGCATAATATCCGAGTATCCGGCGTCATAG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNACGCAATAACCGCATAATATCCGAGTATCCGGCGTCATAGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "ACGCAATAACCGCATAATATCCGAGTATCCGGCGTCATAG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.475,
+   "homology_tm": 44.34,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18301,
+     18340
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_7",
+   "target": "chrA:18301-19300",
+   "sub_region": "1-41",
+   "homology_sites_num": 1,
+   "target_region": "ACGCAATAACCGCATAATATCCGAGTATCCGGCGTCATAGG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNACGCAATAACCGCATAATATCCGAGTATCCGGCGTCATAGGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "ACGCAATAACCGCATAATATCCGAGTATCCGGCGTCATAGG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.487804878,
+   "homology_tm": 45.31,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18301,
+     18341
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_8",
+   "target": "chrA:18301-19300",
+   "sub_region": "2-36",
+   "homology_sites_num": 1,
+   "target_region": "CGCAATAACCGCATAATATCCGAGTATCCGGCGTC",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCGCAATAACCGCATAATATCCGAGTATCCGGCGTCNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CGCAATAACCGCATAATATCCGAGTATCCGGCGTC",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5142857143,
+   "homology_tm": 43.14,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18302,
+     18336
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_9",
+   "target": "chrA:18301-19300",
+   "sub_region": "2-37",
+   "homology_sites_num": 1,
+   "target_region": "CGCAATAACCGCATAATATCCGAGTATCCGGCGTCA",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCGCAATAACCGCATAATATCCGAGTATCCGGCGTCANNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CGCAATAACCGCATAATATCCGAGTATCCGGCGTCA",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5,
+   "homology_tm": 43.94,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18302,
+     18337
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_10",
+   "target": "chrA:18301-19300",
+   "sub_region": "2-38",
+   "homology_sites_num": 1,
+   "target_region": "CGCAATAACCGCATAATATCCGAGTATCCGGCGTCAT",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCGCAATAACCGCATAATATCCGAGTATCCGGCGTCATNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CGCAATAACCGCATAATATCCGAGTATCCGGCGTCAT",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4864864865,
+   "homology_tm": 43.88,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18302,
+     18338
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_11",
+   "target": "chrA:18301-19300",
+   "sub_region": "2-39",
+   "homology_sites_num": 1,
+   "target_region": "CGCAATAACCGCATAATATCCGAGTATCCGGCGTCATA",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCGCAATAACCGCATAATATCCGAGTATCCGGCGTCATANNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CGCAATAACCGCATAATATCCGAGTATCCGGCGTCATA",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4736842105,
+   "homology_tm": 43.46,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18302,
+     18339
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_12",
+   "target": "chrA:18301-19300",
+   "sub_region": "2-40",
+   "homology_sites_num": 1,
+   "target_region": "CGCAATAACCGCATAATATCCGAGTATCCGGCGTCATAG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCGCAATAACCGCATAATATCCGAGTATCCGGCGTCATAGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CGCAATAACCGCATAATATCCGAGTATCCGGCGTCATAG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4871794872,
+   "homology_tm": 43.62,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18302,
+     18340
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_13",
+   "target": "chrA:18301-19300",
+   "sub_region": "2-41",
+   "homology_sites_num": 1,
+   "target_region": "CGCAATAACCGCATAATATCCGAGTATCCGGCGTCATAGG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCGCAATAACCGCATAATATCCGAGTATCCGGCGTCATAGGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CGCAATAACCGCATAATATCCGAGTATCCGGCGTCATAGG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5,
+   "homology_tm": 44.62,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18302,
+     18341
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_14",
+   "target": "chrA:18301-19300",
+   "sub_region": "2-42",
+   "homology_sites_num": 1,
+   "target_region": "CGCAATAACCGCATAATATCCGAGTATCCGGCGTCATAGGG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCGCAATAACCGCATAATATCCGAGTATCCGGCGTCATAGGGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CGCAATAACCGCATAATATCCGAGTATCCGGCGTCATAGGG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.512195122,
+   "homology_tm": 45.58,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18302,
+     18342
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_15",
+   "target": "chrA:18301-19300",
+   "sub_region": "3-37",
+   "homology_sites_num": 1,
+   "target_region": "GCAATAACCGCATAATATCCGAGTATCCGGCGTCA",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNGCAATAACCGCATAATATCCGAGTATCCGGCGTCANNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "GCAATAACCGCATAATATCCGAGTATCCGGCGTCA",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4857142857,
+   "homology_tm": 42.74,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18303,
+     18337
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_16",
+   "target": "chrA:18301-19300",
+   "sub_region": "3-38",
+   "homology_sites_num": 1,
+   "target_region": "GCAATAACCGCATAATATCCGAGTATCCGGCGTCAT",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNGCAATAACCGCATAATATCCGAGTATCCGGCGTCATNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "GCAATAACCGCATAATATCCGAGTATCCGGCGTCAT",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4722222222,
+   "homology_tm": 42.71,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18303,
+     18338
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_17",
+   "target": "chrA:18301-19300",
+   "sub_region": "3-39",
+   "homology_sites_num": 1,
+   "target_region": "GCAATAACCGCATAATATCCGAGTATCCGGCGTCATA",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNGCAATAACCGCATAATATCCGAGTATCCGGCGTCATANNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "GCAATAACCGCATAATATCCGAGTATCCGGCGTCATA",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4594594595,
+   "homology_tm": 42.31,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18303,
+     18339
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_18",
+   "target": "chrA:18301-19300",
+   "sub_region": "3-40",
+   "homology_sites_num": 1,
+   "target_region": "GCAATAACCGCATAATATCCGAGTATCCGGCGTCATAG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNGCAATAACCGCATAATATCCGAGTATCCGGCGTCATAGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "GCAATAACCGCATAATATCCGAGTATCCGGCGTCATAG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4736842105,
+   "homology_tm": 42.5,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18303,
+     18340
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_19",
+   "target": "chrA:18301-19300",
+   "sub_region": "3-41",
+   "homology_sites_num": 1,
+   "target_region": "GCAATAACCGCATAATATCCGAGTATCCGGCGTCATAGG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNGCAATAACCGCATAATATCCGAGTATCCGGCGTCATAGGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "GCAATAACCGCATAATATCCGAGTATCCGGCGTCATAGG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4871794872,
+   "homology_tm": 43.56,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18303,
+     18341
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_20",
+   "target": "chrA:18301-19300",
+   "sub_region": "3-42",
+   "homology_sites_num": 1,
+   "target_region": "GCAATAACCGCATAATATCCGAGTATCCGGCGTCATAGGG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNGCAATAACCGCATAATATCCGAGTATCCGGCGTCATAGGGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "GCAATAACCGCATAATATCCGAGTATCCGGCGTCATAGGG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5,
+   "homology_tm": 44.57,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18303,
+     18342
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_21",
+   "target": "chrA:18301-19300",
+   "sub_region": "3-43",
+   "homology_sites_num": 1,
+   "target_region": "GCAATAACCGCATAATATCCGAGTATCCGGCGTCATAGGGC",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNGCAATAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "GCAATAACCGCATAATATCCGAGTATCCGGCGTCATAGGGC",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.512195122,
+   "homology_tm": 45.77,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18303,
+     18343
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_22",
+   "target": "chrA:18301-19300",
+   "sub_region": "4-38",
+   "homology_sites_num": 1,
+   "target_region": "CAATAACCGCATAATATCCGAGTATCCGGCGTCAT",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCAATAACCGCATAATATCCGAGTATCCGGCGTCATNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CAATAACCGCATAATATCCGAGTATCCGGCGTCAT",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4571428571,
+   "homology_tm": 41.24,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18304,
+     18338
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_23",
+   "target": "chrA:18301-19300",
+   "sub_region": "4-39",
+   "homology_sites_num": 1,
+   "target_region": "CAATAACCGCATAATATCCGAGTATCCGGCGTCATA",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCAATAACCGCATAATATCCGAGTATCCGGCGTCATANNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CAATAACCGCATAATATCCGAGTATCCGGCGTCATA",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4444444444,
+   "homology_tm": 40.86,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18304,
+     18339
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_24",
+   "target": "chrA:18301-19300",
+   "sub_region": "4-40",
+   "homology_sites_num": 1,
+   "target_region": "CAATAACCGCATAATATCCGAGTATCCGGCGTCATAG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCAATAACCGCATAATATCCGAGTATCCGGCGTCATAGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CAATAACCGCATAATATCCGAGTATCCGGCGTCATAG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4594594595,
+   "homology_tm": 41.11,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18304,
+     18340
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_25",
+   "target": "chrA:18301-19300",
+   "sub_region": "4-41",
+   "homology_sites_num": 1,
+   "target_region": "CAATAACCGCATAATATCCGAGTATCCGGCGTCATAGG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCAATAACCGCATAATATCCGAGTATCCGGCGTCATAGGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CAATAACCGCATAATATCCGAGTATCCGGCGTCATAGG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4736842105,
+   "homology_tm": 42.23,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18304,
+     18341
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_26",
+   "target": "chrA:18301-19300",
+   "sub_region": "4-42",
+   "homology_sites_num": 1,
+   "target_region": "CAATAACCGCATAATATCCGAGTATCCGGCGTCATAGGG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCAATAACCGCATAATATCCGAGTATCCGGCGTCATAGGGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CAATAACCGCATAATATCCGAGTATCCGGCGTCATAGGG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4871794872,
+   "homology_tm": 43.3,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18304,
+     18342
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_27",
+   "target": "chrA:18301-19300",
+   "sub_region": "4-43",
+   "homology_sites_num": 1,
+   "target_region": "CAATAACCGCATAATATCCGAGTATCCGGCGTCATAGGGC",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCAATAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CAATAACCGCATAATATCCGAGTATCCGGCGTCATAGGGC",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5,
+   "homology_tm": 44.57,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18304,
+     18343
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_28",
+   "target": "chrA:18301-19300",
+   "sub_region": "4-44",
+   "homology_sites_num": 1,
+   "target_region": "CAATAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCAATAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CAATAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.512195122,
+   "homology_tm": 45.58,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18304,
+     18344
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_29",
+   "target": "chrA:18301-19300",
+   "sub_region": "5-39",
+   "homology_sites_num": 1,
+   "target_region": "AATAACCGCATAATATCCGAGTATCCGGCGTCATA",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNAATAACCGCATAATATCCGAGTATCCGGCGTCATANNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "AATAACCGCATAATATCCGAGTATCCGGCGTCATA",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4285714286,
+   "homology_tm": 40.46,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18305,
+     18339
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_30",
+   "target": "chrA:18301-19300",
+   "sub_region": "5-40",
+   "homology_sites_num": 1,
+   "target_region": "AATAACCGCATAATATCCGAGTATCCGGCGTCATAG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNAATAACCGCATAATATCCGAGTATCCGGCGTCATAGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "AATAACCGCATAATATCCGAGTATCCGGCGTCATAG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4444444444,
+   "homology_tm": 40.73,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18305,
+     18340
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_31",
+   "target": "chrA:18301-19300",
+   "sub_region": "5-41",
+   "homology_sites_num": 1,
+   "target_region": "AATAACCGCATAATATCCGAGTATCCGGCGTCATAGG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNAATAACCGCATAATATCCGAGTATCCGGCGTCATAGGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "AATAACCGCATAATATCCGAGTATCCGGCGTCATAGG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4594594595,
+   "homology_tm": 41.9,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18305,
+     18341
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_32",
+   "target": "chrA:18301-19300",
+   "sub_region": "5-42",
+   "homology_sites_num": 1,
+   "target_region": "AATAACCGCATAATATCCGAGTATCCGGCGTCATAGGG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNAATAACCGCATAATATCCGAGTATCCGGCGTCATAGGGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "AATAACCGCATAATATCCGAGTATCCGGCGTCATAGGG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4736842105,
+   "homology_tm": 43.02,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18305,
+     18342
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_33",
+   "target": "chrA:18301-19300",
+   "sub_region": "5-43",
+   "homology_sites_num": 1,
+   "target_region": "AATAACCGCATAATATCCGAGTATCCGGCGTCATAGGGC",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNAATAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "AATAACCGCATAATATCCGAGTATCCGGCGTCATAGGGC",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4871794872,
+   "homology_tm": 44.33,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18305,
+     18343
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_34",
+   "target": "chrA:18301-19300",
+   "sub_region": "5-44",
+   "homology_sites_num": 1,
+   "target_region": "AATAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNAATAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "AATAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5,
+   "homology_tm": 45.38,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18305,
+     18344
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_35",
+   "target": "chrA:18301-19300",
+   "sub_region": "5-45",
+   "homology_sites_num": 1,
+   "target_region": "AATAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGA",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNAATAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGANNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "AATAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGA",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.487804878,
+   "homology_tm": 45.93,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18305,
+     18345
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_36",
+   "target": "chrA:18301-19300",
+   "sub_region": "6-40",
+   "homology_sites_num": 1,
+   "target_region": "ATAACCGCATAATATCCGAGTATCCGGCGTCATAG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNATAACCGCATAATATCCGAGTATCCGGCGTCATAGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "ATAACCGCATAATATCCGAGTATCCGGCGTCATAG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4571428571,
+   "homology_tm": 40.62,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18306,
+     18340
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_37",
+   "target": "chrA:18301-19300",
+   "sub_region": "6-41",
+   "homology_sites_num": 1,
+   "target_region": "ATAACCGCATAATATCCGAGTATCCGGCGTCATAGG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNATAACCGCATAATATCCGAGTATCCGGCGTCATAGGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "ATAACCGCATAATATCCGAGTATCCGGCGTCATAGG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4722222222,
+   "homology_tm": 41.82,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18306,
+     18341
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_38",
+   "target": "chrA:18301-19300",
+   "sub_region": "6-42",
+   "homology_sites_num": 1,
+   "target_region": "ATAACCGCATAATATCCGAGTATCCGGCGTCATAGGG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNATAACCGCATAATATCCGAGTATCCGGCGTCATAGGGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "ATAACCGCATAATATCCGAGTATCCGGCGTCATAGGG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4864864865,
+   "homology_tm": 42.97,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18306,
+     18342
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_39",
+   "target": "chrA:18301-19300",
+   "sub_region": "6-43",
+   "homology_sites_num": 1,
+   "target_region": "ATAACCGCATAATATCCGAGTATCCGGCGTCATAGGGC",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNATAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "ATAACCGCATAATATCCGAGTATCCGGCGTCATAGGGC",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5,
+   "homology_tm": 44.32,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18306,
+     18343
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_40",
+   "target": "chrA:18301-19300",
+   "sub_region": "6-44",
+   "homology_sites_num": 1,
+   "target_region": "ATAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNATAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "ATAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5128205128,
+   "homology_tm": 45.4,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18306,
+     18344
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_41",
+   "target": "chrA:18301-19300",
+   "sub_region": "6-45",
+   "homology_sites_num": 1,
+   "target_region": "ATAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGA",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNATAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGANNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "ATAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGA",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5,
+   "homology_tm": 45.96,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18306,
+     18345
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_42",
+   "target": "chrA:18301-19300",
+   "sub_region": "6-46",
+   "homology_sites_num": 1,
+   "target_region": "ATAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGAT",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNATAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "ATAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGAT",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.487804878,
+   "homology_tm": 45.85,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18306,
+     18346
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_43",
+   "target": "chrA:18301-19300",
+   "sub_region": "7-41",
+   "homology_sites_num": 1,
+   "target_region": "TAACCGCATAATATCCGAGTATCCGGCGTCATAGG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNTAACCGCATAATATCCGAGTATCCGGCGTCATAGGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "TAACCGCATAATATCCGAGTATCCGGCGTCATAGG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4857142857,
+   "homology_tm": 41.83,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18307,
+     18341
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_44",
+   "target": "chrA:18301-19300",
+   "sub_region": "7-42",
+   "homology_sites_num": 1,
+   "target_region": "TAACCGCATAATATCCGAGTATCCGGCGTCATAGGG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNTAACCGCATAATATCCGAGTATCCGGCGTCATAGGGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "TAACCGCATAATATCCGAGTATCCGGCGTCATAGGG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5,
+   "homology_tm": 43.01,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18307,
+     18342
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_45",
+   "target": "chrA:18301-19300",
+   "sub_region": "7-43",
+   "homology_sites_num": 1,
+   "target_region": "TAACCGCATAATATCCGAGTATCCGGCGTCATAGGGC",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNTAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "TAACCGCATAATATCCGAGTATCCGGCGTCATAGGGC",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5135135135,
+   "homology_tm": 44.4,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18307,
+     18343
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_46",
+   "target": "chrA:18301-19300",
+   "sub_region": "7-44",
+   "homology_sites_num": 1,
+   "target_region": "TAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNTAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "TAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5263157895,
+   "homology_tm": 45.49,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18307,
+     18344
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_47",
+   "target": "chrA:18301-19300",
+   "sub_region": "7-45",
+   "homology_sites_num": 1,
+   "target_region": "TAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGA",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNTAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGANNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "TAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGA",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5128205128,
+   "homology_tm": 46.06,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18307,
+     18345
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_48",
+   "target": "chrA:18301-19300",
+   "sub_region": "7-46",
+   "homology_sites_num": 1,
+   "target_region": "TAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGAT",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNTAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "TAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGAT",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5,
+   "homology_tm": 45.96,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18307,
+     18346
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_49",
+   "target": "chrA:18301-19300",
+   "sub_region": "7-47",
+   "homology_sites_num": 1,
+   "target_region": "TAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNTAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "TAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.512195122,
+   "homology_tm": 46.14,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18307,
+     18347
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_50",
+   "target": "chrA:18301-19300",
+   "sub_region": "8-42",
+   "homology_sites_num": 1,
+   "target_region": "AACCGCATAATATCCGAGTATCCGGCGTCATAGGG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNAACCGCATAATATCCGAGTATCCGGCGTCATAGGGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "AACCGCATAATATCCGAGTATCCGGCGTCATAGGG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5142857143,
+   "homology_tm": 43.44,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18308,
+     18342
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_51",
+   "target": "chrA:18301-19300",
+   "sub_region": "8-43",
+   "homology_sites_num": 1,
+   "target_region": "AACCGCATAATATCCGAGTATCCGGCGTCATAGGGC",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "AACCGCATAATATCCGAGTATCCGGCGTCATAGGGC",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5277777778,
+   "homology_tm": 44.85,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18308,
+     18343
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_52",
+   "target": "chrA:18301-19300",
+   "sub_region": "8-44",
+   "homology_sites_num": 1,
+   "target_region": "AACCGCATAATATCCGAGTATCCGGCGTCATAGGGCG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "AACCGCATAATATCCGAGTATCCGGCGTCATAGGGCG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5405405405,
+   "homology_tm": 45.96,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18308,
+     18344
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_53",
+   "target": "chrA:18301-19300",
+   "sub_region": "8-45",
+   "homology_sites_num": 1,
+   "target_region": "AACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGA",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGANNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "AACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGA",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5263157895,
+   "homology_tm": 46.54,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18308,
+     18345
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_54",
+   "target": "chrA:18301-19300",
+   "sub_region": "8-46",
+   "homology_sites_num": 1,
+   "target_region": "AACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGAT",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "AACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGAT",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5128205128,
+   "homology_tm": 46.42,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18308,
+     18346
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_55",
+   "target": "chrA:18301-19300",
+   "sub_region": "8-47",
+   "homology_sites_num": 1,
+   "target_region": "AACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "AACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.525,
+   "homology_tm": 46.59,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18308,
+     18347
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_56",
+   "target": "chrA:18301-19300",
+   "sub_region": "8-48",
+   "homology_sites_num": 1,
+   "target_region": "AACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGT",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNAACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "AACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGT",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.512195122,
+   "homology_tm": 47.25,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18308,
+     18348
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_57",
+   "target": "chrA:18301-19300",
+   "sub_region": "9-43",
+   "homology_sites_num": 1,
+   "target_region": "ACCGCATAATATCCGAGTATCCGGCGTCATAGGGC",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNACCGCATAATATCCGAGTATCCGGCGTCATAGGGCNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "ACCGCATAATATCCGAGTATCCGGCGTCATAGGGC",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5428571429,
+   "homology_tm": 44.86,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18309,
+     18343
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_58",
+   "target": "chrA:18301-19300",
+   "sub_region": "9-44",
+   "homology_sites_num": 1,
+   "target_region": "ACCGCATAATATCCGAGTATCCGGCGTCATAGGGCG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "ACCGCATAATATCCGAGTATCCGGCGTCATAGGGCG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5555555556,
+   "homology_tm": 46.0,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18309,
+     18344
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_59",
+   "target": "chrA:18301-19300",
+   "sub_region": "9-45",
+   "homology_sites_num": 1,
+   "target_region": "ACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGA",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGANNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "ACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGA",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5405405405,
+   "homology_tm": 46.59,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18309,
+     18345
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_60",
+   "target": "chrA:18301-19300",
+   "sub_region": "9-46",
+   "homology_sites_num": 1,
+   "target_region": "ACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGAT",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "ACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGAT",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5263157895,
+   "homology_tm": 46.46,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18309,
+     18346
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_61",
+   "target": "chrA:18301-19300",
+   "sub_region": "9-47",
+   "homology_sites_num": 1,
+   "target_region": "ACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "ACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5384615385,
+   "homology_tm": 46.64,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18309,
+     18347
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_62",
+   "target": "chrA:18301-19300",
+   "sub_region": "9-48",
+   "homology_sites_num": 1,
+   "target_region": "ACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGT",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "ACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGT",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.525,
+   "homology_tm": 47.31,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18309,
+     18348
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_63",
+   "target": "chrA:18301-19300",
+   "sub_region": "9-49",
+   "homology_sites_num": 1,
+   "target_region": "ACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "ACCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5365853659,
+   "homology_tm": 47.45,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18309,
+     18349
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_64",
+   "target": "chrA:18301-19300",
+   "sub_region": "10-44",
+   "homology_sites_num": 1,
+   "target_region": "CCGCATAATATCCGAGTATCCGGCGTCATAGGGCG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCCGCATAATATCCGAGTATCCGGCGTCATAGGGCGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CCGCATAATATCCGAGTATCCGGCGTCATAGGGCG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5714285714,
+   "homology_tm": 45.23,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18310,
+     18344
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_65",
+   "target": "chrA:18301-19300",
+   "sub_region": "10-45",
+   "homology_sites_num": 1,
+   "target_region": "CCGCATAATATCCGAGTATCCGGCGTCATAGGGCGA",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCCGCATAATATCCGAGTATCCGGCGTCATAGGGCGANNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CCGCATAATATCCGAGTATCCGGCGTCATAGGGCGA",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5555555556,
+   "homology_tm": 45.84,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18310,
+     18345
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_66",
+   "target": "chrA:18301-19300",
+   "sub_region": "10-46",
+   "homology_sites_num": 1,
+   "target_region": "CCGCATAATATCCGAGTATCCGGCGTCATAGGGCGAT",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CCGCATAATATCCGAGTATCCGGCGTCATAGGGCGAT",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5405405405,
+   "homology_tm": 45.73,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18310,
+     18346
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_67",
+   "target": "chrA:18301-19300",
+   "sub_region": "10-47",
+   "homology_sites_num": 1,
+   "target_region": "CCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5526315789,
+   "homology_tm": 45.93,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18310,
+     18347
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_68",
+   "target": "chrA:18301-19300",
+   "sub_region": "10-48",
+   "homology_sites_num": 1,
+   "target_region": "CCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGT",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGT",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5384615385,
+   "homology_tm": 46.64,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18310,
+     18348
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_69",
+   "target": "chrA:18301-19300",
+   "sub_region": "10-49",
+   "homology_sites_num": 1,
+   "target_region": "CCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.55,
+   "homology_tm": 46.8,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18310,
+     18349
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_70",
+   "target": "chrA:18301-19300",
+   "sub_region": "10-50",
+   "homology_sites_num": 1,
+   "target_region": "CCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGA",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGANNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGA",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5365853659,
+   "homology_tm": 47.32,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18310,
+     18350
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_71",
+   "target": "chrA:18301-19300",
+   "sub_region": "11-45",
+   "homology_sites_num": 1,
+   "target_region": "CGCATAATATCCGAGTATCCGGCGTCATAGGGCGA",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCGCATAATATCCGAGTATCCGGCGTCATAGGGCGANNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CGCATAATATCCGAGTATCCGGCGTCATAGGGCGA",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5428571429,
+   "homology_tm": 44.75,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18311,
+     18345
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_72",
+   "target": "chrA:18301-19300",
+   "sub_region": "11-46",
+   "homology_sites_num": 1,
+   "target_region": "CGCATAATATCCGAGTATCCGGCGTCATAGGGCGAT",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CGCATAATATCCGAGTATCCGGCGTCATAGGGCGAT",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5277777778,
+   "homology_tm": 44.66,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18311,
+     18346
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_73",
+   "target": "chrA:18301-19300",
+   "sub_region": "11-47",
+   "homology_sites_num": 1,
+   "target_region": "CGCATAATATCCGAGTATCCGGCGTCATAGGGCGATG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CGCATAATATCCGAGTATCCGGCGTCATAGGGCGATG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5405405405,
+   "homology_tm": 44.91,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18311,
+     18347
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_74",
+   "target": "chrA:18301-19300",
+   "sub_region": "11-48",
+   "homology_sites_num": 1,
+   "target_region": "CGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGT",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGT",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5263157895,
+   "homology_tm": 45.64,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18311,
+     18348
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_75",
+   "target": "chrA:18301-19300",
+   "sub_region": "11-49",
+   "homology_sites_num": 1,
+   "target_region": "CGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5384615385,
+   "homology_tm": 45.84,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18311,
+     18349
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_76",
+   "target": "chrA:18301-19300",
+   "sub_region": "11-50",
+   "homology_sites_num": 1,
+   "target_region": "CGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGA",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGANNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGA",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.525,
+   "homology_tm": 46.39,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18311,
+     18350
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_77",
+   "target": "chrA:18301-19300",
+   "sub_region": "11-51",
+   "homology_sites_num": 1,
+   "target_region": "CGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGAA",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGAANNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGAA",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.512195122,
+   "homology_tm": 46.35,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18311,
+     18351
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_78",
+   "target": "chrA:18301-19300",
+   "sub_region": "12-46",
+   "homology_sites_num": 1,
+   "target_region": "GCATAATATCCGAGTATCCGGCGTCATAGGGCGAT",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNGCATAATATCCGAGTATCCGGCGTCATAGGGCGATNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "GCATAATATCCGAGTATCCGGCGTCATAGGGCGAT",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5142857143,
+   "homology_tm": 43.48,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18312,
+     18346
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_79",
+   "target": "chrA:18301-19300",
+   "sub_region": "12-47",
+   "homology_sites_num": 1,
+   "target_region": "GCATAATATCCGAGTATCCGGCGTCATAGGGCGATG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "GCATAATATCCGAGTATCCGGCGTCATAGGGCGATG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5277777778,
+   "homology_tm": 43.77,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18312,
+     18347
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_80",
+   "target": "chrA:18301-19300",
+   "sub_region": "12-48",
+   "homology_sites_num": 1,
+   "target_region": "GCATAATATCCGAGTATCCGGCGTCATAGGGCGATGT",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "GCATAATATCCGAGTATCCGGCGTCATAGGGCGATGT",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5135135135,
+   "homology_tm": 44.55,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18312,
+     18348
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_81",
+   "target": "chrA:18301-19300",
+   "sub_region": "12-49",
+   "homology_sites_num": 1,
+   "target_region": "GCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "GCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5263157895,
+   "homology_tm": 44.8,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18312,
+     18349
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_82",
+   "target": "chrA:18301-19300",
+   "sub_region": "12-50",
+   "homology_sites_num": 1,
+   "target_region": "GCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGA",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGANNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "GCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGA",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5128205128,
+   "homology_tm": 45.38,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18312,
+     18350
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_83",
+   "target": "chrA:18301-19300",
+   "sub_region": "12-51",
+   "homology_sites_num": 1,
+   "target_region": "GCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGAA",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGAANNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "GCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGAA",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5,
+   "homology_tm": 45.36,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18312,
+     18351
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_84",
+   "target": "chrA:18301-19300",
+   "sub_region": "12-52",
+   "homology_sites_num": 1,
+   "target_region": "GCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGAAA",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNGCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGAAANNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "GCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGAAA",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.487804878,
+   "homology_tm": 45.35,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18312,
+     18352
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_85",
+   "target": "chrA:18301-19300",
+   "sub_region": "13-47",
+   "homology_sites_num": 1,
+   "target_region": "CATAATATCCGAGTATCCGGCGTCATAGGGCGATG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCATAATATCCGAGTATCCGGCGTCATAGGGCGATGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CATAATATCCGAGTATCCGGCGTCATAGGGCGATG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5142857143,
+   "homology_tm": 42.34,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18313,
+     18347
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_86",
+   "target": "chrA:18301-19300",
+   "sub_region": "13-48",
+   "homology_sites_num": 1,
+   "target_region": "CATAATATCCGAGTATCCGGCGTCATAGGGCGATGT",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CATAATATCCGAGTATCCGGCGTCATAGGGCGATGT",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5,
+   "homology_tm": 43.18,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18313,
+     18348
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_87",
+   "target": "chrA:18301-19300",
+   "sub_region": "13-49",
+   "homology_sites_num": 1,
+   "target_region": "CATAATATCCGAGTATCCGGCGTCATAGGGCGATGTG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CATAATATCCGAGTATCCGGCGTCATAGGGCGATGTG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5135135135,
+   "homology_tm": 43.47,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18313,
+     18349
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_88",
+   "target": "chrA:18301-19300",
+   "sub_region": "13-50",
+   "homology_sites_num": 1,
+   "target_region": "CATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGA",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGANNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGA",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5,
+   "homology_tm": 44.09,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18313,
+     18350
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_89",
+   "target": "chrA:18301-19300",
+   "sub_region": "13-51",
+   "homology_sites_num": 1,
+   "target_region": "CATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGAA",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGAANNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGAA",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4871794872,
+   "homology_tm": 44.11,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18313,
+     18351
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_90",
+   "target": "chrA:18301-19300",
+   "sub_region": "13-52",
+   "homology_sites_num": 1,
+   "target_region": "CATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGAAA",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGAAANNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGAAA",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.475,
+   "homology_tm": 44.13,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18313,
+     18352
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_91",
+   "target": "chrA:18301-19300",
+   "sub_region": "13-53",
+   "homology_sites_num": 1,
+   "target_region": "CATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGAAAT",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNCATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGAAATNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "CATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGAAAT",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4634146341,
+   "homology_tm": 44.06,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18313,
+     18353
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_92",
+   "target": "chrA:18301-19300",
+   "sub_region": "14-48",
+   "homology_sites_num": 1,
+   "target_region": "ATAATATCCGAGTATCCGGCGTCATAGGGCGATGT",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNATAATATCCGAGTATCCGGCGTCATAGGGCGATGTNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "ATAATATCCGAGTATCCGGCGTCATAGGGCGATGT",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4857142857,
+   "homology_tm": 42.86,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18314,
+     18348
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_93",
+   "target": "chrA:18301-19300",
+   "sub_region": "14-49",
+   "homology_sites_num": 1,
+   "target_region": "ATAATATCCGAGTATCCGGCGTCATAGGGCGATGTG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "ATAATATCCGAGTATCCGGCGTCATAGGGCGATGTG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5,
+   "homology_tm": 43.18,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18314,
+     18349
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_94",
+   "target": "chrA:18301-19300",
+   "sub_region": "14-50",
+   "homology_sites_num": 1,
+   "target_region": "ATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGA",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGANNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "ATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGA",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4864864865,
+   "homology_tm": 43.82,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18314,
+     18350
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_95",
+   "target": "chrA:18301-19300",
+   "sub_region": "14-51",
+   "homology_sites_num": 1,
+   "target_region": "ATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGAA",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGAANNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "ATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGAA",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4736842105,
+   "homology_tm": 43.85,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18314,
+     18351
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_96",
+   "target": "chrA:18301-19300",
+   "sub_region": "14-52",
+   "homology_sites_num": 1,
+   "target_region": "ATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGAAA",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGAAANNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "ATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGAAA",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4615384615,
+   "homology_tm": 43.87,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18314,
+     18352
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_97",
+   "target": "chrA:18301-19300",
+   "sub_region": "14-53",
+   "homology_sites_num": 1,
+   "target_region": "ATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGAAAT",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGAAATNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "ATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGAAAT",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.45,
+   "homology_tm": 43.81,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18314,
+     18353
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_98",
+   "target": "chrA:18301-19300",
+   "sub_region": "14-54",
+   "homology_sites_num": 1,
+   "target_region": "ATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGAAATC",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGAAATCNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "ATAATATCCGAGTATCCGGCGTCATAGGGCGATGTGAAATC",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.4634146341,
+   "homology_tm": 43.93,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18314,
+     18354
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_99",
+   "target": "chrA:18301-19300",
+   "sub_region": "15-49",
+   "homology_sites_num": 1,
+   "target_region": "TAATATCCGAGTATCCGGCGTCATAGGGCGATGTG",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNTAATATCCGAGTATCCGGCGTCATAGGGCGATGTGNNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "TAATATCCGAGTATCCGGCGTCATAGGGCGATGTG",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5142857143,
+   "homology_tm": 43.22,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18315,
+     18349
+    ]
+   ]
+  },
+  {
+   "probe_id": "chrA:18301-19300_100",
+   "target": "chrA:18301-19300",
+   "sub_region": "15-50",
+   "homology_sites_num": 1,
+   "target_region": "TAATATCCGAGTATCCGGCGTCATAGGGCGATGTGA",
+   "oligopaint_oligo": "NNNNNNNNNNNNNNNNNNNNNTAATATCCGAGTATCCGGCGTCATAGGGCGATGTGANNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.primer_1": "NNNNNNNNNNNNNNNNNNNNN",
+   "oligopaint_oligo.homology": "TAATATCCGAGTATCCGGCGTCATAGGGCGATGTGA",
+   "oligopaint_oligo.primer_2_rc": "NNNNNNNNNNNNNNNNNNNNN",
+   "homology_gc": 0.5,
+   "homology_tm": 43.88,
+   "homology_kmer_count": 1,
+   "homology_sites": [
+    [
+     "chrA",
+     18315,
+     18350
+    ]
+   ]
+  }
+ ],
+ "csvFilename": "oligopaint_20261216_151852.xlsx",
+ "hybridization": [
+  "Tm [oligominer] (homology_tm): 390 mM Na+, 25 nM probe, 50% formamide"
+ ],
+ "protocol": {
+  "name": "oligopaint",
+  "description": "Oligopaint DNA FISH library oligos with OligoMiner Balance homology regions (Beliveau et al. 2012, 2018)",
+  "genome": "offt",
+  "targets": [
+   "chrA:18301-19300"
+  ],
+  "encoding": {
+   "chrA:18301-19300": {}
+  },
+  "extracts": {
+   "target_region": {
+    "source": "genome",
+    "length": [
+     35,
+     41
+    ],
+    "step": 1,
+    "masked": "drop"
+   }
+  },
+  "probes": {
+   "oligopaint_oligo": {
+    "template": "{primer_1}{homology}{primer_2_rc}",
+    "parts": {
+     "primer_1": {
+      "template": "NNNNNNNNNNNNNNNNNNNNN",
+      "parts": {}
+     },
+     "homology": {
+      "expr": "target_region"
+     },
+     "primer_2_rc": {
+      "template": "NNNNNNNNNNNNNNNNNNNNN",
+      "parts": {}
+     }
+    }
+   }
+  },
+  "hybridization": {
+   "temperature_c": 42,
+   "na_mM": 390,
+   "formamide_pct": 50,
+   "dntp_mM": 0
+  },
+  "attributes": {
+   "homology_gc": {
+    "target": "oligopaint_oligo.homology",
+    "type": "gc_content"
+   },
+   "homology_tm": {
+    "target": "oligopaint_oligo.homology",
+    "type": "annealing_temperature",
+    "tm_method": "oligominer",
+    "hybridization": {
+     "na_mM": 390,
+     "formamide_pct": 50,
+     "probe_nM": 25
+    }
+   },
+   "homology_kmer_count": {
+    "target": "oligopaint_oligo.homology",
+    "type": "kmer_count",
+    "kmer_len": 18,
+    "aligner": "jellyfish",
+    "strand": "sense",
+    "locus_only": true
+   },
+   "homology_sites": {
+    "target": "oligopaint_oligo.homology",
+    "type": "mapped_sites",
+    "aligner": "bowtie2"
+   }
+  },
+  "post_process": {
+   "filters": {
+    "homology_gc": {
+     "condition": "homology_gc >= 0.2 & homology_gc <= 0.8"
+    },
+    "homology_tm": {
+     "condition": "homology_tm >= 42 & homology_tm <= 47"
+    },
+    "homopolymers": {
+     "type": "sequence_pattern",
+     "target": "oligopaint_oligo.homology",
+     "exclude_patterns": [
+      "AAAAA",
+      "TTTTT",
+      "CCCCC",
+      "GGGGG"
+     ]
+    },
+    "n_bases": {
+     "type": "sequence_pattern",
+     "target": "oligopaint_oligo.homology",
+     "exclude_patterns": [
+      "N"
+     ]
+    },
+    "homology_kmer_count": {
+     "condition": "homology_kmer_count <= 4"
+    },
+    "homology_sites_num": {
+     "condition": "homology_sites_num == 1"
+    }
+   },
+   "sorts": {
+    "is_ascending": [
+     "homology_kmer_count"
+    ]
+   },
+   "remove_overlap": {
+    "location_interval": 0
+   }
+  },
+  "summary": {
+   "report_name": "dna_report",
+   "attributes": [
+    "homology_gc",
+    "homology_tm",
+    "homology_kmer_count"
+   ]
+  }
+ },
+ "xlsxFilename": "oligopaint_20261216_151852.xlsx",
+ "xlsxData": true,
+ "rawXlsxData": null,
+ "rawFiles": [
+  "oligopaint_20261216_151852_raw.xlsx"
+ ]
+}

@@ -1,0 +1,10 @@
+{
+ "python": "3.12.13",
+ "machine": "arm64",
+ "numpy": "1.26.4",
+ "pandas": "3.0.6",
+ "XlsxWriter": "3.2.9",
+ "primer3-py": "2.4.0",
+ "uprobe_commit": "1c0e89c6488bc913084fba005b46a9fa7f2b208e",
+ "uprobe_ref": "main, 0.7.0 with #57 and #58"
+}

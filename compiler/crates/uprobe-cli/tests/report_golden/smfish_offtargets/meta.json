@@ -1,0 +1,15 @@
+{
+ "exit_code": 0,
+ "args": [
+  "--threads",
+  "1",
+  "--raw"
+ ],
+ "files": [
+  "smfish_offtargets_TIME.xlsx",
+  "smfish_offtargets_TIME_probes.tsv",
+  "smfish_offtargets_TIME_raw.xlsx",
+  "smfish_offtargets_report_TIME.html",
+  "summary.json"
+ ]
+}

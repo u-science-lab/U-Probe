@@ -1,0 +1,2517 @@
+{
+ "optimizer": {
+  "homogeneity": {
+   "rows": {
+    "geneA": {
+     "input_units": 211,
+     "requested_units": 14,
+     "output_units": 14,
+     "shortfall": 0,
+     "normalization": "minmax",
+     "properties": [
+      "tm",
+      "gc",
+      "dg"
+     ],
+     "weights": {
+      "tm": 0.3076923076923077,
+      "gc": 0.6153846153846154,
+      "dg": 0.07692307692307693
+     },
+     "loss": 0.00031159118026152614,
+     "input_attribute_statistics": {
+      "tm": {
+       "mean": 64.09413057384315,
+       "std": 6.294185639721511,
+       "variance": 39.61677286727649,
+       "min": 48.408124689650265,
+       "max": 75.23652336503619
+      },
+      "gc": {
+       "mean": 0.5450236966824645,
+       "std": 0.1444432829788528,
+       "variance": 0.02086386199770895,
+       "min": 0.2,
+       "max": 0.8
+      },
+      "dg": {
+       "mean": -34.73110068642939,
+       "std": 5.6091099167812875,
+       "variance": 31.46211405853418,
+       "min": -41.87849405135831,
+       "max": -20.778494051358308
+      }
+     },
+     "attribute_statistics": {
+      "tm": {
+       "mean": 61.52156757084588,
+       "std": 0.4726761788031244,
+       "variance": 0.22342277000792324,
+       "min": 60.87500525690547,
+       "max": 62.42664168335227
+      },
+      "gc": {
+       "mean": 0.5,
+       "std": 0.0,
+       "variance": 0.0,
+       "min": 0.5,
+       "max": 0.5
+      },
+      "dg": {
+       "mean": -33.94992262278688,
+       "std": 1.1183077594731958,
+       "variance": 1.2506122448979593,
+       "min": -35.87849405135831,
+       "max": -32.37849405135831
+      }
+     }
+    },
+    "geneB": {
+     "input_units": 211,
+     "requested_units": 14,
+     "output_units": 14,
+     "shortfall": 0,
+     "normalization": "minmax",
+     "properties": [
+      "tm",
+      "gc",
+      "dg"
+     ],
+     "weights": {
+      "tm": 0.3076923076923077,
+      "gc": 0.6153846153846154,
+      "dg": 0.07692307692307693
+     },
+     "loss": 0.0001541499524482592,
+     "input_attribute_statistics": {
+      "tm": {
+       "mean": 60.715905555887254,
+       "std": 8.313993523918045,
+       "variance": 69.12248831575118,
+       "min": 49.93782674839241,
+       "max": 80.03336241785746
+      },
+      "gc": {
+       "mean": 0.46066350710900467,
+       "std": 0.17833051182756038,
+       "variance": 0.031801771448679655,
+       "min": 0.2,
+       "max": 0.8666666666666667
+      },
+      "dg": {
+       "mean": -32.43868362481802,
+       "std": 6.867833392641787,
+       "variance": 47.1671355090856,
+       "min": -47.67849405135831,
+       "max": -21.678494051358307
+      }
+     },
+     "attribute_statistics": {
+      "tm": {
+       "mean": 57.54297333348741,
+       "std": 0.4813854729664649,
+       "variance": 0.2317319735831471,
+       "min": 56.59774982308602,
+       "max": 58.44089127275055
+      },
+      "gc": {
+       "mean": 0.4,
+       "std": 0.0,
+       "variance": 0.0,
+       "min": 0.4,
+       "max": 0.4
+      },
+      "dg": {
+       "mean": -30.7784940513583,
+       "std": 0.8141603913585718,
+       "variance": 0.6628571428571427,
+       "min": -32.078494051358305,
+       "max": -29.578494051358305
+      }
+     }
+    }
+   },
+   "requested": 28,
+   "selected": 28,
+   "shortfall": 0,
+   "properties": [
+    {
+     "name": "tm",
+     "unit": "°C",
+     "weight": 0.3076923076923077
+    },
+    {
+     "name": "gc",
+     "unit": "fraction",
+     "weight": 0.6153846153846154
+    },
+    {
+     "name": "dg",
+     "unit": "kcal/mol",
+     "weight": 0.07692307692307693
+    }
+   ]
+  }
+ },
+ "name": "homogeneity",
+ "genome": "ref",
+ "source": "exon",
+ "state": "complete",
+ "finalCount": 28,
+ "rawCount": 422,
+ "filterCount": null,
+ "filtersConfigured": false,
+ "covered": 2,
+ "targetCount": 2,
+ "targets": [
+  {
+   "target": "geneA",
+   "raw": 211,
+   "final": 14
+  },
+  {
+   "target": "geneB",
+   "raw": 211,
+   "final": 14
+  }
+ ],
+ "diagnostics": [],
+ "postProcessStages": [
+  {
+   "stage": "Homogeneity",
+   "before": 422,
+   "after": 28,
+   "removed": 394
+  }
+ ],
+ "metrics": [
+  "gc",
+  "tm",
+  "dg"
+ ],
+ "statistics": [
+  {
+   "name": "gc",
+   "median": 0.45,
+   "min": 0.4,
+   "max": 0.5,
+   "unit": "",
+   "bins": [
+    {
+     "label": "(0.399, 0.408]",
+     "count": 14
+    },
+    {
+     "label": "(0.408, 0.417]",
+     "count": 0
+    },
+    {
+     "label": "(0.417, 0.425]",
+     "count": 0
+    },
+    {
+     "label": "(0.425, 0.433]",
+     "count": 0
+    },
+    {
+     "label": "(0.433, 0.442]",
+     "count": 0
+    },
+    {
+     "label": "(0.442, 0.45]",
+     "count": 0
+    },
+    {
+     "label": "(0.45, 0.458]",
+     "count": 0
+    },
+    {
+     "label": "(0.458, 0.467]",
+     "count": 0
+    },
+    {
+     "label": "(0.467, 0.475]",
+     "count": 0
+    },
+    {
+     "label": "(0.475, 0.483]",
+     "count": 0
+    },
+    {
+     "label": "(0.483, 0.492]",
+     "count": 0
+    },
+    {
+     "label": "(0.492, 0.5]",
+     "count": 14
+    }
+   ]
+  },
+  {
+   "name": "tm",
+   "median": 59.65794826482801,
+   "min": 56.59774982308602,
+   "max": 62.42664168335227,
+   "unit": "°C",
+   "bins": [
+    {
+     "label": "(56.591, 57.083]",
+     "count": 2
+    },
+    {
+     "label": "(57.083, 57.569]",
+     "count": 5
+    },
+    {
+     "label": "(57.569, 58.055]",
+     "count": 5
+    },
+    {
+     "label": "(58.055, 58.541]",
+     "count": 2
+    },
+    {
+     "label": "(58.541, 59.026]",
+     "count": 0
+    },
+    {
+     "label": "(59.026, 59.512]",
+     "count": 0
+    },
+    {
+     "label": "(59.512, 59.998]",
+     "count": 0
+    },
+    {
+     "label": "(59.998, 60.484]",
+     "count": 0
+    },
+    {
+     "label": "(60.484, 60.969]",
+     "count": 2
+    },
+    {
+     "label": "(60.969, 61.455]",
+     "count": 5
+    },
+    {
+     "label": "(61.455, 61.941]",
+     "count": 4
+    },
+    {
+     "label": "(61.941, 62.427]",
+     "count": 3
+    }
+   ]
+  },
+  {
+   "name": "dg",
+   "median": -32.22849405135831,
+   "min": -35.87849405135831,
+   "max": -29.578494051358305,
+   "unit": "",
+   "bins": [
+    {
+     "label": "(-35.885999999999996, -35.353]",
+     "count": 2
+    },
+    {
+     "label": "(-35.353, -34.828]",
+     "count": 3
+    },
+    {
+     "label": "(-34.828, -34.303]",
+     "count": 0
+    },
+    {
+     "label": "(-34.303, -33.778]",
+     "count": 0
+    },
+    {
+     "label": "(-33.778, -33.253]",
+     "count": 6
+    },
+    {
+     "label": "(-33.253, -32.728]",
+     "count": 2
+    },
+    {
+     "label": "(-32.728, -32.203]",
+     "count": 1
+    },
+    {
+     "label": "(-32.203, -31.678]",
+     "count": 2
+    },
+    {
+     "label": "(-31.678, -31.153]",
+     "count": 5
+    },
+    {
+     "label": "(-31.153, -30.628]",
+     "count": 1
+    },
+    {
+     "label": "(-30.628, -30.103]",
+     "count": 1
+    },
+    {
+     "label": "(-30.103, -29.578]",
+     "count": 5
+    }
+   ]
+  },
+  {
+   "name": "sm",
+   "median": 4.0,
+   "min": 2.0,
+   "max": 8.0,
+   "unit": "",
+   "bins": [
+    {
+     "label": "(1.993, 2.5]",
+     "count": 1
+    },
+    {
+     "label": "(2.5, 3.0]",
+     "count": 6
+    },
+    {
+     "label": "(3.0, 3.5]",
+     "count": 0
+    },
+    {
+     "label": "(3.5, 4.0]",
+     "count": 9
+    },
+    {
+     "label": "(4.0, 4.5]",
+     "count": 0
+    },
+    {
+     "label": "(4.5, 5.0]",
+     "count": 6
+    },
+    {
+     "label": "(5.0, 5.5]",
+     "count": 0
+    },
+    {
+     "label": "(5.5, 6.0]",
+     "count": 4
+    },
+    {
+     "label": "(6.0, 6.5]",
+     "count": 0
+    },
+    {
+     "label": "(6.5, 7.0]",
+     "count": 1
+    },
+    {
+     "label": "(7.0, 7.5]",
+     "count": 0
+    },
+    {
+     "label": "(7.5, 8.0]",
+     "count": 1
+    }
+   ]
+  }
+ ],
+ "columns": [
+  "probe_id",
+  "target",
+  "sub_region",
+  "transcript_names",
+  "n_trans",
+  "exon_name",
+  "target_region",
+  "gc",
+  "tm",
+  "dg",
+  "sm",
+  "probe",
+  "probe.bind"
+ ],
+ "tableColumns": [
+  "probe_id",
+  "target",
+  "sub_region",
+  "transcript_names",
+  "n_trans",
+  "exon_name",
+  "target_region",
+  "gc",
+  "tm",
+  "dg",
+  "sm",
+  "probe",
+  "probe.bind"
+ ],
+ "columnStyles": {
+  "target_region": {
+   "group": "target_region",
+   "background": "E5EDFA",
+   "header": "C9D8F0",
+   "sequence": true
+  },
+  "gc": {
+   "group": "target_region",
+   "background": "F3F6FC",
+   "header": "C9D8F0",
+   "sequence": false
+  },
+  "tm": {
+   "group": "target_region",
+   "background": "F3F6FC",
+   "header": "C9D8F0",
+   "sequence": false
+  },
+  "dg": {
+   "group": "target_region",
+   "background": "F3F6FC",
+   "header": "C9D8F0",
+   "sequence": false
+  },
+  "sm": {
+   "group": "target_region",
+   "background": "F3F6FC",
+   "header": "C9D8F0",
+   "sequence": false
+  },
+  "probe": {
+   "group": "probe",
+   "background": "E1F0EA",
+   "header": "BFDCCC",
+   "sequence": true
+  },
+  "probe.bind": {
+   "group": "probe",
+   "background": "F1F8F4",
+   "header": "BFDCCC",
+   "sequence": true
+  }
+ },
+ "sequenceColumns": [
+  "target_region",
+  "probe"
+ ],
+ "rows": [
+  {
+   "probe_id": "geneA_39",
+   "target": "geneA",
+   "sub_region": "39-68",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "CGTTGGTCGTGGTATAGTACTGCCGTTACA",
+   "gc": 0.5,
+   "tm": 61.7046144832,
+   "dg": -32.7784940514,
+   "sm": 3,
+   "probe": "TGTAACGGCAGTACTATACCACGACCAACG",
+   "probe.bind": "TGTAACGGCAGTACTATACCACGACCAACG"
+  },
+  {
+   "probe_id": "geneA_42",
+   "target": "geneA",
+   "sub_region": "42-71",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "TGGTCGTGGTATAGTACTGCCGTTACATCG",
+   "gc": 0.5,
+   "tm": 61.382407348,
+   "dg": -32.8784940514,
+   "sm": 3,
+   "probe": "CGATGTAACGGCAGTACTATACCACGACCA",
+   "probe.bind": "CGATGTAACGGCAGTACTATACCACGACCA"
+  },
+  {
+   "probe_id": "geneA_105",
+   "target": "geneA",
+   "sub_region": "105-134",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "CTAGAGCGGAAGGATAGCCAAGAGTTCCAA",
+   "gc": 0.5,
+   "tm": 61.1218843953,
+   "dg": -35.7784940514,
+   "sm": 3,
+   "probe": "TTGGAACTCTTGGCTATCCTTCCGCTCTAG",
+   "probe.bind": "TTGGAACTCTTGGCTATCCTTCCGCTCTAG"
+  },
+  {
+   "probe_id": "geneA_106",
+   "target": "geneA",
+   "sub_region": "106-135",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "TAGAGCGGAAGGATAGCCAAGAGTTCCAAC",
+   "gc": 0.5,
+   "tm": 61.3100992668,
+   "dg": -35.8784940514,
+   "sm": 2,
+   "probe": "GTTGGAACTCTTGGCTATCCTTCCGCTCTA",
+   "probe.bind": "GTTGGAACTCTTGGCTATCCTTCCGCTCTA"
+  },
+  {
+   "probe_id": "geneA_108",
+   "target": "geneA",
+   "sub_region": "108-137",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GAGCGGAAGGATAGCCAAGAGTTCCAACTT",
+   "gc": 0.5,
+   "tm": 61.8781890548,
+   "dg": -35.2784940514,
+   "sm": 4,
+   "probe": "AAGTTGGAACTCTTGGCTATCCTTCCGCTC",
+   "probe.bind": "AAGTTGGAACTCTTGGCTATCCTTCCGCTC"
+  },
+  {
+   "probe_id": "geneA_109",
+   "target": "geneA",
+   "sub_region": "109-138",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "AGCGGAAGGATAGCCAAGAGTTCCAACTTG",
+   "gc": 0.5,
+   "tm": 62.06669282,
+   "dg": -34.8784940514,
+   "sm": 6,
+   "probe": "CAAGTTGGAACTCTTGGCTATCCTTCCGCT",
+   "probe.bind": "CAAGTTGGAACTCTTGGCTATCCTTCCGCT"
+  },
+  {
+   "probe_id": "geneA_110",
+   "target": "geneA",
+   "sub_region": "110-139",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GCGGAAGGATAGCCAAGAGTTCCAACTTGT",
+   "gc": 0.5,
+   "tm": 62.2522810835,
+   "dg": -34.9784940514,
+   "sm": 6,
+   "probe": "ACAAGTTGGAACTCTTGGCTATCCTTCCGC",
+   "probe.bind": "ACAAGTTGGAACTCTTGGCTATCCTTCCGC"
+  },
+  {
+   "probe_id": "geneA_111",
+   "target": "geneA",
+   "sub_region": "111-140",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "CGGAAGGATAGCCAAGAGTTCCAACTTGTC",
+   "gc": 0.5,
+   "tm": 60.8750052569,
+   "dg": -33.3784940514,
+   "sm": 6,
+   "probe": "GACAAGTTGGAACTCTTGGCTATCCTTCCG",
+   "probe.bind": "GACAAGTTGGAACTCTTGGCTATCCTTCCG"
+  },
+  {
+   "probe_id": "geneA_112",
+   "target": "geneA",
+   "sub_region": "112-141",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GGAAGGATAGCCAAGAGTTCCAACTTGTCG",
+   "gc": 0.5,
+   "tm": 60.8750052569,
+   "dg": -33.3784940514,
+   "sm": 6,
+   "probe": "CGACAAGTTGGAACTCTTGGCTATCCTTCC",
+   "probe.bind": "CGACAAGTTGGAACTCTTGGCTATCCTTCC"
+  },
+  {
+   "probe_id": "geneA_113",
+   "target": "geneA",
+   "sub_region": "113-142",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GAAGGATAGCCAAGAGTTCCAACTTGTCGC",
+   "gc": 0.5,
+   "tm": 61.2911468666,
+   "dg": -33.5784940514,
+   "sm": 4,
+   "probe": "GCGACAAGTTGGAACTCTTGGCTATCCTTC",
+   "probe.bind": "GCGACAAGTTGGAACTCTTGGCTATCCTTC"
+  },
+  {
+   "probe_id": "geneA_116",
+   "target": "geneA",
+   "sub_region": "116-145",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GGATAGCCAAGAGTTCCAACTTGTCGCATG",
+   "gc": 0.5,
+   "tm": 61.5240087289,
+   "dg": -33.3784940514,
+   "sm": 5,
+   "probe": "CATGCGACAAGTTGGAACTCTTGGCTATCC",
+   "probe.bind": "CATGCGACAAGTTGGAACTCTTGGCTATCC"
+  },
+  {
+   "probe_id": "geneA_117",
+   "target": "geneA",
+   "sub_region": "117-146",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GATAGCCAAGAGTTCCAACTTGTCGCATGG",
+   "gc": 0.5,
+   "tm": 61.5240087289,
+   "dg": -33.3784940514,
+   "sm": 5,
+   "probe": "CCATGCGACAAGTTGGAACTCTTGGCTATC",
+   "probe.bind": "CCATGCGACAAGTTGGAACTCTTGGCTATC"
+  },
+  {
+   "probe_id": "geneA_119",
+   "target": "geneA",
+   "sub_region": "119-148",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "TAGCCAAGAGTTCCAACTTGTCGCATGGAC",
+   "gc": 0.5,
+   "tm": 62.4266416834,
+   "dg": -33.3784940514,
+   "sm": 7,
+   "probe": "GTCCATGCGACAAGTTGGAACTCTTGGCTA",
+   "probe.bind": "GTCCATGCGACAAGTTGGAACTCTTGGCTA"
+  },
+  {
+   "probe_id": "geneA_175",
+   "target": "geneA",
+   "sub_region": "175-204",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "AAATTATATAGAGTCCCCGTCGCGGTACCC",
+   "gc": 0.5,
+   "tm": 61.0699610186,
+   "dg": -32.3784940514,
+   "sm": 8,
+   "probe": "GGGTACCGCGACGGGGACTCTATATAATTT",
+   "probe.bind": "GGGTACCGCGACGGGGACTCTATATAATTT"
+  },
+  {
+   "probe_id": "geneB_9",
+   "target": "geneB",
+   "sub_region": "9-38",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "TTAAAATATACAACAGACACCGGAGGAGAG",
+   "gc": 0.4,
+   "tm": 56.5977498231,
+   "dg": -30.1784940514,
+   "sm": 4,
+   "probe": "CTCTCCTCCGGTGTCTGTTGTATATTTTAA",
+   "probe.bind": "CTCTCCTCCGGTGTCTGTTGTATATTTTAA"
+  },
+  {
+   "probe_id": "geneB_10",
+   "target": "geneB",
+   "sub_region": "10-39",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "TAAAATATACAACAGACACCGGAGGAGAGT",
+   "gc": 0.4,
+   "tm": 57.3324420421,
+   "dg": -31.4784940514,
+   "sm": 3,
+   "probe": "ACTCTCCTCCGGTGTCTGTTGTATATTTTA",
+   "probe.bind": "ACTCTCCTCCGGTGTCTGTTGTATATTTTA"
+  },
+  {
+   "probe_id": "geneB_11",
+   "target": "geneB",
+   "sub_region": "11-40",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "AAAATATACAACAGACACCGGAGGAGAGTT",
+   "gc": 0.4,
+   "tm": 57.9124002698,
+   "dg": -31.3784940514,
+   "sm": 3,
+   "probe": "AACTCTCCTCCGGTGTCTGTTGTATATTTT",
+   "probe.bind": "AACTCTCCTCCGGTGTCTGTTGTATATTTT"
+  },
+  {
+   "probe_id": "geneB_12",
+   "target": "geneB",
+   "sub_region": "12-41",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "AAATATACAACAGACACCGGAGGAGAGTTA",
+   "gc": 0.4,
+   "tm": 57.3324420421,
+   "dg": -31.2784940514,
+   "sm": 3,
+   "probe": "TAACTCTCCTCCGGTGTCTGTTGTATATTT",
+   "probe.bind": "TAACTCTCCTCCGGTGTCTGTTGTATATTT"
+  },
+  {
+   "probe_id": "geneB_13",
+   "target": "geneB",
+   "sub_region": "13-42",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "AATATACAACAGACACCGGAGGAGAGTTAA",
+   "gc": 0.4,
+   "tm": 57.3324420421,
+   "dg": -31.2784940514,
+   "sm": 4,
+   "probe": "TTAACTCTCCTCCGGTGTCTGTTGTATATT",
+   "probe.bind": "TTAACTCTCCTCCGGTGTCTGTTGTATATT"
+  },
+  {
+   "probe_id": "geneB_14",
+   "target": "geneB",
+   "sub_region": "14-43",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "ATATACAACAGACACCGGAGGAGAGTTAAT",
+   "gc": 0.4,
+   "tm": 57.1803922869,
+   "dg": -31.8784940514,
+   "sm": 4,
+   "probe": "ATTAACTCTCCTCCGGTGTCTGTTGTATAT",
+   "probe.bind": "ATTAACTCTCCTCCGGTGTCTGTTGTATAT"
+  },
+  {
+   "probe_id": "geneB_55",
+   "target": "geneB",
+   "sub_region": "55-84",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GGTACCCTAGCAAGAGCCTAAATTTCAATA",
+   "gc": 0.4,
+   "tm": 56.8074121457,
+   "dg": -29.5784940514,
+   "sm": 5,
+   "probe": "TATTGAAATTTAGGCTCTTGCTAGGGTACC",
+   "probe.bind": "TATTGAAATTTAGGCTCTTGCTAGGGTACC"
+  },
+  {
+   "probe_id": "geneB_58",
+   "target": "geneB",
+   "sub_region": "58-87",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "ACCCTAGCAAGAGCCTAAATTTCAATATGC",
+   "gc": 0.4,
+   "tm": 57.6859630107,
+   "dg": -29.9784940514,
+   "sm": 4,
+   "probe": "GCATATTGAAATTTAGGCTCTTGCTAGGGT",
+   "probe.bind": "GCATATTGAAATTTAGGCTCTTGCTAGGGT"
+  },
+  {
+   "probe_id": "geneB_60",
+   "target": "geneB",
+   "sub_region": "60-89",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "CCTAGCAAGAGCCTAAATTTCAATATGCCA",
+   "gc": 0.4,
+   "tm": 57.6870360271,
+   "dg": -29.9784940514,
+   "sm": 4,
+   "probe": "TGGCATATTGAAATTTAGGCTCTTGCTAGG",
+   "probe.bind": "TGGCATATTGAAATTTAGGCTCTTGCTAGG"
+  },
+  {
+   "probe_id": "geneB_93",
+   "target": "geneB",
+   "sub_region": "93-122",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "AATGGTATAGAAAAAAATCGAGCAGCTCCC",
+   "gc": 0.4,
+   "tm": 57.8914532734,
+   "dg": -30.7784940514,
+   "sm": 5,
+   "probe": "GGGAGCTGCTCGATTTTTTTCTATACCATT",
+   "probe.bind": "GGGAGCTGCTCGATTTTTTTCTATACCATT"
+  },
+  {
+   "probe_id": "geneB_94",
+   "target": "geneB",
+   "sub_region": "94-123",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "ATGGTATAGAAAAAAATCGAGCAGCTCCCT",
+   "gc": 0.4,
+   "tm": 58.4408912728,
+   "dg": -31.2784940514,
+   "sm": 5,
+   "probe": "AGGGAGCTGCTCGATTTTTTTCTATACCAT",
+   "probe.bind": "AGGGAGCTGCTCGATTTTTTTCTATACCAT"
+  },
+  {
+   "probe_id": "geneB_152",
+   "target": "geneB",
+   "sub_region": "152-181",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "AGCGTGCCCCAGAAGTTTAAATACTAGTTA",
+   "gc": 0.4,
+   "tm": 58.1597973907,
+   "dg": -30.0784940514,
+   "sm": 4,
+   "probe": "TAACTAGTATTTAAACTTCTGGGGCACGCT",
+   "probe.bind": "TAACTAGTATTTAAACTTCTGGGGCACGCT"
+  },
+  {
+   "probe_id": "geneB_153",
+   "target": "geneB",
+   "sub_region": "153-182",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GCGTGCCCCAGAAGTTTAAATACTAGTTAT",
+   "gc": 0.4,
+   "tm": 57.4666238975,
+   "dg": -29.6784940514,
+   "sm": 4,
+   "probe": "ATAACTAGTATTTAAACTTCTGGGGCACGC",
+   "probe.bind": "ATAACTAGTATTTAAACTTCTGGGGCACGC"
+  },
+  {
+   "probe_id": "geneB_195",
+   "target": "geneB",
+   "sub_region": "195-224",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "ATTTGGTACTTGGGCAAATGGATTAGAGTG",
+   "gc": 0.4,
+   "tm": 57.7745811448,
+   "dg": -32.0784940514,
+   "sm": 5,
+   "probe": "CACTCTAATCCATTTGCCCAAGTACCAAAT",
+   "probe.bind": "CACTCTAATCCATTTGCCCAAGTACCAAAT"
+  }
+ ],
+ "rawColumns": [
+  "probe_id",
+  "target",
+  "sub_region",
+  "transcript_names",
+  "n_trans",
+  "exon_name",
+  "target_region",
+  "gc",
+  "tm",
+  "dg",
+  "sm",
+  "probe",
+  "probe.bind"
+ ],
+ "rawRows": [
+  {
+   "probe_id": "geneA_1",
+   "target": "geneA",
+   "sub_region": "1-30",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "CTGCCATGTGTTGCTCCCCCCCCACTGAGG",
+   "gc": 0.6666666667,
+   "tm": 68.6134207995,
+   "dg": -37.6784940514,
+   "sm": 1,
+   "probe": "CCTCAGTGGGGGGGGAGCAACACATGGCAG",
+   "probe.bind": "CCTCAGTGGGGGGGGAGCAACACATGGCAG"
+  },
+  {
+   "probe_id": "geneA_2",
+   "target": "geneA",
+   "sub_region": "2-31",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "TGCCATGTGTTGCTCCCCCCCCACTGAGGG",
+   "gc": 0.6666666667,
+   "tm": 69.6762217064,
+   "dg": -38.9784940514,
+   "sm": 1,
+   "probe": "CCCTCAGTGGGGGGGGAGCAACACATGGCA",
+   "probe.bind": "CCCTCAGTGGGGGGGGAGCAACACATGGCA"
+  },
+  {
+   "probe_id": "geneA_3",
+   "target": "geneA",
+   "sub_region": "3-32",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GCCATGTGTTGCTCCCCCCCCACTGAGGGC",
+   "gc": 0.7,
+   "tm": 70.4651129492,
+   "dg": -40.3784940514,
+   "sm": 1,
+   "probe": "GCCCTCAGTGGGGGGGGAGCAACACATGGC",
+   "probe.bind": "GCCCTCAGTGGGGGGGGAGCAACACATGGC"
+  },
+  {
+   "probe_id": "geneA_4",
+   "target": "geneA",
+   "sub_region": "4-33",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "CCATGTGTTGCTCCCCCCCCACTGAGGGCG",
+   "gc": 0.7,
+   "tm": 70.2342118965,
+   "dg": -39.1784940514,
+   "sm": 1,
+   "probe": "CGCCCTCAGTGGGGGGGGAGCAACACATGG",
+   "probe.bind": "CGCCCTCAGTGGGGGGGGAGCAACACATGG"
+  },
+  {
+   "probe_id": "geneA_5",
+   "target": "geneA",
+   "sub_region": "5-34",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "CATGTGTTGCTCCCCCCCCACTGAGGGCGT",
+   "gc": 0.6666666667,
+   "tm": 69.8198540531,
+   "dg": -39.1784940514,
+   "sm": 1,
+   "probe": "ACGCCCTCAGTGGGGGGGGAGCAACACATG",
+   "probe.bind": "ACGCCCTCAGTGGGGGGGGAGCAACACATG"
+  },
+  {
+   "probe_id": "geneA_6",
+   "target": "geneA",
+   "sub_region": "6-35",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "ATGTGTTGCTCCCCCCCCACTGAGGGCGTA",
+   "gc": 0.6333333333,
+   "tm": 68.8721854054,
+   "dg": -38.4784940514,
+   "sm": 0,
+   "probe": "TACGCCCTCAGTGGGGGGGGAGCAACACAT",
+   "probe.bind": "TACGCCCTCAGTGGGGGGGGAGCAACACAT"
+  },
+  {
+   "probe_id": "geneA_7",
+   "target": "geneA",
+   "sub_region": "7-36",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "TGTGTTGCTCCCCCCCCACTGAGGGCGTAG",
+   "gc": 0.6666666667,
+   "tm": 69.2091402782,
+   "dg": -38.8784940514,
+   "sm": 0,
+   "probe": "CTACGCCCTCAGTGGGGGGGGAGCAACACA",
+   "probe.bind": "CTACGCCCTCAGTGGGGGGGGAGCAACACA"
+  },
+  {
+   "probe_id": "geneA_8",
+   "target": "geneA",
+   "sub_region": "8-37",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GTGTTGCTCCCCCCCCACTGAGGGCGTAGC",
+   "gc": 0.7,
+   "tm": 69.9967924146,
+   "dg": -40.2784940514,
+   "sm": 0,
+   "probe": "GCTACGCCCTCAGTGGGGGGGGAGCAACAC",
+   "probe.bind": "GCTACGCCCTCAGTGGGGGGGGAGCAACAC"
+  },
+  {
+   "probe_id": "geneA_9",
+   "target": "geneA",
+   "sub_region": "9-38",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "TGTTGCTCCCCCCCCACTGAGGGCGTAGCC",
+   "gc": 0.7,
+   "tm": 70.8954475253,
+   "dg": -40.2784940514,
+   "sm": 0,
+   "probe": "GGCTACGCCCTCAGTGGGGGGGGAGCAACA",
+   "probe.bind": "GGCTACGCCCTCAGTGGGGGGGGAGCAACA"
+  },
+  {
+   "probe_id": "geneA_10",
+   "target": "geneA",
+   "sub_region": "10-39",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GTTGCTCCCCCCCCACTGAGGGCGTAGCCC",
+   "gc": 0.7333333333,
+   "tm": 71.3087604289,
+   "dg": -40.7784940514,
+   "sm": 2,
+   "probe": "GGGCTACGCCCTCAGTGGGGGGGGAGCAAC",
+   "probe.bind": "GGGCTACGCCCTCAGTGGGGGGGGAGCAAC"
+  },
+  {
+   "probe_id": "geneA_11",
+   "target": "geneA",
+   "sub_region": "11-40",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "TTGCTCCCCCCCCACTGAGGGCGTAGCCCG",
+   "gc": 0.7333333333,
+   "tm": 72.3449062373,
+   "dg": -40.4784940514,
+   "sm": 2,
+   "probe": "CGGGCTACGCCCTCAGTGGGGGGGGAGCAA",
+   "probe.bind": "CGGGCTACGCCCTCAGTGGGGGGGGAGCAA"
+  },
+  {
+   "probe_id": "geneA_12",
+   "target": "geneA",
+   "sub_region": "12-41",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "TGCTCCCCCCCCACTGAGGGCGTAGCCCGT",
+   "gc": 0.7333333333,
+   "tm": 73.2341022448,
+   "dg": -41.7784940514,
+   "sm": 2,
+   "probe": "ACGGGCTACGCCCTCAGTGGGGGGGGAGCA",
+   "probe.bind": "ACGGGCTACGCCCTCAGTGGGGGGGGAGCA"
+  },
+  {
+   "probe_id": "geneA_13",
+   "target": "geneA",
+   "sub_region": "13-42",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GCTCCCCCCCCACTGAGGGCGTAGCCCGTT",
+   "gc": 0.7333333333,
+   "tm": 72.3501345555,
+   "dg": -40.9784940514,
+   "sm": 2,
+   "probe": "AACGGGCTACGCCCTCAGTGGGGGGGGAGC",
+   "probe.bind": "AACGGGCTACGCCCTCAGTGGGGGGGGAGC"
+  },
+  {
+   "probe_id": "geneA_14",
+   "target": "geneA",
+   "sub_region": "14-43",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "CTCCCCCCCCACTGAGGGCGTAGCCCGTTG",
+   "gc": 0.7333333333,
+   "tm": 71.0747949192,
+   "dg": -39.5784940514,
+   "sm": 2,
+   "probe": "CAACGGGCTACGCCCTCAGTGGGGGGGGAG",
+   "probe.bind": "CAACGGGCTACGCCCTCAGTGGGGGGGGAG"
+  },
+  {
+   "probe_id": "geneA_15",
+   "target": "geneA",
+   "sub_region": "15-44",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "TCCCCCCCCACTGAGGGCGTAGCCCGTTGG",
+   "gc": 0.7333333333,
+   "tm": 72.1593516808,
+   "dg": -40.8784940514,
+   "sm": 2,
+   "probe": "CCAACGGGCTACGCCCTCAGTGGGGGGGGA",
+   "probe.bind": "CCAACGGGCTACGCCCTCAGTGGGGGGGGA"
+  },
+  {
+   "probe_id": "geneA_16",
+   "target": "geneA",
+   "sub_region": "16-45",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "CCCCCCCCACTGAGGGCGTAGCCCGTTGGT",
+   "gc": 0.7333333333,
+   "tm": 72.3476898211,
+   "dg": -41.5784940514,
+   "sm": 2,
+   "probe": "ACCAACGGGCTACGCCCTCAGTGGGGGGGG",
+   "probe.bind": "ACCAACGGGCTACGCCCTCAGTGGGGGGGG"
+  },
+  {
+   "probe_id": "geneA_17",
+   "target": "geneA",
+   "sub_region": "17-46",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "CCCCCCCACTGAGGGCGTAGCCCGTTGGTC",
+   "gc": 0.7333333333,
+   "tm": 71.2424275601,
+   "dg": -40.8784940514,
+   "sm": 2,
+   "probe": "GACCAACGGGCTACGCCCTCAGTGGGGGGG",
+   "probe.bind": "GACCAACGGGCTACGCCCTCAGTGGGGGGG"
+  },
+  {
+   "probe_id": "geneA_18",
+   "target": "geneA",
+   "sub_region": "18-47",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "CCCCCCACTGAGGGCGTAGCCCGTTGGTCG",
+   "gc": 0.7333333333,
+   "tm": 71.3631691394,
+   "dg": -40.5784940514,
+   "sm": 2,
+   "probe": "CGACCAACGGGCTACGCCCTCAGTGGGGGG",
+   "probe.bind": "CGACCAACGGGCTACGCCCTCAGTGGGGGG"
+  },
+  {
+   "probe_id": "geneA_19",
+   "target": "geneA",
+   "sub_region": "19-48",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "CCCCCACTGAGGGCGTAGCCCGTTGGTCGT",
+   "gc": 0.7,
+   "tm": 70.9614578122,
+   "dg": -40.5784940514,
+   "sm": 2,
+   "probe": "ACGACCAACGGGCTACGCCCTCAGTGGGGG",
+   "probe.bind": "ACGACCAACGGGCTACGCCCTCAGTGGGGG"
+  },
+  {
+   "probe_id": "geneA_20",
+   "target": "geneA",
+   "sub_region": "20-49",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "CCCCACTGAGGGCGTAGCCCGTTGGTCGTG",
+   "gc": 0.7,
+   "tm": 70.0718408298,
+   "dg": -40.0784940514,
+   "sm": 2,
+   "probe": "CACGACCAACGGGCTACGCCCTCAGTGGGG",
+   "probe.bind": "CACGACCAACGGGCTACGCCCTCAGTGGGG"
+  },
+  {
+   "probe_id": "geneA_21",
+   "target": "geneA",
+   "sub_region": "21-50",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "CCCACTGAGGGCGTAGCCCGTTGGTCGTGG",
+   "gc": 0.7,
+   "tm": 70.0718408298,
+   "dg": -40.7784940514,
+   "sm": 4,
+   "probe": "CCACGACCAACGGGCTACGCCCTCAGTGGG",
+   "probe.bind": "CCACGACCAACGGGCTACGCCCTCAGTGGG"
+  },
+  {
+   "probe_id": "geneA_22",
+   "target": "geneA",
+   "sub_region": "22-51",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "CCACTGAGGGCGTAGCCCGTTGGTCGTGGT",
+   "gc": 0.6666666667,
+   "tm": 69.6651440548,
+   "dg": -40.7784940514,
+   "sm": 4,
+   "probe": "ACCACGACCAACGGGCTACGCCCTCAGTGG",
+   "probe.bind": "ACCACGACCAACGGGCTACGCCCTCAGTGG"
+  },
+  {
+   "probe_id": "geneA_23",
+   "target": "geneA",
+   "sub_region": "23-52",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "CACTGAGGGCGTAGCCCGTTGGTCGTGGTA",
+   "gc": 0.6333333333,
+   "tm": 67.8725820283,
+   "dg": -39.5784940514,
+   "sm": 2,
+   "probe": "TACCACGACCAACGGGCTACGCCCTCAGTG",
+   "probe.bind": "TACCACGACCAACGGGCTACGCCCTCAGTG"
+  },
+  {
+   "probe_id": "geneA_24",
+   "target": "geneA",
+   "sub_region": "24-53",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "ACTGAGGGCGTAGCCCGTTGGTCGTGGTAT",
+   "gc": 0.6,
+   "tm": 67.3581419793,
+   "dg": -39.5784940514,
+   "sm": 2,
+   "probe": "ATACCACGACCAACGGGCTACGCCCTCAGT",
+   "probe.bind": "ATACCACGACCAACGGGCTACGCCCTCAGT"
+  },
+  {
+   "probe_id": "geneA_25",
+   "target": "geneA",
+   "sub_region": "25-54",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "CTGAGGGCGTAGCCCGTTGGTCGTGGTATA",
+   "gc": 0.6,
+   "tm": 65.9861922325,
+   "dg": -38.8784940514,
+   "sm": 3,
+   "probe": "TATACCACGACCAACGGGCTACGCCCTCAG",
+   "probe.bind": "TATACCACGACCAACGGGCTACGCCCTCAG"
+  },
+  {
+   "probe_id": "geneA_26",
+   "target": "geneA",
+   "sub_region": "26-55",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "TGAGGGCGTAGCCCGTTGGTCGTGGTATAG",
+   "gc": 0.6,
+   "tm": 65.9861922325,
+   "dg": -39.3784940514,
+   "sm": 3,
+   "probe": "CTATACCACGACCAACGGGCTACGCCCTCA",
+   "probe.bind": "CTATACCACGACCAACGGGCTACGCCCTCA"
+  },
+  {
+   "probe_id": "geneA_27",
+   "target": "geneA",
+   "sub_region": "27-56",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GAGGGCGTAGCCCGTTGGTCGTGGTATAGT",
+   "gc": 0.6,
+   "tm": 65.9886430092,
+   "dg": -39.8784940514,
+   "sm": 3,
+   "probe": "ACTATACCACGACCAACGGGCTACGCCCTC",
+   "probe.bind": "ACTATACCACGACCAACGGGCTACGCCCTC"
+  },
+  {
+   "probe_id": "geneA_28",
+   "target": "geneA",
+   "sub_region": "28-57",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "AGGGCGTAGCCCGTTGGTCGTGGTATAGTA",
+   "gc": 0.5666666667,
+   "tm": 65.1990405655,
+   "dg": -38.7784940514,
+   "sm": 3,
+   "probe": "TACTATACCACGACCAACGGGCTACGCCCT",
+   "probe.bind": "TACTATACCACGACCAACGGGCTACGCCCT"
+  },
+  {
+   "probe_id": "geneA_29",
+   "target": "geneA",
+   "sub_region": "29-58",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GGGCGTAGCCCGTTGGTCGTGGTATAGTAC",
+   "gc": 0.6,
+   "tm": 64.9999327904,
+   "dg": -38.3784940514,
+   "sm": 4,
+   "probe": "GTACTATACCACGACCAACGGGCTACGCCC",
+   "probe.bind": "GTACTATACCACGACCAACGGGCTACGCCC"
+  },
+  {
+   "probe_id": "geneA_30",
+   "target": "geneA",
+   "sub_region": "30-59",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GGCGTAGCCCGTTGGTCGTGGTATAGTACT",
+   "gc": 0.5666666667,
+   "tm": 64.3836769366,
+   "dg": -37.0784940514,
+   "sm": 3,
+   "probe": "AGTACTATACCACGACCAACGGGCTACGCC",
+   "probe.bind": "AGTACTATACCACGACCAACGGGCTACGCC"
+  },
+  {
+   "probe_id": "geneA_31",
+   "target": "geneA",
+   "sub_region": "31-60",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GCGTAGCCCGTTGGTCGTGGTATAGTACTG",
+   "gc": 0.5666666667,
+   "tm": 63.5881480747,
+   "dg": -35.8784940514,
+   "sm": 3,
+   "probe": "CAGTACTATACCACGACCAACGGGCTACGC",
+   "probe.bind": "CAGTACTATACCACGACCAACGGGCTACGC"
+  },
+  {
+   "probe_id": "geneA_32",
+   "target": "geneA",
+   "sub_region": "32-61",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "CGTAGCCCGTTGGTCGTGGTATAGTACTGC",
+   "gc": 0.5666666667,
+   "tm": 63.5881480747,
+   "dg": -35.8784940514,
+   "sm": 3,
+   "probe": "GCAGTACTATACCACGACCAACGGGCTACG",
+   "probe.bind": "GCAGTACTATACCACGACCAACGGGCTACG"
+  },
+  {
+   "probe_id": "geneA_33",
+   "target": "geneA",
+   "sub_region": "33-62",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GTAGCCCGTTGGTCGTGGTATAGTACTGCC",
+   "gc": 0.5666666667,
+   "tm": 63.3896239678,
+   "dg": -36.1784940514,
+   "sm": 3,
+   "probe": "GGCAGTACTATACCACGACCAACGGGCTAC",
+   "probe.bind": "GGCAGTACTATACCACGACCAACGGGCTAC"
+  },
+  {
+   "probe_id": "geneA_34",
+   "target": "geneA",
+   "sub_region": "34-63",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "TAGCCCGTTGGTCGTGGTATAGTACTGCCG",
+   "gc": 0.5666666667,
+   "tm": 64.3819076979,
+   "dg": -35.8784940514,
+   "sm": 3,
+   "probe": "CGGCAGTACTATACCACGACCAACGGGCTA",
+   "probe.bind": "CGGCAGTACTATACCACGACCAACGGGCTA"
+  },
+  {
+   "probe_id": "geneA_35",
+   "target": "geneA",
+   "sub_region": "35-64",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "AGCCCGTTGGTCGTGGTATAGTACTGCCGT",
+   "gc": 0.5666666667,
+   "tm": 65.7375784266,
+   "dg": -37.0784940514,
+   "sm": 3,
+   "probe": "ACGGCAGTACTATACCACGACCAACGGGCT",
+   "probe.bind": "ACGGCAGTACTATACCACGACCAACGGGCT"
+  },
+  {
+   "probe_id": "geneA_36",
+   "target": "geneA",
+   "sub_region": "36-65",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GCCCGTTGGTCGTGGTATAGTACTGCCGTT",
+   "gc": 0.5666666667,
+   "tm": 65.1148053699,
+   "dg": -35.8784940514,
+   "sm": 3,
+   "probe": "AACGGCAGTACTATACCACGACCAACGGGC",
+   "probe.bind": "AACGGCAGTACTATACCACGACCAACGGGC"
+  },
+  {
+   "probe_id": "geneA_37",
+   "target": "geneA",
+   "sub_region": "37-66",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "CCCGTTGGTCGTGGTATAGTACTGCCGTTA",
+   "gc": 0.5333333333,
+   "tm": 62.9341532066,
+   "dg": -33.7784940514,
+   "sm": 3,
+   "probe": "TAACGGCAGTACTATACCACGACCAACGGG",
+   "probe.bind": "TAACGGCAGTACTATACCACGACCAACGGG"
+  },
+  {
+   "probe_id": "geneA_38",
+   "target": "geneA",
+   "sub_region": "38-67",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "CCGTTGGTCGTGGTATAGTACTGCCGTTAC",
+   "gc": 0.5333333333,
+   "tm": 62.1583921451,
+   "dg": -33.2784940514,
+   "sm": 3,
+   "probe": "GTAACGGCAGTACTATACCACGACCAACGG",
+   "probe.bind": "GTAACGGCAGTACTATACCACGACCAACGG"
+  },
+  {
+   "probe_id": "geneA_39",
+   "target": "geneA",
+   "sub_region": "39-68",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "CGTTGGTCGTGGTATAGTACTGCCGTTACA",
+   "gc": 0.5,
+   "tm": 61.7046144832,
+   "dg": -32.7784940514,
+   "sm": 3,
+   "probe": "TGTAACGGCAGTACTATACCACGACCAACG",
+   "probe.bind": "TGTAACGGCAGTACTATACCACGACCAACG"
+  },
+  {
+   "probe_id": "geneA_40",
+   "target": "geneA",
+   "sub_region": "40-69",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GTTGGTCGTGGTATAGTACTGCCGTTACAT",
+   "gc": 0.4666666667,
+   "tm": 60.1227820988,
+   "dg": -32.5784940514,
+   "sm": 3,
+   "probe": "ATGTAACGGCAGTACTATACCACGACCAAC",
+   "probe.bind": "ATGTAACGGCAGTACTATACCACGACCAAC"
+  },
+  {
+   "probe_id": "geneA_41",
+   "target": "geneA",
+   "sub_region": "41-70",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "TTGGTCGTGGTATAGTACTGCCGTTACATC",
+   "gc": 0.4666666667,
+   "tm": 59.9348998918,
+   "dg": -31.8784940514,
+   "sm": 3,
+   "probe": "GATGTAACGGCAGTACTATACCACGACCAA",
+   "probe.bind": "GATGTAACGGCAGTACTATACCACGACCAA"
+  },
+  {
+   "probe_id": "geneA_42",
+   "target": "geneA",
+   "sub_region": "42-71",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "TGGTCGTGGTATAGTACTGCCGTTACATCG",
+   "gc": 0.5,
+   "tm": 61.382407348,
+   "dg": -32.8784940514,
+   "sm": 3,
+   "probe": "CGATGTAACGGCAGTACTATACCACGACCA",
+   "probe.bind": "CGATGTAACGGCAGTACTATACCACGACCA"
+  },
+  {
+   "probe_id": "geneA_43",
+   "target": "geneA",
+   "sub_region": "43-72",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GGTCGTGGTATAGTACTGCCGTTACATCGC",
+   "gc": 0.5333333333,
+   "tm": 62.2437323194,
+   "dg": -34.2784940514,
+   "sm": 3,
+   "probe": "GCGATGTAACGGCAGTACTATACCACGACC",
+   "probe.bind": "GCGATGTAACGGCAGTACTATACCACGACC"
+  },
+  {
+   "probe_id": "geneA_44",
+   "target": "geneA",
+   "sub_region": "44-73",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GTCGTGGTATAGTACTGCCGTTACATCGCG",
+   "gc": 0.5333333333,
+   "tm": 62.4512600279,
+   "dg": -33.2784940514,
+   "sm": 4,
+   "probe": "CGCGATGTAACGGCAGTACTATACCACGAC",
+   "probe.bind": "CGCGATGTAACGGCAGTACTATACCACGAC"
+  },
+  {
+   "probe_id": "geneA_45",
+   "target": "geneA",
+   "sub_region": "45-74",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "TCGTGGTATAGTACTGCCGTTACATCGCGC",
+   "gc": 0.5333333333,
+   "tm": 63.6148434305,
+   "dg": -34.1784940514,
+   "sm": 5,
+   "probe": "GCGCGATGTAACGGCAGTACTATACCACGA",
+   "probe.bind": "GCGCGATGTAACGGCAGTACTATACCACGA"
+  },
+  {
+   "probe_id": "geneA_46",
+   "target": "geneA",
+   "sub_region": "46-75",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "CGTGGTATAGTACTGCCGTTACATCGCGCG",
+   "gc": 0.5666666667,
+   "tm": 64.4180905837,
+   "dg": -34.5784940514,
+   "sm": 7,
+   "probe": "CGCGCGATGTAACGGCAGTACTATACCACG",
+   "probe.bind": "CGCGCGATGTAACGGCAGTACTATACCACG"
+  },
+  {
+   "probe_id": "geneA_47",
+   "target": "geneA",
+   "sub_region": "47-76",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GTGGTATAGTACTGCCGTTACATCGCGCGG",
+   "gc": 0.5666666667,
+   "tm": 64.232211417,
+   "dg": -35.5784940514,
+   "sm": 7,
+   "probe": "CCGCGCGATGTAACGGCAGTACTATACCAC",
+   "probe.bind": "CCGCGCGATGTAACGGCAGTACTATACCAC"
+  },
+  {
+   "probe_id": "geneA_48",
+   "target": "geneA",
+   "sub_region": "48-77",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "TGGTATAGTACTGCCGTTACATCGCGCGGT",
+   "gc": 0.5333333333,
+   "tm": 64.5893142438,
+   "dg": -35.5784940514,
+   "sm": 7,
+   "probe": "ACCGCGCGATGTAACGGCAGTACTATACCA",
+   "probe.bind": "ACCGCGCGATGTAACGGCAGTACTATACCA"
+  },
+  {
+   "probe_id": "geneA_49",
+   "target": "geneA",
+   "sub_region": "49-78",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GGTATAGTACTGCCGTTACATCGCGCGGTG",
+   "gc": 0.5666666667,
+   "tm": 64.232211417,
+   "dg": -35.5784940514,
+   "sm": 7,
+   "probe": "CACCGCGCGATGTAACGGCAGTACTATACC",
+   "probe.bind": "CACCGCGCGATGTAACGGCAGTACTATACC"
+  },
+  {
+   "probe_id": "geneA_50",
+   "target": "geneA",
+   "sub_region": "50-79",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GTATAGTACTGCCGTTACATCGCGCGGTGT",
+   "gc": 0.5333333333,
+   "tm": 63.7975707199,
+   "dg": -34.8784940514,
+   "sm": 7,
+   "probe": "ACACCGCGCGATGTAACGGCAGTACTATAC",
+   "probe.bind": "ACACCGCGCGATGTAACGGCAGTACTATAC"
+  },
+  {
+   "probe_id": "geneA_51",
+   "target": "geneA",
+   "sub_region": "51-80",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "TATAGTACTGCCGTTACATCGCGCGGTGTT",
+   "gc": 0.5,
+   "tm": 63.3695520054,
+   "dg": -33.5784940514,
+   "sm": 7,
+   "probe": "AACACCGCGCGATGTAACGGCAGTACTATA",
+   "probe.bind": "AACACCGCGCGATGTAACGGCAGTACTATA"
+  },
+  {
+   "probe_id": "geneA_52",
+   "target": "geneA",
+   "sub_region": "52-81",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "ATAGTACTGCCGTTACATCGCGCGGTGTTC",
+   "gc": 0.5333333333,
+   "tm": 64.161080454,
+   "dg": -34.0784940514,
+   "sm": 6,
+   "probe": "GAACACCGCGCGATGTAACGGCAGTACTAT",
+   "probe.bind": "GAACACCGCGCGATGTAACGGCAGTACTAT"
+  },
+  {
+   "probe_id": "geneA_53",
+   "target": "geneA",
+   "sub_region": "53-82",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "TAGTACTGCCGTTACATCGCGCGGTGTTCG",
+   "gc": 0.5666666667,
+   "tm": 65.6694537408,
+   "dg": -34.2784940514,
+   "sm": 6,
+   "probe": "CGAACACCGCGCGATGTAACGGCAGTACTA",
+   "probe.bind": "CGAACACCGCGCGATGTAACGGCAGTACTA"
+  },
+  {
+   "probe_id": "geneA_54",
+   "target": "geneA",
+   "sub_region": "54-83",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "AGTACTGCCGTTACATCGCGCGGTGTTCGC",
+   "gc": 0.6,
+   "tm": 67.7734574868,
+   "dg": -36.3784940514,
+   "sm": 6,
+   "probe": "GCGAACACCGCGCGATGTAACGGCAGTACT",
+   "probe.bind": "GCGAACACCGCGCGATGTAACGGCAGTACT"
+  },
+  {
+   "probe_id": "geneA_55",
+   "target": "geneA",
+   "sub_region": "55-84",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GTACTGCCGTTACATCGCGCGGTGTTCGCA",
+   "gc": 0.6,
+   "tm": 67.9365913227,
+   "dg": -35.9784940514,
+   "sm": 5,
+   "probe": "TGCGAACACCGCGCGATGTAACGGCAGTAC",
+   "probe.bind": "TGCGAACACCGCGCGATGTAACGGCAGTAC"
+  },
+  {
+   "probe_id": "geneA_56",
+   "target": "geneA",
+   "sub_region": "56-85",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "TACTGCCGTTACATCGCGCGGTGTTCGCAG",
+   "gc": 0.6,
+   "tm": 67.7703671668,
+   "dg": -35.8784940514,
+   "sm": 6,
+   "probe": "CTGCGAACACCGCGCGATGTAACGGCAGTA",
+   "probe.bind": "CTGCGAACACCGCGCGATGTAACGGCAGTA"
+  },
+  {
+   "probe_id": "geneA_57",
+   "target": "geneA",
+   "sub_region": "57-86",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "ACTGCCGTTACATCGCGCGGTGTTCGCAGC",
+   "gc": 0.6333333333,
+   "tm": 69.8559009716,
+   "dg": -37.9784940514,
+   "sm": 6,
+   "probe": "GCTGCGAACACCGCGCGATGTAACGGCAGT",
+   "probe.bind": "GCTGCGAACACCGCGCGATGTAACGGCAGT"
+  },
+  {
+   "probe_id": "geneA_58",
+   "target": "geneA",
+   "sub_region": "58-87",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "CTGCCGTTACATCGCGCGGTGTTCGCAGCG",
+   "gc": 0.6666666667,
+   "tm": 70.3705577751,
+   "dg": -38.1784940514,
+   "sm": 6,
+   "probe": "CGCTGCGAACACCGCGCGATGTAACGGCAG",
+   "probe.bind": "CGCTGCGAACACCGCGCGATGTAACGGCAG"
+  },
+  {
+   "probe_id": "geneA_59",
+   "target": "geneA",
+   "sub_region": "59-88",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "TGCCGTTACATCGCGCGGTGTTCGCAGCGA",
+   "gc": 0.6333333333,
+   "tm": 70.8148692233,
+   "dg": -38.6784940514,
+   "sm": 8,
+   "probe": "TCGCTGCGAACACCGCGCGATGTAACGGCA",
+   "probe.bind": "TCGCTGCGAACACCGCGCGATGTAACGGCA"
+  },
+  {
+   "probe_id": "geneA_60",
+   "target": "geneA",
+   "sub_region": "60-89",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GCCGTTACATCGCGCGGTGTTCGCAGCGAC",
+   "gc": 0.6666666667,
+   "tm": 70.3583741882,
+   "dg": -38.6784940514,
+   "sm": 8,
+   "probe": "GTCGCTGCGAACACCGCGCGATGTAACGGC",
+   "probe.bind": "GTCGCTGCGAACACCGCGCGATGTAACGGC"
+  },
+  {
+   "probe_id": "geneA_61",
+   "target": "geneA",
+   "sub_region": "61-90",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "CCGTTACATCGCGCGGTGTTCGCAGCGACC",
+   "gc": 0.6666666667,
+   "tm": 70.0185313087,
+   "dg": -37.7784940514,
+   "sm": 8,
+   "probe": "GGTCGCTGCGAACACCGCGCGATGTAACGG",
+   "probe.bind": "GGTCGCTGCGAACACCGCGCGATGTAACGG"
+  },
+  {
+   "probe_id": "geneA_62",
+   "target": "geneA",
+   "sub_region": "62-91",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "CGTTACATCGCGCGGTGTTCGCAGCGACCA",
+   "gc": 0.6333333333,
+   "tm": 69.6246643712,
+   "dg": -37.2784940514,
+   "sm": 8,
+   "probe": "TGGTCGCTGCGAACACCGCGCGATGTAACG",
+   "probe.bind": "TGGTCGCTGCGAACACCGCGCGATGTAACG"
+  },
+  {
+   "probe_id": "geneA_63",
+   "target": "geneA",
+   "sub_region": "63-92",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GTTACATCGCGCGGTGTTCGCAGCGACCAC",
+   "gc": 0.6333333333,
+   "tm": 68.6597865547,
+   "dg": -37.0784940514,
+   "sm": 8,
+   "probe": "GTGGTCGCTGCGAACACCGCGCGATGTAAC",
+   "probe.bind": "GTGGTCGCTGCGAACACCGCGCGATGTAAC"
+  },
+  {
+   "probe_id": "geneA_64",
+   "target": "geneA",
+   "sub_region": "64-93",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "TTACATCGCGCGGTGTTCGCAGCGACCACT",
+   "gc": 0.6,
+   "tm": 68.9273029861,
+   "dg": -36.4784940514,
+   "sm": 8,
+   "probe": "AGTGGTCGCTGCGAACACCGCGCGATGTAA",
+   "probe.bind": "AGTGGTCGCTGCGAACACCGCGCGATGTAA"
+  },
+  {
+   "probe_id": "geneA_65",
+   "target": "geneA",
+   "sub_region": "65-94",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "TACATCGCGCGGTGTTCGCAGCGACCACTT",
+   "gc": 0.6,
+   "tm": 68.9273029861,
+   "dg": -36.4784940514,
+   "sm": 8,
+   "probe": "AAGTGGTCGCTGCGAACACCGCGCGATGTA",
+   "probe.bind": "AAGTGGTCGCTGCGAACACCGCGCGATGTA"
+  },
+  {
+   "probe_id": "geneA_66",
+   "target": "geneA",
+   "sub_region": "66-95",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "ACATCGCGCGGTGTTCGCAGCGACCACTTG",
+   "gc": 0.6333333333,
+   "tm": 69.8212719954,
+   "dg": -37.1784940514,
+   "sm": 8,
+   "probe": "CAAGTGGTCGCTGCGAACACCGCGCGATGT",
+   "probe.bind": "CAAGTGGTCGCTGCGAACACCGCGCGATGT"
+  },
+  {
+   "probe_id": "geneA_67",
+   "target": "geneA",
+   "sub_region": "67-96",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "CATCGCGCGGTGTTCGCAGCGACCACTTGG",
+   "gc": 0.6666666667,
+   "tm": 70.2125498317,
+   "dg": -38.3784940514,
+   "sm": 8,
+   "probe": "CCAAGTGGTCGCTGCGAACACCGCGCGATG",
+   "probe.bind": "CCAAGTGGTCGCTGCGAACACCGCGCGATG"
+  },
+  {
+   "probe_id": "geneA_68",
+   "target": "geneA",
+   "sub_region": "68-97",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "ATCGCGCGGTGTTCGCAGCGACCACTTGGT",
+   "gc": 0.6333333333,
+   "tm": 70.6806035707,
+   "dg": -38.8784940514,
+   "sm": 10,
+   "probe": "ACCAAGTGGTCGCTGCGAACACCGCGCGAT",
+   "probe.bind": "ACCAAGTGGTCGCTGCGAACACCGCGCGAT"
+  },
+  {
+   "probe_id": "geneA_69",
+   "target": "geneA",
+   "sub_region": "69-98",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "TCGCGCGGTGTTCGCAGCGACCACTTGGTA",
+   "gc": 0.6333333333,
+   "tm": 70.2568937637,
+   "dg": -38.1784940514,
+   "sm": 10,
+   "probe": "TACCAAGTGGTCGCTGCGAACACCGCGCGA",
+   "probe.bind": "TACCAAGTGGTCGCTGCGAACACCGCGCGA"
+  },
+  {
+   "probe_id": "geneA_70",
+   "target": "geneA",
+   "sub_region": "70-99",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "CGCGCGGTGTTCGCAGCGACCACTTGGTAG",
+   "gc": 0.6666666667,
+   "tm": 69.8168424553,
+   "dg": -38.7784940514,
+   "sm": 8,
+   "probe": "CTACCAAGTGGTCGCTGCGAACACCGCGCG",
+   "probe.bind": "CTACCAAGTGGTCGCTGCGAACACCGCGCG"
+  },
+  {
+   "probe_id": "geneA_71",
+   "target": "geneA",
+   "sub_region": "71-100",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GCGCGGTGTTCGCAGCGACCACTTGGTAGG",
+   "gc": 0.6666666667,
+   "tm": 69.6858769073,
+   "dg": -39.7784940514,
+   "sm": 6,
+   "probe": "CCTACCAAGTGGTCGCTGCGAACACCGCGC",
+   "probe.bind": "CCTACCAAGTGGTCGCTGCGAACACCGCGC"
+  },
+  {
+   "probe_id": "geneA_72",
+   "target": "geneA",
+   "sub_region": "72-101",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "CGCGGTGTTCGCAGCGACCACTTGGTAGGG",
+   "gc": 0.6666666667,
+   "tm": 69.334039451,
+   "dg": -39.5784940514,
+   "sm": 5,
+   "probe": "CCCTACCAAGTGGTCGCTGCGAACACCGCG",
+   "probe.bind": "CCCTACCAAGTGGTCGCTGCGAACACCGCG"
+  },
+  {
+   "probe_id": "geneA_73",
+   "target": "geneA",
+   "sub_region": "73-102",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GCGGTGTTCGCAGCGACCACTTGGTAGGGT",
+   "gc": 0.6333333333,
+   "tm": 68.7878608015,
+   "dg": -39.8784940514,
+   "sm": 4,
+   "probe": "ACCCTACCAAGTGGTCGCTGCGAACACCGC",
+   "probe.bind": "ACCCTACCAAGTGGTCGCTGCGAACACCGC"
+  },
+  {
+   "probe_id": "geneA_74",
+   "target": "geneA",
+   "sub_region": "74-103",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "CGGTGTTCGCAGCGACCACTTGGTAGGGTC",
+   "gc": 0.6333333333,
+   "tm": 67.3970754585,
+   "dg": -38.2784940514,
+   "sm": 6,
+   "probe": "GACCCTACCAAGTGGTCGCTGCGAACACCG",
+   "probe.bind": "GACCCTACCAAGTGGTCGCTGCGAACACCG"
+  },
+  {
+   "probe_id": "geneA_75",
+   "target": "geneA",
+   "sub_region": "75-104",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GGTGTTCGCAGCGACCACTTGGTAGGGTCT",
+   "gc": 0.6,
+   "tm": 66.6392535681,
+   "dg": -37.9784940514,
+   "sm": 6,
+   "probe": "AGACCCTACCAAGTGGTCGCTGCGAACACC",
+   "probe.bind": "AGACCCTACCAAGTGGTCGCTGCGAACACC"
+  },
+  {
+   "probe_id": "geneA_76",
+   "target": "geneA",
+   "sub_region": "76-105",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GTGTTCGCAGCGACCACTTGGTAGGGTCTC",
+   "gc": 0.6,
+   "tm": 65.6311559048,
+   "dg": -36.5784940514,
+   "sm": 6,
+   "probe": "GAGACCCTACCAAGTGGTCGCTGCGAACAC",
+   "probe.bind": "GAGACCCTACCAAGTGGTCGCTGCGAACAC"
+  },
+  {
+   "probe_id": "geneA_77",
+   "target": "geneA",
+   "sub_region": "77-106",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "TGTTCGCAGCGACCACTTGGTAGGGTCTCT",
+   "gc": 0.5666666667,
+   "tm": 65.8431664434,
+   "dg": -35.9784940514,
+   "sm": 6,
+   "probe": "AGAGACCCTACCAAGTGGTCGCTGCGAACA",
+   "probe.bind": "AGAGACCCTACCAAGTGGTCGCTGCGAACA"
+  },
+  {
+   "probe_id": "geneA_78",
+   "target": "geneA",
+   "sub_region": "78-107",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GTTCGCAGCGACCACTTGGTAGGGTCTCTA",
+   "gc": 0.5666666667,
+   "tm": 64.4857799496,
+   "dg": -35.2784940514,
+   "sm": 6,
+   "probe": "TAGAGACCCTACCAAGTGGTCGCTGCGAAC",
+   "probe.bind": "TAGAGACCCTACCAAGTGGTCGCTGCGAAC"
+  },
+  {
+   "probe_id": "geneA_79",
+   "target": "geneA",
+   "sub_region": "79-108",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "TTCGCAGCGACCACTTGGTAGGGTCTCTAG",
+   "gc": 0.5666666667,
+   "tm": 64.3062499698,
+   "dg": -35.1784940514,
+   "sm": 7,
+   "probe": "CTAGAGACCCTACCAAGTGGTCGCTGCGAA",
+   "probe.bind": "CTAGAGACCCTACCAAGTGGTCGCTGCGAA"
+  },
+  {
+   "probe_id": "geneA_80",
+   "target": "geneA",
+   "sub_region": "80-109",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "TCGCAGCGACCACTTGGTAGGGTCTCTAGA",
+   "gc": 0.5666666667,
+   "tm": 64.9163759379,
+   "dg": -36.3784940514,
+   "sm": 8,
+   "probe": "TCTAGAGACCCTACCAAGTGGTCGCTGCGA",
+   "probe.bind": "TCTAGAGACCCTACCAAGTGGTCGCTGCGA"
+  },
+  {
+   "probe_id": "geneA_81",
+   "target": "geneA",
+   "sub_region": "81-110",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "CGCAGCGACCACTTGGTAGGGTCTCTAGAG",
+   "gc": 0.6,
+   "tm": 64.5531613077,
+   "dg": -36.9784940514,
+   "sm": 8,
+   "probe": "CTCTAGAGACCCTACCAAGTGGTCGCTGCG",
+   "probe.bind": "CTCTAGAGACCCTACCAAGTGGTCGCTGCG"
+  },
+  {
+   "probe_id": "geneA_82",
+   "target": "geneA",
+   "sub_region": "82-111",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GCAGCGACCACTTGGTAGGGTCTCTAGAGC",
+   "gc": 0.6,
+   "tm": 64.7576036261,
+   "dg": -38.1784940514,
+   "sm": 8,
+   "probe": "GCTCTAGAGACCCTACCAAGTGGTCGCTGC",
+   "probe.bind": "GCTCTAGAGACCCTACCAAGTGGTCGCTGC"
+  },
+  {
+   "probe_id": "geneA_83",
+   "target": "geneA",
+   "sub_region": "83-112",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "CAGCGACCACTTGGTAGGGTCTCTAGAGCG",
+   "gc": 0.6,
+   "tm": 64.5531613077,
+   "dg": -36.9784940514,
+   "sm": 8,
+   "probe": "CGCTCTAGAGACCCTACCAAGTGGTCGCTG",
+   "probe.bind": "CGCTCTAGAGACCCTACCAAGTGGTCGCTG"
+  },
+  {
+   "probe_id": "geneA_84",
+   "target": "geneA",
+   "sub_region": "84-113",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "AGCGACCACTTGGTAGGGTCTCTAGAGCGG",
+   "gc": 0.6,
+   "tm": 65.3696370112,
+   "dg": -38.1784940514,
+   "sm": 8,
+   "probe": "CCGCTCTAGAGACCCTACCAAGTGGTCGCT",
+   "probe.bind": "CCGCTCTAGAGACCCTACCAAGTGGTCGCT"
+  },
+  {
+   "probe_id": "geneA_85",
+   "target": "geneA",
+   "sub_region": "85-114",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GCGACCACTTGGTAGGGTCTCTAGAGCGGA",
+   "gc": 0.6,
+   "tm": 65.3608258697,
+   "dg": -38.1784940514,
+   "sm": 8,
+   "probe": "TCCGCTCTAGAGACCCTACCAAGTGGTCGC",
+   "probe.bind": "TCCGCTCTAGAGACCCTACCAAGTGGTCGC"
+  },
+  {
+   "probe_id": "geneA_86",
+   "target": "geneA",
+   "sub_region": "86-115",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "CGACCACTTGGTAGGGTCTCTAGAGCGGAA",
+   "gc": 0.5666666667,
+   "tm": 63.7201091165,
+   "dg": -36.1784940514,
+   "sm": 8,
+   "probe": "TTCCGCTCTAGAGACCCTACCAAGTGGTCG",
+   "probe.bind": "TTCCGCTCTAGAGACCCTACCAAGTGGTCG"
+  },
+  {
+   "probe_id": "geneA_87",
+   "target": "geneA",
+   "sub_region": "87-116",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GACCACTTGGTAGGGTCTCTAGAGCGGAAG",
+   "gc": 0.5666666667,
+   "tm": 62.5342766346,
+   "dg": -36.3784940514,
+   "sm": 8,
+   "probe": "CTTCCGCTCTAGAGACCCTACCAAGTGGTC",
+   "probe.bind": "CTTCCGCTCTAGAGACCCTACCAAGTGGTC"
+  },
+  {
+   "probe_id": "geneA_88",
+   "target": "geneA",
+   "sub_region": "88-117",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "ACCACTTGGTAGGGTCTCTAGAGCGGAAGG",
+   "gc": 0.5666666667,
+   "tm": 63.5237342096,
+   "dg": -37.1784940514,
+   "sm": 6,
+   "probe": "CCTTCCGCTCTAGAGACCCTACCAAGTGGT",
+   "probe.bind": "CCTTCCGCTCTAGAGACCCTACCAAGTGGT"
+  },
+  {
+   "probe_id": "geneA_89",
+   "target": "geneA",
+   "sub_region": "89-118",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "CCACTTGGTAGGGTCTCTAGAGCGGAAGGA",
+   "gc": 0.5666666667,
+   "tm": 63.3329666969,
+   "dg": -37.5784940514,
+   "sm": 4,
+   "probe": "TCCTTCCGCTCTAGAGACCCTACCAAGTGG",
+   "probe.bind": "TCCTTCCGCTCTAGAGACCCTACCAAGTGG"
+  },
+  {
+   "probe_id": "geneA_90",
+   "target": "geneA",
+   "sub_region": "90-119",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "CACTTGGTAGGGTCTCTAGAGCGGAAGGAT",
+   "gc": 0.5333333333,
+   "tm": 61.941673135,
+   "dg": -37.0784940514,
+   "sm": 4,
+   "probe": "ATCCTTCCGCTCTAGAGACCCTACCAAGTG",
+   "probe.bind": "ATCCTTCCGCTCTAGAGACCCTACCAAGTG"
+  },
+  {
+   "probe_id": "geneA_91",
+   "target": "geneA",
+   "sub_region": "91-120",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "ACTTGGTAGGGTCTCTAGAGCGGAAGGATA",
+   "gc": 0.5,
+   "tm": 60.8964304917,
+   "dg": -36.3784940514,
+   "sm": 4,
+   "probe": "TATCCTTCCGCTCTAGAGACCCTACCAAGT",
+   "probe.bind": "TATCCTTCCGCTCTAGAGACCCTACCAAGT"
+  },
+  {
+   "probe_id": "geneA_92",
+   "target": "geneA",
+   "sub_region": "92-121",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "CTTGGTAGGGTCTCTAGAGCGGAAGGATAG",
+   "gc": 0.5333333333,
+   "tm": 60.407628232,
+   "dg": -36.7784940514,
+   "sm": 4,
+   "probe": "CTATCCTTCCGCTCTAGAGACCCTACCAAG",
+   "probe.bind": "CTATCCTTCCGCTCTAGAGACCCTACCAAG"
+  },
+  {
+   "probe_id": "geneA_93",
+   "target": "geneA",
+   "sub_region": "93-122",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "TTGGTAGGGTCTCTAGAGCGGAAGGATAGC",
+   "gc": 0.5333333333,
+   "tm": 61.7965894277,
+   "dg": -38.2784940514,
+   "sm": 4,
+   "probe": "GCTATCCTTCCGCTCTAGAGACCCTACCAA",
+   "probe.bind": "GCTATCCTTCCGCTCTAGAGACCCTACCAA"
+  },
+  {
+   "probe_id": "geneA_94",
+   "target": "geneA",
+   "sub_region": "94-123",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "TGGTAGGGTCTCTAGAGCGGAAGGATAGCC",
+   "gc": 0.5666666667,
+   "tm": 63.0503215598,
+   "dg": -39.5784940514,
+   "sm": 4,
+   "probe": "GGCTATCCTTCCGCTCTAGAGACCCTACCA",
+   "probe.bind": "GGCTATCCTTCCGCTCTAGAGACCCTACCA"
+  },
+  {
+   "probe_id": "geneA_95",
+   "target": "geneA",
+   "sub_region": "95-124",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GGTAGGGTCTCTAGAGCGGAAGGATAGCCA",
+   "gc": 0.5666666667,
+   "tm": 63.0503215598,
+   "dg": -39.5784940514,
+   "sm": 4,
+   "probe": "TGGCTATCCTTCCGCTCTAGAGACCCTACC",
+   "probe.bind": "TGGCTATCCTTCCGCTCTAGAGACCCTACC"
+  },
+  {
+   "probe_id": "geneA_96",
+   "target": "geneA",
+   "sub_region": "96-125",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GTAGGGTCTCTAGAGCGGAAGGATAGCCAA",
+   "gc": 0.5333333333,
+   "tm": 61.7965894277,
+   "dg": -37.7784940514,
+   "sm": 4,
+   "probe": "TTGGCTATCCTTCCGCTCTAGAGACCCTAC",
+   "probe.bind": "TTGGCTATCCTTCCGCTCTAGAGACCCTAC"
+  },
+  {
+   "probe_id": "geneA_97",
+   "target": "geneA",
+   "sub_region": "97-126",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "TAGGGTCTCTAGAGCGGAAGGATAGCCAAG",
+   "gc": 0.5333333333,
+   "tm": 61.6080276182,
+   "dg": -37.6784940514,
+   "sm": 4,
+   "probe": "CTTGGCTATCCTTCCGCTCTAGAGACCCTA",
+   "probe.bind": "CTTGGCTATCCTTCCGCTCTAGAGACCCTA"
+  },
+  {
+   "probe_id": "geneA_98",
+   "target": "geneA",
+   "sub_region": "98-127",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "AGGGTCTCTAGAGCGGAAGGATAGCCAAGA",
+   "gc": 0.5333333333,
+   "tm": 62.7813176861,
+   "dg": -38.7784940514,
+   "sm": 4,
+   "probe": "TCTTGGCTATCCTTCCGCTCTAGAGACCCT",
+   "probe.bind": "TCTTGGCTATCCTTCCGCTCTAGAGACCCT"
+  },
+  {
+   "probe_id": "geneA_99",
+   "target": "geneA",
+   "sub_region": "99-128",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GGGTCTCTAGAGCGGAAGGATAGCCAAGAG",
+   "gc": 0.5666666667,
+   "tm": 62.44578992,
+   "dg": -38.7784940514,
+   "sm": 6,
+   "probe": "CTCTTGGCTATCCTTCCGCTCTAGAGACCC",
+   "probe.bind": "CTCTTGGCTATCCTTCCGCTCTAGAGACCC"
+  },
+  {
+   "probe_id": "geneA_100",
+   "target": "geneA",
+   "sub_region": "100-129",
+   "transcript_names": "custom",
+   "n_trans": 1,
+   "exon_name": ".",
+   "target_region": "GGTCTCTAGAGCGGAAGGATAGCCAAGAGT",
+   "gc": 0.5333333333,
+   "tm": 61.9828477339,
+   "dg": -38.0784940514,
+   "sm": 6,
+   "probe": "ACTCTTGGCTATCCTTCCGCTCTAGAGACC",
+   "probe.bind": "ACTCTTGGCTATCCTTCCGCTCTAGAGACC"
+  }
+ ],
+ "csvFilename": "homogeneity_20261216_151847.xlsx",
+ "hybridization": [],
+ "protocol": {
+  "name": "homogeneity",
+  "genome": "ref",
+  "targets": [
+   {
+    "geneA": "CTGCCATGTGTTGCTCCCCCCCCACTGAGGGCGTAGCCCGTTGGTCGTGGTATAGTACTGCCGTTACATCGCGCGGTGTTCGCAGCGACCACTTGGTAGGGTCTCTAGAGCGGAAGGATAGCCAAGAGTTCCAACTTGTCGCATGGACAAAACTGTGATAACGATCATTTTTTCAAATTATATAGAGTCCCCGTCGCGGTACCCGGCCACGCCGAGTCGAAGTTCGCGGCGTAGTTACAC"
+   },
+   {
+    "geneB": "CAAATAAATTAAAATATACAACAGACACCGGAGGAGAGTTAATCCAAAAGTTGCGGTACCCTAGCAAGAGCCTAAATTTCAATATGCCATTAAATGGTATAGAAAAAAATCGAGCAGCTCCCTGCCGCGCGCACGGGCGGCTCCCAGCGCCAGCGTGCCCCAGAAGTTTAAATACTAGTTATCATTCACGTCAAATTTGGTACTTGGGCAAATGGATTAGAGTGATGGTCTATGATATCA"
+   }
+  ],
+  "encoding": {},
+  "extracts": {
+   "target_region": {
+    "source": "exon",
+    "length": 30,
+    "step": 1
+   }
+  },
+  "probes": {
+   "probe": {
+    "template": "{bind}",
+    "parts": {
+     "bind": {
+      "expr": "rc(target_region)"
+     }
+    }
+   }
+  },
+  "attributes": {
+   "gc": {
+    "target": "target_region",
+    "type": "gc_content"
+   },
+   "tm": {
+    "target": "target_region",
+    "type": "annealing_temperature"
+   },
+   "dg": {
+    "target": "target_region",
+    "type": "rna_dna_dg37",
+    "sequence": "target"
+   },
+   "sm": {
+    "target": "target_region",
+    "type": "self_match"
+   }
+  },
+  "post_process": {
+   "homogeneity": {
+    "properties": {
+     "tm": 1,
+     "gc": 2,
+     "dg": 0.25
+    },
+    "number_desired": 14,
+    "normalization": "minmax",
+    "random_seed": 5
+   }
+  },
+  "summary": {
+   "report_name": "report",
+   "attributes": [
+    "gc",
+    "tm",
+    "dg",
+    "sm"
+   ]
+  }
+ },
+ "xlsxFilename": "homogeneity_20261216_151847.xlsx",
+ "xlsxData": true,
+ "rawXlsxData": null,
+ "rawFiles": [
+  "homogeneity_20261216_151847_raw.xlsx"
+ ]
+}

@@ -1,0 +1,15 @@
+{
+ "exit_code": 0,
+ "args": [
+  "--threads",
+  "1",
+  "--raw"
+ ],
+ "files": [
+  "gc_filter_TIME.xlsx",
+  "gc_filter_TIME_probes.tsv",
+  "gc_filter_TIME_raw.xlsx",
+  "gc_filter_report_TIME.html",
+  "summary.json"
+ ]
+}

@@ -620,8 +620,8 @@ fn compare(
     // plan measures after the cheap filters; its statistics are compared when it measured
     // every candidate too, and its settings always.
     compare_statistics(&gsum, osum, renamed, full, &mut r);
-    // The optimiser reports: every field of `cross_hybridization` and `isoform_coverage`.
-    for optimiser in ["cross_hybridization", "isoform_coverage"] {
+    // The optimiser reports: every field of `cross_hybridization`, `isoform_coverage` and `homogeneity`.
+    for optimiser in ["cross_hybridization", "isoform_coverage", "homogeneity"] {
         let (g, o) = (&gsum["optimizer"][optimiser], &osum["optimizer"][optimiser]);
         if !close(g, o) {
             r.differences.push(format!(
