@@ -12,13 +12,15 @@ set -uo pipefail
 W=$SCRATCH/uprobe-parity; SRC=$W/src
 ml purge >/dev/null 2>&1
 ml devel rust/1.90.0
-ml biology bowtie/1.2.2 bowtie2/2.5.4 jellyfish/2.2.10
-echo "== host $(hostname) $(date)"; bowtie2 --version | head -1
+ml biology bowtie/1.2.2 bowtie2/2.5.4 jellyfish/2.2.10 viennarna/2.5.1
+echo "== host $(hostname) $(date)"; bowtie2 --version | head -1; RNAfold --version
 export CARGO_HOME=$L_SCRATCH_JOB/cargo CARGO_TARGET_DIR=$L_SCRATCH_JOB/target RUSTFLAGS="-C target-cpu=x86-64-v3"
 echo "== build"
 (cd $SRC/compiler && cargo build --release -p uprobe-cli -p upl-index --example upl-index-bench -j 8 2>&1 | tail -3) || { echo BUILD-FAILED; exit 1; }
 cp $CARGO_TARGET_DIR/release/uprobe-upl $W/bin/uprobe-upl
 B=$W/bin/uprobe-upl; X=$CARGO_TARGET_DIR/release/examples/upl-index-bench
+echo "== upl-fold against this cluster's RNAfold (spec/native-fold.md was checked on 2.8.0)"
+(cd $SRC/compiler && UPL_TOOLS_DIR=$(dirname $(which RNAfold)) UPL_FOLD_CASES=3000 /usr/bin/time -f "fold tests: %e s" cargo test --release -p upl-fold -j 8 2>&1 | grep -E "test result|FAILED|SKIPPED|panicked|mismatch|fold tests:" | head -20)
 echo "== local-alignment tests against this cluster's bowtie2"
 export UPL_TOOLS_DIR=$(dirname $(which bowtie2))
 (cd $SRC/compiler && UPL_INDEX_CASES=100 /usr/bin/time -f "tests: %e s" cargo test --release -p upl-index --test bowtie2 -j 8 2>&1 | grep -E "test result|FAILED|SKIPPED|panicked|vs bowtie2|equals the scan|tests:" | head -20)
