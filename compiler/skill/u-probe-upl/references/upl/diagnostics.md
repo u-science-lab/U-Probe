@@ -106,3 +106,16 @@ declaration (an output file that cannot be written, the plugin cache).
 | `W0751` | `--backend native` or `auto`, and `cross_hybridization` (default `search: seeded`) runs on blastn: its filter is calibrated to blastn | none needed; `search: exhaustive` runs in process but finds more conflicts |
 | `E0760` - `E0762` | `--locked`: no lock file; an input differs from the lock; the table differs | run once without `--locked`; restore the input |
 | `W0762` | `lock diff`: the runs used equivalent back ends (Bowtie 1 / Jellyfish, `--backend native`) and their tables have the same checksum: same result expected, exit code not affected | none needed |
+
+## Findings of `audit` (given probes)
+
+Details and the rest of the range: `audit.md`.
+
+| Code | Meaning | Fix |
+|---|---|---|
+| `E0820` | the probe pairs with no target searched | check gene, species, sequence; the suggestion says where its site occurs |
+| `E0821` | wrong orientation (an RNA probe given as the sense sequence) | use the reverse complement |
+| `E0822` | a requirement fails (value, bound, margin, protocol line) | replace the probe by a new run |
+| `E0823` | select-step conflict: overlap, cross-hybridising pair, pool limit | drop or replace one probe of each conflict |
+| `E0824`, `E0825` | pairs with another target than stated; stated target unknown | correct the target, or replace the probe |
+| `W0820`, `W0821` | mismatches to the target; flank/readout differs from the protocol | check the reference and the protocol's tables |

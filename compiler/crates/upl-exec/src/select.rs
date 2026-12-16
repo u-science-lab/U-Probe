@@ -33,7 +33,7 @@ fn ints(table: &Table, col: usize) -> Vec<i64> {
 }
 
 /// The number a step argument has for target `t`: a constant, or the target's table cell.
-fn number_for(plan: &Plan, v: Option<&Value>, t: usize) -> Option<f64> {
+pub(crate) fn number_for(plan: &Plan, v: Option<&Value>, t: usize) -> Option<f64> {
     match v? {
         Value::Param(p) => plan.targets[t].values[*p].number(),
         other => other.number(),
@@ -41,7 +41,7 @@ fn number_for(plan: &Plan, v: Option<&Value>, t: usize) -> Option<f64> {
 }
 
 /// `count` / `per_target` of `take_evenly` and `take_uniform` (0.7.0 `number_desired`).
-fn desired(plan: &Plan, step: &Step, t: usize) -> Option<i64> {
+pub(crate) fn desired(plan: &Plan, step: &Step, t: usize) -> Option<i64> {
     if let Some(Value::Map(entries)) = arg(&step.args, "per_target") {
         let name = &plan.targets[t].name;
         if let Some((_, v)) = entries

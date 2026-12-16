@@ -15,6 +15,7 @@
 //! node. `fold`, `cross_hybridization` and `isoform_coverage` are in [`optimise`].
 
 pub mod align;
+pub mod audit;
 pub mod bind;
 pub mod eval;
 pub mod extcache;
@@ -771,35 +772,22 @@ impl Run<'_> {
                     let asked = self.table.rows();
                     if asked == 0 && held.as_ref().is_some_and(relax::Held::partial) {
                         // Every value is known.
-                    } else if m.external.is_some() {
-                        let dropped =
-                            external::measure(plan, &mut self.table, m, &mut self.plugins, batch)?;
-                        if step.rows == Rows::Remove && !self.relaxing() {
+                    } else {
+                        let dropped = measure_any(
+                            plan,
+                            &mut self.table,
+                            m,
+                            &mut self.plugins,
+                            self.programs.as_mut(),
+                            self.align.as_mut(),
+                            batch,
+                        )?;
+                        if m.external.is_some() && step.rows == Rows::Remove && !self.relaxing() {
                             self.record("measure", vec![name.clone()], false, before);
                         }
                         if let Some(d) = dropped {
-                            self.notes.push(Diagnostic::warning(
-                                NOTE_DROPPED,
-                                self.at,
-                                format!(
-                                    "`{name}` (`{}`, `on_error: drop`): {} candidate(s) dropped; \
-                                     first message of the plugin: {}",
-                                    m.function, d.count, d.message
-                                ),
-                            ));
+                            self.notes.push(dropped_note(&name, m, &d, self.at));
                         }
-                    } else if m.function == "fold" {
-                        let programs = self.programs.as_mut().ok_or_else(|| {
-                            RunError::new(BACKEND_FAILED, "the folding back end is not bound")
-                        })?;
-                        programs.fold(plan, &mut self.table, m)?;
-                    } else if align::MEASURES.contains(&m.function.as_str()) {
-                        let ctx = self.align.as_mut().ok_or_else(|| {
-                            RunError::new(BACKEND_FAILED, "the alignment back ends are not bound")
-                        })?;
-                        ctx.measure(plan, &mut self.table, m)?;
-                    } else {
-                        eval::measure(plan, &mut self.table, m)?;
                     }
                     if let (Some(state), Some(held)) = (self.relax.as_mut(), held) {
                         state.after(&mut self.table, m.out, held);
@@ -982,6 +970,76 @@ impl Run<'_> {
     }
 }
 
+/// The plugins the plan calls, bound to the registry, with their result cache opened.
+pub(crate) fn bind_plugins(plan: &Plan, options: &Options) -> Result<Plugins, Vec<Diagnostic>> {
+    if external::plugin_names(plan).is_empty() {
+        return Ok(Plugins::default());
+    }
+    let empty;
+    let registry = match options.registry {
+        Some(r) => r,
+        None => {
+            empty = Registry::load().map_err(|e| {
+                vec![Diagnostic::error(
+                    upl_check::codes::binding::PLUGIN_FAILED,
+                    Span::default(),
+                    format!("the plugin registry cannot be read: {e}"),
+                )]
+            })?;
+            &empty
+        }
+    };
+    let mut plugins = Plugins::bind(plan, registry)?;
+    plugins.cache.open(options.plugin_cache);
+    Ok(plugins)
+}
+
+/// Evaluates one measurement with the implementation that answers it: a plugin, the folding
+/// back end, the alignment back ends or a native kernel. The one place `run` and `audit`
+/// compute a measurement. Returns the rows an external measurement dropped (`on_error: drop`).
+pub(crate) fn measure_any(
+    plan: &Plan,
+    table: &mut Table,
+    m: &upl_plan::Measure,
+    plugins: &mut Plugins,
+    programs: Option<&mut optimise::Programs>,
+    align: Option<&mut align::Context>,
+    batch: usize,
+) -> Result<Option<external::Dropped>, RunError> {
+    if m.external.is_some() {
+        external::measure(plan, table, m, plugins, batch)
+    } else if m.function == "fold" {
+        let programs = programs
+            .ok_or_else(|| RunError::new(BACKEND_FAILED, "the folding back end is not bound"))?;
+        programs.fold(plan, table, m).map(|()| None)
+    } else if align::MEASURES.contains(&m.function.as_str()) {
+        let ctx = align.ok_or_else(|| {
+            RunError::new(BACKEND_FAILED, "the alignment back ends are not bound")
+        })?;
+        ctx.measure(plan, table, m).map(|()| None)
+    } else {
+        eval::measure(plan, table, m).map(|()| None)
+    }
+}
+
+/// `W0741` for the rows an external measurement dropped.
+pub(crate) fn dropped_note(
+    name: &str,
+    m: &upl_plan::Measure,
+    d: &external::Dropped,
+    at: Span,
+) -> Diagnostic {
+    Diagnostic::warning(
+        NOTE_DROPPED,
+        at,
+        format!(
+            "`{name}` (`{}`, `on_error: drop`): {} candidate(s) dropped; first message of the \
+             plugin: {}",
+            m.function, d.count, d.message
+        ),
+    )
+}
+
 /// Runs a plan. `Err`: the plan cannot run here (unsupported nodes, or plugins that do not
 /// bind); nothing was computed. `Ok`: the run happened; a failure while running gives an
 /// outcome with status `error`, whose summary names the step and the error.
@@ -991,27 +1049,7 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
     if !unsupported.is_empty() {
         return Err(unsupported);
     }
-    let plugins = if external::plugin_names(plan).is_empty() {
-        Plugins::default()
-    } else {
-        let empty;
-        let registry = match options.registry {
-            Some(r) => r,
-            None => {
-                empty = Registry::load().map_err(|e| {
-                    vec![Diagnostic::error(
-                        upl_check::codes::binding::PLUGIN_FAILED,
-                        Span::default(),
-                        format!("the plugin registry cannot be read: {e}"),
-                    )]
-                })?;
-                &empty
-            }
-        };
-        let mut plugins = Plugins::bind(plan, registry)?;
-        plugins.cache.open(options.plugin_cache);
-        plugins
-    };
+    let plugins = bind_plugins(plan, options)?;
     let inputs = bind::Inputs {
         genomes: options.genomes,
         continue_invalid: options.continue_invalid,

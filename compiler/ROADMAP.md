@@ -40,6 +40,13 @@ measures as design: what fails, where, how badly, and a suggestion. Uses a proto
 checks and thresholds, or a default set. Does not need the thermodynamic model; gains its
 measures when they exist. Application: audit published probe sets.
 
+Status 2026-12-16: `uprobe-upl audit` (`spec/audit.md`). Protocol checks (UPL or YAML) and a
+default set; oligos matched to the protocol's construction (orientation, mismatches, flanks);
+requirements with value, bound, margin and span; select steps as conflict checks; text, JSON
+and TSV reports. A design audited against its protocol passes with the same table (tested on
+the offt corpus). Next: audit a published set (e.g. Stellaris, MERFISH codebooks) for the
+paper; thermodynamic measures when section 3 lands.
+
 ## 3. Thermodynamic specificity — *paper*
 
 Design: `thermo-design.md` (to be added under `spec/`). Two stages: exhaustive candidate

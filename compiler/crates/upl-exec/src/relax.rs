@@ -254,7 +254,7 @@ fn append(a: Option<Cells>, b: Option<Cells>) -> Option<Cells> {
 }
 
 /// The rows of `a` followed by those of `b`; both tables hold the same columns.
-pub fn concat(mut a: Table, mut b: Table) -> Table {
+pub(crate) fn concat(mut a: Table, mut b: Table) -> Table {
     a.settle();
     b.settle();
     let (rows_a, rows_b) = (a.rows(), b.rows());
@@ -266,6 +266,7 @@ pub fn concat(mut a: Table, mut b: Table) -> Table {
     a.target.extend(b.target);
     a.candidate.extend(b.candidate);
     a.relaxed.extend(b.relaxed);
+    a.tag.extend(b.tag);
     if a.origin.is_empty() && rows_a > 0 || b.origin.is_empty() && rows_b > 0 {
         a.origin.clear();
     } else {

@@ -184,6 +184,11 @@ Binding parts are found by a name ending in `binding`; name others with `--bindi
 `.copies` and `.unexpressed` named, counts, Tm/GC under the declared conditions and spacing; finish
 with the technique checklist and `references/upl/workflow.md` (section 8).
 
+After any change to the delivered sequences (trimmed, flank or readout swapped, a probe added by
+hand), or for probes the user brings, run `uprobe-upl audit PROBES -p protocol.upl -g genomes.yaml
+-o audit`: the same measurements and rules on the given oligos, with each failure's value, bound,
+margin and protocol line (`references/upl/audit.md`).
+
 ### 9. Too few probes: change the selection, not the rules
 
 Report the shortfall of the run that keeps every hard rule (rule 10), per target with `top_removal_stage`
@@ -440,6 +445,7 @@ same form) or `spacing(G nt)`, and may only loosen. Only with the steps `spacing
 | Table columns, `summary.json`, `explain`, `plan`, lock file | `references/upl/results.md` |
 | `check` or `run` fails, too few probes, wrong strand, odd off-target counts | `references/upl/troubleshooting.md` |
 | You know protocol YAML, or were handed a `.yaml` protocol | `references/upl/from-yaml.md` |
+| Checking probes someone already has (a published, commercial or old set; a hand-edited table) | `references/upl/audit.md` |
 | Probe parts, orientation, split pairs, padlock arms | `references/concepts/probe-architecture.md` |
 | Cross-hybridization, property homogeneity, isoform coverage | `references/concepts/probe-set-optimization.md` |
 | Tm window, salt, formamide, GC, structure, homopolymers | `references/concepts/hybridization-and-tm.md` |

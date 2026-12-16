@@ -414,7 +414,7 @@ fn format_hit_transcripts(valued: &[Valued], genes: &GeneTable) -> String {
 }
 
 /// 0.7.0 `parse_gene_hits`: the gene labels of an off-target list, without mismatch counts.
-fn parse_gene_hits(text: &str) -> Vec<String> {
+pub(crate) fn parse_gene_hits(text: &str) -> Vec<String> {
     text.split(',')
         .filter_map(|item| {
             let item = item.trim();
@@ -2367,7 +2367,7 @@ fn parse_sites(text: &str) -> Vec<(String, i64, i64)> {
         .collect()
 }
 
-fn measure_columns(step: &Step, name: &str) -> Vec<ColumnId> {
+pub(crate) fn measure_columns(step: &Step, name: &str) -> Vec<ColumnId> {
     let mut out = Vec::new();
     for (n, v) in &step.args {
         if n == name {
@@ -2377,7 +2377,7 @@ fn measure_columns(step: &Step, name: &str) -> Vec<ColumnId> {
     out
 }
 
-fn detail_of(plan: &Plan, measure: ColumnId, suffix: &str) -> Option<ColumnId> {
+pub(crate) fn detail_of(plan: &Plan, measure: ColumnId, suffix: &str) -> Option<ColumnId> {
     plan.columns.iter().find_map(|c| match &c.origin {
         Origin::Detail { of } if *of == measure && c.name.rsplit('.').next() == Some(suffix) => {
             Some(c.id)
@@ -2386,7 +2386,7 @@ fn detail_of(plan: &Plan, measure: ColumnId, suffix: &str) -> Option<ColumnId> {
     })
 }
 
-fn texts<'a>(
+pub(crate) fn texts<'a>(
     plan: &Plan,
     table: &'a Table,
     measure: ColumnId,

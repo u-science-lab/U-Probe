@@ -35,6 +35,16 @@ fn step_error(message: impl Into<String>) -> RunError {
 }
 
 /// The programs of a run that search no index, their caches and the optimiser reports.
+/// What [`Programs::cross_conflicts`] finds.
+pub(crate) struct Conflicts {
+    /// The row of each unit.
+    pub unit_rows: Vec<usize>,
+    /// Pairs of units `(a, b)`, `a <= b` (`a == b`: a unit that pairs with itself).
+    pub edges: BTreeSet<(usize, usize)>,
+    /// The number of alignments inside an allowed interaction.
+    pub allowed: usize,
+}
+
 pub struct Programs {
     threads: usize,
     fold: Option<(Folder, String, Vec<String>)>,
@@ -317,6 +327,106 @@ impl Programs {
         table: &Table,
         step: &Step,
     ) -> Result<Kept, RunError> {
+        let by_region =
+            matches!(arg(&step.args, "strategy"), Some(Value::Word(w)) if w == "by_larger_region");
+        let Conflicts {
+            unit_rows,
+            edges,
+            allowed,
+        } = self.cross_conflicts(plan, table, step)?;
+        // Pruning (0.7.0 `_prune`).
+        let targets: Vec<usize> = unit_rows.iter().map(|r| table.target[*r]).collect();
+        let mut removed: HashSet<usize> = edges
+            .iter()
+            .filter(|(a, b)| a == b)
+            .map(|(a, _)| *a)
+            .collect();
+        let mut counts: HashMap<usize, i64> = HashMap::new();
+        for (unit, t) in targets.iter().enumerate() {
+            if !removed.contains(&unit) {
+                *counts.entry(*t).or_insert(0) += 1;
+            }
+        }
+        let mut neighbours: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
+        for &(a, b) in &edges {
+            if !removed.contains(&a) && !removed.contains(&b) {
+                neighbours.entry(a).or_default().insert(b);
+                neighbours.entry(b).or_default().insert(a);
+            }
+        }
+        // The smallest (-target size, -degree, -unit) goes first.
+        let priority = |unit: usize,
+                        counts: &HashMap<usize, i64>,
+                        neighbours: &BTreeMap<usize, BTreeSet<usize>>| {
+            let size = if by_region { counts[&targets[unit]] } else { 0 };
+            (size, neighbours[&unit].len(), unit)
+        };
+        let mut heap: BinaryHeap<(i64, usize, usize)> = neighbours
+            .keys()
+            .map(|u| priority(*u, &counts, &neighbours))
+            .collect();
+        while let Some(entry) = heap.pop() {
+            let unit = entry.2;
+            if neighbours[&unit].is_empty() {
+                continue;
+            }
+            let current = priority(unit, &counts, &neighbours);
+            if entry != current {
+                heap.push(current);
+                continue;
+            }
+            removed.insert(unit);
+            *counts.get_mut(&targets[unit]).expect("counted") -= 1;
+            let others = std::mem::take(neighbours.get_mut(&unit).expect("present"));
+            for other in others {
+                neighbours.get_mut(&other).expect("present").remove(&unit);
+            }
+        }
+        let keep: Vec<usize> = (0..unit_rows.len())
+            .filter(|u| !removed.contains(u))
+            .collect();
+        let mut per_target = Map::new();
+        for t in targets.iter().copied().collect::<BTreeSet<_>>() {
+            let count =
+                |units: &mut dyn Iterator<Item = usize>| units.filter(|u| targets[*u] == t).count();
+            per_target.insert(
+                plan.targets[t].name.clone(),
+                json!({
+                    "input_units": count(&mut (0..unit_rows.len())),
+                    "output_units": count(&mut keep.iter().copied()),
+                }),
+            );
+        }
+        self.reports.insert(
+            "cross_hybridization".into(),
+            json!({
+                "input_units": unit_rows.len(),
+                "output_units": keep.len(),
+                "conflicts_before": edges.len(),
+                "conflicts_after": edges
+                    .iter()
+                    .filter(|(a, b)| !removed.contains(a) && !removed.contains(b))
+                    .count(),
+                "allowed_interaction_count": allowed,
+                "removed_units": removed.len(),
+                "per_target_counts": per_target,
+            }),
+        );
+        Ok(Kept {
+            rows: keep.into_iter().map(|u| unit_rows[u]).collect(),
+            sites: None,
+        })
+    }
+
+    /// The conflicts of `cross_hybridization`: the units (one row per distinct unit of a
+    /// target) and the pairs of units with an alignment that meets the step's minima outside
+    /// an allowed interaction. The step prunes this graph; `audit` reports its edges.
+    pub(crate) fn cross_conflicts(
+        &mut self,
+        plan: &Plan,
+        table: &Table,
+        step: &Step,
+    ) -> Result<Conflicts, RunError> {
         let percent = |name: &str, default: f64| {
             arg(&step.args, name)
                 .and_then(|v| v.number_in(Some("%")))
@@ -326,8 +436,6 @@ impl Programs {
         let minimum = arg(&step.args, "min_length")
             .and_then(Value::number)
             .unwrap_or(10.0) as i64;
-        let by_region =
-            matches!(arg(&step.args, "strategy"), Some(Value::Word(w)) if w == "by_larger_region");
         let listed = |name: &str| -> Vec<ColumnId> {
             let mut out = Vec::new();
             if let Some(v) = arg(&step.args, name) {
@@ -511,87 +619,10 @@ impl Programs {
             }
         }
 
-        // Pruning (0.7.0 `_prune`).
-        let targets: Vec<usize> = unit_rows.iter().map(|r| table.target[*r]).collect();
-        let mut removed: HashSet<usize> = edges
-            .iter()
-            .filter(|(a, b)| a == b)
-            .map(|(a, _)| *a)
-            .collect();
-        let mut counts: HashMap<usize, i64> = HashMap::new();
-        for (unit, t) in targets.iter().enumerate() {
-            if !removed.contains(&unit) {
-                *counts.entry(*t).or_insert(0) += 1;
-            }
-        }
-        let mut neighbours: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
-        for &(a, b) in &edges {
-            if !removed.contains(&a) && !removed.contains(&b) {
-                neighbours.entry(a).or_default().insert(b);
-                neighbours.entry(b).or_default().insert(a);
-            }
-        }
-        // The smallest (-target size, -degree, -unit) goes first.
-        let priority = |unit: usize,
-                        counts: &HashMap<usize, i64>,
-                        neighbours: &BTreeMap<usize, BTreeSet<usize>>| {
-            let size = if by_region { counts[&targets[unit]] } else { 0 };
-            (size, neighbours[&unit].len(), unit)
-        };
-        let mut heap: BinaryHeap<(i64, usize, usize)> = neighbours
-            .keys()
-            .map(|u| priority(*u, &counts, &neighbours))
-            .collect();
-        while let Some(entry) = heap.pop() {
-            let unit = entry.2;
-            if neighbours[&unit].is_empty() {
-                continue;
-            }
-            let current = priority(unit, &counts, &neighbours);
-            if entry != current {
-                heap.push(current);
-                continue;
-            }
-            removed.insert(unit);
-            *counts.get_mut(&targets[unit]).expect("counted") -= 1;
-            let others = std::mem::take(neighbours.get_mut(&unit).expect("present"));
-            for other in others {
-                neighbours.get_mut(&other).expect("present").remove(&unit);
-            }
-        }
-        let keep: Vec<usize> = (0..unit_rows.len())
-            .filter(|u| !removed.contains(u))
-            .collect();
-        let mut per_target = Map::new();
-        for t in targets.iter().copied().collect::<BTreeSet<_>>() {
-            let count =
-                |units: &mut dyn Iterator<Item = usize>| units.filter(|u| targets[*u] == t).count();
-            per_target.insert(
-                plan.targets[t].name.clone(),
-                json!({
-                    "input_units": count(&mut (0..unit_rows.len())),
-                    "output_units": count(&mut keep.iter().copied()),
-                }),
-            );
-        }
-        self.reports.insert(
-            "cross_hybridization".into(),
-            json!({
-                "input_units": unit_rows.len(),
-                "output_units": keep.len(),
-                "conflicts_before": edges.len(),
-                "conflicts_after": edges
-                    .iter()
-                    .filter(|(a, b)| !removed.contains(a) && !removed.contains(b))
-                    .count(),
-                "allowed_interaction_count": allowed.len(),
-                "removed_units": removed.len(),
-                "per_target_counts": per_target,
-            }),
-        );
-        Ok(Kept {
-            rows: keep.into_iter().map(|u| unit_rows[u]).collect(),
-            sites: None,
+        Ok(Conflicts {
+            unit_rows,
+            edges,
+            allowed: allowed.len(),
         })
     }
 

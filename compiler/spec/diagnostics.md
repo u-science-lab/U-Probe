@@ -43,6 +43,7 @@ every span carries `start`, `end` and the line and column of both ends (`from`, 
 | `E0760`-`E0769`, `W0760`-`W0769` | lock verification (`lock.md`) | `uprobe-upl run --locked`, `lock` |
 | `E0770`-`E0779`, `W0770`-`W0779` | plugin result cache (`extern.md` 7) | `upl-exec`, `uprobe-upl cache` |
 | `E0800`-`E0819`, `W0800`-`W0809` | `import` and libraries; the table of codes is in `import.md` 6 | `upl-check`, `upl-front` |
+| `E0820`-`E0839`, `W0820`-`W0839` | probe audit: findings about given probes (`audit.md` 7; section "Probe audit" below) | `upl-exec::audit`, `uprobe-upl audit` |
 | `M0001`-`M0099` | migration of 0.7.0 protocol YAML | `upl-migrate` |
 
 ## Lexical
@@ -402,6 +403,32 @@ section): `E0751` is at `attributes.<name>`.
 | `E0770` | `cache stats` / `cache clear`: the cache directory cannot be determined or emptied | cannot find the user cache directory; set UPL_CACHE_DIR or give --cache-dir | set `UPL_CACHE_DIR` or give `--cache-dir` |
 | `W0770` | the plugin result cache cannot be created or written; the run continues without it (standard error only, not in `summary.json`) | the plugin result cache `/x/plugins` cannot be created or written (Not a directory (os error 20)); this run does not use the cache | give a writable `--cache-dir`, or `--no-cache` |
 | `W0771` | plugin results could not be written to the cache; nothing more is written in this run | results of `demo.toy_tm` could not be written to the plugin result cache ... | free space, or `uprobe-upl cache clear` |
+
+### Probe audit (`upl-exec::audit`, `uprobe-upl audit`, `E0820`-`E0839`, `W0820`-`W0839`)
+
+Findings about given probes, not about the protocol (`audit.md`): each names the probes it
+concerns, and a finding of a requirement or select step points at that declaration. The level
+of a finding is the level of its check (`audit.md` 3 and 4): with the default checks some
+requirement and select-step findings are warnings (`W0822`, `W0823`) or notes. They are in the
+audit report, not on standard error; the exit code of `audit` counts the errors (`audit.md` 6).
+
+| Code | Meaning | Example |
+|---|---|---|
+| `E0820` | the probe pairs with none of the targets searched, in either orientation | binds none of the targets searched (PARA1): no stretch of 15 nt or more pairs with them, in either orientation |
+| `E0821` | the probe pairs in the orientation opposite to the protocol's | the probe is the sense sequence of PARA1 at 26-45, not its reverse complement: it cannot hybridise to the RNA |
+| `E0822` | a requirement fails | `target_gc` = 0.4: 0.02 below the bound (`require target_gc in 0.42 .. 0.60`) |
+| `E0823` | a select step finds a conflict | `good` (1-20) and `overlap` (11-30) on PARA1 overlap by 10 nt; the protocol keeps windows at least 3 nt apart |
+| `E0824` | the probe pairs with another target of the protocol than the one stated | does not bind REP1; it binds PARA1 (protocol target) |
+| `E0825` | the stated target is not in the reference or not a target of the protocol | `NOPE` is not in the reference |
+| `E0826` | empty sequence, or a letter that is not a nucleotide code | letter `X` at position 7 is not a nucleotide |
+| `W0820` | mismatches between binding region and target | 1 mismatch(es) to PARA1 at position(s) 13 of the probe (site 49-68) |
+| `W0821` | the oligo differs from the protocol's construction outside the binding region | differs from `probe` as the protocol builds it at 2 position(s) outside the binding region: 3, 4 |
+| `W0822`, `W0823` | `E0822`, `E0823` of a check of level warning | |
+| `W0824` | a target has more or fewer probes than a `take_*` step selects (note) | PARA1 has 9 probes; the protocol asks for 12 (`take_evenly`) |
+| `W0825` | two probes have the same sequence | 2 probes have the same sequence: a, b |
+| `W0826` | a measurement could not be computed for a probe | not measured: no layout of the protocol's site parts has 65 nt |
+| `W0827` | `relax` levels are not evaluated | |
+| `W0828` | the binding site occurs several times on the target (note) | its binding site occurs 14 more time(s) on STR1 ...; measured at 106 |
 
 ## Diagnostics on a YAML protocol
 
