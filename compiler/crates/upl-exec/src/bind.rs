@@ -1,6 +1,7 @@
 //! Binding: between planning and execution, the plan meets the reference.
 //!
-//! [`bind`] resolves `reference NAME` in the registry (`--genomes`, the 0.7.0 `genomes.yaml`),
+//! [`bind`] resolves `reference NAME` in the registry (`--genomes`, the 0.7.0 `genomes.yaml`;
+//! an inline `reference NAME(fasta: ..., gtf: ...)` names its files instead),
 //! opens the FASTA and the annotation, validates every target (a `gene` is a gene name of the
 //! annotation, a `region` lies inside its contig), chooses the transcripts `transcripts:` asks
 //! for, and reads the sequence every target is tiled over: its [`Tile`]s. `eval::extract`
@@ -30,7 +31,8 @@ use upl_plan::{Extract, Op, Plan, Value};
 use upl_ref::{Annotation, CacheMode, ErrorKind, Fasta, Feature, Gene, Kind, Transcript};
 use upl_syntax::{Diagnostic, Span};
 
-/// No registry was given (`--genomes`), or it cannot be read.
+/// No registry was found (`--genomes`, `$UPL_GENOMES`, `./genomes.yaml`, the user's
+/// registry), or it cannot be read.
 pub const NO_REGISTRY: &str = "E0600";
 /// `reference NAME` is not an entry of the registry, or the entry lacks `fasta` / `gtf`.
 pub const UNKNOWN_REFERENCE: &str = "E0601";
@@ -47,8 +49,16 @@ pub const TRANSCRIPT_SELECTION: &str = "E0605";
 pub const MASK_FILE: &str = "E0606";
 /// Keys of the registry entry that are not read.
 pub const NOTE_IGNORED_KEYS: &str = "W0600";
-/// Registry keys of U-Probe that are accepted without a note and have no effect here.
-const UNDERSTOOD_KEYS: &[&str] = &["align_index", "jellyfish"];
+/// Registry keys of U-Probe that are accepted without a note and have no effect here: the
+/// index lists of 0.7.0, and what `uprobe genome fetch` / `uprobe-upl genome fetch` record.
+const UNDERSTOOD_KEYS: &[&str] = &[
+    "align_index",
+    "jellyfish",
+    "description",
+    "species",
+    "out",
+    "source",
+];
 /// Invalid targets skipped under `--continue-invalid`.
 pub const NOTE_SKIPPED_TARGET: &str = "W0601";
 /// `transcripts: mane` fell back to the `Ensembl_canonical` transcript.
@@ -210,7 +220,8 @@ impl FileRecord {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ReferenceInfo {
     pub name: String,
-    pub registry: PathBuf,
+    /// The registry file; `None` for an inline reference.
+    pub registry: Option<PathBuf>,
     pub fasta: Option<FileRecord>,
     pub gtf: Option<FileRecord>,
     /// Sequences of the FASTA and genes / transcripts of the annotation.
@@ -693,6 +704,120 @@ fn without_version(id: &str) -> &str {
     }
 }
 
+/// The start of the hint of `E0600` that only UPL has (an inline reference): the YAML front end
+/// leaves out the hint from here to the end of the code span that follows.
+pub const INLINE_HINT: &str = "; or name its files in the protocol: ";
+
+/// The registry entry of the plan's reference: from the registry for `reference NAME`, made
+/// from the protocol for an inline `reference NAME(fasta: ..., gtf: ...)`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ResolvedReference {
+    pub entry: upl_ref::Entry,
+    /// The registry file; `None` for an inline reference.
+    pub registry: Option<PathBuf>,
+}
+
+impl ResolvedReference {
+    /// Where the entry comes from, for messages: `of genomes.yaml`, `named in the protocol`.
+    pub fn origin(&self) -> String {
+        match &self.registry {
+            Some(path) => format!("of {}", path.display()),
+            None => "named in the protocol".to_string(),
+        }
+    }
+
+    /// The arguments of `uprobe-upl reference build` that name this reference:
+    /// `NAME --genomes FILE`, or `--fasta F --gtf G --index-dir D` for an inline one.
+    pub fn build_args(&self) -> String {
+        match &self.registry {
+            Some(path) => format!("{} --genomes {}", self.entry.name, path.display()),
+            None => {
+                let mut out = Vec::new();
+                for (flag, path) in [
+                    ("--fasta", &self.entry.fasta),
+                    ("--gtf", &self.entry.gtf),
+                    ("--index-dir", &self.entry.index_dir),
+                ] {
+                    if let Some(p) = path {
+                        out.push(format!("{flag} {}", p.display()));
+                    }
+                }
+                out.join(" ")
+            }
+        }
+    }
+}
+
+/// The entry of an inline reference: its paths resolved against `base_dir` (the directory of
+/// the protocol file).
+pub fn inline_entry(
+    name: &str,
+    files: &upl_plan::ReferenceFiles,
+    base_dir: Option<&Path>,
+) -> upl_ref::Entry {
+    let resolve = |p: &str| -> PathBuf {
+        let path = PathBuf::from(p);
+        match base_dir {
+            Some(dir) if path.is_relative() => dir.join(path),
+            _ => path,
+        }
+    };
+    upl_ref::Entry {
+        fasta: Some(resolve(&files.fasta)),
+        gtf: files.gtf.as_deref().map(resolve),
+        index_dir: files.index_dir.as_deref().map(resolve),
+        ..upl_ref::Entry::new(name)
+    }
+}
+
+/// Resolves the reference of `plan`: the inline files, or `reference NAME` in the registry
+/// `genomes`. The error carries its code: `E0600` (no registry, or unreadable), `E0601`
+/// (not in the registry).
+pub fn resolve_reference(
+    plan: &Plan,
+    genomes: Option<&Path>,
+    base_dir: Option<&Path>,
+) -> Result<ResolvedReference, (&'static str, String)> {
+    let Some(name) = plan.reference.as_deref() else {
+        return Err((
+            UNKNOWN_REFERENCE,
+            "the plan has gene or region targets but no reference".into(),
+        ));
+    };
+    if let Some(files) = &plan.reference_files {
+        return Ok(ResolvedReference {
+            entry: inline_entry(name, files, base_dir),
+            registry: None,
+        });
+    }
+    let Some(registry_path) = genomes else {
+        return Err((
+            NO_REGISTRY,
+            format!(
+                "`reference {name}` needs the reference registry, and none was found (searched: \
+                 {}). Pass `--genomes FILE` (a genomes.yaml as U-Probe 0.7.0 reads it: \
+                 `{name}: {{fasta: PATH, gtf: PATH}}`), set UPL_GENOMES, or register the genome \
+                 with `uprobe-upl genome fetch` or `genome add`{INLINE_HINT}`reference \
+                 {name}(fasta: \"genome.fa\", gtf: \"genes.gtf\")`",
+                upl_ref::registry::searched()
+            ),
+        ));
+    };
+    let registry = upl_ref::Registry::load(registry_path).map_err(|e| {
+        (
+            NO_REGISTRY,
+            format!("the reference registry cannot be read: {e}"),
+        )
+    })?;
+    let entry = registry
+        .resolve(name)
+        .map_err(|e| (UNKNOWN_REFERENCE, e.message))?;
+    Ok(ResolvedReference {
+        entry: entry.clone(),
+        registry: Some(registry.path.clone()),
+    })
+}
+
 /// Binds `plan` to its reference. A plan whose targets are all literal sequences binds
 /// without one.
 pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
@@ -746,33 +871,13 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
     let fatal = |code: &'static str, message: String| {
         Failure::Fatal(vec![Diagnostic::error(code, reference_span, message)])
     };
-    let Some(name) = plan.reference.as_deref() else {
-        return Err(fatal(
-            UNKNOWN_REFERENCE,
-            "the plan has gene or region targets but no reference".into(),
-        ));
-    };
-    let Some(registry_path) = inputs.genomes else {
-        return Err(fatal(
-            NO_REGISTRY,
-            format!(
-                "`reference {name}` needs the reference registry: pass `--genomes FILE` (a \
-                 genomes.yaml as U-Probe 0.7.0 reads it: `{name}: {{fasta: PATH, gtf: PATH}}`)"
-            ),
-        ));
-    };
-    let registry = upl_ref::Registry::load(registry_path).map_err(|e| {
-        fatal(
-            NO_REGISTRY,
-            format!("the reference registry cannot be read: {e}"),
-        )
-    })?;
-    let entry = registry
-        .resolve(name)
-        .map_err(|e| fatal(UNKNOWN_REFERENCE, e.message))?;
+    let resolved = resolve_reference(plan, inputs.genomes, inputs.base_dir)
+        .map_err(|(code, message)| fatal(code, message))?;
+    let (entry, origin) = (&resolved.entry, resolved.origin());
+    let name = entry.name.as_str();
     let file_error = |e: upl_ref::RefError| {
         let hint = if e.kind == ErrorKind::Io {
-            format!(" (reference `{name}` of {})", registry.path.display())
+            format!(" (reference `{name}` {origin})")
         } else {
             String::new()
         };
@@ -781,10 +886,7 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
     let Some(fasta_path) = &entry.fasta else {
         return Err(fatal(
             UNKNOWN_REFERENCE,
-            format!(
-                "reference `{name}` of {} has no `fasta`",
-                registry.path.display()
-            ),
+            format!("reference `{name}` {origin} has no `fasta`"),
         ));
     };
     let fasta = Fasta::open(fasta_path).map_err(file_error)?;
@@ -799,7 +901,7 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
     };
     let mut info = ReferenceInfo {
         name: name.to_string(),
-        registry: registry.path.clone(),
+        registry: resolved.registry.clone(),
         fasta: Some(record(fasta_path)?),
         contigs: fasta.contigs().len(),
         ..ReferenceInfo::default()
@@ -822,7 +924,8 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
                 "reference `{name}`: the registry key(s) {} are not read (read: `fasta`, `gtf`, \
                  `index_dir`, `indexes`; `align_index` and `jellyfish` are accepted and have no \
                  effect: a run uses the indexes that exist and `uprobe-upl reference build` \
-                 builds them)",
+                 builds them; `description`, `species`, `out` and `source` are records of \
+                 `genome fetch`)",
                 unknown.join(", ")
             ),
         ));
@@ -838,8 +941,7 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
             return Err(fatal(
                 UNKNOWN_REFERENCE,
                 format!(
-                    "reference `{name}` of {} has no `gtf`, and the protocol has gene targets",
-                    registry.path.display()
+                    "reference `{name}` {origin} has no `gtf`, and the protocol has gene targets"
                 ),
             ));
         };

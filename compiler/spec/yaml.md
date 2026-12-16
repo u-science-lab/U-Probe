@@ -220,9 +220,23 @@ counterpart in `uprobe-upl`; `uprobe-upl check FILE.yaml` covers `uprobe validat
 `uprobe run` reads the genome configuration only from `-g/--genomes`: it has no default
 path, no configuration directory and no environment variable (`uprobe/core/cli.py`). The
 file `genomes.yaml` in the current directory is the default of the `uprobe genome` commands
-that create it. So: `-g FILE` when given; otherwise `./genomes.yaml` when it exists (a
-superset of Python, which would stop with "No genome is configured"); otherwise no registry,
-which is an error only when the protocol needs a reference (`E0600`, shown at `genome`).
+that create it. The compiler looks further, in this order (every command that reads a
+registry: `run`, `reference`, `reference build`, `migrate`, `genome list`):
+
+1. `-g/--genomes FILE`;
+2. the file named by the environment variable `UPL_GENOMES` (taken as given: a missing file
+   is an error, it does not fall through);
+3. `./genomes.yaml`, when it exists;
+4. the user's registry, when it exists: `$XDG_CONFIG_HOME/uprobe/genomes.yaml` when
+   `XDG_CONFIG_HOME` is set to an absolute path, else `~/.config/uprobe/genomes.yaml`.
+
+Steps 2-4 are a superset of Python, which would stop with "No genome is configured". The
+file used is said on standard error (`note: reference registry FILE (how it was found)`) and
+recorded in the lock file (`reference.registry`, `lock.md`). Without any, there is no
+registry, which is an error only when the protocol needs one (`E0600`, shown at `genome`;
+its message lists the places searched). `check`, `explain` and `plan` read no registry.
+`genome fetch` and `genome add` write to the registry found the same way, except that when
+none of 1-3 applies they create the user's registry (section 4a).
 A protocol whose targets are all literal sequences and that has no genome-searching
 attribute runs without a registry and without a `genome:` key, as in Python since #58
 (`ng_*` in the literal suite: goldens of `uprobe run` without `-g`); when such a protocol
@@ -234,6 +248,68 @@ builds them ahead. With `--profile upl` a missing index is `E0751` unless `--bui
 is given. `locus_only: true` of a `kmer_count` attribute is `scope: locus`: the candidates'
 k-mers are counted with `jellyfish count --if` in a temporary index under the output
 directory, no `jf_genome` index is read or built (`align.md` 2).
+
+### 4a. Genome commands (`uprobe-upl genome`)
+
+`uprobe-upl genome fetch | add | list | search` follow `uprobe genome` of 0.7.0
+(`uprobe/core/cli.py`, `uprobe/core/genome_fetch.py`): the same options where they apply, the
+same registry entry, the same download source and the same files on disk, so that a genome
+fetched by either program serves both.
+
+- **`fetch`**: `-s/--species` (production name, display name or taxonomy id), `-r/--release`
+  (`latest`: the `VERSION` file of the FTP site, else Ensembl REST), `-d/--division`
+  (`vertebrates` from `https://ftp.ensembl.org/pub`; `plants`, `fungi`, `metazoa`,
+  `protists` from `https://ftp.ensemblgenomes.ebi.ac.uk/pub`, including `*_collection`
+  species), `-o/--out` (`./genomes`; the genome goes to `<out>/<name>/`), `-g`, `--name`
+  (`<species>_<assembly>_e<release>`, `_eg<release>` outside vertebrates, `_sm` when
+  soft-masked), `--align-index`, `--jellyfish/--no-jellyfish`, `--soft-masked` (`dna_sm`),
+  `--build-index`, `-t/--threads` (10), `--keep-compressed`, `--force`, `--dry-run`,
+  `--mirror`. The primary assembly FASTA is preferred, else toplevel; the GTF is
+  `<Species>.<Assembly>.<release>.gtf.gz` (or the one other plain `*.<N>.gtf.gz`). Each file is
+  downloaded to `<file>.gz.part` and renamed when complete; an interrupted download resumes
+  with an HTTP range request on the next run. The `.gz` is verified against the `CHECKSUMS`
+  file of its directory (BSD `sum`: 16-bit checksum and 1 KiB blocks; a mismatch deletes the
+  file and downloads it once more, then fails), decompressed (multi-member gzip) through a
+  `.part` file, and the `.gz` removed unless `--keep-compressed`. `genome_source.json` in the
+  genome directory records release, species, assembly and per file its URL, checksum, size and
+  UTC time; a re-run skips files it records as verified. A directory that holds another genome
+  or release is refused unless `--force`, which deletes its files and the indexes derived from
+  them. Progress goes to standard error (every 10 s and at the end of a file); the entry is
+  printed to standard output as YAML.
+- **Entry** (as 0.7.0 writes it): `description`, `species`, `fasta`, `gtf` (absolute paths),
+  `out`, `align_index` (bowtie2, plus bowtie when `bowtie-build` is on `PATH`; an existing
+  entry's value is kept), `jellyfish` (on when `jellyfish` is on `PATH`), and `source`
+  (`provider`, `division`, `release`, `assembly`, `sequence`, `fasta_url`, `gtf_url`,
+  `manifest`, `masking` when soft-masked). A run reads `fasta`, `gtf`, `index_dir` and
+  `indexes`, and accepts the other keys without the note `W0600`.
+- **`add NAME --fasta F [--gtf G] [--index-dir D] [--existing-index KIND=PREFIX]...`**
+  registers files already on disk (absolute paths), with `--align-index`,
+  `--jellyfish/--no-jellyfish`, `--species`, `--description`, `--dry-run`.
+- **`list [-g FILE] [--json]`**: per entry its description, files (`ok` / `MISSING`),
+  `index_dir`, the indexes of this compiler (`native`, `native:genome`,
+  `bowtie`, `bowtie2`, `bowtie2-genome`: `ready` / `missing`), `jellyfish` and the `source`
+  release.
+- **`search QUERY [-d] [-r] [--limit] [--mirror]`**: species of the release's species list.
+
+Writing the registry: a new entry is appended to the file's text; an entry of the same name is
+replaced in place (its lines up to the next top-level key), so comments and the other entries
+are kept. Keys of a replaced entry that the command does not set (`index_dir`, `indexes`,
+other scalar or list keys) are kept. The file is written through a temporary file and a
+rename.
+
+Differences from 0.7.0:
+
+| Topic | 0.7.0 | `uprobe-upl genome` |
+|---|---|---|
+| Which registry is written | `-g`, default `./genomes.yaml` | `-g`, else `$UPL_GENOMES`, else `./genomes.yaml` when it exists, else the user's registry (created) |
+| `--build-index` | builds every index of `align_index` (`uprobe build-index --all`) | runs `uprobe-upl reference build NAME` on the new entry: its default set, or `--index LIST` (`--index native` builds only the in-process index; `--index` implies `--build-index`), with `--backend` |
+| `add` | `--transcriptome F --records T`: a transcriptome FASTA and a transcript table become a synthetic GTF | registers a genome FASTA and GTF; the transcriptome form is refused (exit 2) with a pointer to `uprobe genome add` |
+| Replacing an entry | rewrites the whole file (`yaml.safe_dump`), losing comments | replaces the entry's lines only; nested mappings of the old entry other than `source` are not kept |
+| Close spellings of an unknown species | `difflib` ratio 0.6, plus an Ensembl REST hint about another division | edit-distance similarity 0.6; no REST hint |
+| `latest` with `--mirror` | `VERSION` of the mirror, else Ensembl REST | `VERSION` of the mirror only |
+| Disk-space warning before a download | yes | no |
+| Sources | Ensembl and Ensembl Genomes (no Bacteria, no UCSC) | the same |
+| HTTP | `urllib` | `ureq` with rustls (no OpenSSL); 3 attempts per request, 60 s connect and response timeouts |
 
 ## 5. Compatibility decisions
 

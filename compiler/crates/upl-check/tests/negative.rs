@@ -373,6 +373,38 @@ const CASES: &[Case] = &[
     c("W0014", &[("with amp B2", "with amp B1")], "B2"),
     c("W0015", &[("genes <= 1", "genes >= 0")], "genes >= 0"),
     c("W0015", &[("0.4 .. 0.6", "0.4 .. 60")], "60"),
+    // An inline reference names its files; its arguments are named paths, `fasta` required.
+    c(
+        "W0016",
+        &[("reference hg38\n", "reference hg38(fasta: \"hg38.fa\", gtf: \"hg38.gtf\")\n")],
+        "reference hg38(fasta: \"hg38.fa\", gtf: \"hg38.gtf\")",
+    ),
+    f(
+        "E0302",
+        &[("reference hg38\n", "reference hg38(fasta: \"a.fa\", gff: \"a.gtf\")\n")],
+        "gff",
+        "gtf",
+    ),
+    c(
+        "E0201",
+        &[("reference hg38\n", "reference hg38(gtf: \"a.gtf\")\n")],
+        "(gtf: \"a.gtf\")",
+    ),
+    c(
+        "E0200",
+        &[("reference hg38\n", "reference hg38(fasta: 3)\n")],
+        "3",
+    ),
+    c(
+        "E0102",
+        &[("reference hg38\n", "reference hg38(fasta: \"a.fa\", fasta: \"b.fa\")\n")],
+        "fasta",
+    ),
+    c(
+        "E0202",
+        &[("reference hg38\n", "reference hg38(\"a.fa\")\n")],
+        "\"a.fa\"",
+    ),
 ];
 
 fn apply(edits: Edits) -> String {

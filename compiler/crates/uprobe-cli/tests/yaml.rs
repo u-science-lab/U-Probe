@@ -31,8 +31,16 @@ struct Ran {
     stderr: String,
 }
 
+/// Runs in `dir`, with `HOME` and `XDG_CONFIG_HOME` inside it: no user registry is read.
 fn run_in(dir: &Path, args: &[&str]) -> Ran {
-    let out = bin().current_dir(dir).args(args).output().unwrap();
+    let out = bin()
+        .current_dir(dir)
+        .args(args)
+        .env("HOME", dir.join("home"))
+        .env("XDG_CONFIG_HOME", dir.join("xdg"))
+        .env_remove("UPL_GENOMES")
+        .output()
+        .unwrap();
     Ran {
         code: out.status.code().unwrap_or(-1),
         stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
@@ -124,7 +132,10 @@ fn yaml_mistakes_are_reported_at_yaml_positions() {
             .stderr
             .lines()
             .filter(|l| !l.starts_with("bound reference") && !l.starts_with("wrote "))
-            .map(|l| l.replace(refs().to_str().unwrap(), "<refs>"))
+            .map(|l| {
+                l.replace(refs().to_str().unwrap(), "<refs>")
+                    .replace(dir.to_str().unwrap(), "<dir>")
+            })
             .collect::<Vec<_>>()
             .join("\n");
         let shown = format!(

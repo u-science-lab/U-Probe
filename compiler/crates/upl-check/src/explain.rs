@@ -258,7 +258,12 @@ pub fn after_binding(p: &Protocol) -> Vec<Fact> {
         "reference_available",
         reference,
         format!(
-            "reference `{reference}` is in the registry and has {}",
+            "reference `{reference}` {} and has {}",
+            if p.reference.as_ref().is_some_and(|r| r.files.is_some()) {
+                "has the files the protocol names"
+            } else {
+                "is in the registry"
+            },
             needs.join(", ")
         ),
     );
@@ -387,7 +392,13 @@ fn to_json_base(p: &Protocol) -> Json {
     json!({
         "explain_version": SCHEMA_VERSION,
         "protocol": { "name": p.name, "description": p.description },
-        "reference": p.reference.as_ref().map(|r| json!({ "name": r.name, "from": r.from })),
+        "reference": p.reference.as_ref().map(|r| {
+            let mut out = json!({ "name": r.name, "from": r.from });
+            if let Some(files) = &r.files {
+                out["files"] = files.json();
+            }
+            out
+        }),
         "plugins": p.plugins.iter().map(|plugin| json!({
             "name": plugin.name,
             "functions": plugin.functions.iter().map(|f| json!({
@@ -454,7 +465,8 @@ fn args_text(call: &hir::Call, out: &mut String) {
 pub fn to_text(p: &Protocol) -> String {
     let mut out = format!("protocol {}\n", p.name);
     if let Some(r) = &p.reference {
-        out.push_str(&format!("reference {}\n", hir::name_text(&r.name)));
+        let files = r.files.as_ref().map_or(String::new(), |f| f.args_text());
+        out.push_str(&format!("reference {}{files}\n", hir::name_text(&r.name)));
     }
     for plugin in &p.plugins {
         out.push_str(&format!(

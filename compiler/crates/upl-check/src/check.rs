@@ -1757,6 +1757,99 @@ pub fn check_dialect(file: &ast::File, python: bool) -> Checked {
 }
 
 impl<'a> Checker<'a> {
+    /// An inline reference, `reference NAME(fasta: "...", gtf: "...", index_dir: "...")`:
+    /// named string arguments, `fasta` required (`upl.md` 5). Warns `W0016`: a protocol that
+    /// names its files does not run on another machine.
+    fn reference_files(
+        &mut self,
+        decl: Span,
+        name: &str,
+        args: &ast::Args,
+    ) -> Option<hir::ReferenceFiles> {
+        const KEYS: [&str; 3] = ["fasta", "gtf", "index_dir"];
+        let mut files = hir::ReferenceFiles::default();
+        let mut seen: Vec<&str> = Vec::new();
+        let mut ok = true;
+        for arg in &args.args {
+            let Some(key) = &arg.name else {
+                self.error(
+                    codes::TOO_MANY_POSITIONAL,
+                    arg.span,
+                    "the files of an inline reference are named: `fasta: \"genome.fa\"`, \
+                     `gtf: \"genes.gtf\"`, `index_dir: \"DIR\"`",
+                );
+                ok = false;
+                continue;
+            };
+            let key_name = key.name.as_str();
+            if !KEYS.contains(&key_name) {
+                self.unknown(
+                    codes::UNKNOWN_ARGUMENT,
+                    key.span,
+                    "argument of an inline reference",
+                    key_name,
+                    &KEYS,
+                    false,
+                );
+                ok = false;
+                continue;
+            }
+            let key_name = KEYS.into_iter().find(|k| *k == key_name).unwrap_or("fasta");
+            if seen.contains(&key_name) {
+                self.error(
+                    codes::DUPLICATE_ARGUMENT,
+                    key.span,
+                    format!("argument `{key_name}` given twice"),
+                );
+                ok = false;
+                continue;
+            }
+            seen.push(key_name);
+            let text = match &arg.value.kind {
+                ast::ValueKind::Expr(ast::Expr {
+                    kind: ast::ExprKind::Str(s),
+                    ..
+                }) if !s.is_empty() => s.clone(),
+                _ => {
+                    self.error(
+                        codes::TYPE_MISMATCH,
+                        arg.value.span,
+                        format!("`{key_name}` of an inline reference is a path, in quotes"),
+                    );
+                    ok = false;
+                    continue;
+                }
+            };
+            match key_name {
+                "fasta" => files.fasta = text,
+                "gtf" => files.gtf = Some(text),
+                _ => files.index_dir = Some(text),
+            }
+        }
+        if !seen.contains(&"fasta") {
+            self.error(
+                codes::MISSING_ARGUMENT,
+                args.span,
+                "an inline reference needs `fasta:`, the genome FASTA (and `gtf:` for gene \
+                 targets)",
+            );
+            ok = false;
+        }
+        if !ok {
+            return None;
+        }
+        self.diags.push(Diagnostic::warning(
+            codes::INLINE_REFERENCE,
+            decl,
+            format!(
+                "reference `{name}` names its files in the protocol, which then runs only where \
+                 those files are; for a protocol meant to be shared, register them (`uprobe-upl \
+                 genome add {name} --fasta ...`) and write `reference {name}`"
+            ),
+        ));
+        Some(files)
+    }
+
     /// Check 31: a protocol without `reference` may not read the reference. `reference` is
     /// optional exactly when every target is a `sequence`, the source is `literal()`, and no
     /// measurement, select step or external function needs the reference (the last is `E0713`).
@@ -2072,6 +2165,10 @@ impl<'a> Checker<'a> {
                 span,
                 name: r.name.text().to_string(),
                 from: froms(&r.from),
+                files: r
+                    .args
+                    .as_ref()
+                    .and_then(|args| self.reference_files(span, r.name.text(), args)),
             }),
             _ => None,
         };

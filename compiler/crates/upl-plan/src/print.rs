@@ -268,9 +268,14 @@ impl Plan {
         };
         let _ = writeln!(
             out,
-            "plan {}: reference {}, {} target(s), {passes}",
+            "plan {}: reference {}{}, {} target(s), {passes}",
             self.protocol,
             self.reference.as_deref().unwrap_or("none"),
+            if self.reference_files.is_some() {
+                " (inline)"
+            } else {
+                ""
+            },
             self.targets.len()
         );
         if !self.params.is_empty() {

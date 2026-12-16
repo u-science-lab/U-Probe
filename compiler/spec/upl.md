@@ -79,7 +79,7 @@ Default    = IDENT | [ "-" ] ( INT | FLOAT | QUANTITY ) .
 Flag       = "heavy" | "reference" | "per_target" .
 UNIT       = "nt" | "C" | "M" | "mM" | "uM" | "nM" | "kcal/mol" .
 
-Reference  = "reference" Name [ From ] .
+Reference  = "reference" Name [ Args ] [ From ] .     (* Args: an inline reference *)
 Targets    = "targets" "{" Target { Target } "}" .
 Target     = ( "gene" Name | "region" STRING | "sequence" Name "=" STRING )
              { "with" IDENT Name } [ From ] .
@@ -213,7 +213,18 @@ table amplifier(init1: seq, spacer1: seq, readouts: seq[4]) {
 
 - `protocol NAME [description]`: the name prefixes the output files.
 - `reference`: a key of the reference registry (0.7.0 `genomes.yaml`). The registry is not part
-  of the language. The declaration is **optional exactly when nothing reads a reference**: every
+  of the language; which file it is is decided by the command line (`--genomes FILE`, else
+  `$UPL_GENOMES`, else `./genomes.yaml`, else the user's `~/.config/uprobe/genomes.yaml`;
+  `yaml.md` 4). For one-off use the reference can name its files instead, an **inline
+  reference**: `reference mm39(fasta: "mm39.fa", gtf: "mm39.gtf", index_dir: "idx")`. The
+  arguments are named strings: `fasta` (required), `gtf` (needed by `gene` targets and
+  transcriptome searches), `index_dir` (where the indexes are; default next to the FASTA, as
+  for a registry entry). Relative paths are relative to the directory of the protocol file.
+  `NAME` names the reference in the output (lock file, `summary.json`, messages). The checker
+  warns `W0016`: a protocol that names files runs only where they are; register them
+  (`uprobe-upl genome add`) for a protocol meant to be shared. An inline reference reads no
+  registry; its lock file has `reference.registry: null`. YAML has no counterpart (`genome:`
+  is always a registry key), so `migrate` never writes one. The declaration is **optional exactly when nothing reads a reference**: every
   target is a `sequence`, the source is `literal()`, and no built-in measurement or step that
   needs the reference (`mapped_genes`, `mapped_sites`, `kmer_count`, `avoid_clusters`,
   `isoform_coverage`) and no external function with the flag `reference` is used. Otherwise a
@@ -643,7 +654,8 @@ on a sense sequence (`site`, a site part or a slice of one); a `sodium` outside 
 
 ### Known only after binding to a reference
 
-Binding runs after planning and before any window is cut (`uprobe-upl run --genomes FILE`).
+Binding runs after planning and before any window is cut (`uprobe-upl run`, with the registry
+of `--genomes FILE` or the lookup of `yaml.md` 4, or the files of an inline reference).
 Diagnostics `E0600`-`E0606` carry the span of the `reference` declaration or of the target in
 the UPL source; an unknown gene gets the closest names of the annotation. Invalid targets
 (unknown gene, region outside its sequence, gene on a sequence the FASTA lacks) stop the run

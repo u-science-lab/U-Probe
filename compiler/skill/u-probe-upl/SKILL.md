@@ -25,6 +25,8 @@ uprobe-upl reference hg38 -g genomes.yaml          # the reference: sequences, g
 
 - The reference registry is a `genomes.yaml` (`NAME: {fasta: PATH, gtf: PATH, index_dir: DIR}`);
   `reference NAME` in the protocol is a key of it (`references/upl/workflow.md`, section 1).
+  Without `-g` it is `$UPL_GENOMES`, else `./genomes.yaml`, else `~/.config/uprobe/genomes.yaml`
+  (the run prints which). `uprobe-upl genome fetch | add | list` download and register genomes.
 - Searches need an index. Build the ones the protocol uses once, after step 4:
   `uprobe-upl reference build NAME -g genomes.yaml --protocol protocol.upl -t 16`. A run stops with
   `E0751` (it prints the build command) when one is missing, unless `--build-missing` is given.
@@ -79,9 +81,13 @@ uprobe-upl reference build NAME -g genomes.yaml --protocol protocol.upl -t 16   
 uprobe-upl reference build NAME -g genomes.yaml --protocol protocol.upl --backend native -t 16
 ```
 
-- Write the registry entry by hand, or with `uprobe genome fetch` when the Python package is
-  installed (same file; pin `--release`). MANE Select tags exist for human only; Ensembl canonical
-  for every species (`references/upl/workflow.md`, section 1).
+- Write the registry entry by hand, with `uprobe-upl genome fetch -s SPECIES -r RELEASE` (Ensembl;
+  pin `--release`; `--index native` also builds the native index) or `uprobe-upl genome add NAME
+  --fasta F --gtf G` (files on disk). `uprobe-upl genome list` shows the entries and their indexes.
+  MANE Select tags exist for human only; Ensembl canonical for every species
+  (`references/upl/workflow.md`, section 1).
+- One-off run on files without a registry: `reference NAME(fasta: "g.fa", gtf: "g.gtf")` (paths
+  relative to the protocol; warning `W0016`). Use a registry name for a protocol meant to be shared.
 - RNA probes of ~30 nt or less need the exhaustive search: the Bowtie 1 transcriptome index
   (`--index bowtie`) or the native one. The slow Bowtie 2 genome index is built only for
   `mapped_sites` (DNA FISH); a locus counts only its own k-mers (`kmer_count(..., scope: locus)`,

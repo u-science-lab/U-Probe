@@ -48,6 +48,15 @@ const WORDS: &[(&str, &str)] = &[
 /// translation changed written as the YAML has them.
 pub fn yaml_words(message: &str, columns: &PyColumns) -> String {
     let mut out = message.to_string();
+    // An inline reference has no YAML counterpart: its hint goes.
+    if let Some(at) = out.find(upl_exec::bind::INLINE_HINT) {
+        let rest = &out[at + upl_exec::bind::INLINE_HINT.len()..];
+        let end = rest
+            .strip_prefix('`')
+            .and_then(|r| r.find('`'))
+            .map_or(rest.len(), |i| i + 2);
+        out.replace_range(at..at + upl_exec::bind::INLINE_HINT.len() + end, "");
+    }
     for (from, to) in WORDS {
         out = out.replace(from, to);
     }

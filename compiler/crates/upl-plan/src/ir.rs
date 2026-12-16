@@ -1122,12 +1122,25 @@ pub struct Batch {
     pub sequences: Vec<ColumnId>,
 }
 
+/// The files of an inline reference, as written in the protocol (relative paths are relative
+/// to the protocol file).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ReferenceFiles {
+    pub fasta: String,
+    pub gtf: Option<String>,
+    pub index_dir: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Plan {
     pub protocol: String,
     pub description: Option<String>,
     /// `None`: literal targets only, nothing reads a reference.
     pub reference: Option<String>,
+    /// The files of an inline reference (`reference NAME(fasta: ..., gtf: ...)`), as written;
+    /// `None` for a key of the registry.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reference_files: Option<ReferenceFiles>,
     /// The names of the passes applied, in the order they ran; empty for an unoptimised plan.
     pub passes: Vec<String>,
     /// The per-target parameter table: one column per entry of `params`, one row per target.

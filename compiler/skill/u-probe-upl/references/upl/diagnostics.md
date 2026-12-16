@@ -76,6 +76,7 @@ that is silently wrong. Fix the first error of a declaration first; later ones m
 | `W0013` | two or more targets bind one table row that gives a sequence to an emitted oligo | one row per target (barcodes); or `table t(...) shared { ... }` when meant (common amplifier) |
 | `W0014` | table row that no target binds | bind it (`with TABLE ROW`) or delete it |
 | `W0015` | requirement every value satisfies (`genes >= 0`, `gc <= 60`), or one bound of `in` outside the range | delete it; a percentage is `60 %` or `0.60` |
+| `W0016` | inline reference `reference NAME(fasta: ..., gtf: ...)`: runs only where those files are | fine for a one-off run; for a shared protocol `uprobe-upl genome add NAME --fasta ... --gtf ...` and `reference NAME` |
 | `W0101` | (plan) requirement that always holds | harmless; often a length requirement on a fixed length |
 | `W0102` | (plan) requirement no candidate can pass | the design will be empty: fix the bound |
 
@@ -89,7 +90,7 @@ declaration (an output file that cannot be written, the plugin cache).
 
 | Code | Meaning | Fix |
 | --- | --- | --- |
-| `E0600`, `E0601` | no registry, or the reference is not in it | `-g genomes.yaml`; the message lists the names it has |
+| `E0600`, `E0601` | no registry found (the message lists the places searched), or the reference is not in it | `-g genomes.yaml`, `UPL_GENOMES`, or `uprobe-upl genome fetch`/`add`; the `E0601` message lists the names it has |
 | `E0602` | FASTA or GTF missing or unreadable (plain gzip FASTA; bgzip without `.fai` and `.gzi`) | decompress, or `samtools faidx` |
 | `E0603` | gene not in the annotation | targets are GTF `gene_name`s, case-sensitive; the message suggests names; `--continue-invalid` skips |
 | `E0604` | region outside its sequence, or a sequence name the FASTA lacks (`chr1` vs `1`) | correct it; regions are never clipped |

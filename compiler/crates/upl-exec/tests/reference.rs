@@ -926,7 +926,7 @@ fn the_reference_is_resolved_before_any_work() {
         &registry,
         format!(
             "synth:\n  fasta: {0}/synth.fa\n  gtf: {0}/synth.gtf\n  align_index: [bowtie]\n  \
-             jellyfish: true\n  source: ensembl\n",
+             jellyfish: true\n  source: ensembl\n  colour: blue\n",
             refs.display()
         ),
     )
@@ -939,7 +939,13 @@ fn the_reference_is_resolved_before_any_work() {
         .map(|d| d.message.as_str())
         .collect();
     assert_eq!(notes.len(), 1);
-    assert!(notes[0].contains("`source`") && notes[0].contains("`index_dir`"));
+    assert!(notes[0].contains("`colour`") && notes[0].contains("`index_dir`"));
+    // `source` (a record of `genome fetch`) is understood.
+    assert!(
+        notes[0].contains("key(s) `colour` are not read"),
+        "{}",
+        notes[0]
+    );
     assert!(!notes[0].contains("`align_index`, ") && !notes[0].contains("used yet"));
     let _ = std::fs::remove_dir_all(&dir);
 }

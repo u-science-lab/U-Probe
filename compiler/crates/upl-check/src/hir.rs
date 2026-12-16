@@ -535,6 +535,36 @@ pub struct Reference {
     pub span: Span,
     pub name: String,
     pub from: Vec<String>,
+    /// The files of an inline reference (`reference NAME(fasta: ..., gtf: ...)`); `None` for a
+    /// key of the registry.
+    pub files: Option<ReferenceFiles>,
+}
+
+/// The files of an inline reference, as written (relative paths are relative to the
+/// protocol file; binding resolves them).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ReferenceFiles {
+    pub fasta: String,
+    pub gtf: Option<String>,
+    pub index_dir: Option<String>,
+}
+
+impl ReferenceFiles {
+    /// `(fasta: "...", gtf: "...", index_dir: "...")` in canonical form.
+    pub fn args_text(&self) -> String {
+        let mut parts = vec![format!("fasta: {}", quote(&self.fasta))];
+        if let Some(gtf) = &self.gtf {
+            parts.push(format!("gtf: {}", quote(gtf)));
+        }
+        if let Some(dir) = &self.index_dir {
+            parts.push(format!("index_dir: {}", quote(dir)));
+        }
+        format!("({})", parts.join(", "))
+    }
+
+    pub fn json(&self) -> serde_json::Value {
+        serde_json::json!({"fasta": self.fasta, "gtf": self.gtf, "index_dir": self.index_dir})
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

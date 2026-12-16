@@ -173,6 +173,54 @@ fn registry_reads_the_0_7_0_format() {
 }
 
 #[test]
+fn registry_entries_are_written_and_read_back() {
+    use upl_ref::registry::{entry_text, upsert, yaml_scalar, Value};
+    assert_eq!(yaml_scalar("/data/hg38.fa"), "/data/hg38.fa");
+    assert_eq!(
+        yaml_scalar("Human GRCh38 (release 116, toplevel)"),
+        "Human GRCh38 (release 116, toplevel)"
+    );
+    assert_eq!(yaml_scalar("a: b"), "'a: b'");
+    assert_eq!(yaml_scalar("it's"), "'it''s'");
+    assert_eq!(yaml_scalar("true"), "'true'");
+    assert_eq!(yaml_scalar("9606"), "'9606'");
+    let keys = vec![
+        ("description".to_string(), Value::Str("x: it's".into())),
+        ("fasta".into(), Value::Str("/g/a.fa".into())),
+        ("align_index".into(), Value::List(vec!["bowtie2".into()])),
+        ("jellyfish".into(), Value::Bool(false)),
+        (
+            "source".into(),
+            Value::Map(vec![("release".into(), Value::Int(116))]),
+        ),
+    ];
+    let entry = entry_text("hg38", &keys);
+    assert_eq!(
+        entry,
+        "hg38:\n  description: 'x: it''s'\n  fasta: /g/a.fa\n  align_index:\n    - bowtie2\n  \
+         jellyfish: false\n  source:\n    release: 116\n"
+    );
+    let text = "# top\nmm39:\n  fasta: m.fa\n\n# hg38 below\nhg38:\n  fasta: old.fa\n  gtf: old.gtf\n# trailing\n\nzz: {fasta: z.fa}\n";
+    let updated = upsert(text, "hg38", &entry);
+    assert_eq!(
+        updated,
+        format!("# top\nmm39:\n  fasta: m.fa\n\n# hg38 below\n{entry}# trailing\n\nzz: {{fasta: z.fa}}\n")
+    );
+    assert_eq!(
+        upsert("a:\n  fasta: a.fa", "b", "b:\n  fasta: b.fa\n"),
+        "a:\n  fasta: a.fa\n\nb:\n  fasta: b.fa\n"
+    );
+    assert_eq!(upsert("", "b", "b: {}\n"), "b: {}\n");
+    let registry = Registry::parse(&updated, std::path::Path::new("/r/genomes.yaml")).unwrap();
+    let hg38 = registry.resolve("hg38").unwrap();
+    assert_eq!(hg38.value("description"), Some("x: it's"));
+    assert_eq!(hg38.value("align_index"), Some("[bowtie2]"));
+    assert_eq!(hg38.value("jellyfish"), Some("false"));
+    assert_eq!(hg38.value("source.release"), Some("116"));
+    assert_eq!(registry.names(), ["mm39", "hg38", "zz"]);
+}
+
+#[test]
 fn masks_are_bed_or_soft_masked_loci() {
     let d = dir("mask");
     let bed = d.join("m.bed");
