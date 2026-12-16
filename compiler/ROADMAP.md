@@ -22,7 +22,11 @@ manuscript. Decisions are dated; times are Pacific.
 - Exhaustive local alignment replacing Bowtie 2 `--very-sensitive-local` (decision
   2026-12-16: exhaustive, not an imitation of Bowtie 2's heuristics; finds every alignment
   over the score threshold).
-- Exhaustive replacement for the blastn-short search of `cross_hybridization` (same decision).
+- Exhaustive replacement for the blastn-short search of `cross_hybridization`. It finds every
+  conflict blastn finds but about 12 times as many in total under the 80 % / 10 filter, which
+  was calibrated to BLAST's seeded search. Decision 2026-12-16: the step keeps running on
+  blastn by default under every back end; the exhaustive search is opt-in until the
+  thermodynamic `dimer_limit` (section 3) replaces the identity filter.
 - Reference configuration: registry lookup `-g`, `UPL_GENOMES`, `./genomes.yaml`,
   `~/.config/uprobe/genomes.yaml`; `uprobe-upl genome fetch|add|list`; inline
   `reference custom(fasta:, gtf:)` with a warning.
@@ -70,6 +74,13 @@ that refer to the code (`code.readout(k)`). Static checks: code distance, channe
 system pairing, orthogonality of auxiliary sequences, spot density per round. Outputs:
 MERlin and starfish codebooks, per-round readout lists. Absorbs `generate-barcodes` of
 U-Probe 0.7.0.
+
+Decisions 2026-12-16: code words balanced by expression when a sample is given, else in
+declaration order (seeded random in templates that reproduce a paper); unused words are
+blanks; assignment ignores final probe counts in v1 (under-probed genes are flagged); the
+standard library ships HCR B1–B5, SABER primers and MERFISH readouts with citations, not
+B6–B20, and prints a patent notice for HCR and SABER; no dye spectra in v1. The
+`experiment { target; hybridize … at; wash at; image }` block is shared with section 3.
 
 ## 6. Outputs for the lab
 
