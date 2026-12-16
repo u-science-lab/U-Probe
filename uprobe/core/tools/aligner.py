@@ -1,4 +1,6 @@
+from functools import lru_cache
 from pathlib import Path
+import re
 import shlex
 import subprocess as subp
 
@@ -60,6 +62,30 @@ def build_mmseqs_index(fa_path, output_path):
     subp.check_call(cmd, shell=True)
     return output_path
 
+@lru_cache(maxsize=None)
+def jellyfish_version():
+    """The (major, minor) of the `jellyfish` on PATH, or None when it cannot be read."""
+    try:
+        out = subp.run(['jellyfish', '--version'], capture_output=True, text=True, check=False).stdout
+    except OSError:
+        return None
+    m = re.search(r'(\d+)\.(\d+)', out)
+    return (int(m.group(1)), int(m.group(2))) if m else None
+
+
+def jellyfish_counter_args(version=None):
+    """Extra `jellyfish count` options for this version.
+
+    Jellyfish before 2.3 can under-count k-mers whose count overflows the default 7-bit
+    counter: on a test genome, 2.2.10 reported 99 for a 2-mer that occurs 227 times, and
+    the right value with ``-c 16`` (U-Probe compiler, ``spec/native-index.md``, section 8).
+    2.3 and later count correctly with the default. The wider counter costs memory, so it
+    is used only where needed.
+    """
+    version = jellyfish_version() if version is None else version
+    return ['-c', '16'] if version is not None and version < (2, 3) else []
+
+
 def build_jf_index(fasta, k, out_jf, threads=10, size='64G', canonical=True, only_kmers_in=None):
     """
     Args:
@@ -82,7 +108,7 @@ def build_jf_index(fasta, k, out_jf, threads=10, size='64G', canonical=True, onl
         '-m', str(k),
         '-s', size,
         '-t', str(threads),
-    ] + (['-C'] if canonical else []) + (['--if', shlex.quote(str(only_kmers_in))] if only_kmers_in else []) + [
+    ] + jellyfish_counter_args() + (['-C'] if canonical else []) + (['--if', shlex.quote(str(only_kmers_in))] if only_kmers_in else []) + [
         '-o', shlex.quote(str(out_jf)),
         shlex.quote(str(fasta))
     ]
