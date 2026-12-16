@@ -18,7 +18,7 @@ do not give, the value is listed in section 4 with what was observed.
 ## 1. Switching back ends
 
 ```
-uprobe-upl run ... --backend external|native|auto        # default: external
+uprobe-upl run ... --backend external|native|auto        # default: native
 ```
 
 | `fold(s, at:)` | `external` | `native` | `auto` |
