@@ -21,12 +21,13 @@ compiler is needed to build; nothing is needed at run time.
 ## 1. Switching back ends
 
 ```
-uprobe-upl run ... --backend external|native|auto        # default: external
+uprobe-upl run ... --backend external|native|auto        # default: native
 uprobe-upl reference build NAME -g genomes.yaml --index native[:transcriptome|genome]
 uprobe-upl reference build NAME -g genomes.yaml --backend native [--protocol P]
 ```
 
-`external` is the default: without the option nothing changes. The choice is made per
+`native` is the default (it was `external` until 2026-12-16); `--backend external` gives the
+behaviour of `uprobe run`. The choice is made per
 search (table in `align.md` 5): `native` uses the FM-index for the Bowtie 1 search and the
 scan for k-mer counts; `auto` takes the native index when it exists, else the Bowtie index
 when it exists and `bowtie` is installed, else the native index when the run may build it,

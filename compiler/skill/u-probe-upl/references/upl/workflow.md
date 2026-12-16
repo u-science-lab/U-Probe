@@ -73,8 +73,8 @@ uprobe-upl reference build hg38 -g genomes.yaml --protocol protocol.upl --backen
 - The transcriptome is `transcript.fa` (every GTF transcript, spliced, records
   `<gene_id>_<transcript_id>`), extracted next to the FASTA (or in `index_dir`) once; it is also
   what `check_probes.py --transcripts` reads.
-- `--backend external` (default) runs Bowtie 1 and Jellyfish; `native` answers the same searches in
-  the program (same hits and counts, same table); `auto` uses whichever index is ready. Bowtie 2
+- `--backend native` (default) answers the Bowtie 1 searches and k-mer counts in the program;
+  `external` runs Bowtie 1 and Jellyfish (same hits and counts, same table); `auto` uses whichever index is ready. Bowtie 2
   searches always run on bowtie2. Use the same `--backend` on `reference build` and `run`.
 - Sizes to expect (measured with Bowtie): Bowtie 1 transcriptome index of human Ensembl 113 about
   5 min and 650 MB; a Bowtie 2 *genome* index of a mammalian genome much longer (mouse GRCm39:

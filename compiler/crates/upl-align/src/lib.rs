@@ -35,10 +35,10 @@ use std::fmt;
 /// alignment (`mapped_genes(method: local)`, `mapped_sites`) is external whatever is asked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Backend {
-    /// The external programs, as U-Probe 0.7.0 (the default).
-    #[default]
+    /// The external programs, as U-Probe 0.7.0.
     External,
-    /// The in-process back ends.
+    /// The in-process back ends (the default).
+    #[default]
     Native,
     /// Per search, whichever is ready: the native index when it exists, else the external
     /// index when it exists and its program is installed, else the native one (built when

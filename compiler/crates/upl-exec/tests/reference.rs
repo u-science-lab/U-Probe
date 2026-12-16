@@ -759,6 +759,20 @@ fn bound_run(
     genomes: Option<&Path>,
     continue_invalid: bool,
 ) -> Result<upl_exec::Outcome, Vec<upl_syntax::Diagnostic>> {
+    bound_run_on(
+        src,
+        genomes,
+        continue_invalid,
+        upl_align::Backend::default(),
+    )
+}
+
+fn bound_run_on(
+    src: &str,
+    genomes: Option<&Path>,
+    continue_invalid: bool,
+    backend: upl_align::Backend,
+) -> Result<upl_exec::Outcome, Vec<upl_syntax::Diagnostic>> {
     let analysis = upl_check::analyze(src);
     let protocol = analysis
         .protocol
@@ -775,6 +789,7 @@ fn bound_run(
             base_dir: Some(&base),
             gtf_cache: upl_ref::CacheMode::Off,
             target_spans: &spans,
+            backend,
             ..upl_exec::Options::default()
         },
     )
@@ -931,20 +946,41 @@ fn the_reference_is_resolved_before_any_work() {
 
 /// Aligner-based measurements are bound to their back end before anything runs: this
 /// registry has no index, so the run stops on the program (not installed) or the index
-/// (not built).
+/// (not built). With the native back end (the default) `kmer_count` needs neither.
 #[test]
 fn aligner_measurements_need_their_back_end() {
     let genomes = root().join("refs/genomes.yaml");
     let base = GENE_PROTOCOL.replace("  gene Gminus\n  region \"chr1:99901-100100\"\n", "");
-    for (measure, code) in [
-        ("mapped_genes(site, method: local, strand: sense)", "E075"),
-        ("mapped_sites(site)", "E075"),
-        ("kmer_count(site)", "E075"),
+    for (measure, backend, fails) in [
+        (
+            "mapped_genes(site, method: local, strand: sense)",
+            upl_align::Backend::External,
+            true,
+        ),
+        (
+            "mapped_genes(site, method: local, strand: sense)",
+            upl_align::Backend::Native,
+            true,
+        ),
+        ("mapped_sites(site)", upl_align::Backend::External, true),
+        ("mapped_sites(site)", upl_align::Backend::Native, true),
+        ("kmer_count(site)", upl_align::Backend::External, true),
+        ("kmer_count(site)", upl_align::Backend::Native, false),
     ] {
+        let code = "E075";
         let src = base
             .replace("measure g = gc(site)", &format!("measure g = {measure}"))
             .replace("require g in 0.1 .. 0.9", "require g <= 5");
-        let diagnostics = bound_run(&src, Some(&genomes), false).unwrap_err();
+        let result = bound_run_on(&src, Some(&genomes), false, backend);
+        if !fails {
+            assert!(
+                result.is_ok(),
+                "{measure} on {backend:?}: {:?}",
+                result.err()
+            );
+            continue;
+        }
+        let diagnostics = result.unwrap_err();
         assert!(
             diagnostics
                 .iter()

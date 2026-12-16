@@ -161,12 +161,12 @@ enum Command {
         #[arg(long, requires = "locked")]
         lock: Option<PathBuf>,
         /// Which implementation answers the searches that have an in-process one
-        /// (`mapped_genes` end to end, `kmer_count`): `external` (Bowtie 1 and Jellyfish, the
-        /// default), `native` (the FM-index and k-mer scan built into this program), or
+        /// (`mapped_genes` end to end, `kmer_count`): `native` (the FM-index and k-mer scan built
+        /// into this program, the default), `external` (Bowtie 1 and Jellyfish), or
         /// `auto` (whichever is ready: the native index when it exists, else the external
         /// one, else the native one is built). The tables are the same; Bowtie 2 searches are
         /// always external
-        #[arg(long, value_parser = ["external", "native", "auto"], default_value = "external")]
+        #[arg(long, value_parser = ["external", "native", "auto"], default_value = "native")]
         backend: String,
     },
     /// Translate a U-Probe 0.7.0 protocol YAML into UPL; the migration report goes to standard
@@ -198,8 +198,8 @@ enum Command {
         cache_dir: Option<PathBuf>,
         /// `build`: the indexes, comma-separated: bowtie, bowtie2 (transcriptome),
         /// bowtie2-genome, jellyfish[:K[:stranded]], native[:transcriptome|genome] (the
-        /// in-process FM-index) [default: bowtie,bowtie2,bowtie2-genome; with `--backend
-        /// native` or `auto`: native,bowtie2,bowtie2-genome]
+        /// in-process FM-index) [default: native,bowtie2,bowtie2-genome; with `--backend
+        /// external`: bowtie,bowtie2,bowtie2-genome]
         #[arg(long, value_delimiter = ',')]
         index: Vec<String>,
         /// `build`: the indexes this protocol's measurements search, instead of --index
@@ -210,7 +210,7 @@ enum Command {
         threads: usize,
         /// `build`: the back end the indexes are for: with `native` or `auto` the in-process
         /// index replaces the Bowtie 1 index, and k-mer counts need none
-        #[arg(long, value_parser = ["external", "native", "auto"], default_value = "external")]
+        #[arg(long, value_parser = ["external", "native", "auto"], default_value = "native")]
         backend: String,
     },
     /// Manage the plugins that implement external measurements and selection steps

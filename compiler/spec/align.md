@@ -109,7 +109,7 @@ prefix of it.
 
 ## 5. In-process back ends
 
-`run --backend native|external|auto` (default `external`: nothing changes unless asked)
+`run --backend native|external|auto` (default `native`; `external` is the behaviour of U-Probe 0.7.0)
 chooses per search:
 
 | Search | `external` | `native` | `auto` |

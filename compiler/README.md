@@ -57,7 +57,7 @@ uprobe-upl run -p protocol.yaml -g genomes.yaml -o results -t 8 --backend native
 transcriptome built into the program, and `kmer_count` by one pass over the genome FASTA:
 no Bowtie 1, no Jellyfish, the same hits and counts, so the same table (every protocol of the
 alignment suite is checked with both back ends). `--backend auto` uses whichever index is
-ready; the default, `external`, is the behaviour of `uprobe run`. Bowtie 2 searches
+ready; `external` is the behaviour of `uprobe run`. `native` is the default. Bowtie 2 searches
 (`aligner: bowtie2`, `mapped_sites`) always run on bowtie2. A missing native index is built
 during the run under the same rules as the others. Details, limits and timings:
 `spec/native-index.md`.
