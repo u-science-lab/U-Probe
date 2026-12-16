@@ -1,6 +1,7 @@
 //! What needs a program without an index, and the probe-set optimisers built on them:
-//! `fold` (RNAfold), `cross_hybridization` (blastn-short of the oligos against each other)
-//! and `isoform_coverage` (exact binding on every annotated transcript), each as U-Probe
+//! `fold` (RNAfold), `cross_hybridization` (blastn-short of the oligos against each other, or
+//! its exhaustive in-process counterpart, `compiler/spec/cross-hybridization.md`) and
+//! `isoform_coverage` (exact binding on every annotated transcript), each as U-Probe
 //! 0.7.0 computes it (`attributes/_attributes.py` `cal_target_fold_score`,
 //! `process/cross_hybridization.py`, `process/isoform_coverage.py`,
 //! `gen/evaluation_transcripts.py`).
@@ -16,9 +17,11 @@ use crate::{RunError, BACKEND_FAILED, MISSING_PROGRAM, RUNTIME, STEP_FAILED};
 use serde_json::{json, Map, Value as Json};
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, HashSet};
 use std::path::Path;
-use upl_align::blast::Blastn;
+use upl_align::blast::{Blastn, Hsp};
 use upl_align::fold::RnaFold;
 use upl_align::tools::Tools;
+use upl_align::xhyb::{Filter, NativeCross};
+use upl_align::Backend;
 use upl_plan::{ColumnId, Measure, Op, Origin, Plan, SeqExpr, Step, Value};
 use upl_syntax::{Diagnostic, Span};
 
@@ -36,9 +39,33 @@ pub struct Programs {
     fold: Option<(RnaFold, String, Vec<String>)>,
     /// MFE by (bits of the temperature, sequence).
     folded: HashMap<(u64, Vec<u8>), f64>,
-    blast: Option<(Blastn, String)>,
+    cross: Option<Cross>,
     /// `summary.json` `optimizer`: one entry per optimiser that ran.
     pub reports: Map<String, Json>,
+}
+
+/// What answers `cross_hybridization`: blastn (`--backend external`), or the exhaustive search
+/// in process (`native`, `auto`: it needs neither a program nor an index).
+enum Cross {
+    Blast(Blastn, String),
+    Native(NativeCross),
+}
+
+impl Cross {
+    /// The opposite-strand HSPs that may pass `filter` (blastn: every HSP; the filter is
+    /// applied after either way).
+    fn hits(&self, queries: &[&[u8]], filter: Filter) -> Result<Vec<Hsp>, RunError> {
+        match self {
+            Cross::Blast(b, _) => b.all_against_all(queries).map_err(failed),
+            Cross::Native(n) => n.all_against_all(queries, filter).map_err(failed),
+        }
+    }
+    fn clock(&self) -> &upl_align::search::Clock {
+        match self {
+            Cross::Blast(b, _) => b.clock(),
+            Cross::Native(n) => n.clock(),
+        }
+    }
 }
 
 /// The built-in select steps of the plan with this name.
@@ -54,6 +81,7 @@ impl Programs {
         plan: &Plan,
         tools_dir: Option<&Path>,
         threads: usize,
+        backend: Backend,
     ) -> Result<Option<Programs>, Vec<Diagnostic>> {
         let folds: Vec<String> = plan
             .measures()
@@ -83,16 +111,18 @@ impl Programs {
                 }
             }
         };
-        let blast = if cross {
+        let cross = if !cross {
+            None
+        } else if backend != Backend::External {
+            Some(Cross::Native(NativeCross::new(threads)))
+        } else {
             match Blastn::new(&tools) {
-                Ok(b) => Some((b, version(upl_align::blast::PROGRAM))),
+                Ok(b) => Some(Cross::Blast(b, version(upl_align::blast::PROGRAM))),
                 Err(e) => {
                     missing(e, plan.spans.step("cross_hybridization"));
                     None
                 }
             }
-        } else {
-            None
         };
         if !errors.is_empty() {
             return Err(errors);
@@ -101,7 +131,7 @@ impl Programs {
             threads: threads.max(1),
             fold,
             folded: HashMap::new(),
-            blast,
+            cross,
             reports: Map::new(),
         }))
     }
@@ -116,13 +146,20 @@ impl Programs {
                 "parameters": "--noPS -T <temperature of the conditions>; RNA parameters, dangles 2",
             }));
         }
-        if let Some((_, version)) = &self.blast {
-            out.push(json!({
+        match &self.cross {
+            Some(Cross::Blast(_, version)) => out.push(json!({
                 "backend": "cross_hybridization", "measures": [],
                 "program": upl_align::blast::PROGRAM, "version": version, "index": null,
                 "index_verified": null,
                 "parameters": "-task blastn-short -word_size 4 -dust no -soft_masking false -evalue 1000000",
-            }));
+            })),
+            Some(Cross::Native(_)) => out.push(json!({
+                "backend": "cross_hybridization", "measures": [],
+                "program": upl_align::xhyb::PROGRAM, "version": upl_align::xhyb::version(),
+                "index": null, "index_verified": null,
+                "parameters": upl_align::xhyb::PARAMETERS,
+            })),
+            None => {}
         }
         out
     }
@@ -133,8 +170,8 @@ impl Programs {
         if let Some((f, ..)) = &self.fold {
             total = (total.0 + f.clock().seconds(), total.1 + f.clock().calls());
         }
-        if let Some((b, _)) = &self.blast {
-            total = (total.0 + b.clock().seconds(), total.1 + b.clock().calls());
+        if let Some(c) = &self.cross {
+            total = (total.0 + c.clock().seconds(), total.1 + c.clock().calls());
         }
         total
     }
@@ -349,13 +386,19 @@ impl Programs {
         let mut edges: BTreeSet<(usize, usize)> = BTreeSet::new();
         let mut allowed: HashSet<[(usize, ColumnId, usize, usize); 2]> = HashSet::new();
         if !texts.is_empty() {
-            let (program, _) = self
-                .blast
-                .as_ref()
-                .ok_or_else(|| RunError::new(BACKEND_FAILED, "blastn is not bound"))?;
+            let program = self.cross.as_ref().ok_or_else(|| {
+                RunError::new(
+                    BACKEND_FAILED,
+                    "no back end is bound for cross_hybridization",
+                )
+            })?;
             let queries: Vec<&[u8]> = texts.iter().map(|t| &t[..]).collect();
             let mut seen: HashSet<[(usize, i64, i64); 2]> = HashSet::new();
-            for h in program.all_against_all(&queries).map_err(failed)? {
+            let filter = Filter {
+                identity,
+                min_length: minimum,
+            };
+            for h in program.hits(&queries, filter)? {
                 if h.identity < identity
                     || h.length < minimum
                     || (h.qend - h.qstart) * (h.send - h.sstart) >= 0

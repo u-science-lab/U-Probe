@@ -15,6 +15,9 @@
 //! to one temporary FASTA, removed after the call; 0.7.0 does the same. The hits are read
 //! from standard output instead of `-out FILE`. BLAST+ is deterministic for a given input;
 //! with `-subject` it runs on one thread.
+//!
+//! This is `--backend external`; with `native` and `auto` the exhaustive in-process search of
+//! [`crate::xhyb`] answers instead (`compiler/spec/cross-hybridization.md`).
 
 use crate::search::{stream, Clock};
 use crate::tools::Tools;

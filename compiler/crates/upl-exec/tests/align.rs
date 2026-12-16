@@ -738,6 +738,12 @@ fn judge(setup: &Setup, name: &str) -> Verdict {
         }
     }
     report.alignment_cells = report.alignment_cells.max(other.alignment_cells);
+    if strict::BACKEND.with(|b| b.get()) != upl_align::Backend::External
+        && upl.contains("cross_hybridization(")
+        && !report.differences.is_empty()
+    {
+        return native_cross_hybridization(&golden, &literal, report);
+    }
     let want = EXPECTED.iter().find(|e| e.0 == name);
     match (report.differences.is_empty(), want) {
         (true, None) if report.documented.is_empty() => Verdict::Exact(report),
@@ -759,14 +765,64 @@ fn judge(setup: &Setup, name: &str) -> Verdict {
     }
 }
 
+/// With `--backend native` or `auto`, `cross_hybridization` runs the exhaustive search
+/// (`spec/cross-hybridization.md`): its conflicts include every conflict of blastn, so the
+/// table may differ from U-Probe's. What must hold: the same units enter the step, at least
+/// the conflicts of blastn are found, and the optimised and unoptimised plans agree.
+fn native_cross_hybridization(golden: &Path, run: &Run, report: Report) -> Verdict {
+    if let Some(d) = report
+        .differences
+        .iter()
+        .find(|d| d.starts_with("optimised and unoptimised plans differ"))
+    {
+        return Verdict::Failed(d.clone());
+    }
+    let summary: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(golden.join("summary.json")).unwrap())
+            .unwrap();
+    let (theirs, ours) = (
+        &summary["optimizer"]["cross_hybridization"],
+        &run.summary["optimizer"]["cross_hybridization"],
+    );
+    let number = |v: &serde_json::Value, key: &str| v[key].as_u64().unwrap_or(0);
+    if theirs["input_units"] != ours["input_units"] {
+        return Verdict::Failed(format!(
+            "native cross_hybridization: input units {} (blastn {})",
+            ours["input_units"], theirs["input_units"]
+        ));
+    }
+    if number(ours, "conflicts_before") < number(theirs, "conflicts_before") {
+        return Verdict::Failed(format!(
+            "native cross_hybridization: {} conflicts, fewer than blastn's {}",
+            ours["conflicts_before"], theirs["conflicts_before"]
+        ));
+    }
+    let text = format!(
+        "native cross_hybridization (spec/cross-hybridization.md 7): {} conflicts (blastn {}), \
+         {} of {} units kept (blastn {}), {} rows (U-Probe {})",
+        ours["conflicts_before"],
+        theirs["conflicts_before"],
+        ours["output_units"],
+        ours["input_units"],
+        theirs["output_units"],
+        run.tsv
+            .as_deref()
+            .map_or(0, |t| t.lines().count().saturating_sub(1)),
+        report.rows
+    );
+    Verdict::Documented(report, text)
+}
+
 #[test]
 fn alignment_protocols_match_u_probe_or_are_explained() {
     alignment_protocols(upl_align::Backend::External);
 }
 
 /// The same suite with `--backend native`: `mapped_genes(method: end_to_end)` on the
-/// in-process FM-index and `kmer_count` by the in-process scan (Bowtie 2 searches stay
-/// external). Every table must equal the golden output exactly as with the programs.
+/// in-process FM-index, `kmer_count` by the in-process scan and `cross_hybridization` by the
+/// exhaustive search (Bowtie 2 searches stay external). Every table must equal the golden
+/// output exactly as with the programs, except where `cross_hybridization` finds conflicts
+/// blastn does not ([`native_cross_hybridization`]).
 #[test]
 fn alignment_protocols_match_u_probe_on_the_native_back_end() {
     alignment_protocols(upl_align::Backend::Native);
@@ -1272,8 +1328,24 @@ fn yaml_mode(backend: upl_align::Backend) {
             continue_invalid: false,
             threads: 2,
         };
-        let ours = strict::uprobe_run(&dir.join("align_corpus").join(format!("{name}.yaml")), &env);
-        let expected = STRICT_EXPECTED.iter().find(|e| e.0 == name).map(|e| e.1);
+        let path = dir.join("align_corpus").join(format!("{name}.yaml"));
+        let ours = strict::uprobe_run(&path, &env);
+        let mut expected = STRICT_EXPECTED.iter().find(|e| e.0 == name).map(|e| e.1);
+        // In process, `cross_hybridization` finds more conflicts than blastn
+        // (`spec/cross-hybridization.md`): a different table is expected, not required.
+        if backend != upl_align::Backend::External
+            && std::fs::read_to_string(&path)
+                .unwrap()
+                .contains("cross_hybridization")
+        {
+            if let Ok(table) = &ours {
+                if let strict::Verdict::Different(_) =
+                    strict::verdict(golden.as_deref(), table.as_deref())
+                {
+                    expected = Some("");
+                }
+            }
+        }
         tally.record(name, golden.as_deref(), ours, expected);
     }
     strict::BACKEND.with(|b| b.set(upl_align::Backend::External));

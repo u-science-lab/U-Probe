@@ -118,11 +118,15 @@ chooses per search:
 | `kmer_count(scope: locus)` | `jellyfish count --if` | one pass over the FASTA in process | in process |
 | `kmer_count` (genome-wide) | the Jellyfish table | one pass over the FASTA in process, no table | the Jellyfish table when it exists and `jellyfish` is installed, else in process |
 | `mapped_genes(method: local)`, `mapped_sites` | Bowtie 2 | Bowtie 2, with the note `W0751` | Bowtie 2 |
+| `cross_hybridization` (optimiser) | blastn (section 7) | the exhaustive search of `cross-hybridization.md`, no note | in process |
 
 The tables, `summary.json` (the `aligner` of the off-target statistics stays the 0.7.0 name
-of the attribute's aligner) and every detail column are the same with either back end; the
+of the attribute's aligner) and every detail column are the same with either back end,
+except after `cross_hybridization`, whose in-process search finds every conflict of blastn
+and more (`cross-hybridization.md` 7); the
 lock file names the one that answered (`lock.md`). The alignment suite runs with both
-(`tests/align.rs`: 148 protocols, all exact with `--backend native` as with the programs).
+(`tests/align.rs`: 148 protocols, all exact with the programs; with `--backend native` 137
+exact and the 11 whose tables `cross_hybridization` changes, `cross-hybridization.md` 7).
 Definition of the hit set and of the counts, the index format, algorithms, limits and the
 evidence of equality: `native-index.md`.
 
@@ -183,6 +187,8 @@ coverage (the larger share of either sequence); it is a conflict between every p
 holding the two sequences except inside one oligo or inside an `allow` pair; units are
 removed by highest degree (or largest target first), ties to the later unit. The report
 (`input_units`, `conflicts_before`, ...) is `summary.json` `optimizer.cross_hybridization`.
+With `--backend native` or `auto` the HSPs come from the in-process search of
+`cross-hybridization.md` instead (no blastn needed); the selection is the same code.
 
 **`isoform_coverage`** needs no program: binding collects every annotated transcript of each
 gene target as spliced RNA (0.7.0 `load_evaluation_transcripts`), and the step counts, per
