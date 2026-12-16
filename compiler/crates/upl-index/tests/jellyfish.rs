@@ -41,6 +41,12 @@ fn jellyfish(
     std::fs::write(&list, &both).unwrap();
     let mut count = Command::new(program);
     count.args(["count", "-m", &k.to_string(), "-s", "100000", "-t", "2"]);
+    if jellyfish_before_2_3(program) {
+        // Jellyfish 2.2.10 with its default 7-bit counters reported 99 for a 2-mer that
+        // occurs 227 times (227 - 128); with 16-bit counters it reports 227, as 2.3.1 does
+        // with the default (spec/native-index.md, section 8).
+        count.args(["-c", "16"]);
+    }
     if canonical {
         count.arg("-C");
     }
@@ -98,7 +104,14 @@ fn counts_equal_jellyfish_on_random_references() {
         };
         let records = common::records(&mut rng, style);
         let fasta = dir.join(format!("ref{case}.fa"));
-        std::fs::write(&fasta, common::fasta(&mut rng, &records)).unwrap();
+        let text = common::fasta(&mut rng, &records);
+        // Jellyfish 2.2.10 ends a window at a carriage return next to a line feed; 2.3.1
+        // ignores it (spec/native-index.md, section 8). Such files are left to 2.3 and later.
+        let skipped_by_old = text.contains(&b'\r') && jellyfish_before_2_3(&program);
+        std::fs::write(&fasta, text).unwrap();
+        if skipped_by_old {
+            continue;
+        }
         let all: Vec<u8> = records
             .iter()
             .flat_map(|(_, s)| s.iter().map(u8::to_ascii_uppercase))
@@ -208,4 +221,16 @@ fn queries_of_any_length() {
     assert_eq!(count(false)[3], None);
     assert!(upl_index::kmer::max_counts(&fasta, 64, true, &queries, 1).is_err());
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Whether the program is a Jellyfish older than 2.3.
+fn jellyfish_before_2_3(program: &Path) -> bool {
+    let out = match Command::new(program).arg("--version").output() {
+        Ok(o) => String::from_utf8_lossy(&o.stdout).into_owned(),
+        Err(_) => return false,
+    };
+    let version = out.split_whitespace().last().unwrap_or("");
+    let mut parts = version.split('.').map(|p| p.parse::<u32>().unwrap_or(0));
+    let (major, minor) = (parts.next().unwrap_or(0), parts.next().unwrap_or(0));
+    major > 0 && (major, minor) < (2, 3)
 }

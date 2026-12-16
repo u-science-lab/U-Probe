@@ -337,3 +337,34 @@ The last line matters: the rules of section 2 were found on Bowtie 1.3.1 and Jel
 | k | 1 to 63 |
 | byte order | little-endian hosts |
 | reference content | `#` or an inner `>` in a sequence line is refused at build |
+
+## 8. Bowtie versions
+
+Equality is defined against Bowtie 1.3.1. One difference with Bowtie 1.2.2 was found on
+Sherlock (job 56015622): for a letter other than `A C G T N` in a *read* (`K`, `R`, ...),
+1.2.2 reports hits as if the letter were a base (read `AANAAAAAAKAAAAAAAAAAA`, `-v 1`:
+17 hits with one mismatch), while 1.3.1 and the native index count it as `N`, a mismatch.
+The property test leaves such letters out of reads when the installed Bowtie is older
+than 1.3. With `--backend external` the result for such reads therefore depends on the
+installed Bowtie; with `--backend native` it does not.
+
+Jellyfish: equality is defined against 2.3.1. With Jellyfish 2.2.10 and the default counter
+width (job 56017965, a 2.6 kb reference, `-m 2`, not canonical): `GG` occurs 227 times
+(counted independently position by position, and by 2.2.10 itself with `-c 16`), and
+2.2.10 reports 99, that is 227 - 128, with one or two threads and with either hash size.
+The fifteen other 2-mers, `CC` with 215 among them, are right. The cause inside Jellyfish
+was not looked for, and whether longer k-mers are affected is not known. U-Probe and the
+external back end call `jellyfish count` with the default width, so on such an
+installation a count of 128 or more may come out too low; the native back end does not
+depend on the installed version. The property test passes `-c 16` to a Jellyfish older
+than 2.3.
+
+A second difference with 2.2.10 (job 56020325, an 8 kb reference with odd bytes, `-m 2`,
+`-c 16`): `TT` is counted 705 times by 2.2.10 (the same with 1, 2 and 4 threads) and 706
+times by 2.3.1 and the scan. Counting position by position gives 705 when every byte other
+than a base ends a window, and 706 when a carriage return next to a line feed is ignored
+as section 5 states; so 2.2.10 appears to end a window at the carriage return of a
+`\r\n` line ending (inferred from the counts, not from its source). On a FASTA file with
+Windows line endings an old Jellyfish would then miss the k-mers that span two lines. The
+property test skips references that contain a carriage return for a Jellyfish older than
+2.3.

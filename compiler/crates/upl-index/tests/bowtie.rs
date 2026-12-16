@@ -207,6 +207,7 @@ fn hits_equal_bowtie_on_random_references() {
     let Some((bowtie_program, build_program)) = programs("upl-index tests/bowtie.rs") else {
         return;
     };
+    let old_bowtie = bowtie_before_1_3(&bowtie_program);
     let references: usize = std::env::var("UPL_INDEX_CASES")
         .ok()
         .and_then(|v| v.parse().ok())
@@ -261,7 +262,18 @@ fn hits_equal_bowtie_on_random_references() {
             );
         }
         let index = Index::open(&native_path).unwrap();
-        let reads = reads(&mut rng, &records, 70);
+        let mut reads = reads(&mut rng, &records, 70);
+        if old_bowtie {
+            // Bowtie before 1.3 reads a letter other than A, C, G, T, N in a read as `A`;
+            // 1.3 and this crate read it as `N`. Those letters are left out for old versions.
+            for read in &mut reads {
+                for b in read.iter_mut() {
+                    if b.is_ascii_alphabetic() && !b"ACGTNacgtn".contains(b) {
+                        *b = b'N';
+                    }
+                }
+            }
+        }
         for mismatches in 0..=3u8 {
             for strands in [Strands::Both, Strands::Forward, Strands::Reverse] {
                 let want = bowtie(&bowtie_program, &prefix, &reads, mismatches, strands, 2)
@@ -394,4 +406,23 @@ fn long_reads_as_bowtie() {
     }
     assert!(hits > 40, "{hits} hits compared");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Whether the program is a Bowtie older than 1.3 (see the note where it is used).
+fn bowtie_before_1_3(program: &std::path::Path) -> bool {
+    let out = match std::process::Command::new(program)
+        .arg("--version")
+        .output()
+    {
+        Ok(o) => String::from_utf8_lossy(&o.stdout).into_owned(),
+        Err(_) => return false,
+    };
+    let version = out
+        .split_whitespace()
+        .skip_while(|w| *w != "version")
+        .nth(1)
+        .unwrap_or("");
+    let mut parts = version.split('.').map(|p| p.parse::<u32>().unwrap_or(0));
+    let (major, minor) = (parts.next().unwrap_or(0), parts.next().unwrap_or(0));
+    (major, minor) < (1, 3) && major > 0
 }
