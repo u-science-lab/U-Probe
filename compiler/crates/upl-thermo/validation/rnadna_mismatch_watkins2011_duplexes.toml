@@ -1,0 +1,1433 @@
+schema = "upl-thermo-validation/1"
+id = "rnadna_mismatch_watkins2011_duplexes"
+kind = "duplex_measurements"
+duplex = "rna/dna"
+conditions = "1 M NaCl, 10 mM Na2HPO4, 0.5 mM Na2EDTA, pH 7.0 (Watkins 2011 Materials and Methods); Tm at 1e-4 M duplex concentration (Table S1 caption)"
+description = "Validation data, not parameters: per-duplex optical melting results for RNA/DNA hybrids with and without one internal rA.dA, rC.dC, rG.dG or rU.dT mismatch (Watkins et al. 2011, Supplementary Table S1: 1/Tm method and curve-fit method), and the predicted vs experimental values of Supplementary Table S2 (Figure 1 of the paper). Duplexes marked from_sugimoto2000 are taken by Watkins from Sugimoto et al. 2000 (Biochemistry 39:11270)."
+notation = "rna = RNA strand 5'->3' as printed (r prefix and * marker removed); dna = DNA strand as printed (d prefix removed), normally 3'->5' aligned column by column under the RNA. mismatch_positions = 0-based columns where rna and dna do not pair, computed from the printed strings; a control with a non-empty list, or a mismatch duplex with more than one position, is printed in another orientation or has a typo (kept as printed; see orientation_note)."
+
+[transcription]
+date = "2026-12-16"
+status = "complete"
+accessed = [ { ref = "Watkins2011", url = "https://academic.oup.com/nar/article/39/5/1894/2409436 (Supplementary Data gkq905_Supplementary_Data.zip, via Stanford library proxy, downloaded with user approval)", form = "ZIP containing Watkins_Resubmission_Supplementary.docx, which is in fact a legacy Word 97-2003 .doc; converted with macOS textutil (no macros run)" } ]
+first_pass = "textutil -convert html; Tables S1 and S2 parsed cell by cell from the HTML table rows (two strands per sequence cell, one value per cell)."
+second_pass = "textutil -convert txt; the plain-text stream parsed independently by sequence anchors; every row and every value string compared with pass 1: S1 68 rows, S2 54 rows, 0 disagreements. Group averages printed under S2 recomputed from the S2 rows (see checks)."
+notes = [
+  "Table S1 caption: thermodynamics of duplex formation of RNA/DNA hybrid duplexes containing internal mismatches; all Tm values calculated using a duplex concentration of 1e-4 M. Tm is printed only for the 1/Tm method.",
+  "Table S2 caption: the predicted versus experimental values plotted in Figure 1 (dG37, dH, Tm at 1e-4 M). Its column header reads 'DNA Duplex' although the duplexes are RNA/DNA. Expt dG37 of S2 is close to but not always equal to either S1 method (e.g. CCACAACAGAG: S1 -8.23 / -8.27, S2 -8.23).",
+  "Three duplexes (GCCACAUCACG, GGACCCUCG, GCCACCUCACG) are listed under 'Non-Two-State Melts' with dashes: no values.",
+  "Values are kept as printed strings' numbers with their errors; no field is derived.",
+]
+
+[[references]]
+id = "Watkins2011"
+citation = "Watkins NE Jr, Kennelly WJ, Tsay MJ, Tuin A, Swenson L, Lee H-R, Morosyuk S, Hicks DA, SantaLucia J Jr (2011). Thermodynamic contributions of single internal rA.dA, rC.dC, rG.dG and rU.dT mismatches in RNA/DNA duplexes. Nucleic Acids Res 39:1894-1902. Supplementary Data."
+doi = "10.1093/nar/gkq905"
+
+[[references]]
+id = "Sugimoto2000"
+citation = "Sugimoto N, Nakano M, Nakano S (2000). Thermodynamics-structure relationship of single mismatches in RNA/DNA duplexes. Biochemistry 39:11270-11281."
+doi = "10.1021/bi000819p"
+
+[[s1]]
+rna = "AGGUAGGU"
+dna = "TCCATCCA"
+group = "control"
+mismatch_positions = []
+tm_method = { dG37 = -8.67, dG37_err = 0.06, dH = -68.6, dH_err = 4.5, dS = -193.1, dS_err = 14.3, Tm_C = 47.2 }
+curve_fit = { dG37 = -8.67, dG37_err = 0.07, dH = -69.4, dH_err = 3.4, dS = -195.8, dS_err = 10.8 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "rAGGUAGGU / dTCCATCCA" }
+
+[[s1]]
+rna = "GCUCAACCCG"
+dna = "CGAGTTGGGC"
+group = "control"
+mismatch_positions = []
+tm_method = { dG37 = -11.16, dG37_err = 0.47, dH = -68.0, dH_err = 8.4, dS = -183.2, dS_err = 25.9, Tm_C = 59.6 }
+curve_fit = { dG37 = -11.61, dG37_err = 0.16, dH = -77.4, dH_err = 2.4, dS = -212.0, dS_err = 7.4 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "rGCUCAACCCG / dCGAGTTGGGC" }
+
+[[s1]]
+rna = "GGCGAUGAUG"
+dna = "CCGCTACTAC"
+group = "control"
+mismatch_positions = []
+tm_method = { dG37 = -12.28, dG37_err = 0.71, dH = -90.42, dH_err = 13.0, dS = -252.0, dS_err = 8.1, Tm_C = 58.0 }
+curve_fit = { dG37 = -12.1, dG37_err = 0.12, dH = -86.8, dH_err = 2.6, dS = -240.7, dS_err = 8.1 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "rGGCGAUGAUG / dCCGCTACTAC" }
+
+[[s1]]
+rna = "CGAGGAUGGC"
+dna = "GCTCCTACCG"
+group = "control"
+mismatch_positions = []
+tm_method = { dG37 = -13.89, dG37_err = 0.55, dH = -83.9, dH_err = 7.9, dS = -225.8, dS_err = 23.6, Tm_C = 66.8 }
+curve_fit = { dG37 = -14.46, dG37_err = 0.24, dH = -92.2, dH_err = 2.6, dS = -250.5, dS_err = 7.6 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "rCGAGGAUGGC / dGCTCCTACCG" }
+
+[[s1]]
+rna = "GUCCUGCUCA"
+dna = "TGAGCAGGAC"
+group = "control"
+mismatch_positions = [0, 1, 2, 4, 5, 7, 8, 9]
+orientation_note = "the DNA strand is printed 5'->3' here (it pairs column by column with the RNA when reversed); kept as printed"
+tm_method = { dG37 = -10.92, dG37_err = 1.31, dH = -77.3, dH_err = 21.7, dS = -213.9, dS_err = 66.8, Tm_C = 55.7 }
+curve_fit = { dG37 = -10.75, dG37_err = 0.22, dH = -73.1, dH_err = 4.0, dS = -200.9, dS_err = 12.2 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "rGUCCUGCUCA / dTGAGCAGGAC" }
+
+[[s1]]
+rna = "CCACACAGAG"
+dna = "CTCTGTGTGG"
+group = "control"
+mismatch_positions = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+orientation_note = "the DNA strand is printed 5'->3' here (it pairs column by column with the RNA when reversed); kept as printed"
+tm_method = { dG37 = -11.65, dG37_err = 0.42, dH = -80.8, dH_err = 8.3, dS = -222.9, dS_err = 25.5, Tm_C = 58.0 }
+curve_fit = { dG37 = -11.81, dG37_err = 0.16, dH = -84.1, dH_err = 3.1, dS = -232.9, dS_err = 9.5 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "rCCACACAGAG / dCTCTGTGTGG" }
+
+[[s1]]
+rna = "CAUGAGCUAC"
+dna = "GTAGCTCATG"
+group = "control"
+mismatch_positions = [3, 4, 5, 6]
+orientation_note = "the DNA strand is printed 5'->3' here (it pairs column by column with the RNA when reversed); kept as printed"
+tm_method = { dG37 = -10.17, dG37_err = 0.11, dH = -63.9, dH_err = 3.0, dS = -173.2, dS_err = 9.3, Tm_C = 55.7 }
+curve_fit = { dG37 = -10.67, dG37_err = 0.12, dH = -78.8, dH_err = 2.2, dS = -219.7, dS_err = 7.0 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "rCAUGAGCUAC / dGTAGCTCATG" }
+
+[[s1]]
+rna = "GAGACACACC"
+dna = "CTCTGTGTGG"
+group = "control"
+mismatch_positions = []
+tm_method = { dG37 = -12.41, dG37_err = 0.85, dH = -88.0, dH_err = 14.5, dS = -243.6, dS_err = 44.1, Tm_C = 59.2 }
+curve_fit = { dG37 = -12.36, dG37_err = 0.14, dH = -86.9, dH_err = 2.1, dS = -240.4, dS_err = 6.3 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "rGAGACACACC / dCTCTGTGTGG" }
+
+[[s1]]
+rna = "GAACUCUGUG"
+dna = "CTTGAGACAC"
+group = "control"
+mismatch_positions = []
+tm_method = { dG37 = -8.42, dG37_err = 0.03, dH = -65.7, dH_err = 2.7, dS = -184.6, dS_err = 8.6, Tm_C = 46.2 }
+curve_fit = { dG37 = -8.44, dG37_err = 0.05, dH = -67.9, dH_err = 1.3, dS = -191.8, dS_err = 4.1 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "rGAACUCUGUG / dCTTGAGACAC" }
+
+[[s1]]
+rna = "GGACGACG"
+dna = "CCTGCTGC"
+group = "control"
+mismatch_positions = []
+tm_method = { dG37 = -10.11, dG37_err = 0.19, dH = -63.9, dH_err = 4.7, dS = -173.3, dS_err = 14.5, Tm_C = 55.4 }
+curve_fit = { dG37 = -10.32, dG37_err = 0.08, dH = -69.6, dH_err = 1.6, dS = -191.0, dS_err = 5.0 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "rGGACGACG / dCCTGCTGC" }
+
+[[s1]]
+rna = "CGCAGUCCAC"
+dna = "GCGTCAGGTG"
+group = "control"
+mismatch_positions = []
+tm_method = { dG37 = -13.72, dG37_err = 0.55, dH = -92.4, dH_err = 8.4, dS = -253.7, dS_err = 25.2, Tm_C = 63.2 }
+curve_fit = { dG37 = -13.77, dG37_err = 0.12, dH = -93.3, dH_err = 1.6, dS = -256.3, dS_err = 4.9 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "rCGCAGUCCAC / dGCGTCAGGTG" }
+
+[[s1]]
+rna = "CCACAACAGAG"
+dna = "GGTGTAGTCTC"
+group = "rA.dA"
+mismatch_positions = [5]
+tm_method = { dG37 = -8.23, dG37_err = 0.02, dH = -74.6, dH_err = 2.3, dS = -214.0, dS_err = 7.4, Tm_C = 44.2 }
+curve_fit = { dG37 = -8.27, dG37_err = 0.07, dH = -84.9, dH_err = 5.3, dS = -247.2, dS_err = 16.8 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "CCACAACAGAG / GGTGTAGTCTC" }
+
+[[s1]]
+rna = "GUCCUAGCUCA"
+dna = "CAGGAACGAGT"
+group = "rA.dA"
+mismatch_positions = [5]
+tm_method = { dG37 = -7.38, dG37_err = 0.07, dH = -74.5, dH_err = 4.5, dS = -216.5, dS_err = 14.7, Tm_C = 40.6 }
+curve_fit = { dG37 = -7.4, dG37_err = 0.06, dH = -71.7, dH_err = 1.9, dS = -207.4, dS_err = 6.1 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "GUCCUAGCUCA / CAGGAACGAGT" }
+
+[[s1]]
+rna = "CAUGAAGCUAC"
+dna = "GTACTACGATG"
+group = "rA.dA"
+mismatch_positions = [5]
+tm_method = { dG37 = -7.64, dG37_err = 0.09, dH = -79.0, dH_err = 5.6, dS = -230.0, dS_err = 18.3, Tm_C = 41.4 }
+curve_fit = { dG37 = -7.6, dG37_err = 0.06, dH = -86.7, dH_err = 3.6, dS = -255.1, dS_err = 11.5 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "CAUGAAGCUAC / GTACTACGATG" }
+
+[[s1]]
+rna = "GAGACAACACC"
+dna = "CTCTGATGTGG"
+group = "rA.dA"
+mismatch_positions = [5]
+tm_method = { dG37 = -8.49, dG37_err = 0.35, dH = -80.0, dH_err = 11.8, dS = -230.6, dS_err = 37.7, Tm_C = 44.8 }
+curve_fit = { dG37 = -8.46, dG37_err = 0.12, dH = -74.7, dH_err = 5.8, dS = -213.5, dS_err = 18.8 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "GAGACAACACC / CTCTGATGTGG" }
+
+[[s1]]
+rna = "CGAGGAAUGGC"
+dna = "GCTCCATACCG"
+group = "rA.dA"
+mismatch_positions = [5]
+tm_method = { dG37 = -9.88, dG37_err = 0.29, dH = -86.6, dH_err = 9.5, dS = -247.3, dS_err = 29.8, Tm_C = 49.5 }
+curve_fit = { dG37 = -9.85, dG37_err = 0.09, dH = -85.0, dH_err = 2.5, dS = -242.3, dS_err = 7.9 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "CGAGGAAUGGC / GCTCCATACCG" }
+
+[[s1]]
+rna = "GAACUACUGUG"
+dna = "CTTGAAGACAC"
+group = "rA.dA"
+mismatch_positions = [5]
+tm_method = { dG37 = -6.03, dG37_err = 0.17, dH = -62.5, dH_err = 5.0, dS = -182.1, dS_err = 16.7, Tm_C = 34.5 }
+curve_fit = { dG37 = -5.83, dG37_err = 0.03, dH = -69.0, dH_err = 2.1, dS = -203.7, dS_err = 6.7 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "GAACUACUGUG / CTTGAAGACAC" }
+
+[[s1]]
+rna = "AGGUAAGGU"
+dna = "TCCAATCCA"
+group = "rA.dA"
+mismatch_positions = [4]
+tm_method = { dG37 = -5.46, dG37_err = 0.01, dH = -59.9, dH_err = 0.2, dS = -175.6, dS_err = 0.5, Tm_C = 31.5 }
+curve_fit = { dG37 = -5.35, dG37_err = 0.14, dH = -62.8, dH_err = 3.0, dS = -185.1, dS_err = 10.3 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "AGGUAAGGU / TCCAATCCA" }
+
+[[s1]]
+rna = "GCUCAAACCCG"
+dna = "CGAGTATGGGC"
+group = "rA.dA"
+mismatch_positions = [5]
+tm_method = { dG37 = -8.4, dG37_err = 0.05, dH = -66.7, dH_err = 3.8, dS = -188.1, dS_err = 12.3, Tm_C = 45.8 }
+curve_fit = { dG37 = -8.48, dG37_err = 0.1, dH = -75.3, dH_err = 6.8, dS = -215.4, dS_err = 21.8 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "GCUCAAACCCG / CGAGTATGGGC" }
+
+[[s1]]
+rna = "GCCGUAUCAAC"
+dna = "CGGCAAAGTTG"
+group = "rA.dA"
+mismatch_positions = [5]
+tm_method = { dG37 = -7.72, dG37_err = 0.17, dH = -65.9, dH_err = 7.2, dS = -187.5, dS_err = 23.5, Tm_C = 42.7 }
+curve_fit = { dG37 = -7.67, dG37_err = 0.11, dH = -75.7, dH_err = 1.1, dS = -219.4, dS_err = 3.8 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "GCCGUAUCAAC / CGGCAAAGTTG" }
+
+[[s1]]
+rna = "CGCAGAUCCAC"
+dna = "GCGTCAAGGTG"
+group = "rA.dA"
+mismatch_positions = [5]
+tm_method = { dG37 = -8.87, dG37_err = 0.13, dH = -70.0, dH_err = 6.7, dS = -197.2, dS_err = 21.2, Tm_C = 47.6 }
+curve_fit = { dG37 = -8.97, dG37_err = 0.08, dH = -77.7, dH_err = 4.1, dS = -221.5, dS_err = 13.1 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "CGCAGAUCCAC / GCGTCAAGGTG" }
+
+[[s1]]
+rna = "AAGCAGUAG"
+dna = "TTCGACATC"
+group = "rA.dA"
+from_sugimoto2000 = true
+mismatch_positions = [4]
+tm_method = { dG37 = -4.95, dG37_err = 0.09, dH = -58.1, dH_err = 1.3, dS = -171.2, dS_err = 4.0, Tm_C = 29.0 }
+curve_fit = { dG37 = -5.1, dG37_err = 0.17, dH = -54.8, dH_err = 1.9, dS = -160.2, dS_err = 6.7 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "AAGCAGUAG* / TTCGACATC" }
+
+[[s1]]
+rna = "UCACACUAG"
+dna = "AGTGAGATC"
+group = "rA.dA"
+from_sugimoto2000 = true
+mismatch_positions = [4]
+tm_method = { dG37 = -3.99, dG37_err = 0.32, dH = -42.6, dH_err = 2.3, dS = -124.5, dS_err = 6.9, Tm_C = 19.5 }
+curve_fit = { dG37 = -3.71, dG37_err = 0.38, dH = -44.5, dH_err = 3.0, dS = -131.4, dS_err = 9.8 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "UCACACUAG* / AGTGAGATC" }
+
+[[s1]]
+rna = "UGAGAGUAC"
+dna = "ACTCACATG"
+group = "rA.dA"
+from_sugimoto2000 = true
+mismatch_positions = [4]
+tm_method = { dG37 = -5.92, dG37_err = 0.2, dH = -67.4, dH_err = 2.0, dS = -198.1, dS_err = 6.1, Tm_C = 34.4 }
+curve_fit = { dG37 = -5.87, dG37_err = 0.37, dH = -69.6, dH_err = 8.8, dS = -205.4, dS_err = 28.6 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "UGAGAGUAC* / ACTCACATG" }
+
+[[s1]]
+rna = "UUGGACACC"
+dna = "AACCAGTGG"
+group = "rA.dA"
+from_sugimoto2000 = true
+mismatch_positions = [4]
+tm_method = { dG37 = -5.71, dG37_err = 0.41, dH = -45.3, dH_err = 2.6, dS = -127.6, dS_err = 7.5, Tm_C = 31.6 }
+curve_fit = { dG37 = -5.62, dG37_err = 0.11, dH = -48.4, dH_err = 2.5, dS = -137.8, dS_err = 8.2 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "UUGGACACC* / AACCAGTGG" }
+
+[[s1]]
+rna = "GGACCGACG"
+dna = "CCTGCCTGC"
+group = "rC.dC"
+mismatch_positions = [4]
+tm_method = { dG37 = -6.88, dG37_err = 0.88, dH = -51.0, dH_err = 3.1, dS = -142.1, dS_err = 10.2, Tm_C = 39.2 }
+curve_fit = { dG37 = -6.8, dG37_err = 0.07, dH = -55.3, dH_err = 2.5, dS = -156.4, dS_err = 8.1 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "GGACCGACG / CCTGCCTGC" }
+
+[[s1]]
+rna = "CCACACCAGAG"
+dna = "GGTGTCGTCTC"
+group = "rC.dC"
+mismatch_positions = [5]
+tm_method = { dG37 = -7.25, dG37_err = 0.07, dH = -65.7, dH_err = 3.9, dS = -188.6, dS_err = 12.7, Tm_C = 40.2 }
+curve_fit = { dG37 = -7.26, dG37_err = 0.1, dH = -67.3, dH_err = 5.9, dS = -193.7, dS_err = 19.3 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "CCACACCAGAG / GGTGTCGTCTC" }
+
+[[s1]]
+rna = "GUCCUCGCUCA"
+dna = "CAGGACCGAGT"
+group = "rC.dC"
+mismatch_positions = [5]
+tm_method = { dG37 = -6.84, dG37_err = 0.2, dH = -71.8, dH_err = 7.5, dS = -209.4, dS_err = 24.4, Tm_C = 38.3 }
+curve_fit = { dG37 = -6.79, dG37_err = 0.08, dH = -75.7, dH_err = 5.7, dS = -222.1, dS_err = 18.3 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "GUCCUCGCUCA / CAGGACCGAGT" }
+
+[[s1]]
+rna = "CAUGACGCUAC"
+dna = "GTACTCCGATG"
+group = "rC.dC"
+mismatch_positions = [5]
+tm_method = { dG37 = -6.88, dG37_err = 0.26, dH = -79.1, dH_err = 11.6, dS = -232.9, dS_err = 37.7, Tm_C = 38.4 }
+curve_fit = { dG37 = -6.79, dG37_err = 0.04, dH = -86.4, dH_err = 1.0, dS = -256.7, dS_err = 3.1 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "CAUGACGCUAC / GTACTCCGATG" }
+
+[[s1]]
+rna = "GAGACCACACC"
+dna = "CTCTGCTGTGG"
+group = "rC.dC"
+mismatch_positions = [5]
+tm_method = { dG37 = -7.83, dG37_err = 0.2, dH = -62.7, dH_err = 7.0, dS = -177.0, dS_err = 22.7, Tm_C = 43.5 }
+curve_fit = { dG37 = -7.8, dG37_err = 0.11, dH = -71.5, dH_err = 1.7, dS = -205.4, dS_err = 5.3 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "GAGACCACACC / CTCTGCTGTGG" }
+
+[[s1]]
+rna = "CGAGGCAUGGC"
+dna = "GCTCCCTACCG"
+group = "rC.dC"
+mismatch_positions = [5]
+tm_method = { dG37 = -9.75, dG37_err = 0.14, dH = -80.1, dH_err = 5.4, dS = -226.9, dS_err = 17.1, Tm_C = 50.0 }
+curve_fit = { dG37 = -9.82, dG37_err = 0.04, dH = -84.0, dH_err = 4.6, dS = -239.0, dS_err = 14.7 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "CGAGGCAUGGC / GCTCCCTACCG" }
+
+[[s1]]
+rna = "AGGUCAGGU"
+dna = "TCCACTCCA"
+group = "rC.dC"
+mismatch_positions = [4]
+tm_method = { dG37 = -5.49, dG37_err = 1.11, dH = -53.8, dH_err = 16.7, dS = -155.6, dS_err = 55.5, Tm_C = 31.4 }
+curve_fit = { dG37 = -5.24, dG37_err = 0.07, dH = -59.8, dH_err = 4.3, dS = -175.8, dS_err = 14.0 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "AGGUCAGGU / TCCACTCCA" }
+
+[[s1]]
+rna = "GGCGACUGAUG"
+dna = "CCGCTCACTAC"
+group = "rC.dC"
+mismatch_positions = [5]
+tm_method = { dG37 = -7.74, dG37_err = 0.04, dH = -76.8, dH_err = 3.8, dS = -222.5, dS_err = 12.2, Tm_C = 41.9 }
+curve_fit = { dG37 = -7.7, dG37_err = 0.06, dH = -88.8, dH_err = 3.0, dS = -261.5, dS_err = 9.7 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "GGCGACUGAUG / CCGCTCACTAC" }
+
+[[s1]]
+rna = "GACUGCCUCCA"
+dna = "CTGACCGAGGT"
+group = "rC.dC"
+mismatch_positions = [5]
+tm_method = { dG37 = -7.55, dG37_err = 0.19, dH = -60.7, dH_err = 7.6, dS = -171.4, dS_err = 24.7, Tm_C = 42.2 }
+curve_fit = { dG37 = -7.59, dG37_err = 0.15, dH = -61.0, dH_err = 8.3, dS = -172.2, dS_err = 27.1 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "GACUGCCUCCA / CTGACCGAGGT" }
+
+[[s1]]
+rna = "CGAGCGAUGGC"
+dna = "GCTCCCTACCG"
+group = "rC.dC"
+mismatch_positions = [4]
+tm_method = { dG37 = -9.87, dG37_err = 0.38, dH = -88.0, dH_err = 12.5, dS = -252.0, dS_err = 39.4, Tm_C = 49.1 }
+curve_fit = { dG37 = -9.88, dG37_err = 0.13, dH = -88.9, dH_err = 5.9, dS = -254.7, dS_err = 18.6 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "CGAGCGAUGGC / GCTCCCTACCG" }
+
+[[s1]]
+rna = "CGCAGCUCCAC"
+dna = "GCGTCCAGGTG"
+group = "rC.dC"
+mismatch_positions = [5]
+tm_method = { dG37 = -8.57, dG37_err = 0.59, dH = -81.1, dH_err = 18.2, dS = -233.7, dS_err = 58.0, Tm_C = 45.2 }
+curve_fit = { dG37 = -8.65, dG37_err = 0.13, dH = -89.9, dH_err = 7.2, dS = -261.9, dS_err = 22.9 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "CGCAGCUCCAC / GCGTCCAGGTG" }
+
+[[s1]]
+rna = "CCACAGCAGAG"
+dna = "GGTGTGGTCTC"
+group = "rG.dG"
+mismatch_positions = [5]
+tm_method = { dG37 = -9.96, dG37_err = 0.4, dH = -70.2, dH_err = 10.1, dS = -194.3, dS_err = 31.4, Tm_C = 52.9 }
+curve_fit = { dG37 = -10.3, dG37_err = 0.16, dH = -81.3, dH_err = 3.8, dS = -228.9, dS_err = 11.7 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "CCACAGCAGAG / GGTGTGGTCTC" }
+
+[[s1]]
+rna = "GUCCUGGCUCA"
+dna = "CAGGAGCGAGT"
+group = "rG.dG"
+mismatch_positions = [5]
+tm_method = { dG37 = -8.32, dG37_err = 0.22, dH = -66.1, dH_err = 8.3, dS = -186.1, dS_err = 26.5, Tm_C = 45.6 }
+curve_fit = { dG37 = -8.37, dG37_err = 0.08, dH = -73.4, dH_err = 8.4, dS = -209.5, dS_err = 26.9 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "GUCCUGGCUCA / CAGGAGCGAGT" }
+
+[[s1]]
+rna = "CAUGAGGCUAC"
+dna = "GTACTGCGATG"
+group = "rG.dG"
+mismatch_positions = [5]
+tm_method = { dG37 = -9.0, dG37_err = 0.1, dH = -76.1, dH_err = 5.1, dS = -216.2, dS_err = 16.3, Tm_C = 47.4 }
+curve_fit = { dG37 = -9.13, dG37_err = 0.07, dH = -87.5, dH_err = 2.2, dS = -252.6, dS_err = 7.3 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "CAUGAGGCUAC / GTACTGCGATG" }
+
+[[s1]]
+rna = "GAGACGACACC"
+dna = "CTCTGGTGTGG"
+group = "rG.dG"
+mismatch_positions = [5]
+tm_method = { dG37 = -9.81, dG37_err = 0.16, dH = -82.2, dH_err = 6.0, dS = -233.4, dS_err = 18.8, Tm_C = 49.9 }
+curve_fit = { dG37 = -9.91, dG37_err = 0.07, dH = -87.1, dH_err = 3.0, dS = -248.7, dS_err = 9.7 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "GAGACGACACC / CTCTGGTGTGG" }
+
+[[s1]]
+rna = "CGAGGGAUGGC"
+dna = "GCTCCGTACCG"
+group = "rG.dG"
+mismatch_positions = [5]
+tm_method = { dG37 = -12.65, dG37_err = 0.61, dH = -92.9, dH_err = 11.3, dS = -258.6, dS_err = 34.6, Tm_C = 58.9 }
+curve_fit = { dG37 = -12.65, dG37_err = 0.24, dH = -93.0, dH_err = 4.7, dS = -259.1, dS_err = 14.4 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "CGAGGGAUGGC / GCTCCGTACCG" }
+
+[[s1]]
+rna = "GAACUGCUGUG"
+dna = "CTTGAGGACAC"
+group = "rG.dG"
+mismatch_positions = [5]
+tm_method = { dG37 = -7.44, dG37_err = 0.32, dH = -73.0, dH_err = 11.2, dS = -211.5, dS_err = 36.3, Tm_C = 40.8 }
+curve_fit = { dG37 = -7.41, dG37_err = 0.08, dH = -77.6, dH_err = 2.9, dS = -226.4, dS_err = 9.3 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "GAACUGCUGUG / CTTGAGGACAC" }
+
+[[s1]]
+rna = "AGGUGAGGU"
+dna = "TCCAGTCCA"
+group = "rG.dG"
+mismatch_positions = [4]
+tm_method = { dG37 = -7.13, dG37_err = 0.06, dH = -60.2, dH_err = 3.8, dS = -171.2, dS_err = 12.5, Tm_C = 40.2 }
+curve_fit = { dG37 = -7.03, dG37_err = 0.06, dH = -67.8, dH_err = 1.8, dS = -196.0, dS_err = 5.9 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "AGGUGAGGU / TCCAGTCCA" }
+
+[[s1]]
+rna = "GGCGAGUGAUG"
+dna = "CCGCTGACTAC"
+group = "rG.dG"
+mismatch_positions = [5]
+tm_method = { dG37 = -9.6, dG37_err = 0.09, dH = -76.5, dH_err = 3.4, dS = -215.8, dS_err = 10.9, Tm_C = 50.0 }
+curve_fit = { dG37 = -9.87, dG37_err = 0.07, dH = -89.5, dH_err = 3.1, dS = -256.6, dS_err = 9.8 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "GGCGAGUGAUG / CCGCTGACTAC" }
+
+[[s1]]
+rna = "GCCACGUCACG"
+dna = "CGGTGGAGTGC"
+group = "rG.dG"
+mismatch_positions = [5]
+tm_method = { dG37 = -10.03, dG37_err = 0.08, dH = -89.0, dH_err = 3.1, dS = -254.6, dS_err = 9.8, Tm_C = 49.7 }
+curve_fit = { dG37 = -10.3, dG37_err = 0.14, dH = -99.8, dH_err = 5.8, dS = -288.7, dS_err = 18.1 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "GCCACGUCACG / CGGTGGAGTGC" }
+
+[[s1]]
+rna = "CGCAGGUCCAC"
+dna = "GCGTCGAGGTG"
+group = "rG.dG"
+mismatch_positions = [5]
+tm_method = { dG37 = -10.96, dG37_err = 0.18, dH = -88.0, dH_err = 5.2, dS = -248.4, dS_err = 16.2, Tm_C = 53.4 }
+curve_fit = { dG37 = -11.31, dG37_err = 0.38, dH = -98.8, dH_err = 12.4, dS = -281.9, dS_err = 38.8 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "CGCAGGUCCAC / GCGTCGAGGTG" }
+
+[[s1]]
+rna = "AAGCGGUAG"
+dna = "TTCGGCATC"
+group = "rG.dG"
+from_sugimoto2000 = true
+mismatch_positions = [4]
+tm_method = { dG37 = -5.89, dG37_err = 0.54, dH = -73.6, dH_err = 3.9, dS = -218.2, dS_err = 11.7, Tm_C = 34.5 }
+curve_fit = { dG37 = -5.81, dG37_err = 0.2, dH = -72.5, dH_err = 2.5, dS = -214.9, dS_err = 8.0 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "AAGCGGUAG* / TTCGGCATC" }
+
+[[s1]]
+rna = "UCACGCUAG"
+dna = "AGTGGGATC"
+group = "rG.dG"
+from_sugimoto2000 = true
+mismatch_positions = [4]
+tm_method = { dG37 = -5.28, dG37_err = 0.17, dH = -64.2, dH_err = 1.9, dS = -190.0, dS_err = 6.0, Tm_C = 31.0 }
+curve_fit = { dG37 = -5.2, dG37_err = 0.09, dH = -67.0, dH_err = 2.7, dS = -199.2, dS_err = 8.7 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "UCACGCUAG* / AGTGGGATC" }
+
+[[s1]]
+rna = "UGAGGGUAC"
+dna = "ACTCGCATG"
+group = "rG.dG"
+from_sugimoto2000 = true
+mismatch_positions = [4]
+tm_method = { dG37 = -7.38, dG37_err = 0.68, dH = -85.1, dH_err = 4.6, dS = -250.7, dS_err = 14.0, Tm_C = 40.0 }
+curve_fit = { dG37 = -7.4, dG37_err = 0.11, dH = -85.5, dH_err = 4.5, dS = -252.0, dS_err = 14.8 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "UGAGGGUAC* / ACTCGCATG" }
+
+[[s1]]
+rna = "UUGGGCACC"
+dna = "AACCGGTGG"
+group = "rG.dG"
+from_sugimoto2000 = true
+mismatch_positions = [4]
+tm_method = { dG37 = -8.25, dG37_err = 0.4, dH = -61.9, dH_err = 2.7, dS = -173.1, dS_err = 7.8, Tm_C = 45.7 }
+curve_fit = { dG37 = -8.26, dG37_err = 0.1, dH = -58.2, dH_err = 3.6, dS = -161.1, dS_err = 11.9 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "UUGGGCACC* / AACCGGTGG" }
+
+[[s1]]
+rna = "GGACUGACG"
+dna = "CCTGTCTGC"
+group = "rU.dT"
+mismatch_positions = [4]
+tm_method = { dG37 = -7.36, dG37_err = 0.02, dH = -66.5, dH_err = 1.9, dS = -190.7, dS_err = 6.0, Tm_C = 40.9 }
+curve_fit = { dG37 = -7.34, dG37_err = 0.04, dH = -72.8, dH_err = 5.8, dS = -211.0, dS_err = 18.7 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "GGACUGACG / CCTGTCTGC" }
+
+[[s1]]
+rna = "CCACAUCAGAG"
+dna = "GGTGTTGTCTC"
+group = "rU.dT"
+mismatch_positions = [5]
+tm_method = { dG37 = -8.83, dG37_err = 0.03, dH = -72.0, dH_err = 2.0, dS = -203.6, dS_err = 6.3, Tm_C = 47.3 }
+curve_fit = { dG37 = -8.93, dG37_err = 0.05, dH = -81.2, dH_err = 2.4, dS = -233.0, dS_err = 7.8 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "CCACAUCAGAG / GGTGTTGTCTC" }
+
+[[s1]]
+rna = "GUCCUUGCUCA"
+dna = "CAGGATCGAGT"
+group = "rU.dT"
+mismatch_positions = [5]
+tm_method = { dG37 = -7.84, dG37_err = 0.12, dH = -75.2, dH_err = 6.9, dS = -217.2, dS_err = 22.2, Tm_C = 42.5 }
+curve_fit = { dG37 = -7.81, dG37_err = 0.07, dH = -81.4, dH_err = 3.8, dS = -237.3, dS_err = 12.1 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "GUCCUUGCUCA / CAGGATCGAGT" }
+
+[[s1]]
+rna = "CAUGAUGCUAC"
+dna = "GTACTTCGATG"
+group = "rU.dT"
+mismatch_positions = [5]
+tm_method = { dG37 = -8.19, dG37_err = 0.03, dH = -85.3, dH_err = 3.9, dS = -248.5, dS_err = 12.6, Tm_C = 43.1 }
+curve_fit = { dG37 = -8.22, dG37_err = 0.07, dH = -93.1, dH_err = 5.2, dS = -273.8, dS_err = 16.8 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "CAUGAUGCUAC / GTACTTCGATG" }
+
+[[s1]]
+rna = "GAGACUACACC"
+dna = "CTCTGTTGTGG"
+group = "rU.dT"
+mismatch_positions = [5]
+tm_method = { dG37 = -8.74, dG37_err = 0.16, dH = -72.8, dH_err = 6.7, dS = -206.6, dS_err = 21.4, Tm_C = 46.7 }
+curve_fit = { dG37 = -8.86, dG37_err = 0.11, dH = -83.6, dH_err = 3.5, dS = -240.9, dS_err = 11.1 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "GAGACUACACC / CTCTGTTGTGG" }
+
+[[s1]]
+rna = "CGAGGUAUGGC"
+dna = "GCTCCTTACCG"
+group = "rU.dT"
+mismatch_positions = [5]
+tm_method = { dG37 = -12.21, dG37_err = 1.41, dH = -107.4, dH_err = 27.4, dS = -306.9, dS_err = 84.4, Tm_C = 54.3 }
+curve_fit = { dG37 = -12.07, dG37_err = 0.08, dH = -104.0, dH_err = 2.3, dS = -296.3, dS_err = 7.2 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "CGAGGUAUGGC / GCTCCTTACCG" }
+
+[[s1]]
+rna = "GAACUUCUGUG"
+dna = "CTTGATGACAC"
+group = "rU.dT"
+mismatch_positions = [5]
+tm_method = { dG37 = -6.23, dG37_err = 0.14, dH = -67.3, dH_err = 4.8, dS = -197.0, dS_err = 16.0, Tm_C = 35.6 }
+curve_fit = { dG37 = -6.13, dG37_err = 0.1, dH = -70.9, dH_err = 4.7, dS = -208.9, dS_err = 15.5 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "GAACUUCUGUG / CTTGATGACAC" }
+
+[[s1]]
+rna = "AGGUUAGGU"
+dna = "TCCATTCCA"
+group = "rU.dT"
+mismatch_positions = [4]
+tm_method = { dG37 = -5.83, dG37_err = 0.18, dH = -62.6, dH_err = 5.5, dS = -183.0, dS_err = 18.3, Tm_C = 33.6 }
+curve_fit = { dG37 = -5.58, dG37_err = 0.11, dH = -71.8, dH_err = 3.7, dS = -213.5, dS_err = 12.1 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "AGGUUAGGU / TCCATTCCA" }
+
+[[s1]]
+rna = "GCUCAUACCCG"
+dna = "CGAGTTTGGGC"
+group = "rU.dT"
+mismatch_positions = [5]
+tm_method = { dG37 = -8.68, dG37_err = 0.31, dH = -76.5, dH_err = 11.9, dS = -218.7, dS_err = 37.9, Tm_C = 45.9 }
+curve_fit = { dG37 = -8.81, dG37_err = 0.09, dH = -86.4, dH_err = 4.3, dS = -250.2, dS_err = 13.7 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "GCUCAUACCCG / CGAGTTTGGGC" }
+
+[[s1]]
+rna = "GCCGUUUCAAC"
+dna = "CGGCATAGTTG"
+group = "rU.dT"
+mismatch_positions = [5]
+tm_method = { dG37 = -8.66, dG37_err = 0.25, dH = -81.8, dH_err = 11.5, dS = -235.9, dS_err = 36.5, Tm_C = 45.2 }
+curve_fit = { dG37 = -8.72, dG37_err = 0.06, dH = -87.3, dH_err = 2.5, dS = -253.3, dS_err = 7.9 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "GCCGUUUCAAC / CGGCATAGTTG" }
+
+[[s1]]
+rna = "GCCACUUCACG"
+dna = "CGGTGTAGTGC"
+group = "rU.dT"
+mismatch_positions = [5]
+tm_method = { dG37 = -9.65, dG37_err = 0.12, dH = -81.1, dH_err = 5.2, dS = -230.3, dS_err = 16.6, Tm_C = 49.5 }
+curve_fit = { dG37 = -9.83, dG37_err = 0.1, dH = -90.2, dH_err = 2.3, dS = -259.3, dS_err = 7.3 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "GCCACUUCACG / CGGTGTAGTGC" }
+
+[[s1]]
+rna = "CGCAGUUCCAC"
+dna = "GCGTGTAGGTG"
+group = "rU.dT"
+mismatch_positions = [4, 5]
+orientation_note = "printed strands do not pair as expected for this group in either orientation (mismatch columns [4, 5]); probably a typo in the supplement; kept as printed"
+tm_method = { dG37 = -10.15, dG37_err = 0.25, dH = -99.9, dH_err = 9.3, dS = -289.2, dS_err = 29.3, Tm_C = 48.7 }
+curve_fit = { dG37 = -10.11, dG37_err = 0.07, dH = -98.0, dH_err = 2.3, dS = -283.4, dS_err = 7.3 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "CGCAGUUCCAC / GCGTGTAGGTG" }
+
+[[s1]]
+rna = "UCACUCUAG"
+dna = "AGTGTGATC"
+group = "rU.dT"
+from_sugimoto2000 = true
+mismatch_positions = [4]
+tm_method = { dG37 = -4.06, dG37_err = 0.28, dH = -49.5, dH_err = 2.1, dS = -146.5, dS_err = 6.3, Tm_C = 22.3 }
+curve_fit = { dG37 = -4.27, dG37_err = 0.22, dH = -47.0, dH_err = 3.1, dS = -137.6, dS_err = 10.7 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "UCACUCUAG* / AGTGTGATC" }
+
+[[s1]]
+rna = "UGAGUGUAC"
+dna = "ACTCTCATG"
+group = "rU.dT"
+from_sugimoto2000 = true
+mismatch_positions = [4]
+tm_method = { dG37 = -5.68, dG37_err = 0.4, dH = -82.6, dH_err = 3.5, dS = -248.0, dS_err = 10.8, Tm_C = 33.8 }
+curve_fit = { dG37 = -5.78, dG37_err = 0.21, dH = -78.6, dH_err = 7.1, dS = -234.7, dS_err = 23.6 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "UGAGUGUAC* / ACTCTCATG" }
+
+[[s1]]
+rna = "UUGGUCACC"
+dna = "AACCTGTGG"
+group = "rU.dT"
+from_sugimoto2000 = true
+mismatch_positions = [4]
+tm_method = { dG37 = -6.22, dG37_err = 0.11, dH = -56.6, dH_err = 1.3, dS = -162.6, dS_err = 3.8, Tm_C = 35.0 }
+curve_fit = { dG37 = -6.06, dG37_err = 0.26, dH = -61.1, dH_err = 3.3, dS = -174.4, dS_err = 10.9 }
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "UUGGUCACC* / AACCTGTGG" }
+
+[[s1]]
+rna = "GCCACAUCACG"
+dna = "CGGTGAAGTGC"
+group = "non_two_state"
+mismatch_positions = [5]
+two_state = false
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "GCCACAUCACG / CGGTGAAGTGC" }
+
+[[s1]]
+rna = "GGACCCUCG"
+dna = "CCTGCGAGC"
+group = "non_two_state"
+mismatch_positions = [4]
+two_state = false
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "GGACCCUCG / CCTGCGAGC" }
+
+[[s1]]
+rna = "GCCACCUCACG"
+dna = "CGGTGCAGTGC"
+group = "non_two_state"
+mismatch_positions = [5]
+two_state = false
+source = { ref = "Watkins2011", table = "Supplementary Table S1", row = "GCCACCUCACG / CGGTGCAGTGC" }
+
+[[s2]]
+rna = "CCACAACAGAG"
+dna = "GGTGTAGTCTC"
+group = "rA.dA"
+dG37_pred = -8.86
+dG37_expt = -8.23
+dH_pred = -76.2
+dH_expt = -76.2
+Tm_pred_C = 46.8
+Tm_expt_C = 44.1
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "CCACAACAGAG / GGTGTAGTCTC" }
+
+[[s2]]
+rna = "GUCCUAGCUCA"
+dna = "CAGGAACGAGT"
+group = "rA.dA"
+dG37_pred = -7.64
+dG37_expt = -7.39
+dH_pred = -71.6
+dH_expt = -72.1
+Tm_pred_C = 41.9
+Tm_expt_C = 40.7
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "GUCCUAGCUCA / CAGGAACGAGT" }
+
+[[s2]]
+rna = "CAUGAAGCUAC"
+dna = "GTACTACGATG"
+group = "rA.dA"
+dG37_pred = -7.44
+dG37_expt = -7.61
+dH_pred = -72.1
+dH_expt = -84.5
+Tm_pred_C = 41.0
+Tm_expt_C = 41.0
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "CAUGAAGCUAC / GTACTACGATG" }
+
+[[s2]]
+rna = "GAGACAACACC"
+dna = "CTCTGATGTGG"
+group = "rA.dA"
+dG37_pred = -8.9
+dG37_expt = -8.46
+dH_pred = -74.9
+dH_expt = -75.7
+Tm_pred_C = 47.1
+Tm_expt_C = 45.1
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "GAGACAACACC / CTCTGATGTGG" }
+
+[[s2]]
+rna = "CGAGGAAUGGC"
+dna = "GCTCCATACCG"
+group = "rA.dA"
+dG37_pred = -10.75
+dG37_expt = -9.85
+dH_pred = -85.1
+dH_expt = -85.1
+Tm_pred_C = 53.2
+Tm_expt_C = 49.6
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "CGAGGAAUGGC / GCTCCATACCG" }
+
+[[s2]]
+rna = "GAACUACUGUG"
+dna = "CTTGAAGACAC"
+group = "rA.dA"
+dG37_pred = -5.77
+dG37_expt = -5.83
+dH_pred = -58.7
+dH_expt = -68.1
+Tm_pred_C = 33.0
+Tm_expt_C = 33.8
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "GAACUACUGUG / CTTGAAGACAC" }
+
+[[s2]]
+rna = "AGGUAAGGU"
+dna = "TCCAATCCA"
+group = "rA.dA"
+dG37_pred = -5.02
+dG37_expt = -5.46
+dH_pred = -60.8
+dH_expt = -59.9
+Tm_pred_C = 29.5
+Tm_expt_C = 31.6
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "AGGUAAGGU / TCCAATCCA" }
+
+[[s2]]
+rna = "GCUCAAACCCG"
+dna = "CGAGTATGGGC"
+group = "rA.dA"
+dG37_pred = -7.93
+dG37_expt = -8.36
+dH_pred = -70.1
+dH_expt = -74.7
+Tm_pred_C = 43.3
+Tm_expt_C = 44.8
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "GCUCAAACCCG / CGAGTATGGGC" }
+
+[[s2]]
+rna = "GCCGUAUCAAC"
+dna = "CGGCAAAGTTG"
+group = "rA.dA"
+dG37_pred = -8.11
+dG37_expt = -7.68
+dH_pred = -89.1
+dH_expt = -75.5
+Tm_pred_C = 42.6
+Tm_expt_C = 41.8
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "GCCGUAUCAAC / CGGCAAAGTTG" }
+
+[[s2]]
+rna = "CGCAGAUCCAC"
+dna = "GCGTCAAGGTG"
+group = "rA.dA"
+dG37_pred = -8.81
+dG37_expt = -8.77
+dH_pred = -72.9
+dH_expt = -65.7
+Tm_pred_C = 47.0
+Tm_expt_C = 47.9
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "CGCAGAUCCAC / GCGTCAAGGTG" }
+
+[[s2]]
+rna = "AAGCAGUAG"
+dna = "TTCGACATC"
+group = "rA.dA"
+from_sugimoto2000 = true
+dG37_pred = -5.15
+dG37_expt = -4.98
+dH_pred = -58.1
+dH_expt = -57.0
+Tm_pred_C = 29.8
+Tm_expt_C = 28.8
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "AAGCAGUAG* / TTCGACATC" }
+
+[[s2]]
+rna = "UCACACUAG"
+dna = "AGTGAGATC"
+group = "rA.dA"
+from_sugimoto2000 = true
+dG37_pred = -3.81
+dG37_expt = -3.87
+dH_pred = -44.4
+dH_expt = -43.3
+Tm_pred_C = 19.1
+Tm_expt_C = 19.0
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "UCACACUAG* / AGTGAGATC" }
+
+[[s2]]
+rna = "UGAGAGUAC"
+dna = "ACTCACATG"
+group = "rA.dA"
+from_sugimoto2000 = true
+dG37_pred = -5.83
+dG37_expt = -5.91
+dH_pred = -64.5
+dH_expt = -67.5
+Tm_pred_C = 33.7
+Tm_expt_C = 34.2
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "UGAGAGUAC* / ACTCACATG" }
+
+[[s2]]
+rna = "UUGGACACC"
+dna = "AACCAGTGG"
+group = "rA.dA"
+from_sugimoto2000 = true
+dG37_pred = -5.66
+dG37_expt = -5.63
+dH_pred = -48.6
+dH_expt = -46.9
+Tm_pred_C = 31.5
+Tm_expt_C = 31.2
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "UUGGACACC* / AACCAGTGG" }
+
+[[s2]]
+rna = "GGACCGACG"
+dna = "CCTGCCTGC"
+group = "rC.dC"
+dG37_pred = -6.73
+dG37_expt = -6.83
+dH_pred = -54.3
+dH_expt = -53.6
+Tm_pred_C = 38.1
+Tm_expt_C = 38.7
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "GGACCGACG / CCTGCCTGC" }
+
+[[s2]]
+rna = "CCACACCAGAG"
+dna = "GGTGTCGTCTC"
+group = "rC.dC"
+dG37_pred = -8.02
+dG37_expt = -7.2
+dH_pred = -71.7
+dH_expt = -67.8
+Tm_pred_C = 43.6
+Tm_expt_C = 40.1
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "CCACACCAGAG / GGTGTCGTCTC" }
+
+[[s2]]
+rna = "GUCCUCGCUCA"
+dna = "CAGGACCGAGT"
+group = "rC.dC"
+dG37_pred = -7.03
+dG37_expt = -6.8
+dH_pred = -72.5
+dH_expt = -74.3
+Tm_pred_C = 39.1
+Tm_expt_C = 38.1
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "GUCCUCGCUCA / CAGGACCGAGT" }
+
+[[s2]]
+rna = "CAUGACGCUAC"
+dna = "GTACTCCGATG"
+group = "rC.dC"
+dG37_pred = -6.47
+dG37_expt = -6.79
+dH_pred = -69.2
+dH_expt = -86.4
+Tm_pred_C = 36.7
+Tm_expt_C = 37.9
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "CAUGACGCUAC / GTACTCCGATG" }
+
+[[s2]]
+rna = "GAGACCACACC"
+dna = "CTCTGCTGTGG"
+group = "rC.dC"
+dG37_pred = -8.52
+dG37_expt = -7.81
+dH_pred = -66.9
+dH_expt = -71.0
+Tm_pred_C = 46.5
+Tm_expt_C = 42.7
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "GAGACCACACC / CTCTGCTGTGG" }
+
+[[s2]]
+rna = "CGAGGCAUGGC"
+dna = "GCTCCCTACCG"
+group = "rC.dC"
+dG37_pred = -10.05
+dG37_expt = -9.82
+dH_pred = -82.1
+dH_expt = -82.4
+Tm_pred_C = 50.9
+Tm_expt_C = 49.9
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "CGAGGCAUGGC / GCTCCCTACCG" }
+
+[[s2]]
+rna = "AGGUCAGGU"
+dna = "TCCACTCCA"
+group = "rC.dC"
+dG37_pred = -4.53
+dG37_expt = -4.66
+dH_pred = -60.4
+dH_expt = -63.2
+Tm_pred_C = 27.1
+Tm_expt_C = 28.1
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "AGGUCAGGU / TCCACTCCA" }
+
+[[s2]]
+rna = "GGCGACUGAUG"
+dna = "CCGCTCACTAC"
+group = "rC.dC"
+dG37_pred = -7.44
+dG37_expt = -7.73
+dH_pred = -83.0
+dH_expt = -84.1
+Tm_pred_C = 40.4
+Tm_expt_C = 41.5
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "GGCGACUGAUG / CCGCTCACTAC" }
+
+[[s2]]
+rna = "GACUGCCUCCA"
+dna = "CTGACCGAGGT"
+group = "rC.dC"
+dG37_pred = -7.4
+dG37_expt = -7.48
+dH_pred = -62.5
+dH_expt = -57.9
+Tm_pred_C = 41.4
+Tm_expt_C = 42.2
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "GACUGCCUCCA / CTGACCGAGGT" }
+
+[[s2]]
+rna = "CGAGCGAUGGC"
+dna = "GCTCCCTACCG"
+group = "rC.dC"
+dG37_pred = -10.32
+dG37_expt = -9.77
+dH_pred = -86.5
+dH_expt = -87.6
+Tm_pred_C = 51.2
+Tm_expt_C = 48.9
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "CGAGCGAUGGC / GCTCCCTACCG" }
+
+[[s2]]
+rna = "CGCAGCUCCAC"
+dna = "GCGTCCAGGTG"
+group = "rC.dC"
+dG37_pred = -8.9
+dG37_expt = -8.28
+dH_pred = -89.4
+dH_expt = -83.2
+Tm_pred_C = 45.4
+Tm_expt_C = 43.7
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "CGCAGCUCCAC / GCGTCCAGGTG" }
+
+[[s2]]
+rna = "CCACAGCAGAG"
+dna = "GGTGTGGTCTC"
+group = "rG.dG"
+dG37_pred = -10.41
+dG37_expt = -10.25
+dH_pred = -81.1
+dH_expt = -79.9
+Tm_pred_C = 52.6
+Tm_expt_C = 52.0
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "CCACAGCAGAG / GGTGTGGTCTC" }
+
+[[s2]]
+rna = "GUCCUGGCUCA"
+dna = "CAGGAGCGAGT"
+group = "rG.dG"
+dG37_pred = -9.13
+dG37_expt = -8.36
+dH_pred = -71.9
+dH_expt = -69.9
+Tm_pred_C = 48.6
+Tm_expt_C = 45.5
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "GUCCUGGCUCA / CAGGAGCGAGT" }
+
+[[s2]]
+rna = "CAUGAGGCUAC"
+dna = "GTACTGCGATG"
+group = "rG.dG"
+dG37_pred = -8.92
+dG37_expt = -9.09
+dH_pred = -69.3
+dH_expt = -85.7
+Tm_pred_C = 48.1
+Tm_expt_C = 47.2
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "CAUGAGGCUAC / GTACTGCGATG" }
+
+[[s2]]
+rna = "GAGACGACACC"
+dna = "CTCTGGTGTGG"
+group = "rG.dG"
+dG37_pred = -10.2
+dG37_expt = -9.89
+dH_pred = -88.4
+dH_expt = -86.1
+Tm_pred_C = 50.4
+Tm_expt_C = 49.7
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "GAGACGACACC / CTCTGGTGTGG" }
+
+[[s2]]
+rna = "CGAGGGAUGGC"
+dna = "GCTCCGTACCG"
+group = "rG.dG"
+dG37_pred = -12.64
+dG37_expt = -12.65
+dH_pred = -92.0
+dH_expt = -93.0
+Tm_pred_C = 59.1
+Tm_expt_C = 58.9
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "CGAGGGAUGGC / GCTCCGTACCG" }
+
+[[s2]]
+rna = "GAACUGCUGUG"
+dna = "CTTGAGGACAC"
+group = "rG.dG"
+dG37_pred = -7.33
+dG37_expt = -7.41
+dH_pred = -66.7
+dH_expt = -77.3
+Tm_pred_C = 40.8
+Tm_expt_C = 40.4
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "GAACUGCUGUG / CTTGAGGACAC" }
+
+[[s2]]
+rna = "AGGUGAGGU"
+dna = "TCCAGTCCA"
+group = "rG.dG"
+dG37_pred = -7.03
+dG37_expt = -7.08
+dH_pred = -65.8
+dH_expt = -66.4
+Tm_pred_C = 38.4
+Tm_expt_C = 39.2
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "AGGUGAGGU / TCCAGTCCA" }
+
+[[s2]]
+rna = "GGCGAGUGAUG"
+dna = "CCGCTGACTAC"
+group = "rG.dG"
+dG37_pred = -10.22
+dG37_expt = -9.76
+dH_pred = -82.0
+dH_expt = -83.8
+Tm_pred_C = 51.6
+Tm_expt_C = 49.8
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "GGCGAGUGAUG / CCGCTGACTAC" }
+
+[[s2]]
+rna = "GCCACGUCACG"
+dna = "CGGTGGAGTGC"
+group = "rG.dG"
+dG37_pred = -9.59
+dG37_expt = -10.1
+dH_pred = -87.6
+dH_expt = -91.4
+Tm_pred_C = 48.2
+Tm_expt_C = 49.4
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "GCCACGUCACG / CGGTGGAGTGC" }
+
+[[s2]]
+rna = "CGCAGGUCCAC"
+dna = "GCGTCGAGGTG"
+group = "rG.dG"
+dG37_pred = -11.42
+dG37_expt = -11.02
+dH_pred = -92.2
+dH_expt = -89.6
+Tm_pred_C = 54.4
+Tm_expt_C = 53.3
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "CGCAGGUCCAC / GCGTCGAGGTG" }
+
+[[s2]]
+rna = "AAGCGGUAG"
+dna = "TTCGGCATC"
+group = "rG.dG"
+from_sugimoto2000 = true
+dG37_pred = -5.93
+dG37_expt = -5.82
+dH_pred = -66.8
+dH_expt = -72.8
+Tm_pred_C = 34.2
+Tm_expt_C = 34.0
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "AAGCGGUAG* / TTCGGCATC" }
+
+[[s2]]
+rna = "UCACGCUAG"
+dna = "AGTGGGATC"
+group = "rG.dG"
+from_sugimoto2000 = true
+dG37_pred = -4.66
+dG37_expt = -5.22
+dH_pred = -60.9
+dH_expt = -65.1
+Tm_pred_C = 27.7
+Tm_expt_C = 31.0
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "UCACGCUAG* / AGTGGGATC" }
+
+[[s2]]
+rna = "UGAGGGUAC"
+dna = "ACTCGCATG"
+group = "rG.dG"
+from_sugimoto2000 = true
+dG37_pred = -7.2
+dG37_expt = -7.4
+dH_pred = -66.7
+dH_expt = -85.3
+Tm_pred_C = 40.1
+Tm_expt_C = 40.0
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "UGAGGGUAC* / ACTCGCATG" }
+
+[[s2]]
+rna = "UUGGGCACC"
+dna = "AACCGGTGG"
+group = "rG.dG"
+from_sugimoto2000 = true
+dG37_pred = -7.1
+dG37_expt = -8.26
+dH_pred = -58.5
+dH_expt = -60.6
+Tm_pred_C = 40.0
+Tm_expt_C = 44.9
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "UUGGGCACC* / AACCGGTGG" }
+
+[[s2]]
+rna = "GGACUGACG"
+dna = "CCTGTCTGC"
+group = "rU.dT"
+dG37_pred = -7.4
+dG37_expt = -7.36
+dH_pred = -69.8
+dH_expt = -67.1
+Tm_pred_C = 40.9
+Tm_expt_C = 40.9
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "GGACUGACG / CCTGTCTGC" }
+
+[[s2]]
+rna = "CCACAUCAGAG"
+dna = "GGTGTTGTCTC"
+group = "rU.dT"
+dG37_pred = -9.66
+dG37_expt = -8.85
+dH_pred = -75.7
+dH_expt = -75.7
+Tm_pred_C = 50.4
+Tm_expt_C = 47.1
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "CCACAUCAGAG / GGTGTTGTCTC" }
+
+[[s2]]
+rna = "GUCCUUGCUCA"
+dna = "CAGGATCGAGT"
+group = "rU.dT"
+dG37_pred = -7.74
+dG37_expt = -7.82
+dH_pred = -80.3
+dH_expt = -80.0
+Tm_pred_C = 41.7
+Tm_expt_C = 42.1
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "GUCCUUGCUCA / CAGGATCGAGT" }
+
+[[s2]]
+rna = "CAUGAUGCUAC"
+dna = "GTACTTCGATG"
+group = "rU.dT"
+dG37_pred = -8.03
+dG37_expt = -8.2
+dH_pred = -76.1
+dH_expt = -88.1
+Tm_pred_C = 43.2
+Tm_expt_C = 43.0
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "CAUGAUGCUAC / GTACTTCGATG" }
+
+[[s2]]
+rna = "GAGACUACACC"
+dna = "CTCTGTTGTGG"
+group = "rU.dT"
+dG37_pred = -9.86
+dG37_expt = -8.82
+dH_pred = -82.0
+dH_expt = -81.3
+Tm_pred_C = 50.1
+Tm_expt_C = 46.0
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "GAGACUACACC / CTCTGTTGTGG" }
+
+[[s2]]
+rna = "CGAGGUAUGGC"
+dna = "GCTCCTTACCG"
+group = "rU.dT"
+dG37_pred = -11.84
+dG37_expt = -12.07
+dH_pred = -99.6
+dH_expt = -104.0
+Tm_pred_C = 54.5
+Tm_expt_C = 54.5
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "CGAGGUAUGGC / GCTCCTTACCG" }
+
+[[s2]]
+rna = "GAACUUCUGUG"
+dna = "CTTGATGACAC"
+group = "rU.dT"
+dG37_pred = -6.08
+dG37_expt = -6.16
+dH_pred = -62.8
+dH_expt = -69.1
+Tm_pred_C = 34.8
+Tm_expt_C = 35.3
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "GAACUUCUGUG / CTTGATGACAC" }
+
+[[s2]]
+rna = "AGGUUAGGU"
+dna = "TCCATTCCA"
+group = "rU.dT"
+dG37_pred = -5.91
+dG37_expt = -5.65
+dH_pred = -67.8
+dH_expt = -68.9
+Tm_pred_C = 34.2
+Tm_expt_C = 32.7
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "AGGUUAGGU / TCCATTCCA" }
+
+[[s2]]
+rna = "GCUCAUACCCG"
+dna = "CGAGTTTGGGC"
+group = "rU.dT"
+dG37_pred = -9.31
+dG37_expt = -8.8
+dH_pred = -72.4
+dH_expt = -85.3
+Tm_pred_C = 49.4
+Tm_expt_C = 45.5
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "GCUCAUACCCG / CGAGTTTGGGC" }
+
+[[s2]]
+rna = "GCCGUUUCAAC"
+dna = "CGGCATAGTTG"
+group = "rU.dT"
+dG37_pred = -8.99
+dG37_expt = -8.72
+dH_pred = -87.3
+dH_expt = -87.1
+Tm_pred_C = 46.0
+Tm_expt_C = 45.2
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "GCCGUUUCAAC / CGGCATAGTTG" }
+
+[[s2]]
+rna = "GCCACUUCACG"
+dna = "CGGTGTAGTGC"
+group = "rU.dT"
+dG37_pred = -9.47
+dG37_expt = -9.76
+dH_pred = -72.6
+dH_expt = -88.7
+Tm_pred_C = 50.1
+Tm_expt_C = 48.6
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "GCCACUUCACG / CGGTGTAGTGC" }
+
+[[s2]]
+rna = "CGCAGUUCCAC"
+dna = "GCGTGTAGGTG"
+group = "rU.dT"
+dG37_pred = -10.84
+dG37_expt = -10.11
+dH_pred = -91.2
+dH_expt = -98.1
+Tm_pred_C = 52.4
+Tm_expt_C = 48.7
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "CGCAGUUCCAC / GCGTGTAGGTG" }
+
+[[s2]]
+rna = "UCACUCUAG"
+dna = "AGTGTGATC"
+group = "rU.dT"
+from_sugimoto2000 = true
+dG37_pred = -4.19
+dG37_expt = -4.19
+dH_pred = -48.7
+dH_expt = -48.7
+Tm_pred_C = 22.8
+Tm_expt_C = 21.5
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "UCACUCUAG* / AGTGTGATC" }
+
+[[s2]]
+rna = "UGAGUGUAC"
+dna = "ACTCTCATG"
+group = "rU.dT"
+from_sugimoto2000 = true
+dG37_pred = -6.13
+dG37_expt = -5.76
+dH_pred = -80.7
+dH_expt = -81.8
+Tm_pred_C = 35.5
+Tm_expt_C = 33.5
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "UGAGUGUAC* / ACTCTCATG" }
+
+[[s2]]
+rna = "UUGGUCACC"
+dna = "AACCTGTGG"
+group = "rU.dT"
+from_sugimoto2000 = true
+dG37_pred = -6.17
+dG37_expt = -6.2
+dH_pred = -60.3
+dH_expt = -57.2
+Tm_pred_C = 35.2
+Tm_expt_C = 35.6
+source = { ref = "Watkins2011", table = "Supplementary Table S2", row = "UUGGUCACC* / AACCTGTGG" }
+
+[[checks]]
+id = "watkins2011_s2_avgdev_rAdA_dG37"
+description = "Table S2 'Average Deviation for rA.dA Internal Mismatches' (dG37) recomputed as the mean |pred - expt| over the 14 S2 rows of the group"
+source = { ref = "Watkins2011", location = "Supplementary Table S2" }
+quantity = "mean_abs_dev_dG37"
+expected = 0.3
+tolerance = 0.005
+computed = 0.295
+status = "pass"
+
+[[checks]]
+id = "watkins2011_s2_avgdev_rAdA_dH"
+description = "Table S2 'Average Deviation for rA.dA Internal Mismatches' (dH) recomputed as the mean |pred - expt| over the 14 S2 rows of the group"
+source = { ref = "Watkins2011", location = "Supplementary Table S2" }
+quantity = "mean_abs_dev_dH"
+expected = 4.0
+tolerance = 0.05
+computed = 4.021
+status = "pass"
+
+[[checks]]
+id = "watkins2011_s2_avgdev_rAdA_Tm_C"
+description = "Table S2 'Average Deviation for rA.dA Internal Mismatches' (Tm_C) recomputed as the mean |pred - expt| over the 14 S2 rows of the group"
+source = { ref = "Watkins2011", location = "Supplementary Table S2" }
+quantity = "mean_abs_dev_Tm_C"
+expected = 1.3
+tolerance = 0.05
+computed = 1.25
+status = "pass"
+
+[[checks]]
+id = "watkins2011_s2_avgdev_rCdC_dG37"
+description = "Table S2 'Average Deviation for rC.dC Internal Mismatches' (dG37) recomputed as the mean |pred - expt| over the 11 S2 rows of the group"
+source = { ref = "Watkins2011", location = "Supplementary Table S2" }
+quantity = "mean_abs_dev_dG37"
+expected = 0.37
+tolerance = 0.005
+computed = 0.371
+status = "pass"
+
+[[checks]]
+id = "watkins2011_s2_avgdev_rCdC_dH"
+description = "Table S2 'Average Deviation for rC.dC Internal Mismatches' (dH) recomputed as the mean |pred - expt| over the 11 S2 rows of the group"
+source = { ref = "Watkins2011", location = "Supplementary Table S2" }
+quantity = "mean_abs_dev_dH"
+expected = 4.0
+tolerance = 0.05
+computed = 3.982
+status = "pass"
+
+[[checks]]
+id = "watkins2011_s2_avgdev_rCdC_Tm_C"
+description = "Table S2 'Average Deviation for rC.dC Internal Mismatches' (Tm_C) recomputed as the mean |pred - expt| over the 11 S2 rows of the group"
+source = { ref = "Watkins2011", location = "Supplementary Table S2" }
+quantity = "mean_abs_dev_Tm_C"
+expected = 1.6
+tolerance = 0.05
+computed = 1.636
+status = "pass"
+
+[[checks]]
+id = "watkins2011_s2_avgdev_rGdG_dG37"
+description = "Table S2 'Average Deviation for rG.dG Internal Mismatches' (dG37) recomputed as the mean |pred - expt| over the 14 S2 rows of the group"
+source = { ref = "Watkins2011", location = "Supplementary Table S2" }
+quantity = "mean_abs_dev_dG37"
+expected = 0.35
+tolerance = 0.005
+computed = 0.354
+status = "pass"
+
+[[checks]]
+id = "watkins2011_s2_avgdev_rGdG_dH"
+description = "Table S2 'Average Deviation for rG.dG Internal Mismatches' (dH) recomputed as the mean |pred - expt| over the 14 S2 rows of the group"
+source = { ref = "Watkins2011", location = "Supplementary Table S2" }
+quantity = "mean_abs_dev_dH"
+expected = 5.3
+tolerance = 0.05
+computed = 5.229
+status = "fail"
+
+[[checks]]
+id = "watkins2011_s2_avgdev_rGdG_Tm_C"
+description = "Table S2 'Average Deviation for rG.dG Internal Mismatches' (Tm_C) recomputed as the mean |pred - expt| over the 14 S2 rows of the group"
+source = { ref = "Watkins2011", location = "Supplementary Table S2" }
+quantity = "mean_abs_dev_Tm_C"
+expected = 1.3
+tolerance = 0.05
+computed = 1.379
+status = "fail"
+
+[[checks]]
+id = "watkins2011_s2_avgdev_rUdT_dG37"
+description = "Table S2 'Average Deviation for rU.dT Internal Mismatches' (dG37) recomputed as the mean |pred - expt| over the 15 S2 rows of the group"
+source = { ref = "Watkins2011", location = "Supplementary Table S2" }
+quantity = "mean_abs_dev_dG37"
+expected = 0.33
+tolerance = 0.005
+computed = 0.327
+status = "pass"
+
+[[checks]]
+id = "watkins2011_s2_avgdev_rUdT_dH"
+description = "Table S2 'Average Deviation for rU.dT Internal Mismatches' (dH) recomputed as the mean |pred - expt| over the 15 S2 rows of the group"
+source = { ref = "Watkins2011", location = "Supplementary Table S2" }
+quantity = "mean_abs_dev_dH"
+expected = 4.5
+tolerance = 0.05
+computed = 4.52
+status = "pass"
+
+[[checks]]
+id = "watkins2011_s2_avgdev_rUdT_Tm_C"
+description = "Table S2 'Average Deviation for rU.dT Internal Mismatches' (Tm_C) recomputed as the mean |pred - expt| over the 15 S2 rows of the group"
+source = { ref = "Watkins2011", location = "Supplementary Table S2" }
+quantity = "mean_abs_dev_Tm_C"
+expected = 1.5
+tolerance = 0.05
+computed = 1.573
+status = "fail"

@@ -9,14 +9,13 @@ file to fill these gaps. Copies on third-party sharing sites were not used.
 
 | Source | DOI | What it would supply | Why not accessed |
 | --- | --- | --- | --- |
-| Watkins et al. 2011, Supplementary Tables S1, S2 | 10.1093/nar/gkq905 | per-duplex measured and predicted ΔG for the mismatch duplexes (validation data; could also show where the rUAA inconsistency comes from) | The publisher offers only a ZIP of Word files (`gkq905_Supplementary_Data.zip`). In-page reading failed (the CDN blocks cross-origin fetch), and downloading a ZIP was outside the approval, which covered PDFs only. Europe PMC returned HTTP 500/403 earlier. |
 | Coaxial stacking database (SantaLucia & Hicks 2004, ref. 63) | — | DNA coaxial stacking parameters for multiloops and nicks | Not looked up. The review gives only the −3.35 kcal/mol example, which is in `dna_santaluciahicks2004.toml`. |
 
 ## Accessed, not transcribed (no parameters, or out of scope)
 
 | Source | What | Why not |
 | --- | --- | --- |
-| Sugimoto et al. 2000, *Biochemistry* 39:11270 (10.1021/bi000819p) | Tables 1–2: measured ΔG37, ΔH, ΔS and Tm of RNA/DNA hybrids with one internal mismatch, from both fitting methods. About 58 + 70 rows covering all 12 mismatch types, rG·dU vs rG·dT, and position effects. | The paper gives **no nearest-neighbour mismatch parameters**, only per-duplex values. These are validation data for a later hybrid-mismatch model and can be transcribed when that model is built. |
+| Sugimoto et al. 2000, *Biochemistry* 39:11270 (10.1021/bi000819p) | Tables 1–2: measured ΔG37, ΔH, ΔS and Tm of RNA/DNA hybrids with one internal mismatch, from both fitting methods. About 58 + 70 rows covering all 12 mismatch types, rG·dU vs rG·dT, and position effects. | The paper gives **no nearest-neighbour mismatch parameters**, only per-duplex values. These are validation data, not yet transcribed (optional; the HTML tables are accessible through the proxy). The 11 rA·dA, rG·dG and rU·dT duplexes that Watkins 2011 reuses are in `../validation/rnadna_mismatch_watkins2011_duplexes.toml` (`from_sugimoto2000`). |
 | Banerjee et al. 2020, Supplementary Tables S1, S2, S4–S7 | S1: measured/predicted stabilities in 1 M NaCl. S2: measured at 100 mM vs predicted at 1 M, with sequence factors. S4: 100 mM NaCl. S5: 100 mM KCl. S6: 100 mM NaCl ± 1 mM MgCl2. S7: sgRNA binding vs cleavage. | Per-duplex validation and application data, not parameters. S3 (the parameters) is transcribed in `rnadna_nn_banerjee2020_1M.toml`. |
 | Owczarzy et al. 2004, Table 2 and Table 3 Eqs. 19–21 | measured Tm of 92 duplexes at 5 Na+ concentrations; alternative salt fits | Validation data and superseded fits. Only Eq. 22 is used; three Table 2 rows serve as checks. |
 | Tanaka et al. 2004, Table 1 | per-duplex thermodynamics of core and bulged duplexes | Used only in checks. Table 2 holds the parameters. |
@@ -45,12 +44,22 @@ file to fill these gaps. Copies on third-party sharing sites were not used.
   12 DNA mismatch types (Allawi 1997/1998a/1998b/1998c, Peyret 1999; compiled ΔG37 in the
   2004 review).
 
+## Validation data transcribed
+
+- Watkins 2011 Supplementary Tables S1–S2 are in
+  `../validation/rnadna_mismatch_watkins2011_duplexes.toml` (downloaded 2026-12-16 with user
+  approval; the "docx" is a legacy Word .doc and was converted with textutil).
+
 ## Inconsistencies found in the sources (recorded as failing checks, not adjusted)
 
 - **Watkins 2011**: Table 2 prints rUAA = 2.03 kcal/mol, while Table 1 gives
   1.13 + 1.36 = 2.49.
 - **Banerjee 2020 Supplementary Table S3**: the reprint of the 1995 rAA/dTT ΔS reads −20.8.
   The 1995 paper prints −21.9, which is the value consistent with ΔH −7.8 and ΔG37 −1.0.
+- **Watkins 2011 Supplementary Table S2**: three printed group averages of |pred − expt| do
+  not match the rows: rG·dG ΔH 5.3 (rows give 5.23), rG·dG Tm 1.3 (1.38), rU·dT Tm 1.5 (1.57).
+  The other nine agree. Three S1 controls print the DNA strand 5′→3′. The rU·dT duplex
+  CGCAGUUCCAC/GCGTGTAGGTG does not pair as a single mismatch, which is probably a typo.
 - **SantaLucia & Hicks 2004, Eq. 14**: the intact 10-bp duplex is printed as ΔG37 = −12.19.
   Table 1 of the same review gives −12.34. The source of −12.19 is not stated.
 - **Owczarzy 2004 Eq. 22 vs measured** (a model error, not a transcription problem): for the
