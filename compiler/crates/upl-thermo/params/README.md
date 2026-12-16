@@ -41,6 +41,23 @@ quantity (`Tm_C`, `inv_Tm_correction`) carry no summable terms and are recompute
 The status of each set (complete, partial, missing) is in the file's `[transcription]`
 table and summarised in `MISSING.md`.
 
+## Validation data (`../validation/`)
+
+Measured per-duplex data used to test predictions. These are not parameters and must
+never be fitted into or mixed with the parameter sets. They use the same `[transcription]`,
+`[[references]]` and `[[checks]]` tables as the parameter files, with
+`schema = "upl-thermo-validation/1"` and `kind = "duplex_measurements"`.
+
+| File | Content |
+| --- | --- |
+| `validation/rnadna_mismatch_watkins2011_duplexes.toml` | Watkins 2011 Supplementary Tables S1 (`[[s1]]`: 68 RNA/DNA duplexes, i.e. 11 controls, 54 with one rA·dA, rC·dC, rG·dG or rU·dT mismatch, and 3 non-two-state; ΔG37/ΔH/ΔS with errors from the 1/Tm and curve-fit methods, Tm at 1e-4 M) and S2 (`[[s2]]`: 54 predicted vs experimental ΔG37, ΔH, Tm). 1 M NaCl. Rows marked `from_sugimoto2000` come from Sugimoto et al. 2000. |
+
+Strand fields: `rna` is 5′→3′. `dna` is as printed, normally 3′→5′ aligned under the RNA.
+`mismatch_positions` is computed from the printed strings. Rows whose strands do not pair
+as expected carry an `orientation_note`. The `[[checks]]` there recompute the printed
+group averages. Their `quantity` (`mean_abs_dev_*`) is not a sum of terms, so the
+parameter check runner skips them.
+
 ## Format
 
 ```toml
