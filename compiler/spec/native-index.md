@@ -11,7 +11,9 @@ with the results of the external program on every input:
 Crate `upl-index` implements both and knows nothing of U-Probe; `upl-align::native` puts
 them behind the back-end traits (`Searcher`, `KmerCounter`), so that hits and counts reach
 the code that turns them into genes, strands, copies and detail columns exactly as the
-programs' output does. Bowtie 2 local alignment stays external (section 6).
+programs' output does. Bowtie 2 local alignment (`mapped_genes(method: local)`,
+`mapped_sites`) has its own in-process search on the same index, defined differently from
+Bowtie 2 and documented in `native-local.md`.
 
 Dependencies added: `libsais-sys` 0.2 (MIT OR Apache-2.0; raw bindings that compile the C
 library libsais by Ilya Grebnov, Apache-2.0, into the binary; built without OpenMP) for
@@ -28,13 +30,14 @@ uprobe-upl reference build NAME -g genomes.yaml --backend native [--protocol P]
 
 `native` is the default (it was `external` until 2026-12-16); `--backend external` gives the
 behaviour of `uprobe run`. The choice is made per
-search (table in `align.md` 5): `native` uses the FM-index for the Bowtie 1 search and the
-scan for k-mer counts; `auto` takes the native index when it exists, else the Bowtie index
+search (table in `align.md` 5): `native` uses the FM-index for the Bowtie 1 search and for
+local alignment (the transcriptome index for `mapped_genes`, the genome index for
+`mapped_sites`; `native-local.md`) and the scan for k-mer counts; `auto` takes the native index when it exists, else the Bowtie index
 when it exists and `bowtie` is installed, else the native index when the run may build it,
 and counts k-mers in process unless a genome-wide Jellyfish table exists. A missing native
 index is built during the run when the external ones would be (`--build-missing`, always
-for the `uprobe` profile), else `E0751` names the command. With `--backend native` a
-Bowtie 2 search runs on bowtie2 and the note `W0751` says so.
+for the `uprobe` profile), else `E0751` names the command. `W0751` (a Bowtie 2 search left
+external) is no longer emitted.
 
 The index is `upl_transcript/<stem>.fmi` (or `upl_genome/<stem>.fmi`) under the index root
 of the reference (`align.md` 3), or the path given as `indexes: {upl_transcript: PATH}`.
@@ -43,8 +46,8 @@ Building holds the same lock, writes under a temporary name and leaves `<index>.
 is `E0752`. The lock file names the back end of every search, the index format version, its
 parameters and its checksum (`lock.md`).
 
-`native:genome` builds the same index over the genome FASTA. No measurement reads it yet:
-k-mer counts use the scan (section 4), and genome searches are Bowtie 2's.
+`native:genome` builds the same index over the genome FASTA; `mapped_sites` reads it
+(k-mer counts use the scan, section 4).
 
 ## 2. The hit set (A)
 
@@ -124,13 +127,15 @@ again. Peak memory is the text plus one suffix array plus the packed transforms:
 6.8 bytes per base measured up to 349 Mb (section 7), about 10 n above 2.1 Gb. libsais runs on one thread here (no OpenMP, to
 keep the build portable); `--threads` speeds only the packing.
 
-**File** (format version 1, little-endian, sections aligned to 64 bytes; layout in
+**File** (format version 2, little-endian, sections aligned to 64 bytes; layout in
 `upl-index/src/file.rs`): a 320-byte header with magic `UPLFMIDX`, format version and
 byte-order mark, `n`, the two end-marker rows, `sa_rate`, rows per block, the numbers of
 records and fragments, the base counts, the size and SHA-256 of the FASTA indexed (the
 checksum of the lock file and of the GTF cache: whole file up to 256 MiB, first and last
-MiB above), the offset and size of the six sections, and the file size; then record names,
-name ends, fragments, the two transforms, the samples. It is used memory-mapped: opening
+MiB above), the offset and size of the seven sections, and the file size; then record names,
+name ends, fragments, the two transforms, the samples, and the text 2-bit packed (n / 4
+bytes; local alignment reads the reference there). Version 1 had no text; its files are
+refused and built again. It is used memory-mapped: opening
 costs nothing, pages are read as searches touch them and are shared between processes. A
 file of another format version, truncated, or whose header does not describe it is refused
 (`E0752` at binding). Big-endian targets do not build.
@@ -207,8 +212,9 @@ each test prints `SKIPPED: ...` on standard error and passes.
 | k-mer counts equal Jellyfish's on random FASTA files (the same structure, with `\r` and blanks), k in 2 ... 63, canonical and stranded, genome-wide and with `--if`; seeded | `upl-index/tests/jellyfish.rs` | default 40 references, 38,400 counts; run once with `UPL_INDEX_CASES=300`: 288,000 counts (204,516 above zero), all equal |
 | pieces count each window once (pieces of 1, 2, 3, 7, 64 bytes; headers that look like sequence; CRLF) | `upl-index/src/kmer.rs` | unit test |
 | the back ends behind the traits: equal `Hits` values from `Native` and `Bowtie` (names, order, ends), equal `max_counts` from `NativeKmers` and `Jellyfish`, 1,502 queries of 18 to 60 nt on the off-target reference | `upl-align/tests/native.rs` | 12 searches, 4 tables |
-| the alignment suite with `--backend native` | `upl-exec/tests/align.rs` | UPL profile: 148 protocols, 148 exact, 64,413 alignment cells, as with the programs; YAML mode, `uprobe` profile: 148 protocols, none allowed to differ from the golden table. 69 of the protocols search end to end and 13 count k-mers (80 use at least one in-process back end); the others check that nothing else moves |
-| the lock file names the back end; `auto` picks the native index; `W0751` | same | |
+| the alignment suite with `--backend native` | `upl-exec/tests/align.rs` | UPL profile: 148 protocols; the 128 that do not search with local alignment exact, as with the programs; the 20 that do differ (`native-local.md` 5). YAML mode, `uprobe` profile: the same split. 69 of the protocols search end to end and 13 count k-mers (80 use at least one in-process back end); the others check that nothing else moves |
+| the lock file names the back end; `auto` picks the native index; local searches in process | same | |
+| local alignment: Bowtie 2's alignments among the native loci | `native-local.md` 5 | |
 | equality at scale: the sorted hit lists of Bowtie and of the native search for 50,000 20-mers on the synthetic transcriptomes, `-v 2` and `-v 3` | section 7 (by hand, `upl-index-bench`) | up to 73,540,685 hits in one comparison, identical |
 
 What changed while proving it, each a difference the tests found: `X` is a gap for
@@ -218,14 +224,13 @@ returns next to a line feed but ends the window at one inside a line.
 
 ## 6. What stays external, and why
 
-- **Bowtie 2 local alignment** (`mapped_genes(method: local)`, `mapped_sites`): its
-  alignments are the outcome of a heuristic (seed length and interval, re-seeding, extension
-  limits, a pseudo-random choice among seed hits; `align.md` 5), not of a definition another
-  program could meet. An in-process back end would have its own semantics and a documented
-  difference; none is built.
+- **Bowtie 2 local alignment** is not reproduced: its alignments are the outcome of a
+  heuristic (seed length and interval, re-seeding, extension limits, a pseudo-random choice
+  among seed hits; `align.md` 5). The in-process local search answers an exact definition
+  whose hits contain Bowtie 2's, with documented differences (`native-local.md`).
 - **blastn** (`cross_hybridization`): not a search of the reference; it stays the default
-  under every back end. `search: exhaustive` opts into an in-process exhaustive search that
-  finds every conflict blastn finds and more (`cross-hybridization.md`). **RNAfold** (`fold`) is
+  (`search: seeded`) under every back end. `search: exhaustive` opts into an in-process
+  exhaustive search that finds every conflict blastn finds and more (`cross-hybridization.md`). **RNAfold** (`fold`) is
   not one either; it has its own in-process back end, `native-fold.md`.
 - Building `transcript.fa` was already in process.
 

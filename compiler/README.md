@@ -76,7 +76,9 @@ transcriptome built into the program, and `kmer_count` by one pass over the geno
 no Bowtie 1, no Jellyfish, the same hits and counts, so the same table (every protocol of the
 alignment suite is checked with both back ends). `--backend auto` uses whichever index is
 ready; `external` is the behaviour of `uprobe run`. `native` is the default. Bowtie 2 searches
-(`aligner: bowtie2`, `mapped_sites`) always run on bowtie2. A missing native index is built
+(`aligner: bowtie2`, `mapped_sites`) run as an exhaustive local alignment on the same index: it
+finds every site Bowtie 2 reports and those its heuristics miss, so these columns can differ
+from `uprobe run` (`spec/native-local.md`). A missing native index is built
 during the run under the same rules as the others. Details, limits and timings:
 `spec/native-index.md`. With `--backend native` or `auto`, `fold_score` is computed in
 process too, equal to RNAfold 2.8.0 to the 0.01 kcal/mol (`spec/native-fold.md`).

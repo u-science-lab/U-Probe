@@ -118,14 +118,17 @@ chooses per search:
 | `mapped_genes(method: end_to_end)` | Bowtie 1 | the FM-index `upl_transcript/<stem>.fmi` (built on demand under the rules of section 3, else `E0751`) | the native index when it exists; else Bowtie 1 when its index exists and `bowtie` is installed; else the native index when it may be built (`--build-missing`, the `uprobe` profile); else Bowtie 1 (and its `E0750` / `E0751`) |
 | `kmer_count(scope: locus)` | `jellyfish count --if` | one pass over the FASTA in process | in process |
 | `kmer_count` (genome-wide) | the Jellyfish table | one pass over the FASTA in process, no table | the Jellyfish table when it exists and `jellyfish` is installed, else in process |
-| `mapped_genes(method: local)`, `mapped_sites` | Bowtie 2 | Bowtie 2, with the note `W0751` | Bowtie 2 |
+| `mapped_genes(method: local)`, `mapped_sites` | Bowtie 2 | exhaustive local alignment on the FM-index (`upl_transcript/<stem>.fmi`, `upl_genome/<stem>.fmi`; `native-local.md`): a superset of Bowtie 2's hits, so the counts can differ | the native index when it exists; else Bowtie 2 when its index exists and `bowtie2` is installed; else the native index when it may be built |
 | `fold(s, at:)` | `RNAfold` (section 7) | `upl-fold` in process (`native-fold.md`) | in process |
 | `cross_hybridization` (optimiser) | blastn (section 7) | blastn, with the note `W0751`; in process only with `search: exhaustive` (`cross-hybridization.md`) | blastn, as `native` |
 
 The tables, `summary.json` (the `aligner` of the off-target statistics stays the 0.7.0 name
 of the attribute's aligner) and every detail column are the same with either back end; the
 lock file names the one that answered (`lock.md`). The alignment suite runs with both
-(`tests/align.rs`: 148 protocols, all exact with `--backend native` as with the programs).
+(`tests/align.rs`: 148 protocols, all exact with the programs; with `--backend native` 128
+exact and the 20 that search with local alignment different by the extra hits and the order
+of sites listed in `native-local.md` 5).
+`cross_hybridization` runs blastn under every back end (`search: seeded`, the default);
 `cross_hybridization(search: exhaustive)`, an opt-in under any back end, finds every
 conflict of blastn and more, and changes 11 of the 20 tables with the step
 (`cross-hybridization.md` 7).
@@ -192,7 +195,7 @@ holding the two sequences except inside one oligo or inside an `allow` pair; uni
 removed by highest degree (or largest target first), ties to the later unit. The report
 (`input_units`, `conflicts_before`, ...) is `summary.json` `optimizer.cross_hybridization`.
 blastn answers under every `--backend` (`native` and `auto` add the note `W0751`). With
-`search: exhaustive` (default `search: blastn`) the HSPs come from the in-process search of
+`search: exhaustive` (default `search: seeded`, blastn-short) the HSPs come from the in-process search of
 `cross-hybridization.md` instead (no blastn needed; more conflicts); the selection is the
 same code.
 

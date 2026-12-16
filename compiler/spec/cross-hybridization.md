@@ -7,7 +7,7 @@ every `--backend` (`native`, the default, `auto` and `external`). A step that sa
 deterministic search with blastn-short's scores.
 
 ```
-cross_hybridization(oligos: [probe], search: exhaustive)   # default: search: blastn
+cross_hybridization(oligos: [probe], search: exhaustive)   # default: search: seeded
 ```
 
 It is not the default because its results differ: the 80 %/10 filter of the step was
@@ -145,10 +145,11 @@ per pair, a few nanoseconds per empty cell; all pairs `O(N^2 L^2)`.
 
 ## 5. The `search` argument, back ends and lock file
 
-`search` is an enumeration, `blastn` (the default) or `exhaustive`; the back end does not
-change it:
+`search` is an enumeration, `seeded` (the default) or `exhaustive`. `seeded` is
+blastn-short as in U-Probe 0.7.0 (a seeded heuristic), so it runs blastn; the value names
+the kind of search, not the program (`upl.md` D14). The back end does not change it:
 
-| `--backend` | `search: blastn` (default) | `search: exhaustive` |
+| `--backend` | `search: seeded` (default) | `search: exhaustive` |
 |---|---|---|
 | `native` (default) | blastn, as 0.7.0 (`align.md` 7), with the note `W0751` | in process, no note |
 | `auto` | blastn, with `W0751` | in process |
@@ -160,7 +161,7 @@ the error `E0750` names `search: exhaustive` as the in-process alternative and s
 results differ. A step with `search: exhaustive` needs no program.
 
 The lock file records the search that ran: the `cross_hybridization` entry has
-`"search": "blastn"` with `program: "blastn"`, or `"search": "exhaustive"` with
+`"search": "seeded"` with `program: "blastn"`, or `"search": "exhaustive"` with
 `{"program": "upl-align", "version": "<crate version> (exhaustive blastn-short scoring)",
 "parameters": "exhaustive: ...", "index": null}`. A lock file written with one search does not
 verify a run with the other (`E0761`, `lock.md`). The time is counted in `summary.json`
@@ -220,9 +221,10 @@ none more, table above).
 ## 7. Protocol tables
 
 `tests/align.rs` runs the 148 protocols of the alignment suite with each back end; with the
-default `search: blastn` all 148 are exact under `external` and `native`, and the YAML tables
-byte-identical. `cross_hybridization_protocols_with_the_exhaustive_search` runs the 20
-protocols with the step again, each step given `search: exhaustive`: 11 differ, all through
+default `search: seeded` the tables of the protocols with the step are the same under
+`external` and `native` (the native suite differs only where local alignment is searched,
+`native-local.md`). `cross_hybridization_protocols_with_the_exhaustive_search` runs the 20
+protocols with the step again with `--backend external`, each step given `search: exhaustive`: 11 differ, all through
 `cross_hybridization`; the test requires of them that the same units enter the step, that at
 least blastn's conflicts are found and that the optimised and unoptimised plans agree. 9 are
 unchanged (`opt_all_isoforms`,

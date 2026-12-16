@@ -17,7 +17,7 @@ use crate::eval::arg;
 use crate::select::Kept;
 use crate::table::{Cells, Later, Seq, Table, TextSource};
 use crate::{
-    RunError, BACKEND_FAILED, EXPRESSION_TABLE, MISSING_INDEX, MISSING_PROGRAM, NOTE_EXTERNAL_ONLY,
+    RunError, BACKEND_FAILED, EXPRESSION_TABLE, MISSING_INDEX, MISSING_PROGRAM,
     NOTE_UNVERIFIED_INDEX, STALE_INDEX, STEP_FAILED,
 };
 use serde_json::{json, Map, Value as Json};
@@ -678,9 +678,14 @@ pub struct Context {
     bowtie: Option<Bowtie>,
     bowtie2: Option<Bowtie2>,
     jellyfish: Option<Jellyfish>,
-    /// The in-process index of the transcriptome, when `mapped_genes(method: end_to_end)`
-    /// runs on it instead of Bowtie.
+    /// The in-process index of the transcriptome, when `mapped_genes` runs on it instead of
+    /// Bowtie or Bowtie 2.
     native: Option<Native>,
+    /// The in-process index of the genome, when `mapped_sites` runs on it instead of
+    /// Bowtie 2.
+    native_genome: Option<Native>,
+    /// The index each kind of search asked for runs on (`--backend`), once bound.
+    chosen: HashMap<Kind, Kind>,
     /// The in-process k-mer counters, stranded and canonical, made when first used.
     native_kmers: [Option<NativeKmers>; 2],
     /// The `kmer_count` searches counted in process: (k, canonical, scope is locus).
@@ -762,6 +767,8 @@ impl Context {
             bowtie2: None,
             jellyfish: None,
             native: None,
+            native_genome: None,
+            chosen: HashMap::new(),
             native_kmers: [None, None],
             native_counts: HashSet::new(),
             records: Vec::new(),
@@ -871,6 +878,7 @@ impl Context {
             }
             let asked = kind_of(m).expect("an alignment measurement");
             let kind = ctx.choose(asked, options);
+            ctx.chosen.insert(asked, kind);
             if let Some(used) = ctx.used.get_mut(&kind) {
                 if !used.measures.contains(&name) {
                     used.measures.push(name);
@@ -903,18 +911,6 @@ impl Context {
                     );
                     continue;
                 }
-            } else if options.backend == Backend::Native && !kind.native() {
-                ctx.notes.push(Diagnostic::warning(
-                    NOTE_EXTERNAL_ONLY,
-                    here.get(),
-                    format!(
-                        "measurement `{name}`: {} has no in-process back end (the alignments \
-                         of Bowtie 2's local mode are not defined by a specification another \
-                         program could reproduce); it runs on bowtie2 although `--backend \
-                         native` was asked",
-                        kind.needed_by()
-                    ),
-                ));
             }
             let (program, _) = kind.programs();
             let found = match kind {
@@ -1030,6 +1026,7 @@ impl Context {
             };
             if kind.native() {
                 match Native::open(&path) {
+                    Ok(native) if kind == Kind::NativeGenome => ctx.native_genome = Some(native),
                     Ok(native) => ctx.native = Some(native),
                     Err(e) => {
                         errors.push(error(
@@ -1063,31 +1060,35 @@ impl Context {
         }
     }
 
-    /// The index a search runs on under `--backend`: the in-process one for the searches
-    /// that have it, when asked for or (`auto`) when it is the one that is ready.
+    /// The index a search runs on under `--backend`: the in-process one (the transcriptome's
+    /// for `mapped_genes`, end to end or local; the genome's for `mapped_sites`) when asked
+    /// for or (`auto`) when it is the one that is ready: the native index when it exists,
+    /// else the external one when it exists and its program is installed, else the native
+    /// one when the run may build it.
     fn choose(&self, kind: Kind, options: &crate::Options) -> Kind {
         let ready = |kind: Kind| index::files(kind, &self.reference.path(kind)).is_some();
-        match (kind, options.backend) {
-            (Kind::BowtieTranscript, Backend::Native) => Kind::NativeTranscript,
-            (Kind::BowtieTranscript, Backend::Auto) => {
-                let external = ready(kind) && self.tools.find("bowtie").is_some();
-                if ready(Kind::NativeTranscript) || (!external && options.build_missing) {
-                    Kind::NativeTranscript
+        let native = match kind {
+            Kind::BowtieTranscript | Kind::Bowtie2Transcript => Kind::NativeTranscript,
+            Kind::Bowtie2Genome => Kind::NativeGenome,
+            _ => return kind,
+        };
+        match options.backend {
+            Backend::External => kind,
+            Backend::Native => native,
+            Backend::Auto => {
+                let external = ready(kind) && self.tools.find(kind.programs().0).is_some();
+                if ready(native) || (!external && options.build_missing) {
+                    native
                 } else {
                     kind
                 }
             }
-            _ => kind,
         }
     }
 
     /// The index the searches of a measurement's kind run on, once bound.
     fn bound_kind(&self, kind: Kind) -> Kind {
-        if kind == Kind::BowtieTranscript && self.native.is_some() {
-            Kind::NativeTranscript
-        } else {
-            kind
-        }
+        self.chosen.get(&kind).copied().unwrap_or(kind)
     }
 
     /// The `backends` entry of the lock file: program, version and index of every search.
@@ -2148,13 +2149,20 @@ impl Context {
                 // The read names of U-Probe: the same alignments in the same order.
                 names: upl_align::search::ReadNames::Sha1,
             };
-            let path = self.reference.path(Kind::Bowtie2Genome);
-            let hits = self
-                .bowtie2
-                .as_ref()
-                .expect("bound")
-                .search(&path, &queries, &params)
-                .map_err(backend)?;
+            let kind = self.bound_kind(Kind::Bowtie2Genome);
+            let path = self.reference.path(kind);
+            let hits = if kind == Kind::NativeGenome {
+                self.native_genome
+                    .as_ref()
+                    .expect("bound")
+                    .search(&path, &queries, &params)
+            } else {
+                self.bowtie2
+                    .as_ref()
+                    .expect("bound")
+                    .search(&path, &queries, &params)
+            }
+            .map_err(backend)?;
             for (seq, found) in todo.into_iter().zip(&hits.by_query) {
                 let sites: Vec<GenomeSite> = found
                     .iter()

@@ -40,7 +40,7 @@ pub struct Programs {
     fold: Option<(Folder, String, Vec<String>)>,
     /// MFE by (bits of the temperature, sequence).
     folded: HashMap<(u64, Vec<u8>), f64>,
-    /// `cross_hybridization` with `search: blastn` (the default, under every back end).
+    /// `cross_hybridization` with `search: seeded` (the default, under every back end): blastn.
     blastn: Option<Cross>,
     /// `cross_hybridization` with `search: exhaustive`.
     exhaustive: Option<Cross>,
@@ -50,7 +50,7 @@ pub struct Programs {
     pub notes: Vec<Diagnostic>,
 }
 
-/// What answers `cross_hybridization`: blastn (`search: blastn`, the default under every
+/// What answers `cross_hybridization`: blastn (`search: seeded`, the default under every
 /// back end), or the exhaustive search in process (`search: exhaustive`: it needs neither a
 /// program nor an index, `cross-hybridization.md`).
 enum Cross {
@@ -210,7 +210,7 @@ impl Programs {
         for cross in [&self.blastn, &self.exhaustive].into_iter().flatten() {
             out.push(match cross {
             Cross::Blast(_, version) => json!({
-                "backend": "cross_hybridization", "search": "blastn", "measures": [],
+                "backend": "cross_hybridization", "search": "seeded", "measures": [],
                 "program": upl_align::blast::PROGRAM, "version": version, "index": null,
                 "index_verified": null,
                 "parameters": "-task blastn-short -word_size 4 -dust no -soft_masking false -evalue 1000000",
