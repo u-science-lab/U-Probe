@@ -37,6 +37,10 @@ every span carries `start`, `end` and the line and column of both ends (`from`, 
 | `W0740`-`W0799` | run-time notes | `upl-exec` |
 | `W0001`-`W0099` | warnings | `upl-check` |
 | `W0100`-`W0199` | notes of the plan passes (`plan.md`) | `upl-plan` |
+| `E0520`-`E0527`, `W0012`, `W0104` | `relax` (`upl.md` 16) | `upl-check`, `upl-plan` |
+| `E0760`-`E0769`, `W0760`-`W0769` | lock verification (`lock.md`) | `uprobe-upl run --locked`, `lock` |
+| `E0770`-`E0779`, `W0770`-`W0779` | plugin result cache (`extern.md` 7) | `upl-exec`, `uprobe-upl cache` |
+| `E0800`-`E0819`, `W0800`-`W0809` | `import` and libraries; the table of codes is in `import.md` 6 | `upl-check`, `upl-front` |
 | `M0001`-`M0099` | migration of 0.7.0 protocol YAML | `upl-migrate` |
 
 ## Lexical
@@ -213,6 +217,14 @@ of zero elements.
 | `E0515` | `start`/`end` of something that is not the site or a site part | `start` gives a position on the target: its argument must be `site` or a site part |  |
 | `E0516` | `index` used outside `part` and `oligo` | `index` is the number of the unit after selection; it may be used only in a `part` or `oligo` |  |
 | `E0517` | no `reference` although the protocol reads the reference (check 31). Primary span: the protocol name; one label per thing that reads the reference (a `gene` or `region` target, a source other than `literal()`, `mapped_genes`, `mapped_sites`, `kmer_count`, `avoid_clusters`, `isoform_coverage`) | the protocol has no `reference` declaration, but the `gene` target `GAPDH` is looked up in the annotation of the reference; add `reference NAME` (a key of the reference registry) | add `reference NAME` |
+| `E0520` | `relax` without levels, with an empty level or with too many | `relax` has more than 8 levels | give 1 to 8 non-empty levels |
+| `E0521` | threshold of `relax` is not a count | the count of `relax when count < N` must be at least 1 | a whole number >= 1, or an `int` table column bound by every target |
+| `E0522` | requirement of a level is not a simple bound on a measurement | a requirement in a level is `MEASUREMENT <op> VALUE` with `<`, `<=`, `>` or `>=`, or `MEASUREMENT in LOW .. HIGH` | no `and`/`or`/`not`/`==` in a level; also reported when the protocol with the level applied does not check |
+| `E0523` | level names nothing, or more than one thing, to relax | nothing to relax: the protocol has no `require` that is an upper bound (`<` or `<=`) on `tm_left` alone | labels show the candidates and requirements of another form; split `a >= x and b >= y` into two `require`, or use the same form (`in`) |
+| `E0524` | level tightens instead of loosening | a level may only loosen: this is stricter than `require gc_left in 0.4 .. 0.6` | compare with the bound in force (the protocol's or an earlier level's) |
+| `E0525` | loosening cannot be proven | cannot prove that this is looser than `require genes <= 1`: both bounds must be literals | bounds read from a table column cannot be relaxed in this version |
+| `E0526` | select step that a level cannot relax | only the select step `spacing` can be relaxed | only the gap of `spacing` changes; `prefer` stays as in `select` |
+| `E0527` | `relax` with a select step that cannot keep earlier units | `relax` cannot be combined with the select step `take_uniform` in this version (supported: `spacing`, `take_evenly`, `order`, `isoform_coverage`) | label: the step |
 
 ### Plugins (`E0700`-`E0719`)
 
@@ -262,6 +274,7 @@ Warnings do not fail `check` (exit code 0) and do not prevent `explain`.
 | `W0009` | concentration with an implausible unit | `sodium: 390 nM` is outside the plausible range (1 mM to 5 M); did you mean `390 mM`? | `390 mM` |
 | `W0010` | plugin declared but never called | plugin `lab` is declared but none of its functions is called; the declaration still has to match the installed plugin |  |
 | `W0011` | difference of attributes of different kinds (YAML protocols) | `tm_left` is a temperature and `gc_left` a float: their difference subtracts quantities of different kinds and units | YAML input with the `uprobe` profile only (U-Probe computes it and warns); in UPL the same `spread` is `E0514` |
+| `W0012` | level of `relax` that changes nothing | level 2 changes nothing | every requirement and step of the level equals the one in force | remove the level or loosen a bound |
 
 `W0001` is not reported for a numeric measurement when `summary` or its `columns:` is left
 out: the default `columns` lists it. A `conditions` declaration that no measurement names is
@@ -278,6 +291,7 @@ the per-target static lengths that only the plan has. They are warnings: the pla
 | `W0101` | requirement that always holds | `n <= 30 nt` holds for every candidate (static lengths); the requirement is not evaluated |  |
 | `W0102` | requirement that no candidate can pass | no candidate can pass `n >= 30 nt` (static lengths); the design will be empty |  |
 | `W0103` | `on_error: drop` on an index-dependent measurement | `dimer` is measured after numbering with `on_error: drop`: a dropped unit leaves a gap in `index` |  |
+| `W0104` | a level of `relax` changes the shape of the optimised plan | a level of `relax` changes the shape of the optimised plan (a relaxed requirement is always true): the plan is not optimised |  |
 
 `W0101` and `W0102` are decided per target from the exact static length of the measured
 sequence (pass `fold`): a requirement is reported only when the verdict is the same for every
@@ -335,6 +349,15 @@ place in the source.
 | `E0747` | the output could not be written | | |
 | `W0740` | `isoform_coverage` has nothing to evaluate on literal targets; every candidate passes | | |
 | `W0741` | candidates dropped by `on_error: drop`, with the count and the first error | | |
+| `E0760` | `run --locked`: the lock file is missing, unreadable, not a lock file, or of an unknown `lock_version` (exit 1; exit 2 from `lock diff` / `lock verify`) | --locked: there is no lock file out/p.lock.json (a run without --locked writes it; --lock FILE names another one) | run once without `--locked`, or `--lock FILE` |
+| `E0761` | `run --locked`, `lock diff`: an input differs from the lock (protocol file hash, imports, compiler, plan, reference, plugins, back ends, output profile); one line per difference, nothing is run | lock: reference.fasta.sha256: locked "5f0c...", current "91ab..." | restore the input, or run without `--locked` to write a new lock |
+| `E0762` | the probe table differs from the `output` record of the lock (`run --locked` after the run: no file is written; `lock verify`; `lock diff`) | lock: output.sha256: locked "0c1d...", current "77aa..." | look for an impure plugin or another platform (`lock.md` 3) |
+| `E0763` | `lock verify`: the lock has no `output` record (lock version 1), or the recorded table cannot be read | out/p.lock.json has no `output` record (lock version 1; ...): nothing to verify | |
+| `W0760` | a recorded value that does not decide the result differs: platform, lock version, registry and file paths, file names | lock: platform.arch: locked "x86_64", current "aarch64" | |
+| `W0761` | `source`, `output` or `platform` is not recorded on one side (lock version 1) and cannot be compared | lock: source: locked not recorded, current {...} | |
+| `E0770` | `cache stats` / `cache clear`: the cache directory cannot be determined or emptied | cannot find the user cache directory; set UPL_CACHE_DIR or give --cache-dir | set `UPL_CACHE_DIR` or give `--cache-dir` |
+| `W0770` | the plugin result cache cannot be created or written; the run continues without it (standard error only, not in `summary.json`) | the plugin result cache `/x/plugins` cannot be created or written (Not a directory (os error 20)); this run does not use the cache | give a writable `--cache-dir`, or `--no-cache` |
+| `W0771` | plugin results could not be written to the cache; nothing more is written in this run | results of `demo.toy_tm` could not be written to the plugin result cache ... | free space, or `uprobe-upl cache clear` |
 
 ## Diagnostics on a YAML protocol
 

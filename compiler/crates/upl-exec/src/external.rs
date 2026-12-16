@@ -18,6 +18,8 @@ pub struct Plugins {
     clients: HashMap<String, Client>,
     /// `(name, version the plugin reports, SHA-256 of its executable)`, for the lock file.
     pub identities: Vec<(String, String, String)>,
+    /// The cache of measurement results (`extcache`); off until it is opened.
+    pub cache: crate::extcache::Cache,
 }
 
 fn externals(plan: &Plan) -> Vec<&External> {
@@ -105,6 +107,7 @@ impl Plugins {
                     ),
                 });
             }
+            out.cache.register(entry, &client.hello().version);
             out.identities.push((
                 name.clone(),
                 client.hello().version.clone(),
@@ -239,16 +242,44 @@ pub fn measure(
             })
         })
         .collect();
-    let client = plugins.client(&x.plugin)?;
+    // Items the cache holds are not sent; the others keep their `k`.
+    let result_type = plan.columns[m.out].ty;
+    let fits = |v: &Json| match result_type {
+        Type::Bool => v.is_boolean(),
+        Type::Int => v.as_i64().is_some(),
+        _ => v.is_number(),
+    };
+    let mut cached = plugins
+        .cache
+        .lookup(name, x, m.needs_reference, &args, &items, &fits);
     let mut results: Vec<Result<Json, String>> = Vec::with_capacity(items.len());
     let mut details: BTreeMap<i64, Json> = BTreeMap::new();
-    for chunk in items.chunks(batch.max(1)) {
-        let answer = client
-            .measure_batch(&x.function, &args, chunk, None)
+    let mut missing: Vec<usize> = Vec::new();
+    for (k, hit) in cached.hits.iter_mut().enumerate() {
+        match hit.take() {
+            Some(hit) => {
+                results.push(Ok(hit.value));
+                details.extend(hit.details.map(|d| (k as i64, d)));
+            }
+            None => {
+                results.push(Err(String::new()));
+                missing.push(k);
+            }
+        }
+    }
+    for sent in missing.chunks(batch.max(1)) {
+        let chunk: Vec<Json> = sent.iter().map(|k| items[*k].clone()).collect();
+        let answer = plugins
+            .client(&x.plugin)?
+            .measure_batch(&x.function, &args, &chunk, None)
             .map_err(|e| RunError::new(PLUGIN_RUN, format!("`{name}`: {e}")))?;
-        results.extend(answer.results);
+        plugins.cache.store(&mut cached, sent, &answer);
+        for (k, result) in sent.iter().zip(answer.results) {
+            results[*k] = result;
+        }
         details.extend(answer.details);
     }
+    plugins.cache.finish(cached);
     let failed: Vec<&String> = results.iter().filter_map(|r| r.as_ref().err()).collect();
     if let (Some(first), Some(OnError::Fail)) = (failed.first(), m.on_error) {
         return Err(RunError::new(

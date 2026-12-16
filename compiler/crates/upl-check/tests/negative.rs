@@ -322,6 +322,47 @@ const CASES: &[Case] = &[
     f("W0009", &[("sodium: 390 mM", "sodium: 390 nM")], "390 nM", "390 mM"),
     c("W0009", &[("probe: 2 nM", "probe: 2 M")], "2 M"),
     c("W0010", &[("", "extern lab { measure f(s: seq) -> float }")], "lab"),
+    // `relax` (upl.md 16).
+    c("E0520", &[("", "relax when count < 20 { level { } }")], "level { }"),
+    c("E0521", &[("", "relax when count < 0 { level { require genes <= 2 } }")], "0"),
+    c(
+        "E0522",
+        &[("", "relax when count < 20 { level { require not homopolymer } }")],
+        "require not homopolymer",
+    ),
+    c(
+        "E0523",
+        &[("", "relax when count < 20 { level { require tm_left >= 30 C } }")],
+        "require tm_left >= 30 C",
+    ),
+    c(
+        "E0524",
+        &[("", "relax when count < 20 { level { require gc_left in 0.45 .. 0.7 } }")],
+        "require gc_left in 0.45 .. 0.7",
+    ),
+    c(
+        "E0525",
+        &[("", "relax when count < 20 { level { require genes <= amp.n } }")],
+        "require genes <= amp.n",
+    ),
+    c(
+        "E0526",
+        &[("", "relax when count < 20 { level { take_evenly(10) } }")],
+        "take_evenly(10)",
+    ),
+    c(
+        "E0527",
+        &[
+            ("order(genes ascending)", "take_uniform(10, by: {tm_left: 1}, seed: 1)"),
+            ("", "relax when count < 20 { level { require genes <= 2 } }"),
+        ],
+        "relax",
+    ),
+    c(
+        "W0012",
+        &[("", "relax when count < 20 { level { require genes <= 1 } }")],
+        "level { require genes <= 1 }",
+    ),
 ];
 
 fn apply(edits: Edits) -> String {
@@ -568,4 +609,50 @@ fn reference_is_optional_for_literal_protocols_only() {
         assert!(d.labels.iter().any(|l| l.message.contains(expect)));
         assert!(a.protocol.is_none());
     }
+}
+
+/// A `relax` block that only loosens checks cleanly; each level is cumulative.
+#[test]
+fn relax_levels_are_checked_cumulatively() {
+    let src = format!(
+        "{BASE}relax when count < amp.n {{
+  level {{ require gc_left in 0.35 .. 0.65 }}
+  level {{
+    require gc_left in 0.3 .. 0.65
+    require genes <= 2
+    spacing(1 nt)
+  }}
+}}\n"
+    );
+    let a = upl_check::analyze(&src);
+    assert!(
+        a.diagnostics.is_empty(),
+        "{}",
+        render_text(&a.diagnostics, "p.upl", &src)
+    );
+    let relax = a.protocol.unwrap().relax.unwrap();
+    assert_eq!(relax.threshold, vec![1, 2]);
+    assert_eq!(relax.levels.len(), 2);
+    assert_eq!(
+        relax.levels[1].changes[0].was,
+        "require gc_left in 0.35 .. 0.65"
+    );
+    assert!(relax.levels[1].protocol.relax.is_none());
+    // Level 2 may not go back behind level 1.
+    let tighter = src.replace("0.3 .. 0.65", "0.4 .. 0.65");
+    let a = upl_check::analyze(&tighter);
+    assert!(a.diagnostics.iter().any(|d| d.code == "E0524"));
+    // Two blocks, more than eight levels.
+    let twice = format!("{src}relax when count < 2 {{ level {{ require genes <= 3 }} }}\n");
+    assert!(upl_check::analyze(&twice).has_errors());
+    let many = format!(
+        "{BASE}relax when count < 2 {{ {} }}\n",
+        (2..=10)
+            .map(|n| format!("level {{ require genes <= {n} }}"))
+            .collect::<String>()
+    );
+    assert!(upl_check::analyze(&many)
+        .diagnostics
+        .iter()
+        .any(|d| d.code == "E0520"));
 }

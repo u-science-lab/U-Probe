@@ -171,6 +171,8 @@ pub struct Table {
     /// `transcripts`, `segment`, `segment_start`, `segment_end`, `chrom`, `strand`,
     /// `genome_start`, `genome_end`. Empty for literal protocols.
     pub provenance: Vec<(String, Cells)>,
+    /// Protocols with `relax`: the level that admitted each row (0: none). Empty otherwise.
+    pub relaxed: Vec<i64>,
 }
 
 impl Table {
@@ -215,6 +217,9 @@ impl Table {
             self.origin = pick(&self.origin, order);
         }
         self.sites = pick(&self.sites, order);
+        if !self.relaxed.is_empty() {
+            self.relaxed = pick(&self.relaxed, order);
+        }
         for c in self.cols.iter_mut().flatten() {
             *c = c.take(order);
         }

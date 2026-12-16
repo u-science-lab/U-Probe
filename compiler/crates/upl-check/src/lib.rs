@@ -24,6 +24,8 @@ mod explicit;
 mod expr;
 mod externs;
 pub mod hir;
+pub mod import;
+pub mod relax;
 pub mod util;
 
 pub use check::{check, check_dialect, Checked, KEYWORDS};
@@ -39,6 +41,10 @@ pub struct Analysis {
     /// The resolved protocol; `None` when there is an error.
     pub protocol: Option<hir::Protocol>,
     checked: Option<Checked>,
+    /// The imported files and names (`spec/import.md`); empty without `import`.
+    pub imports: import::Imports,
+    /// The file is a library (`library NAME`): it is checked, and has no protocol.
+    pub library: bool,
 }
 
 impl Analysis {
@@ -61,7 +67,12 @@ pub fn analyze_dialect(src: &str, python: bool) -> Analysis {
             diagnostics: parsed.diagnostics,
             protocol: None,
             checked: None,
+            imports: import::Imports::default(),
+            library: false,
         };
+    }
+    if import::concerns(&parsed.file) {
+        return import::analyze_parsed(parsed, python, "", &mut import::NoFiles);
     }
     let mut diagnostics = parsed.diagnostics;
     diagnostics.extend(upl_syntax::check_structure(&parsed.file));
@@ -74,6 +85,8 @@ pub fn analyze_dialect(src: &str, python: bool) -> Analysis {
         file: parsed.file,
         diagnostics,
         checked: Some(checked),
+        imports: import::Imports::default(),
+        library: false,
     }
 }
 

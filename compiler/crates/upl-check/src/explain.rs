@@ -365,6 +365,25 @@ pub fn after_binding(p: &Protocol) -> Vec<Fact> {
 
 /// The resolved protocol as JSON; the schema is documented in `compiler/spec/explain.md`.
 pub fn to_json(p: &Protocol) -> Json {
+    let mut out = to_json_base(p);
+    if let Some(relax) = &p.relax {
+        out["relax"] = json!({
+            "threshold": relax.threshold_text,
+            "threshold_per_target": p.targets.iter().zip(&relax.threshold)
+                .map(|(t, n)| (t.name.clone(), json!(n)))
+                .collect::<serde_json::Map<String, Json>>(),
+            "levels": relax.levels.iter().enumerate().map(|(i, level)| json!({
+                "level": i + 1,
+                "changes": level.changes.iter()
+                    .map(|c| json!({ "now": c.now, "was": c.was }))
+                    .collect::<Vec<_>>(),
+            })).collect::<Vec<_>>(),
+        });
+    }
+    out
+}
+
+fn to_json_base(p: &Protocol) -> Json {
     json!({
         "explain_version": SCHEMA_VERSION,
         "protocol": { "name": p.name, "description": p.description },
@@ -573,6 +592,22 @@ pub fn to_text(p: &Protocol) -> String {
                 };
                 out.push_str(&format!("summary{note}\n"));
                 args_text(&p.summary, &mut out);
+            }
+        }
+    }
+    if let Some(relax) = &p.relax {
+        out.push_str(&format!(
+            "relax when count < {}    [per target, after select; units of earlier levels \
+             are kept]\n",
+            relax.threshold_text
+        ));
+        for (t, n) in p.targets.iter().zip(&relax.threshold) {
+            out.push_str(&format!("  threshold {} = {n}\n", t.name));
+        }
+        for (i, level) in relax.levels.iter().enumerate() {
+            out.push_str(&format!("  level {}\n", i + 1));
+            for c in &level.changes {
+                out.push_str(&format!("    {}    [was: {}]\n", c.now, c.was));
             }
         }
     }

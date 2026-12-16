@@ -123,3 +123,10 @@ FACT: `{"fact", "subject", "text"}`. `fact` is a stable identifier, `subject` wh
 - `uprobe-upl fmt --explicit FILE...`: the canonical form with every defaulted argument written
   after the written ones, in signature order, and a `summary(...)` declaration added when there
   is none. The file must check without errors; plain `fmt` needs only a file that parses.
+
+## `relax`
+
+With a `relax` declaration the JSON has `relax`: `{"threshold": text as written,
+"threshold_per_target": {TARGET: n}, "levels": [{"level": k, "changes": [{"now", "was"}]}]}`
+(canonical text of the requirement or step in force at that level and of the one it replaces).
+The text form prints the same after `summary`. Absent without `relax`.

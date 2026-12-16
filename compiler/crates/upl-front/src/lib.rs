@@ -12,8 +12,11 @@
 //! vocabulary; migration diagnostics (`M0001`...) are ordinary errors and warnings of the
 //! YAML file. `compiler/spec/yaml.md` states what is supported.
 
+mod import;
 mod locate;
 mod words;
+
+pub use import::{format_explicit, sha256};
 
 use std::path::Path;
 use upl_migrate::{MDiag, PyColumns};
@@ -137,6 +140,11 @@ pub struct Source {
     pub columns: PyColumns,
     origins: Vec<(usize, String)>,
     yaml: Option<upl_migrate::yaml::Node>,
+    /// UPL: every file the protocol imports from, directly or through a library
+    /// (`spec/import.md`): `(path relative to the directory of the protocol file, SHA-256 of
+    /// its bytes)`, sorted by path. Empty without `import`.
+    pub imports: Vec<(String, String)>,
+    files: Vec<import::Imported>,
 }
 
 /// Reads `path`. `Err` is the message of a file that cannot be read (exit code 2).
@@ -146,6 +154,7 @@ pub fn load(path: &Path, options: &Options) -> Result<Source, String> {
     let (format, detected) = detect(path, &text, options.format);
     let mut source = load_text(&path.display().to_string(), &text, format, options);
     source.detected = detected;
+    import::attach(&mut source, path);
     Ok(source)
 }
 
@@ -167,6 +176,8 @@ pub fn load_text(name: &str, text: &str, format: Format, options: &Options) -> S
         columns: PyColumns::default(),
         origins: Vec::new(),
         yaml: None,
+        imports: Vec::new(),
+        files: Vec::new(),
     };
     match format {
         Format::Upl => {
@@ -208,7 +219,12 @@ impl Source {
 
     /// Whether the file has an error (translation or check).
     pub fn has_errors(&self) -> bool {
-        self.protocol().is_none()
+        // A library has no protocol; it is valid when it checks.
+        let library = self
+            .analysis
+            .as_ref()
+            .is_some_and(|a| a.library && !a.has_errors());
+        (self.protocol().is_none() && !library)
             || self
                 .migration
                 .iter()
@@ -560,14 +576,20 @@ impl Source {
     /// The text form of diagnostics.
     pub fn render(&self, shown: &[Shown]) -> String {
         let mut out = String::new();
+        let files = self.file_refs();
         for s in shown {
-            match &s.upl {
-                Some(d) => out.push_str(&diagnostic::render_text(
+            match (&s.upl, &files) {
+                // A protocol with imports: each span in its file.
+                (Some(d), Some(files)) => out.push_str(&upl_syntax::files::render_text(
+                    std::slice::from_ref(d),
+                    files,
+                )),
+                (Some(d), None) => out.push_str(&diagnostic::render_text(
                     std::slice::from_ref(d),
                     &self.name,
                     &self.text,
                 )),
-                None => out.push_str(&s.text(&self.name, &self.text)),
+                (None, _) => out.push_str(&s.text(&self.name, &self.text)),
             }
         }
         out
@@ -576,9 +598,15 @@ impl Source {
     /// The JSON form of diagnostics (the array of `spec/diagnostics.md`; for YAML each has
     /// `path`, the YAML key path, and a span of line and column in the YAML file).
     pub fn json(&self, shown: &[Shown]) -> serde_json::Value {
+        let files = self.file_refs();
         let items: Vec<serde_json::Value> = shown
             .iter()
             .map(|s| match &s.upl {
+                Some(d) if files.is_some() => upl_syntax::files::to_json(
+                    std::slice::from_ref(d),
+                    files.as_deref().unwrap_or_default(),
+                )[0]
+                .clone(),
                 Some(d) => {
                     diagnostic::to_json(std::slice::from_ref(d), &self.name, &self.text)[0].clone()
                 }

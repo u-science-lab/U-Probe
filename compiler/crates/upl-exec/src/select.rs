@@ -212,6 +212,88 @@ pub fn spacing(plan: &Plan, table: &Table, step: &Step) -> Result<Kept, RunError
     Ok(Kept { rows: keep, sites })
 }
 
+/// `spacing` for a level of `relax`: the pinned rows (units of earlier levels) are kept; the
+/// other rows that lie within the gap of a pinned one, or are the same oligo, are removed
+/// and the rest is spaced as usual. Rows come out by target name and start.
+pub fn spacing_pinned(
+    plan: &Plan,
+    table: &Table,
+    step: &Step,
+    pinned: &[bool],
+) -> Result<Kept, RunError> {
+    let x = extract_of(plan);
+    let (start, end) = (ints(table, x.start), ints(table, x.end));
+    let (ids, _) = oligo_ids(plan, table);
+    let taken: HashSet<(usize, usize)> = (0..table.rows())
+        .filter(|r| pinned[*r])
+        .map(|r| (table.target[r], ids[r]))
+        .collect();
+    let free: Vec<usize> = (0..table.rows())
+        .filter(|r| {
+            let t = table.target[*r];
+            let gap = number_for(plan, arg(&step.args, "gap"), t).unwrap_or(0.0) as i64;
+            !pinned[*r]
+                && !taken.contains(&(t, ids[*r]))
+                && !(0..table.rows()).any(|p| {
+                    pinned[p]
+                        && table.target[p] == t
+                        && start[*r] <= end[p] + gap
+                        && start[p] <= end[*r] + gap
+                })
+        })
+        .collect();
+    let mut sub = table.clone();
+    sub.take(&free);
+    let spaced = spacing(plan, &sub, step)?;
+    let mut rows: Vec<usize> = (0..table.rows()).filter(|r| pinned[*r]).collect();
+    rows.extend(spaced.rows.iter().map(|r| free[*r]));
+    rows.sort_by(|a, b| {
+        let name = |r: usize| &plan.targets[table.target[r]].name;
+        name(*a).cmp(name(*b)).then(start[*a].cmp(&start[*b]))
+    });
+    let sites = rows.iter().map(|r| table.sites[*r].clone()).collect();
+    Ok(Kept {
+        rows,
+        sites: Some(sites),
+    })
+}
+
+/// `take_evenly` for a level of `relax`: a target with more rows than its count keeps the
+/// pinned rows and, of the others, as many as are missing at evenly spaced ranks along the
+/// target. Rows come out along each target.
+pub fn take_evenly_pinned(
+    plan: &Plan,
+    table: &Table,
+    step: &Step,
+    pinned: &[bool],
+) -> Result<Kept, RunError> {
+    let x = extract_of(plan);
+    let start = ints(table, x.start);
+    let mut keep = Vec::new();
+    for t in targets_in_order(table) {
+        let mut rows: Vec<usize> = (0..table.rows())
+            .filter(|r| table.target[*r] == t)
+            .collect();
+        rows.sort_by_key(|r| start[*r]);
+        if let Some(n) = desired(plan, step, t).filter(|n| (rows.len() as i64) > *n) {
+            let fixed = rows.iter().filter(|r| pinned[**r]).count();
+            let free: Vec<usize> = rows.iter().copied().filter(|r| !pinned[*r]).collect();
+            let missing = (n.max(0) as usize).saturating_sub(fixed).min(free.len());
+            let chosen: HashSet<usize> = linspace_ranks(free.len(), missing)
+                .into_iter()
+                .map(|rank| free[rank])
+                .collect();
+            rows.retain(|r| pinned[*r] || chosen.contains(r));
+        }
+        keep.extend(rows);
+    }
+    let sites = keep.iter().map(|r| table.sites[*r].clone()).collect();
+    Ok(Kept {
+        rows: keep,
+        sites: Some(sites),
+    })
+}
+
 /// `take_evenly(count, per_target:)`, 0.7.0 `equal_space`: per target (in the order of their
 /// first rows) identical oligos are counted once (the first site along the target), then
 /// `count` rows at the ranks `linspace(0, n - 1, count)` along the target are kept; a target

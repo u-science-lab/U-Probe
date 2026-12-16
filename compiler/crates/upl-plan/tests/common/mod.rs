@@ -22,6 +22,8 @@ pub fn examples() -> Vec<(String, String)> {
             )
         })
         .collect();
+    // A protocol with imports needs its files: `upl-front` and the command line test it.
+    out.retain(|(_, src)| !src.contains("\nimport "));
     out.sort();
     assert_eq!(out.len(), 10);
     out

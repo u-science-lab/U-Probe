@@ -886,7 +886,7 @@ fn the_reference_is_resolved_before_any_work() {
         assert!(reference[file]["size"].as_u64().unwrap() > 0);
         assert_eq!(outcome.lock["reference"][file], reference[file]);
     }
-    assert_eq!(outcome.lock["lock_version"], 1);
+    assert_eq!(outcome.lock["lock_version"], 2);
     assert_eq!(outcome.lock["plan"]["sha256"].as_str().unwrap().len(), 64);
     assert_eq!(
         outcome.lock["reference"]["transcripts"]["GPLUS"]["ids"][0],

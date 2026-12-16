@@ -55,7 +55,7 @@ pub use verify::VerifyError;
 
 /// Lowers a checked protocol and applies the named passes (`None`: all; `Some(&[])`: none).
 /// The plan is verified after lowering and after every pass in debug builds.
-pub fn compile(
+fn compile_one(
     protocol: &upl_check::hir::Protocol,
     passes: Option<&[&str]>,
 ) -> Result<Plan, String> {
@@ -81,4 +81,76 @@ pub fn compile(
         ));
     }
     optimise(plan, passes)
+}
+
+/// The note that a protocol with `relax` is planned without passes.
+pub const RELAX_UNOPTIMISED: &str = "W0104";
+
+/// Whether two plans have the same columns and the same node order: what staged
+/// re-evaluation needs to reuse the columns of one in the other.
+fn same_shape(a: &Plan, b: &Plan) -> bool {
+    a.columns.len() == b.columns.len()
+        && a.columns
+            .iter()
+            .zip(&b.columns)
+            .all(|(x, y)| x.name == y.name && x.ty == y.ty)
+        && a.nodes.len() == b.nodes.len()
+        && a.nodes
+            .iter()
+            .zip(&b.nodes)
+            .all(|(x, y)| x.op.name() == y.op.name() && x.op.defines() == y.op.defines())
+}
+
+fn compile_relaxed(
+    protocol: &upl_check::hir::Protocol,
+    relax: &upl_check::hir::Relax,
+    passes: Option<&[&str]>,
+) -> Result<Option<Plan>, String> {
+    let mut plan = compile_one(protocol, passes)?;
+    let mut levels = Vec::new();
+    for level in &relax.levels {
+        let level_plan = compile_one(&level.protocol, passes)?;
+        if !same_shape(&plan, &level_plan) {
+            return Ok(None);
+        }
+        levels.push(RelaxLevel {
+            changes: level
+                .changes
+                .iter()
+                .map(|c| (c.now.clone(), c.was.clone()))
+                .collect(),
+            plan: level_plan,
+        });
+    }
+    plan.relax = Some(Relax {
+        threshold: relax.threshold.clone(),
+        threshold_text: relax.threshold_text.clone(),
+        levels,
+    });
+    Ok(Some(plan))
+}
+
+/// Lowers a checked protocol and applies the passes (`None`: all of them, in order). A
+/// protocol with `relax` gets one plan per level (`Plan::relax`); when a pass gives a level
+/// another shape than the plan (a relaxed requirement that folds away), all of them are
+/// planned without passes and the plan carries the note `W0104`.
+pub fn compile(
+    protocol: &upl_check::hir::Protocol,
+    passes: Option<&[&str]>,
+) -> Result<Plan, String> {
+    let Some(relax) = &protocol.relax else {
+        return compile_one(protocol, passes);
+    };
+    if let Some(plan) = compile_relaxed(protocol, relax, passes)? {
+        return Ok(plan);
+    }
+    let mut plan = compile_relaxed(protocol, relax, Some(&[]))?
+        .ok_or("the levels of `relax` do not lower to plans of one shape")?;
+    plan.notes.push(upl_syntax::Diagnostic::warning(
+        RELAX_UNOPTIMISED,
+        relax.span,
+        "a level of `relax` changes the shape of the optimised plan (a relaxed requirement \
+         is always true): the plan is not optimised",
+    ));
+    Ok(plan)
 }

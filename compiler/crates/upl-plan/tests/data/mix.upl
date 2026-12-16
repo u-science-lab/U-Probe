@@ -1,0 +1,68 @@
+// A protocol that exercises every pass at once; used only by the plan tests.
+protocol mix
+
+extern lab {
+  measure score(s: seq) -> float
+  measure risky(s: seq, level: int = 1) -> int heavy
+  measure slow(a: seq, b: seq) -> float heavy reference
+  step    thin(by: measure, seed: int) per_target
+}
+
+reference hg38
+
+targets {
+  gene GAPDH with panel a
+  gene ACTB with panel b
+}
+
+table panel(count: int, min_tm: C, cut: int, tags: seq[3], shift: int) {
+  a = [5, 50, 18, ["AC", "GGT", "T"], 0]
+  b = [7, 46.5, 20, ["TTTT", "C", "GA"], 1]
+}
+
+conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 2.6 nM)
+
+site = windows(mrna(), length: 22 nt .. 24 nt, parts: [left 10 nt .. 12 nt, right 12 nt])
+
+part body = rc(site)[1 .. panel.cut]
+part same = rc(site)[1 .. panel.cut]
+
+oligo probe = "ACG" + "T" + body + cycle(panel.tags, index + panel.shift)
+oligo helper = rc(site.left) + panel.tags[2]
+
+measure g = gc(body)
+measure g2 = gc(same)
+measure g3 = gc(rc(site)[1 .. panel.cut])
+measure t = tm(body, at: hyb)
+measure t2 = tm(rc(site.right), at: hyb)
+measure d = spread(t, t2)
+measure f = fold(body, at: hyb)
+measure genes = mapped_genes(site, method: end_to_end, mismatches: 1, strand: sense)
+measure has = matches(site, "GG")
+measure blen = length(body)
+measure plen = length(probe)
+measure sc = lab.score(body)
+measure rk = lab.risky(site.left, on_error: drop)
+measure sl = lab.slow(site.left, site.right, on_error: fail)
+measure unused = fold(site, at: hyb)
+// Read by nothing, but `on_error: drop` (the default) still removes the candidates it fails on.
+measure quiet = lab.score(site.right)
+
+require g in 0.3 .. 0.7 and (has or not t >= 60 C)
+require t >= panel.min_tm
+require d <= 12 C
+require genes <= 1
+require blen <= 30 nt
+require sc >= 0.2 or f <= 3 kcal/mol
+require sl <= 100
+
+select {
+  spacing(2 nt, prefer: f)
+  lab.thin(by: g2, seed: 3)
+  take_evenly(panel.count)
+  order(genes ascending, t descending)
+}
+
+emit probe, helper
+
+summary(columns: [g, g3, t, plen, rk])

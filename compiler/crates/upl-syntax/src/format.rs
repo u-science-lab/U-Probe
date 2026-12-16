@@ -297,7 +297,8 @@ fn file_doc(file: &File) -> Doc {
     let mut out = Vec::new();
     if let Some(p) = &file.protocol {
         leading(&p.trivia, &mut out);
-        let mut head = format!("protocol {}", p.name.name);
+        let word = if p.library { "library" } else { "protocol" };
+        let mut head = format!("{word} {}", p.name.name);
         if let Some(d) = &p.description {
             head.push(' ');
             head.push_str(&quote(&d.value));
@@ -308,10 +309,10 @@ fn file_doc(file: &File) -> Doc {
     }
     // Canonical order: the order of the `Decl` production; stable within one kind.
     let mut decls: Vec<&Decl> = file.decls.iter().collect();
-    decls.sort_by_key(|d| d.kind.rank());
+    decls.sort_by_key(|d| canonical_rank(&d.kind));
     let mut previous: Option<u8> = None;
     for d in decls {
-        let rank = d.kind.rank();
+        let rank = canonical_rank(&d.kind);
         if (previous != Some(rank) || d.blank_before) && !out.is_empty() {
             out.push(Doc::Blank);
         }
@@ -353,6 +354,7 @@ fn block(head: Doc, entries: Vec<Doc>, dangling: &[Comment]) -> Vec<Doc> {
 fn decl_doc(kind: &DeclKind) -> Doc {
     let mut out = Vec::new();
     match kind {
+        DeclKind::Import(d) => out.push(import_doc(d)),
         DeclKind::Extern(d) => {
             // `step` is padded to the width of `measure` when the block holds both kinds.
             let pad = d.sigs.iter().any(|s| s.kind == SigKind::Measure);
@@ -417,6 +419,11 @@ fn decl_doc(kind: &DeclKind) -> Doc {
         DeclKind::Summary(d) => {
             out.push(text("summary"));
             out.push(args_doc(&d.args));
+        }
+        DeclKind::Relax(d) => {
+            let head = Doc::Concat(vec![text("relax when count < "), expr_doc(&d.threshold)]);
+            let entries = d.levels.iter().map(level_doc).collect();
+            out.extend(block(head, entries, &d.dangling));
         }
     }
     // After an operator chain that had to be broken, `from` goes on a line of its own.
@@ -492,6 +499,32 @@ fn step_doc(s: &Step) -> Doc {
     out.push(call_doc(&s.call));
     from_tail(&s.from, false, &mut out);
     trailing(&s.trivia, &mut out);
+    Doc::Concat(out)
+}
+
+fn level_doc(l: &Level) -> Doc {
+    let mut out = Vec::new();
+    leading(&l.trivia, &mut out);
+    let entries = l
+        .items
+        .iter()
+        .map(|i| {
+            let mut item = Vec::new();
+            leading(&i.trivia, &mut item);
+            match &i.kind {
+                LevelItemKind::Require(c) => {
+                    item.push(text("require "));
+                    item.push(cond_doc(c));
+                }
+                LevelItemKind::Step(c) => item.push(call_doc(c)),
+            }
+            from_tail(&i.from, false, &mut item);
+            trailing(&i.trivia, &mut item);
+            Doc::Concat(item)
+        })
+        .collect();
+    out.extend(block(text("level"), entries, &l.dangling));
+    trailing(&l.trivia, &mut out);
     Doc::Concat(out)
 }
 
@@ -723,4 +756,26 @@ fn cond_doc(c: &Cond) -> Doc {
             expr_doc(high),
         ]),
     }
+}
+
+/// The canonical position of a declaration kind: `import` first, then the `Decl` production.
+fn canonical_rank(kind: &DeclKind) -> u8 {
+    match kind {
+        DeclKind::Import(_) => 0,
+        other => other.rank() + 1,
+    }
+}
+
+/// `import a, b from "file.upl"`; when it does not fit, one name per line and `from` on its
+/// own line, all one level deeper.
+fn import_doc(d: &Import) -> Doc {
+    let mut inner = Vec::new();
+    for (i, n) in d.names.iter().enumerate() {
+        inner.push(Doc::Line);
+        let comma = if i + 1 < d.names.len() { "," } else { "" };
+        inner.push(text(format!("{}{comma}", n.name)));
+    }
+    inner.push(Doc::Line);
+    inner.push(text(format!("from {}", quote(&d.path.value))));
+    group(vec![text("import"), Doc::Indent(inner)])
 }

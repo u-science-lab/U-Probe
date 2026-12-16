@@ -96,6 +96,14 @@ codes! {
     POSITION_OF = "E0515", "`start`/`end` of something that is not the site or a site part";
     INDEX_MISUSE = "E0516", "`index` used outside `part` and `oligo`";
     REFERENCE_NEEDED = "E0517", "no `reference` although the protocol reads the reference";
+    RELAX_EMPTY = "E0520", "`relax` without levels, with an empty level or with too many";
+    RELAX_THRESHOLD = "E0521", "threshold of `relax` is not a count";
+    RELAX_NOT_SIMPLE = "E0522", "requirement of a level is not a simple bound on a measurement";
+    RELAX_NO_BASE = "E0523", "level names nothing, or more than one thing, to relax";
+    RELAX_TIGHTENS = "E0524", "level tightens instead of loosening";
+    RELAX_UNPROVEN = "E0525", "loosening cannot be proven";
+    RELAX_STEP = "E0526", "select step that a level cannot relax";
+    RELAX_SELECT = "E0527", "`relax` with a select step that cannot keep earlier units";
 
     // E0700-E0719: extern declarations and external calls (E0720-E0739: binding, below).
     DUPLICATE_PLUGIN = "E0700", "plugin declared twice";
@@ -121,6 +129,7 @@ codes! {
     IMPLAUSIBLE_UNIT = "W0009", "concentration with an implausible unit";
     UNUSED_PLUGIN = "W0010", "plugin declared but never called";
     MIXED_SPREAD = "W0011", "difference of attributes of different kinds (YAML protocols)";
+    RELAX_NO_EFFECT = "W0012", "level of `relax` that changes nothing";
 }
 
 /// Binding an `extern` block to an installed plugin (`uprobe-upl plugin check`, later `run`).

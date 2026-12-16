@@ -6,7 +6,8 @@ parser and checker (M1) are written against. It covers everything a U-Probe 0.7.
 express; `yaml-mapping.md` gives the key-by-key correspondence and `examples/` the nine bundled
 templates. Section 12 lists every default, section 14 records where this document departs from the
 strawman in DESIGN.md, section 15 defines measurements and selection steps implemented outside the
-compiler (plugins).
+compiler (plugins), section 16 relaxation for targets with too few probes (`relax`) and section 17
+points to `import` (`import.md`).
 
 ## 1. Lexical structure
 
@@ -44,7 +45,9 @@ in a table header or an `extern` signature (`min_tm: C`, `-> kcal/mol`).
 Contextual words: `step`, `heavy` and `per_target` have a meaning only inside an `extern` block
 (section 15) and are ordinary identifiers everywhere, also inside the block (a parameter may be
 called `step`). `reference` is a keyword everywhere; inside an `extern` block it is the flag
-(parsing note 7).
+(parsing note 7). `relax`, `when`, `count` and `level` have a meaning only in a `relax`
+declaration (section 16), which is recognised by the two words `relax when` where a declaration
+starts; they stay ordinary identifiers (`measure count = ...` is legal).
 
 **Sequence literals** are `STRING` tokens used where a sequence is expected. Allowed letters:
 upper-case IUPAC DNA codes `ACGTRYSWKMBDHVN`. `U`, lower case, white space and synthesis notation
@@ -59,10 +62,11 @@ names, provenance) are uninterpreted text.
 `{x}` zero or more, `[x]` optional, `|` alternative. Terminals are quoted or upper-case tokens.
 
 ```ebnf
-File       = "protocol" IDENT [ STRING ] { Decl } .
-Decl       = Extern | Reference | Targets | Table | Conditions | Sample | Site | Part | Oligo
-           | Modify | Measure | Require | Select | Emit | Summary .
+File       = ( "protocol" | "library" ) IDENT [ STRING ] { Decl } .   (* library: import.md *)
+Decl       = Import | Extern | Reference | Targets | Table | Conditions | Sample | Site | Part | Oligo
+           | Modify | Measure | Require | Select | Relax | Emit | Summary .
 
+Import     = "import" IDENT { "," IDENT } "from" STRING .         (* import.md *)
 Extern     = "extern" IDENT "{" { ExternSig } "}" .
 ExternSig  = "measure" IDENT "(" Params ")" "->" RetType { Flag }
            | "step" IDENT "(" Params ")" { Flag } .
@@ -92,6 +96,8 @@ Modify     = "modify" IDENT Args [ From ] .
 Measure    = "measure" IDENT "=" Call [ From ] .
 Require    = "require" Cond [ From ] .
 Select     = "select" "{" { Call [ From ] } "}" .
+Relax      = "relax" "when" "count" "<" Expr "{" Level { Level } "}" .
+Level      = "level" "{" { ( "require" Cond | Call ) [ From ] } "}" .
 Emit       = "emit" IDENT { "," IDENT } .
 Summary    = "summary" Args .
 
@@ -129,7 +135,7 @@ Parsing notes (the grammar is LL(2) with these rules):
 4. `{` after `:` or inside a list is a map; `{` after `targets`, a table header or `select` is a
    block.
 5. Positional arguments come before named ones. No trailing commas.
-6. `File` may hold at most one each of `Reference`, `Targets`, `Site`, `Select`, `Emit`,
+6. `File` may hold at most one each of `Reference`, `Targets`, `Site`, `Select`, `Relax`, `Emit`,
    `Summary`, and must hold `Reference`, `Targets`, `Site` and `Emit`.
 7. Inside `extern NAME { ... }` a signature starts with `measure IDENT (` or `step IDENT (`;
    `step`, `heavy` and `per_target` are plain identifiers recognised by position. After a
@@ -582,6 +588,10 @@ on a sense sequence (`site`, a site part or a slice of one); a `sodium` outside 
 
 31. `reference` is declared when a target is a `gene` or `region`, the source is not
     `literal()`, or a measurement, step or external function needs the reference (`E0517`).
+32. `relax` (section 16): at least one and at most eight levels, none empty; the threshold is a
+    count; every requirement and step of a level replaces exactly one of the protocol and is
+    proven to loosen it; the protocol with each level applied passes all the checks above;
+    `select` holds only steps that keep earlier units (`E0520`-`E0527`, `W0012`).
 
 ### Known only after binding to a reference
 
@@ -645,6 +655,9 @@ Where the strawman (DESIGN.md 3.2-3.4) was ambiguous or could not express 0.7.0:
 | D28 | `seq` parameters of an external function may be given by position, in signature order; all others are named. A closed word set has two or more words; `bool` takes `true`/`false`. | Matches the built-ins (`tm(s, at:)`); a one-word type would hide a misspelt type name. |
 | D29 | Every external measurement takes `on_error: fail \| drop` (default `drop`); the name is reserved. | A failing item is a property of the call site, not of the plugin. |
 | D30 | `avoid_clusters` takes one `mapped_sites` measurement or a list. | 0.7.0 pools the hits of every `mapped_sites` attribute; units of several oligos have one per oligo. |
+| D32 | Relaxation is one declaration, `relax when count < N { level { ... } ... }`; a level restates the requirement or step it relaxes, and what it replaces is found by the measurement and the form of the bound (the step: by its name). Requirements and steps get no names. | A second naming scheme (labels on `require`) would exist only for `relax`; the restated line reads as the requirement in force at that level, and `fmt`, `explain` and `plan` print what it replaces. The price: the relaxed requirement must be a simple bound on one measurement, alone in its `require`. |
+| D33 | A level keeps the units of the earlier levels and only fills the target (it does not redo the selection). | The strict probes are the best ones and may already be ordered or validated; a looser level must never displace one. Adding a level, or changing a later one, cannot change a row with a lower `relaxed` value, so tables stay comparable between versions of a protocol. |
+| D34 | A level may only loosen, and the checker proves it (literal bounds). | Keeping earlier units is sound only if they still pass; a "relaxation" that tightens something else would be a different protocol per gene. Bounds from table columns cannot be relaxed in this version. |
 | D31 | Number columns of tables (`int`, `float`, units) are per-target parameters, allowed as slice positions, select-step arguments and right-hand sides in `require`; not in measurements and not in `windows`. | Panels need a probe count, a Tm floor or a binding length per target. Measurements stay target-independent so that their values can be shared and cached; windows are produced once. |
 
 ## 15. External measurements and selection steps
@@ -762,3 +775,106 @@ the plugin are ignored. Registration, the wire protocol and the plugin-author gu
 
 Not in this version: external sources for `windows(...)`, external oligo-building functions,
 plugins that return new candidates or modify sequences, sandboxing, remote plugins.
+
+## 16. Relaxation: `relax`
+
+Some targets cannot reach the number of probes a panel asks for under the constraints that suit
+the others (an AT-rich transcript, a member of a gene family). Without `relax` such a target ends
+with what passes (status `partial`). `relax` states, in the protocol, which constraints give way
+for those targets, in which order, and how far:
+
+```upl
+require target_gc in 0.40 .. 0.60
+require genes <= 1
+select {
+  spacing(2 nt)
+  take_evenly(24)
+}
+
+relax when count < 24 {
+  level {
+    require target_gc in 0.35 .. 0.65
+  }
+  level {
+    require genes <= 2
+    spacing(1 nt)
+  }
+}
+```
+
+### 16.1 Meaning
+
+`count` is the number of units a target has when `select` is done. The threshold `N` is an
+`int` literal >= 1 or an `int` table column (`relax when count < panel.count`, the value of the
+row the target binds). It is written out: nothing is taken from `take_evenly`.
+
+1. The protocol is evaluated as written. Its units have **level 0**.
+2. Level 1 is evaluated **only for the targets whose count is below their threshold** (and that
+   have a window at all); then level 2 for the targets still below it, and so on. A target that
+   reaches its threshold, and every target that never fell below it, is not touched again.
+3. The levels are **cumulative**: level `k` is the protocol with the replacements of levels 1 to
+   `k` (a later level replaces an earlier replacement of the same requirement).
+4. A level **keeps** every unit the target already has and **fills**: the candidates of the
+   target are filtered by the requirements of the level and go through `select` again with the
+   kept units fixed.
+   - `spacing(gap)`: a candidate is dropped when it lies within `gap` of a kept unit (before or
+     after it) or is the same oligo; the rest is spaced by the usual rule (first fit from the 5'
+     end, `prefer`).
+   - `take_evenly(n)`: when the target has more than `n` rows, the kept units stay and the
+     missing ones are taken at evenly spaced ranks among the new candidates along the target.
+   - `order` and `isoform_coverage` run once more, on the whole table, after the last level.
+   The units of a relaxed target are written in order along the target, targets in the order
+   the protocol without `relax` leaves them.
+5. Every unit records the level that admitted it: column `relaxed` (after `index`; `0` for the
+   protocol as written), present exactly when the protocol has a `relax` declaration.
+   `summary.json` gets `relax` (per target: `threshold`, `level` reached, `final`, `by_level`,
+   `reached_threshold`; per level: its replacements and the targets it ran for) and
+   `targets.<t>.relaxed`. A target still below its threshold after the last level has status
+   `partial`, as before.
+6. `index` and index-dependent parts are assigned after the last level, over all units.
+
+Because a level only loosens (16.3), a kept unit passes every later level, and the units with
+`relaxed <= k` are exactly the result of the protocol cut after level `k`: adding a level never
+changes an existing row. A run is deterministic; no measurement is computed twice for one
+candidate (`plan.md` 10).
+
+### 16.2 What a level may hold
+
+| Entry | Replaces | Loosens when |
+|---|---|---|
+| `require m < v`, `require m <= v` | the one `require` that is an upper bound on `m` alone | `v` is not smaller (at the same `v`: `<` may become `<=`, not the reverse) |
+| `require m > v`, `require m >= v` | the one `require` that is a lower bound on `m` alone | `v` is not larger |
+| `require m in a .. b` | the one `require m in ...` | the interval contains the old one |
+| `spacing(gap)` | the one `spacing` step of `select` | `gap` is not larger; `prefer` as in `select` |
+
+`m` is a measurement; the bounds are literals. A `from` clause may follow an entry. A
+requirement that is part of a larger condition (`require a >= 1 C and b >= 2 C`), an equality, a
+`not`, a bound read from a table column and every other select step cannot be relaxed in this
+version; split a conjunction into two `require` declarations to relax one side. A level cannot
+add or remove a requirement, a measurement or a step.
+
+### 16.3 Static rules
+
+- At most one `relax`; 1 to 8 levels; no empty level (`E0520`). Levels are a list: there is no
+  jump and no cycle.
+- The threshold is a count (`E0521`).
+- Each entry has one of the forms of 16.2 (`E0522`, `E0526`) and exactly one thing to replace
+  (`E0523`); it must not be stricter than what is in force (`E0524`) and the proof needs literal
+  bounds (`E0525`). An entry equal to what is in force is allowed (restating for clarity); a
+  level in which nothing gets looser is `W0012`.
+- The protocol with each level applied is checked like any protocol (types, units, bounds of
+  parameters); its diagnostics point at the level.
+- With `relax`, `select` may hold only `spacing`, `take_evenly`, `order` and
+  `isoform_coverage` (`E0527`): the other steps (`pool_limit`, `take_uniform`,
+  `cross_hybridization`, `avoid_clusters`, plugin steps) have no rule yet for keeping earlier
+  units.
+
+`fmt` writes one entry per line; `explain` lists the threshold of every target and, per level,
+each replacement with what it replaces; `plan` prints the nodes that differ per level. YAML
+protocols have no counterpart and are unaffected.
+
+## 17. Imports
+
+`import NAME, ... from "file.upl"` shares tables, conditions, `extern` blocks and sequence
+constants between protocol files; importable files start with `library NAME`. Specified in
+`import.md`.

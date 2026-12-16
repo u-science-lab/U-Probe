@@ -17,10 +17,12 @@
 pub mod align;
 pub mod bind;
 pub mod eval;
+pub mod extcache;
 pub mod external;
 pub mod npy;
 pub mod optimise;
 mod output;
+mod relax;
 pub mod select;
 pub mod table;
 pub mod uprobe;
@@ -201,6 +203,45 @@ pub struct Options<'a> {
     /// Where temporary files go (the locus index of `kmer_count(scope: locus)`): the output
     /// directory of the run; the system's temporary directory when `None`.
     pub work_dir: Option<&'a Path>,
+    /// The directory of the cache of external measurement results (`extern.md` 7); `None`:
+    /// results are neither read from a cache nor written to one.
+    pub plugin_cache: Option<&'a Path>,
+    /// Lock verification (`uprobe-upl run --locked`, `compiler/spec/lock.md`): called before
+    /// any window is cut, first as `("inputs", lock)` once the reference, the targets and the
+    /// plugins are bound (the lock without `backends`), then as `("backends", {"backends":
+    /// [...]})` once the back ends are bound. `Err`: the run stops with these diagnostics and
+    /// nothing is computed.
+    pub verify: Option<&'a VerifyHook<'a>>,
+}
+
+/// See [`Options::verify`].
+pub type VerifyHook<'a> = dyn Fn(&str, &serde_json::Value) -> Result<(), Vec<Diagnostic>> + 'a;
+
+/// SHA-256 of `bytes`, lower-case hex: the hash of the lock file's `source` and `output`.
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// The stem of the output files of a protocol: its name with anything but word characters,
+/// dots and hyphens replaced by `_` (0.7.0 `_file_stem`). The lock file is
+/// `<stem>.lock.json`, the table `<stem>_probes.tsv`.
+pub fn file_stem(protocol: &str) -> String {
+    let stem: String = protocol
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || matches!(c, '_' | '.' | '-') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let stem = stem.trim_start_matches('.');
+    if stem.is_empty() { "probes" } else { stem }.to_string()
 }
 
 /// One row-removing or reordering step, for `summary.json`.
@@ -249,19 +290,7 @@ impl Outcome {
     }
 
     fn stem(&self) -> String {
-        let stem: String = self
-            .protocol
-            .chars()
-            .map(|c| {
-                if c.is_alphanumeric() || matches!(c, '_' | '.' | '-') {
-                    c
-                } else {
-                    '_'
-                }
-            })
-            .collect();
-        let stem = stem.trim_start_matches('.');
-        if stem.is_empty() { "probes" } else { stem }.to_string()
+        file_stem(&self.protocol)
     }
 
     /// Writes `summary.json` and, when there are probes, the probes table into `dir`
@@ -460,6 +489,10 @@ struct Run<'a> {
     programs: Option<optimise::Programs>,
     /// One object per schedule step run, for `timings.json`.
     timings: Vec<serde_json::Value>,
+    /// The state of staged re-evaluation, in a protocol with `relax`.
+    relax: Option<relax::State>,
+    /// `summary.json` `relax`, once the levels have run.
+    relax_report: Option<serde_json::Value>,
 }
 
 impl Run<'_> {
@@ -480,8 +513,169 @@ impl Run<'_> {
         });
     }
 
+    /// Whether a level of `relax` or the replay after the levels is running: its steps are
+    /// not stages of the summary.
+    fn relaxing(&self) -> bool {
+        self.relax.as_ref().is_some_and(|r| r.level > 0 || r.replay)
+    }
+
     fn walk(&mut self) -> Result<Option<String>, RunError> {
         let plan = self.plan;
+        let schedule = plan.schedule();
+        let mut tsv = None;
+        let Some(relax) = plan.relax.as_ref().filter(|_| !self.options.raw) else {
+            self.walk_part(plan, &schedule, &mut tsv)?;
+            self.table.settle();
+            return Ok(tsv);
+        };
+        // The steps up to the end of `select`, then numbering and output.
+        let cut = |steps: &[upl_plan::ScheduleStep]| {
+            steps
+                .iter()
+                .position(|s| s.slot != upl_plan::Slot::Node || s.action == "emit")
+                .unwrap_or(steps.len())
+        };
+        let (pre, post) = schedule.split_at(cut(&schedule));
+        let targets = plan.targets.len();
+        self.relax = Some(relax::State::default());
+        self.walk_part(plan, pre, &mut tsv)?;
+        self.table.settle();
+        let mut kept = std::mem::take(&mut self.table);
+        kept.relaxed = vec![0; kept.rows()];
+        // Targets stay in the order the plan left them.
+        let mut rank = vec![usize::MAX; targets];
+        for t in &kept.target {
+            if rank[*t] == usize::MAX {
+                rank[*t] = rank.iter().filter(|r| **r != usize::MAX).count();
+            }
+        }
+        let mut reached = vec![0usize; targets];
+        let mut counts = vec![kept.per_target(targets)];
+        for (k, level) in relax.levels.iter().enumerate() {
+            let have = kept.per_target(targets);
+            let short: Vec<bool> = (0..targets)
+                .map(|t| (have[t] as i64) < relax.threshold[t] && self.windows[t] > 0)
+                .collect();
+            if !short.iter().any(|s| *s) {
+                break;
+            }
+            let pinned: std::collections::HashMap<relax::Key, i64> = relax::keys(&kept)
+                .into_iter()
+                .zip(kept.relaxed.iter().copied())
+                .filter(|((t, _), _)| short[*t])
+                .collect();
+            if let Some(state) = &mut self.relax {
+                state.level = k + 1;
+                state.short = short.clone();
+                state.pinned = pinned.clone();
+            }
+            self.table = Table::new(level.plan.columns.len());
+            let steps = level.plan.schedule();
+            self.log(&format!(
+                "relax level {}: {} target(s) below the count",
+                k + 1,
+                short.iter().filter(|s| **s).count()
+            ));
+            self.walk_part(&level.plan, &steps[..cut(&steps)], &mut tsv)?;
+            self.table.settle();
+            let mut fresh = std::mem::take(&mut self.table);
+            let now = relax::keys(&fresh);
+            if pinned.keys().any(|key| !now.contains(key)) {
+                return Err(RunError::new(
+                    RUNTIME,
+                    format!(
+                        "relax level {}: a unit of an earlier level was not kept",
+                        k + 1
+                    ),
+                ));
+            }
+            fresh.relaxed = now
+                .iter()
+                .map(|key| pinned.get(key).copied().unwrap_or(k as i64 + 1))
+                .collect();
+            let stay: Vec<bool> = kept.target.iter().map(|t| !short[*t]).collect();
+            kept.retain(&stay);
+            kept = relax::concat(kept, fresh);
+            for t in 0..targets {
+                if short[t] {
+                    reached[t] = k + 1;
+                }
+            }
+            counts.push(kept.per_target(targets));
+        }
+        for (t, r) in rank.iter_mut().enumerate() {
+            if *r == usize::MAX {
+                *r = targets + t;
+            }
+        }
+        let mut order: Vec<usize> = (0..kept.rows()).collect();
+        order.sort_by_key(|r| rank[kept.target[*r]]);
+        kept.take(&order);
+        self.table = kept;
+        // `order` and `isoform_coverage` see the merged table.
+        let replay: Vec<upl_plan::ScheduleStep> = pre
+            .iter()
+            .filter(|s| match plan.action(s) {
+                Action::Select(step) => {
+                    matches!(step.function.as_str(), "order" | "isoform_coverage")
+                }
+                _ => false,
+            })
+            .cloned()
+            .collect();
+        if let Some(state) = &mut self.relax {
+            state.level = 0;
+            state.replay = true;
+        }
+        self.walk_part(plan, &replay, &mut tsv)?;
+        let state = self.relax.take().unwrap_or_default();
+        let final_counts = self.table.per_target(targets);
+        let per_target: serde_json::Map<String, serde_json::Value> = (0..targets)
+            .map(|t| {
+                let admitted: Vec<usize> = (0..=relax.levels.len())
+                    .map(|k| {
+                        (0..self.table.rows())
+                            .filter(|r| {
+                                self.table.target[*r] == t && self.table.relaxed[*r] == k as i64
+                            })
+                            .count()
+                    })
+                    .collect();
+                (
+                    plan.targets[t].name.clone(),
+                    serde_json::json!({
+                        "threshold": relax.threshold[t],
+                        "level": reached[t],
+                        "final": final_counts[t],
+                        "by_level": admitted,
+                        "reached_threshold": final_counts[t] as i64 >= relax.threshold[t],
+                    }),
+                )
+            })
+            .collect();
+        self.relax_report = Some(serde_json::json!({
+            "threshold": relax.threshold_text,
+            "levels": relax.levels.iter().enumerate().map(|(i, l)| serde_json::json!({
+                "level": i + 1,
+                "changes": l.changes.iter().map(|(now, _)| now.clone()).collect::<Vec<_>>(),
+                "targets": (0..targets).filter(|t| reached[*t] > i)
+                    .map(|t| plan.targets[t].name.clone()).collect::<Vec<_>>(),
+            })).collect::<Vec<_>>(),
+            "targets": per_target,
+            "measurements": { "computed": state.computed, "reused": state.reused },
+        }));
+        let _ = counts;
+        self.walk_part(plan, post, &mut tsv)?;
+        self.table.settle();
+        Ok(tsv)
+    }
+
+    fn walk_part(
+        &mut self,
+        plan: &Plan,
+        steps: &[upl_plan::ScheduleStep],
+        tsv: &mut Option<String>,
+    ) -> Result<(), RunError> {
         let batch = match self.options.batch_size {
             0 => DEFAULT_BATCH,
             n => n,
@@ -490,9 +684,9 @@ impl Run<'_> {
             Op::Extract(x) => Op::Extract(x.clone()).defines(),
             _ => Vec::new(),
         };
-        let mut tsv = None;
         let mut counts_noted = false;
-        for step in plan.schedule() {
+        for step in steps {
+            let step = step.clone();
             let started = Instant::now();
             let before = self.table.rows();
             let action = plan.action(&step);
@@ -522,9 +716,16 @@ impl Run<'_> {
                 Action::Extract(x) => {
                     self.doing = "extract".into();
                     self.table = eval::extract(plan, x, self.bound)?;
-                    self.windows = self.table.per_target(plan.targets.len());
-                    if let Some(ctx) = &mut self.align {
-                        ctx.capture_coverage(plan, &self.table, x);
+                    if let Some(state) = self.relax.as_ref().filter(|r| r.level > 0) {
+                        // A level evaluates only the targets still below their count.
+                        let keep: Vec<bool> =
+                            self.table.target.iter().map(|t| state.short[*t]).collect();
+                        self.table.retain(&keep);
+                    } else {
+                        self.windows = self.table.per_target(plan.targets.len());
+                        if let Some(ctx) = &mut self.align {
+                            ctx.capture_coverage(plan, &self.table, x);
+                        }
                     }
                 }
                 Action::Build(b) => {
@@ -534,10 +735,19 @@ impl Run<'_> {
                 Action::Measure(m) => {
                     let name = plan.columns[m.out].name.clone();
                     self.doing = format!("measure `{name}`");
-                    if m.external.is_some() {
+                    // With `relax`: only the rows without a value of an earlier walk.
+                    let held = self
+                        .relax
+                        .as_mut()
+                        .filter(|_| step.slot == upl_plan::Slot::Node)
+                        .map(|state| state.before(&mut self.table, m.out));
+                    let asked = self.table.rows();
+                    if asked == 0 && held.as_ref().is_some_and(relax::Held::partial) {
+                        // Every value is known.
+                    } else if m.external.is_some() {
                         let dropped =
                             external::measure(plan, &mut self.table, m, &mut self.plugins, batch)?;
-                        if step.rows == Rows::Remove {
+                        if step.rows == Rows::Remove && !self.relaxing() {
                             self.record("measure", vec![name.clone()], false, before);
                         }
                         if let Some(d) = dropped {
@@ -564,6 +774,9 @@ impl Run<'_> {
                     } else {
                         eval::measure(plan, &mut self.table, m)?;
                     }
+                    if let (Some(state), Some(held)) = (self.relax.as_mut(), held) {
+                        state.after(&mut self.table, m.out, held);
+                    }
                 }
                 Action::Filter(_) | Action::Select(_) if self.options.raw => {
                     self.doing = "skipped (raw table)".into();
@@ -572,12 +785,30 @@ impl Run<'_> {
                     self.doing = "filter".into();
                     eval::filter(plan, &mut self.table, f);
                     let texts = f.requires.iter().map(|r| r.text.clone()).collect();
-                    self.record("require", texts, false, before);
+                    if !self.relaxing() {
+                        self.record("require", texts, false, before);
+                    }
                 }
                 Action::Select(s) => {
                     self.doing = format!("select step `{}`", s.function);
                     let mut added: Option<[table::Cells; 3]> = None;
-                    let kept = if s.external.is_some() {
+                    // A level of `relax` keeps the units of the earlier levels.
+                    let pinned: Option<Vec<bool>> =
+                        self.relax.as_ref().filter(|r| r.level > 0).map(|state| {
+                            relax::keys(&self.table)
+                                .iter()
+                                .map(|key| state.pinned.contains_key(key))
+                                .collect()
+                        });
+                    let waits = self.relax.as_ref().is_some_and(|r| !r.replay);
+                    let kept = if s.function == "isoform_coverage" && waits {
+                        // Evaluated once, on the table the levels leave.
+                        None
+                    } else if let (Some(pinned), "spacing") = (&pinned, s.function.as_str()) {
+                        Some(select::spacing_pinned(plan, &self.table, s, pinned)?)
+                    } else if let (Some(pinned), "take_evenly") = (&pinned, s.function.as_str()) {
+                        Some(select::take_evenly_pinned(plan, &self.table, s, pinned)?)
+                    } else if s.external.is_some() {
                         Some(select::Kept {
                             rows: external::step(plan, &self.table, s, &mut self.plugins)?,
                             sites: None,
@@ -648,7 +879,9 @@ impl Run<'_> {
                         if !self.table.sites.iter().flatten().any(|s| s.len() > 1) {
                             self.table.sites.iter_mut().for_each(|s| *s = None);
                         }
-                        self.record(&s.function, Vec::new(), true, before);
+                        if !self.relaxing() {
+                            self.record(&s.function, Vec::new(), true, before);
+                        }
                     }
                 }
                 Action::AssignIndex(column) => {
@@ -662,7 +895,7 @@ impl Run<'_> {
                 }
                 Action::Emit(e) => {
                     self.doing = "emit".into();
-                    tsv = (self.table.rows() > 0).then(|| output::tsv(plan, &self.table, e));
+                    *tsv = (self.table.rows() > 0).then(|| output::tsv(plan, &self.table, e));
                 }
             }
             let seconds = started.elapsed().as_secs_f64();
@@ -686,6 +919,10 @@ impl Run<'_> {
                     .collect();
                 self.log(&format!("{:17}({} s)", "", listed.join(", ")));
             }
+            let cache_use = self.plugins.cache.take_last();
+            if let Some(used) = &cache_use {
+                self.log(&format!("{:17}({})", "", used.line()));
+            }
             let mut entry = serde_json::json!({
                 "seq": step.seq, "action": step.action, "step": self.doing,
                 "rows_before": before, "rows_after": self.table.rows(),
@@ -699,6 +936,9 @@ impl Run<'_> {
                         .collect(),
                 );
             }
+            if let Some(used) = &cache_use {
+                entry["cache"] = used.json();
+            }
             self.timings.push(entry);
             if step.action != "emit" {
                 for c in 0..self.table.cols.len() {
@@ -708,8 +948,7 @@ impl Run<'_> {
                 }
             }
         }
-        self.table.settle();
-        Ok(tsv)
+        Ok(())
     }
 }
 
@@ -739,7 +978,9 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
                 &empty
             }
         };
-        Plugins::bind(plan, registry)?
+        let mut plugins = Plugins::bind(plan, registry)?;
+        plugins.cache.open(options.plugin_cache);
+        plugins
     };
     let inputs = bind::Inputs {
         genomes: options.genomes,
@@ -779,6 +1020,13 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
         ));
     }
     let bind_seconds = bind_started.elapsed().as_secs_f64();
+    if let (Some(verify), None) = (options.verify, &stopped) {
+        let inputs = output::lock(plan, &bound, &plugins.identities);
+        if let Err(diagnostics) = verify("inputs", &inputs) {
+            plugins.shutdown();
+            return Err(diagnostics);
+        }
+    }
     // Binding of the alignment back ends: programs installed, indexes built and fresh.
     let backends_started = Instant::now();
     let align = if stopped.is_some() {
@@ -804,7 +1052,25 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
         }
     };
     let backends_seconds = backends_started.elapsed().as_secs_f64();
+    if let (Some(verify), None) = (options.verify, &stopped) {
+        let mut backends = align
+            .as_ref()
+            .and_then(|ctx| ctx.lock().as_array().cloned())
+            .unwrap_or_default();
+        if let Some(programs) = &programs {
+            backends.extend(programs.lock());
+        }
+        let current = serde_json::json!({ "backends": backends });
+        if let Err(diagnostics) = verify("backends", &current) {
+            plugins.shutdown();
+            return Err(diagnostics);
+        }
+    }
     let identities = plugins.identities.clone();
+    let mut plugins = plugins;
+    if let Some(r) = &bound.reference {
+        plugins.cache.set_reference(&r.json());
+    }
     let none_valid = !bound.invalid.is_empty() && bound.invalid.iter().all(|i| *i);
     let mut run = Run {
         bound: &bound,
@@ -819,6 +1085,8 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
         align,
         programs,
         timings: Vec::new(),
+        relax: None,
+        relax_report: None,
     };
     let walk_started = Instant::now();
     let mut bind_diagnostics = Vec::new();
@@ -847,10 +1115,14 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
         align,
         programs,
         timings,
+        relax_report,
         ..
     } = run;
     let walk_seconds = walk_started.elapsed().as_secs_f64();
     let report_started = Instant::now();
+    let mut plugins = plugins;
+    let cache_report = plugins.cache.report();
+    let cache_warnings = std::mem::take(&mut plugins.cache.warnings);
     plugins.shutdown();
     let error_free = result.is_ok();
     let (tsv, error) = match result {
@@ -935,6 +1207,20 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
             summary["optimizer"] = serde_json::Value::Object(programs.reports.clone());
         }
     }
+    if let Some(report) = relax_report.filter(|_| error_free) {
+        for (name, entry) in report["targets"].as_object().into_iter().flatten() {
+            if summary["targets"][name].is_object() {
+                summary["targets"][name]["relaxed"] = entry["level"].clone();
+            }
+        }
+        summary["relax"] = report;
+    }
+    // After the summary: the cache is not part of the result.
+    notes.extend(
+        cache_warnings
+            .into_iter()
+            .map(|(code, message)| Diagnostic::warning(code, Span::default(), message)),
+    );
     outcome.status = status;
     outcome.summary = summary;
     outcome.notes = notes;
@@ -950,5 +1236,8 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
         },
         "steps": timings,
     });
+    if !cache_report.is_null() {
+        outcome.timings["plugin_cache"] = cache_report;
+    }
     Ok(outcome)
 }

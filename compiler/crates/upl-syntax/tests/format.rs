@@ -117,3 +117,56 @@ fn numbers_and_names_are_kept_as_written() {
     assert!(formatted.contains("reference \"hg38\"\n"));
     assert!(formatted.contains("require x <= 1_000_000 nt and y >= 1.50e-3\n"));
 }
+
+#[test]
+fn relax_is_parsed_and_formatted() {
+    let src = "protocol p
+targets { sequence a = \"ACGT\" }
+site = windows(literal(), length: 2 nt)
+oligo o = site
+measure g = gc(site)
+require g >= 0.4
+select { spacing(1 nt) }
+// why
+relax when count<3 { level { require g >= 0.3 from \"note\" } // first
+  level { spacing(0 nt) require g >= 0.2
+  // last
+  } }
+emit o
+";
+    let formatted = format(src).unwrap();
+    let expected = "\
+// why
+relax when count < 3 {
+  level {
+    require g >= 0.3 from \"note\"
+  } // first
+  level {
+    spacing(0 nt)
+    require g >= 0.2
+    // last
+  }
+}
+
+emit o
+";
+    assert!(formatted.ends_with(expected), "{formatted}");
+    assert_eq!(format(&formatted).unwrap(), formatted);
+    // `relax`, `when`, `count` and `level` stay ordinary names.
+    let names = "protocol p
+targets { sequence a = \"ACGT\" }
+site = windows(literal(), length: 2 nt)
+oligo relax = site
+measure count = gc(site)
+measure level = gc(site)
+measure when = gc(site)
+require count >= 0.4
+emit relax
+";
+    assert!(parse(names).diagnostics.is_empty());
+    // A broken block reports and recovers at the next declaration.
+    let broken = src.replace("count<3", "count 3");
+    let parsed = parse(&broken);
+    assert!(!parsed.diagnostics.is_empty());
+    assert!(parsed.file.decls.iter().any(|d| d.kind.keyword() == "emit"));
+}

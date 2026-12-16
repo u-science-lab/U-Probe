@@ -6,6 +6,8 @@
 //! `uprobe run` 0.7.0: 0 probes designed (status `ok` or `partial`), 1 error, 2 usage,
 //! 3 no probes.
 
+mod cache;
+mod lock;
 mod plugin;
 
 use clap::{Parser, Subcommand};
@@ -117,9 +119,15 @@ enum Command {
         /// Skip targets that are not in the reference instead of stopping
         #[arg(long)]
         continue_invalid: bool,
-        /// Keep the cache of the parsed annotation here instead of next to the GTF
+        /// Keep the cache of the parsed annotation here instead of next to the GTF, and the
+        /// cache of plugin results in `DIR/plugins` instead of the per-user cache directory
+        /// (`$UPL_CACHE_DIR`)
         #[arg(long)]
         cache_dir: Option<PathBuf>,
+        /// Neither read nor write the cache of plugin results: every external measurement is
+        /// computed by its plugin
+        #[arg(long)]
+        no_cache: bool,
         /// Output directory (created if missing) [default: `.` for UPL, `./results` for YAML
         /// as `uprobe run`]
         #[arg(short, long)]
@@ -144,6 +152,14 @@ enum Command {
         /// as `uprobe run` builds its indexes during a run
         #[arg(long)]
         build_missing: bool,
+        /// Verify the run against its lock file (`--lock FILE`, else `<name>.lock.json` in
+        /// the output directory) before anything is computed, and the probe table after:
+        /// on a difference nothing is run or written, exit 1 (`spec/lock.md`)
+        #[arg(long)]
+        locked: bool,
+        /// The lock file of `--locked`
+        #[arg(long, requires = "locked")]
+        lock: Option<PathBuf>,
     },
     /// Translate a U-Probe 0.7.0 protocol YAML into UPL; the migration report goes to standard
     /// error (exit 0 when translated, exactly or with warnings; 1 when it could not be)
@@ -187,6 +203,17 @@ enum Command {
     Plugin {
         #[command(subcommand)]
         command: plugin::PluginCommand,
+    },
+    /// Inspect or empty the cache of plugin (external measurement) results
+    Cache {
+        #[command(subcommand)]
+        command: cache::CacheCommand,
+    },
+    /// Lock files: `lock diff A B` compares two, `lock verify DIR` hashes the probe table of
+    /// a run again (`spec/lock.md`)
+    Lock {
+        #[command(subcommand)]
+        command: lock::LockCommand,
     },
 }
 
@@ -252,6 +279,19 @@ fn report_front(source: &upl_front::Source, front: &FrontArgs) {
     if hidden > 0 && !front.notes && source.has_errors() {
         eprintln!(
             "note: {hidden} informational note(s) of the YAML translation not shown (--notes)"
+        );
+    }
+}
+
+/// [`report_front`] for a file that has no checked protocol: a valid library has no
+/// diagnostics, and says why it cannot be explained, planned or run.
+fn report_unusable(source: &upl_front::Source, front: &FrontArgs) {
+    report_front(source, front);
+    if source.is_library() && !source.has_errors() {
+        eprintln!(
+            "error: {} is a library (`library NAME`): it holds declarations to import and has \
+             no protocol to explain, plan or run",
+            source.name
         );
     }
 }
@@ -348,13 +388,15 @@ fn check(files: &[PathBuf], json: bool, front: &FrontArgs) -> Result<ExitCode, E
 fn explain(path: &Path, json: bool, front: &FrontArgs) -> Result<ExitCode, ExitCode> {
     let source = load(path, front, None, None)?;
     let Some(protocol) = source.protocol() else {
-        report_front(&source, front);
+        report_unusable(&source, front);
         return Ok(ExitCode::from(1));
     };
+    let imports = source.imported();
     if json {
-        emit(&format!("{:#}\n", upl_check::explain::to_json(protocol)));
+        let out = upl_check::import::explain_json(protocol, &imports);
+        emit(&format!("{out:#}\n"));
     } else {
-        emit(&upl_check::explain::to_text(protocol));
+        emit(&upl_check::import::explain_text(protocol, &imports));
     }
     Ok(ExitCode::SUCCESS)
 }
@@ -369,7 +411,7 @@ fn plan(
     let source = load(path, front, None, None)?;
     let name = source.name.clone();
     let Some(protocol) = source.protocol() else {
-        report_front(&source, front);
+        report_unusable(&source, front);
         return Ok(ExitCode::from(1));
     };
     let profile_passes = source.passes(no_opt);
@@ -479,7 +521,7 @@ fn reference_build(
         let front = FrontArgs::default();
         let source = load(path, &front, None, Some(genomes))?;
         let Some(checked) = source.protocol() else {
-            report_front(&source, &front);
+            report_unusable(&source, &front);
             return Ok(ExitCode::from(1));
         };
         let plan = upl_plan::compile(checked, None).map_err(|e| fail(e.to_string()))?;
@@ -547,10 +589,13 @@ struct RunArgs<'a> {
     genomes: Option<&'a Path>,
     continue_invalid: bool,
     cache_dir: Option<&'a Path>,
+    no_cache: bool,
     profile: Option<&'a str>,
     python_names: bool,
     raw: bool,
     front: &'a FrontArgs,
+    locked: bool,
+    lock: Option<&'a Path>,
 }
 
 fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
@@ -566,7 +611,7 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
     let source = load(path, args.front, args.profile, genomes)?;
     let yaml = source.format == upl_front::Format::Yaml;
     let Some(protocol) = source.protocol() else {
-        report_front(&source, args.front);
+        report_unusable(&source, args.front);
         return Ok(ExitCode::from(1));
     };
     report_front(&source, args.front);
@@ -586,7 +631,32 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
         (None, true) => PathBuf::from("results"),
         (None, false) => PathBuf::from("."),
     };
+    let plugin_cache = cache::for_run(args.cache_dir, args.no_cache);
+    // The lock file's `source`: the protocol file and every file it imports from.
+    let source_record = lock::source(path, &source.imports).map_err(|e| {
+        eprintln!("error: cannot read {}: {e}", path.display());
+        ExitCode::from(2)
+    })?;
+    let profile_name = match source.profile {
+        upl_front::Profile::Upl => "upl",
+        upl_front::Profile::Uprobe => "uprobe",
+    };
+    let session = if args.locked {
+        let file = lock::locate(args.lock, &output, &plan.protocol);
+        match lock::Session::open(file, source_record.clone(), profile_name, json) {
+            Ok(session) => Some(session),
+            Err(code) => return Ok(code),
+        }
+    } else {
+        None
+    };
+    let verify = |stage: &str, current: &serde_json::Value| match &session {
+        Some(session) => session.check(stage, current),
+        None => Ok(()),
+    };
     let options = upl_exec::Options {
+        verify: session.is_some().then_some(&verify),
+        plugin_cache: plugin_cache.as_deref(),
         registry: None,
         batch_size: 0,
         log: Some(&log),
@@ -606,6 +676,9 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
     };
     let outcome = match upl_exec::run(&plan, &options) {
         Ok(outcome) => outcome,
+        Err(_) if session.as_ref().is_some_and(|s| s.refused(json)) => {
+            return Ok(ExitCode::from(1));
+        }
         Err(diagnostics) => {
             // Nothing ran: unsupported nodes or plugins that do not bind.
             eprint!("{}", source.render(&source.later(&diagnostics)));
@@ -618,6 +691,7 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
         let raw_options = upl_exec::Options {
             raw: true,
             log: None,
+            verify: None,
             ..options
         };
         let spec = upl_exec::uprobe::Spec {
@@ -639,6 +713,14 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
         }
     };
     let mut outcome = outcome;
+    outcome.lock["source"] = source_record;
+    outcome.lock["output"] = lock::output(table.as_deref(), &name, profile_name);
+    if let Some(session) = &session {
+        let failed = outcome.status == upl_exec::Status::Error;
+        if !session.finish(&outcome.lock, failed, json) {
+            return Ok(ExitCode::from(1));
+        }
+    }
     if let Some(files) = outcome.summary["output_files"].as_object_mut() {
         if table.is_some() {
             files.insert("tsv".into(), serde_json::json!(name));
@@ -715,13 +797,14 @@ fn fmt(files: &[PathBuf], check: bool, write: bool, explicit: bool) -> Result<Ex
             return Err(ExitCode::from(2));
         }
         let formatted = if explicit {
-            upl_check::format_explicit(&src)
+            // Through the front end: the imports of the file are read.
+            upl_front::format_explicit(path, &src)
         } else {
-            upl_syntax::format(&src)
+            upl_syntax::format(&src).map_err(|d| render_text(&d, &name, &src))
         };
         match formatted {
-            Err(diagnostics) => {
-                eprint!("{}", render_text(&diagnostics, &name, &src));
+            Err(rendered) => {
+                eprint!("{rendered}");
                 failed = true;
             }
             Ok(formatted) if check => {
@@ -816,18 +899,23 @@ fn main() -> ExitCode {
             genomes,
             continue_invalid,
             cache_dir,
+            no_cache,
             output,
             json,
             no_opt,
             threads,
             timings,
             build_missing,
+            locked,
+            lock,
         } => run(
             file.as_deref()
                 .or(protocol.as_deref())
                 .expect("clap: one of them"),
             &RunArgs {
                 build_missing: *build_missing,
+                locked: *locked,
+                lock: lock.as_deref(),
                 profile: profile.as_deref(),
                 python_names: *python_names,
                 raw: *raw,
@@ -840,6 +928,7 @@ fn main() -> ExitCode {
                 genomes: genomes.as_deref(),
                 continue_invalid: *continue_invalid,
                 cache_dir: cache_dir.as_deref(),
+                no_cache: *no_cache,
             },
         ),
         Command::Reference {
@@ -866,6 +955,8 @@ fn main() -> ExitCode {
             json,
         } => migrate(protocol, output.as_deref(), genomes.as_deref(), *json),
         Command::Plugin { command } => plugin::run(command),
+        Command::Cache { command } => cache::run(command),
+        Command::Lock { command } => lock::run(command),
     };
     result.unwrap_or_else(|code| code)
 }

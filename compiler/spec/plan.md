@@ -312,3 +312,32 @@ Where `upl.md` leaves a choice, the plan implements these readings.
 - Not in the plan: `from` attached to single arguments (declaration-level `from` is kept on
   nodes; the rest is in `explain`), batch sizes, caching keys, and anything that needs the
   reference.
+
+## 10. Staged re-evaluation (`relax`)
+
+A protocol with `relax` (`upl.md` 16) compiles to the plan of the protocol as written plus one
+plan per level: `Plan::relax = { threshold (per target), threshold_text, levels: [{ changes,
+plan }] }` (JSON key `relax`, absent otherwise). The plan of level `k` is the protocol with the
+replacements of levels 1..k, lowered and optimised by the same passes. All of them must have
+the same columns and the same node order (they differ in constants only); when a pass breaks
+this (a relaxed requirement that is always true is folded away), every plan is compiled without
+passes and the note `W0104` is attached. `uprobe-upl plan` prints, after the plan, each level
+with its replacements and the nodes that differ from the level before; `plan.sha256` of the lock
+covers this text.
+
+Execution (`upl-exec`):
+
+1. The schedule of the plan runs up to the end of `select`.
+2. For each level, while a target is below its threshold: the level's schedule runs from
+   `extract` to the end of `select` over the windows of those targets only. A measurement node
+   first looks up each row (target, candidate number) in the memo of that node: rows measured by
+   an earlier walk get their value (and detail columns) from it; only the others are sent to the
+   kernel, aligner or plugin, and are added to the memo. A candidate dropped by `on_error: drop`
+   stays dropped. So a candidate that failed a strict filter after its alignment is not aligned
+   again, and one that failed before it is aligned once, at the first level that lets it through.
+   The select steps run with the kept units fixed (`upl.md` 16.1). The rows of the relaxed
+   targets replace their rows in the kept table.
+3. `order` and `isoform_coverage` run on the merged table; then `finalize` and `emit` of the
+   plan. `summary.json` `relax.measurements` counts values `computed` and `reused`; the stages of
+   the summary describe step 1.
+

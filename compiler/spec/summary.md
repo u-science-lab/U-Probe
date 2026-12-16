@@ -45,6 +45,7 @@ the three the executor adds):
 | `site.<part>` | one per part of the window layout, in layout order (an empty part is an empty cell) |
 | `start`, `end` | 1-based inclusive position of the window on the target |
 | `index` | number of the unit within its target, from 1, along the target |
+| `relaxed` | only with a `relax` declaration: the level that admitted the unit, `0` for the protocol as written (`upl.md` 16) |
 | `transcripts` | RNA sources: ids of the transcripts the window lies on, sorted, joined by `;` (empty for a literal target) |
 | `segment` | RNA sources: the annotation segment(s) the window is cut from, `chrom:start-end(strand)` with the chromosome name of the GTF, joined by `;` in 5'->3' order when a spliced transcript is tiled |
 | `segment_start`, `segment_end` | RNA sources: 1-based inclusive position of the window within `segment` (pieces joined) |
@@ -99,6 +100,7 @@ changes to the fields UPL adds.
 | `output_files` | `tsv` (file name or `null`), `summary` |
 | `flags` | `no_filtered_probes` |
 | `warnings` | array of `{code, message, ...}` with the 0.7.0 codes `no_candidate_windows`, `stage_removed_all`, `targets_without_probes`, `fewer_probes_than_requested`, `multi_site_oligos` |
+| `relax`, `targets.<t>.relaxed` | only with a `relax` declaration: `threshold` (as written), `levels` (`level`, `changes`, `targets` it ran for), `targets.<t>` = `{threshold, level, final, by_level, reached_threshold}` (`level`: the last level evaluated for the target, `by_level[k]`: units admitted by level `k`), `measurements` = `{computed, reused}` |
 | `notes` | run-time diagnostics (`W0740`, `W0741`): `{code, message}` |
 | `execution` | `passes` (the plan passes applied) and `steps`: one `{step, detail, before, after, removed}` per schedule step that can remove rows |
 
@@ -222,6 +224,10 @@ two, so it is not part of the sum), `aligner_process` (wall time of the search l
 lines), `store_hits`, `group_hits` (hits per distinct sequence or unit), `gene_aggregation`,
 `copies` (`exempt: copies(...)`: reading `transcript.fa` and sharing k-mers), `details` (counts
 and the off-target lists), `other`.
+
+The step of an external measurement has `cache` (`items`, `hits`, `misses`, `plugin_calls`,
+`stored`), and the top level `plugin_cache` with the totals and one entry per measurement: the
+use of the cache of plugin results (`extern.md` 7.5). The run log shows the same counts.
 
 ## 5. Not executable yet
 

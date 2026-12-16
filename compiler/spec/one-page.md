@@ -112,6 +112,15 @@ select steps:
   avoid_clusters(m, on_target: {"chr:s-e": ["chr:s-e"]}, density = 0.0001, upstream = 1_000_000 nt,
                  downstream = 1_000_000 nt, overlap_target = true)   m: mapped_sites or [m1, m2]; genome source only
   order(m ascending, n descending)             isoform_coverage(min_probes = 1)   (last; evaluation only)
+import panel, hyb from "lab/common.upl"       names of tables, conditions, constant parts and extern
+  blocks declared in a file that starts with `library NAME` (path relative to this file)
+relax when count < N { level { require m in a .. b } level { require g <= 2  spacing(L) } }
+  N: int or an int table column. After select, a target with fewer than N units is designed again
+  with level 1, if still short with level 2, ... (cumulative; at most 8). A level restates, one per
+  line, a `require` that is a bound on one measurement (replaces the one of the same form) or
+  `spacing(L)`; it may only loosen (checked). Units of earlier levels are kept, the level fills.
+  Output column `relaxed` (0 = as written). Only with select steps spacing, take_evenly, order,
+  isoform_coverage. `relax`, `when`, `count`, `level` are not reserved.
 summary(columns = every numeric measurement, stats = [count, mean, std, min, max], report = none,
         embed_raw = false)                     report: rna | dna | none; stats also: median q25 q75 range
 ```

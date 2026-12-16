@@ -65,8 +65,33 @@ uprobe-upl run protocol.upl -g genomes.yaml -o out
 Output: `out/<name>_probes.tsv` with the UPL columns (`spec/summary.md`), `summary.json`, the
 lock file. `--profile uprobe|upl` chooses the table for either input.
 
+Language features beyond a 0.7.0 protocol (`spec/upl.md`): per-target parameters from tables,
+plugins (`extern`, section 15), stepwise relaxation for targets with too few probes (`relax`,
+section 16; example `examples/relax/relax_panel.upl`; the table gets a column `relaxed`) and
+`import` of shared tables and conditions (`spec/import.md`).
+
+**Plugin result cache.** External measurements are pure functions (`spec/upl.md` 15.3), so
+`uprobe-upl run` keeps their results on disk and sends a plugin only the items it has not
+computed before; table, `summary.json` and lock file are byte-identical with or without it.
+The cache lives in `plugins/` under `--cache-dir DIR`, else `$UPL_CACHE_DIR`, else the per-user
+cache directory; `--no-cache` neither reads nor writes it. `uprobe-upl cache stats [--json]`
+shows entries and bytes per plugin and function, `uprobe-upl cache clear [--plugin NAME]`
+empties it. Hits, misses and plugin calls per measurement are in the run log and in
+`timings.json` (`--timings`). Details: `spec/extern.md` section 7.
+
 A file with another extension is read by its content, with a note; `--format yaml|upl`
 decides explicitly.
+
+## Repeating a run
+
+Every run writes `<name>.lock.json` (`spec/lock.md`): hashes of the protocol file and its
+imports, the reference, the plan, the plugins, the back ends and the probe table. `uprobe-upl
+run ... --locked` (lock: `--lock FILE`, else the one in the output directory) compares the
+inputs with it before anything is computed and the new table after; on a difference it lists
+each one (what, locked value, current value), writes nothing and exits with 1. Platform and
+file locations are notes. `uprobe-upl lock diff A B` compares two lock files with the same
+classes (exit 0/1), `uprobe-upl lock verify DIR` hashes the table in `DIR` again against its
+lock.
 
 ## Migrating YAML to UPL
 

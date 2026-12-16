@@ -7,6 +7,7 @@
 //! - [`Client`]: one long-lived child process speaking the JSON-lines wire protocol, with every
 //!   response validated before it is handed to the compiler.
 
+pub mod cache;
 mod client;
 mod error;
 mod registry;

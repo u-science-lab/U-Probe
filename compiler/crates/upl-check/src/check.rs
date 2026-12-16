@@ -1709,8 +1709,22 @@ pub fn check_dialect(file: &ast::File, python: bool) -> Checked {
         used_plugins: HashSet::new(),
         has_reference: false,
     };
-    let protocol = c.run(file);
+    let mut protocol = c.run(file);
     let mut diagnostics = c.diags;
+    let ok = !upl_syntax::diagnostic::has_errors(&diagnostics);
+    let relax = crate::relax::check(
+        file,
+        protocol.as_ref().filter(|_| ok),
+        python,
+        &mut diagnostics,
+    );
+    if let Some(p) = &mut protocol {
+        p.relax = relax;
+    }
+    if let Some(table) = crate::relax::threshold_table(file) {
+        let read = format!("`{table}`");
+        diagnostics.retain(|d| d.code != codes::UNUSED_TABLE || !d.message.contains(&read));
+    }
     diagnostics.sort_by_key(|d| (d.span.start, d.span.end));
     let ok = !upl_syntax::diagnostic::has_errors(&diagnostics);
     Checked {
@@ -2065,6 +2079,7 @@ impl<'a> Checker<'a> {
             summary,
             summary_written: summary_decl.is_some(),
             order,
+            relax: None,
         })
     }
 }

@@ -1140,6 +1140,31 @@ pub struct Plan {
     /// What the passes found (`W01xx`); rendered by the command line like other diagnostics.
     #[serde(skip)]
     pub notes: Vec<Diagnostic>,
+    /// The `relax` declaration: staged re-evaluation for targets with too few units
+    /// (`compiler/spec/plan.md` 10). Absent without one, and in the plan of a level.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relax: Option<Relax>,
+}
+
+/// `relax when count < N`: after `select`, every target with fewer units than its threshold
+/// is evaluated again with the plan of level 1, then those still short with level 2, ...
+/// Units kept at an earlier level stay; measurements already computed are reused.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Relax {
+    /// The count below which a target is relaxed, per target.
+    pub threshold: Vec<i64>,
+    /// The threshold as written.
+    pub threshold_text: String,
+    pub levels: Vec<RelaxLevel>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct RelaxLevel {
+    /// What the level replaces: `(now, was)` in canonical text.
+    pub changes: Vec<(String, String)>,
+    /// The plan with this level and every earlier one applied: the same columns and node
+    /// order as the plan itself, different constants.
+    pub plan: Plan,
 }
 
 impl Plan {

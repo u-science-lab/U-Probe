@@ -343,10 +343,24 @@ compiler/
 
 1. Language choice (section 5).
 2. Syntax details (section 3.5), and the name of the language.
-3. Whether v1 needs user-defined functions or modules (for sharing amplifier tables and
-   conditions between protocols). Proposed: `import` of tables and conditions only.
+3. ~~Whether v1 needs user-defined functions or modules.~~ **Decided:** no user functions;
+   `import NAME, ... from "file.upl"` of tables, conditions, `extern` blocks and sequence
+   constants from `library` files (`spec/import.md`). Still open: tables read from CSV/TSV
+   files (the natural spelling `table t(...) from "panel.tsv"` collides with `from` as a
+   citation), and whether `sample` declarations should be importable (base directory of
+   their `file:`).
 4. How the work is coordinated with ongoing Python development on `main` (0.7.0 added three
    optimisers on 2026-12-12 to 14): which side owns new features until parity.
 5. Whether the off-target rules (exempt copies, expression weighting, per-oligo units) are
    frozen as a specification first. They are the part most likely to diverge between the two
    implementations.
+6. `relax` (`spec/upl.md` 16) keeps earlier units and only fills. Open: (a) rules for keeping
+   earlier units in `pool_limit`, `take_uniform`, `cross_hybridization`, `avoid_clusters` and
+   plugin steps (today `relax` is rejected next to them, `E0527`); (b) relaxing a bound read
+   from a table column (per-target relaxed values) and dropping a requirement altogether
+   (`require not homopolymer`); (c) whether a `relax` threshold above the `take_evenly` count
+   deserves a warning; (d) a Python counterpart, so that YAML protocols can relax too.
+7. `run --locked` (`spec/lock.md`): whether a platform difference should become an error once
+   float last digits are proven identical across architectures (`spec/real-genome.md`), and
+   whether locked runs should recompute a sample of cached plugin results (`spec/extern.md`).
+

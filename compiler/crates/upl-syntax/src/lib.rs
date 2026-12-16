@@ -32,6 +32,7 @@
 
 pub mod ast;
 pub mod diagnostic;
+pub mod files;
 pub mod format;
 pub mod lexer;
 pub mod parser;
@@ -39,5 +40,5 @@ pub mod span;
 
 pub use diagnostic::{codes, Diagnostic, Fix, Label, Severity};
 pub use format::{extern_sig_text, format, format_file};
-pub use parser::{check_structure, parse, Parse};
+pub use parser::{check_structure, parse, parse_at, Parse};
 pub use span::{LineIndex, Span};

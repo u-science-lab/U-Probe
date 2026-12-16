@@ -11,6 +11,10 @@ use crate::diagnostic::{codes, Diagnostic};
 use crate::lexer::{lex, Kw, Token, TokenKind};
 use crate::span::Span;
 
+#[path = "import.rs"]
+mod import;
+pub use import::parse_at;
+
 /// Deepest nesting of values, expressions and conditions that is accepted.
 const MAX_DEPTH: u32 = 64;
 /// Longest chain of `+`, `and`, `or` operands or of `.name` / `[...]` suffixes that is accepted.
@@ -136,6 +140,7 @@ impl Parser<'_> {
     fn at_decl_start(&self) -> bool {
         match self.kind() {
             TokenKind::Eof => true,
+            TokenKind::Ident => self.at_import() || self.at_relax(),
             // `table: ...` is a keyword misused as an argument name, not a declaration.
             TokenKind::Kw(_) if self.kind_at(1) == &TokenKind::Colon => false,
             TokenKind::Kw(Kw::Protocol) => true,
@@ -143,6 +148,108 @@ impl Parser<'_> {
             TokenKind::Kw(k) => k.starts_decl(),
             _ => false,
         }
+    }
+
+    /// True at `relax when`: the contextual start of a `relax` declaration.
+    fn at_relax(&self) -> bool {
+        self.kind() == &TokenKind::Ident
+            && self.text(self.span()) == "relax"
+            && self.kind_at(1) == &TokenKind::Ident
+            && self.text(self.toks[(self.pos + 1).min(self.toks.len() - 1)].span) == "when"
+    }
+
+    /// Consumes the contextual word `word`, or reports what was expected.
+    fn word(&mut self, word: &str, what: &str) -> PResult<Span> {
+        if self.kind() == &TokenKind::Ident && self.text(self.span()) == word {
+            Ok(self.bump())
+        } else {
+            self.expected(what);
+            Err(())
+        }
+    }
+
+    fn relax(&mut self) -> PResult<Relax> {
+        self.bump();
+        self.bump();
+        self.word("count", "`count` after `relax when`")?;
+        self.expect(&TokenKind::Lt, "`<` after `relax when count`")?;
+        let threshold = self.expr()?;
+        let open = self.expect(&TokenKind::LBrace, "`{` after the threshold of `relax`")?;
+        let mut levels = Vec::new();
+        let dangling = loop {
+            if self.at(&TokenKind::RBrace) {
+                let dangling = self.take_comments();
+                self.bump();
+                break dangling;
+            } else if self.at_decl_start() {
+                self.unclosed_brace(open, "`level { ... }`");
+                return Err(());
+            } else {
+                match self.level() {
+                    Ok(l) => levels.push(l),
+                    Err(()) => self.skip_in_block(|_| false),
+                }
+            }
+        };
+        Ok(Relax {
+            threshold,
+            levels,
+            dangling,
+        })
+    }
+
+    fn level(&mut self) -> PResult<Level> {
+        let item = self.begin();
+        self.word("level", "`level { ... }`")?;
+        let open = self.expect(&TokenKind::LBrace, "`{` after `level`")?;
+        let mut items = Vec::new();
+        let dangling = loop {
+            if self.at(&TokenKind::RBrace) {
+                let dangling = self.take_comments();
+                self.bump();
+                break dangling;
+            } else if self.at_kw(Kw::Require) {
+                match self.level_item() {
+                    Ok(i) => items.push(i),
+                    Err(()) => self.skip_in_block(|p| p.at_kw(Kw::Require)),
+                }
+            } else if self.at_decl_start() {
+                self.unclosed_brace(open, "`require ...` or a select step");
+                return Err(());
+            } else {
+                match self.level_item() {
+                    Ok(i) => items.push(i),
+                    Err(()) => self.skip_in_block(|p| p.at_kw(Kw::Require)),
+                }
+            }
+        };
+        let (trivia, span) = self.finish(item, true);
+        Ok(Level {
+            span,
+            trivia,
+            items,
+            dangling,
+        })
+    }
+
+    fn level_item(&mut self) -> PResult<LevelItem> {
+        let item = self.begin();
+        let kind = if self.at_kw(Kw::Require) {
+            self.bump();
+            LevelItemKind::Require(self.cond()?)
+        } else {
+            LevelItemKind::Step(
+                self.call("`require ...` or a select step such as `spacing(1 nt)`")?,
+            )
+        };
+        let from = self.froms()?;
+        let (trivia, span) = self.finish(item, true);
+        Ok(LevelItem {
+            span,
+            trivia,
+            kind,
+            from,
+        })
     }
 
     // ---- diagnostics -------------------------------------------------------------------------
@@ -426,7 +533,7 @@ impl Parser<'_> {
 
     fn file(&mut self) -> File {
         let mut protocol = None;
-        if self.at_kw(Kw::Protocol) {
+        if self.at_kw(Kw::Protocol) || self.at_library() {
             match self.protocol() {
                 Ok(p) => protocol = Some(p),
                 Err(()) => self.sync(),
@@ -453,6 +560,10 @@ impl Parser<'_> {
                     self.bump();
                     self.sync();
                 }
+                _ if self.at_import_word() => match self.import_decl() {
+                    Ok(d) => decls.push(d),
+                    Err(()) => self.sync(),
+                },
                 _ if self.at_decl_start() => match self.decl() {
                     Ok(d) => decls.push(d),
                     Err(()) => self.sync(),
@@ -485,8 +596,13 @@ impl Parser<'_> {
 
     fn protocol(&mut self) -> PResult<Protocol> {
         let item = self.begin();
+        let library = !self.at_kw(Kw::Protocol);
         self.bump();
-        let name = self.ident("a protocol name")?;
+        let name = self.ident(if library {
+            "a library name"
+        } else {
+            "a protocol name"
+        })?;
         let description = match self.kind() {
             TokenKind::Str(_) => Some(self.string("a description")?),
             _ => None,
@@ -497,12 +613,23 @@ impl Parser<'_> {
             trivia,
             name,
             description,
+            library,
         })
     }
 
     fn decl(&mut self) -> PResult<Decl> {
         let item = self.begin();
         let blank_before = item.blank_before;
+        if self.at_relax() {
+            let kind = DeclKind::Relax(self.relax()?);
+            let (trivia, span) = self.finish(item, true);
+            return Ok(Decl {
+                span,
+                trivia,
+                blank_before,
+                kind,
+            });
+        }
         let TokenKind::Kw(kw) = *self.kind() else {
             return Err(());
         };
@@ -1542,7 +1669,15 @@ impl Parser<'_> {
 /// can be formatted while it is still incomplete.
 pub fn check_structure(file: &File) -> Vec<Diagnostic> {
     let mut out = Vec::new();
-    let single = ["reference", "targets", "site", "select", "emit", "summary"];
+    let single = [
+        "reference",
+        "targets",
+        "site",
+        "select",
+        "emit",
+        "summary",
+        "relax",
+    ];
     let required = ["targets", "site", "emit"];
     for keyword in single {
         let mut seen = file.decls.iter().filter(|d| d.kind.keyword() == keyword);
@@ -1560,7 +1695,8 @@ pub fn check_structure(file: &File) -> Vec<Diagnostic> {
             }
             out.push(d);
         }
-        if first.is_none() && required.contains(&keyword) && file.protocol.is_some() {
+        let library = file.protocol.as_ref().is_some_and(|p| p.library);
+        if first.is_none() && required.contains(&keyword) && file.protocol.is_some() && !library {
             let span = file.protocol.as_ref().map_or(Span::at(0), |p| p.name.span);
             out.push(Diagnostic::error(
                 codes::MISSING_DECLARATION,

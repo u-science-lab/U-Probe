@@ -4,7 +4,8 @@ The language side is part of `upl.md`: section 2 (grammar of `extern` blocks and
 calls), section 15 (declarations, calls, the normative semantic contract, binding and trust) and
 checks 27-30 of section 13. This document holds what a plugin author and the tool need beyond
 the language: the wire protocol, the Python helper, registration, and what the executor still
-has to do. Diagnostics are in `diagnostics.md` (`E0700`-`E0723`).
+has to do. Diagnostics are in `diagnostics.md` (`E0700`-`E0723`; the result cache of section 7:
+`E0770`, `W0770`, `W0771`).
 
 ## 1. Purpose
 
@@ -168,35 +169,138 @@ user did not choose.
 - A plugin runs with the user's own rights; the compiler does not sandbox it. Registration is
   the trust decision.
 
-## 7. Implementation state and what the executor must still do
+## 7. Cache of measurement results
+
+An external measurement is a pure function of its arguments (`upl.md` 15.3), so its results are
+kept on disk and reused by later runs. Every external `measure` is cached; there is no flag in
+the language. Selection steps are never cached. The cache changes no result: with a cold cache,
+a warm one or none, the table, `summary.json` and the lock file have the same bytes.
+
+### 7.1 Key
+
+A result is addressed by a SHA-256. The *scope* is what the items of one measurement share; its
+canonical form is JSON without white space, the keys of every object sorted:
+
+| Member | Content |
+|---|---|
+| `format` | `1`, the version of this key composition and of the files |
+| `plugin.name` | the registered name |
+| `plugin.version` | the version the plugin reports in the handshake of this run |
+| `plugin.executable_sha256` | the registry hash of the executable |
+| `plugin.args` | the registered arguments in order; an argument recorded as a file is `{"file_sha256": …}` (its content, not its path), any other is the string |
+| `function` | the function name on the wire |
+| `signature` | the canonical bound signature (4.1) |
+| `args` | the batch arguments exactly as sent on the wire: in the declared units, the `conditions` record included |
+| `reference` | only for a function with the flag `reference`: `fasta` and `gtf` of the lock file (`size`, `sha256`, `checksum_scope`), without paths |
+
+The scope id is the SHA-256 of that text. The key of an item is the SHA-256 of the scope text,
+a line feed, and the canonical JSON of the item's sequence arguments (the wire item without
+`k`). Not part of the key: paths, the timeout, `on_error`, the batch size, the name of the
+measurement in the UPL file, the protocol. Modules a plugin imports are not hashed (section 6);
+a plugin whose results change without its files changing must report another version.
+
+The value is the scalar result as the plugin gave it, in the declared unit, and the `details`
+of the item. Not cached: an item that failed (`on_error` applies again in every run, and the
+item is sent again), and anything of a request that failed as a whole. A function with the flag
+`reference` is cached only when the reference identity is known.
+
+### 7.2 Use during a run
+
+Binding is unchanged and is the trust check: every plugin of the plan is started, its hashes
+are compared with the registry, the handshake and the signatures are checked, whatever the
+cache holds. Then, per external measurement, the distinct items are looked up; only the missing
+ones are sent, in batches, with their original `k`. When nothing is missing the plugin receives
+no `measure` request. A stored value that is not of the declared result type is a miss. The
+answer to each request is stored when it arrives, so a run that stops later keeps what it
+computed.
+
+### 7.3 Store
+
+The cache directory is `plugins/` under `--cache-dir DIR` of `run`, else under
+`$UPL_CACHE_DIR`, else under `uprobe-upl/` of the platform's per-user cache directory
+(`~/.cache`, `~/Library/Caches`). It is never inside the output directory.
+
+```
+plugins/<plugin>/<function>/<first 32 hex digits of the scope id>/
+    scope.json            the scope (7.1) and its id, for people; not read back
+    <32 hex digits>.jsonl one shard: the results of one request (or of a merge)
+```
+
+A shard is JSON lines: `{"scope":"<scope id>","upl_plugin_cache":1}`, then one line per item,
+`{"i":"<item key>","v":<value>,"d":<details>}` (`d` only when the plugin gave details). A
+number that is not an integer is written as `{"$f64":"<16 hex digits>"}`, the bits of the
+double, so that reading it back does not depend on decimal parsing. A shard is named after the
+SHA-256 of its content and is never changed.
+
+- **Reading.** A measurement reads every shard of its scope directory into memory once (one
+  hash-map entry per item; about 10^6 items per scope are fine) and answers its lookups from
+  there. A shard whose first line names another format or scope is ignored; a line that does
+  not parse, has no valid key or value (a truncated file) is ignored; an unreadable file is
+  ignored. Each of these is a miss, never an error.
+- **Writing.** Each shard is written to a temporary file (`.tmp-<pid>-…`) in the same
+  directory and renamed. No lock exists, so none is held across a plugin call. Concurrent runs
+  may compute the same item twice; both write the same value. A run killed half-way leaves
+  complete shards and at most one temporary file, which readers skip and `cache clear` removes.
+- **Merging.** When a measurement ends with more than 32 shards in its scope, it writes one
+  shard with every entry it holds and then removes the shards it read or wrote. A concurrent
+  reader that finds a listed shard gone has misses.
+- **Failures.** A cache directory that cannot be created or written is the warning `W0770`;
+  the run continues without the cache. A shard that cannot be written is the warning `W0771`;
+  the run continues and writes no more. These warnings go to standard error only.
+- Nothing is evicted. `cache clear` is the way to make room.
+
+### 7.4 Command line
+
+| Command | Effect |
+|---|---|
+| `uprobe-upl run … --cache-dir DIR` | The plugin results are kept in `DIR/plugins` (the same option moves the cache of the parsed annotation). |
+| `uprobe-upl run … --no-cache` | Plugin results are neither read from the cache nor written to it. |
+| `uprobe-upl cache stats [--cache-dir DIR] [--json]` | Per plugin and function: entries (distinct items), argument sets (scopes), files, bytes; and the totals. JSON: `{"dir","entries","files","bytes","functions":[{"plugin","function","scopes","entries","files","bytes"}]}`. |
+| `uprobe-upl cache clear [--cache-dir DIR] [--plugin NAME]` | Removes the results of every plugin, or of `NAME`, and prints what was removed. |
+
+`cache` exits with 0, or with 1 and `E0770` when no cache directory can be determined or it
+cannot be emptied. A cache that does not exist is empty.
+
+### 7.5 What is recorded where
+
+- The run log (standard error): after the line of an external measurement,
+  `(plugin cache: N item(s), H hit(s), M miss(es), C plugin call(s))`.
+- `timings.json` (`run --timings`): the step of an external measurement has
+  `"cache": {"items", "hits", "misses", "plugin_calls", "stored"}`; the top level has
+  `"plugin_cache": {"enabled", "dir", "items", "hits", "misses", "plugin_calls", "stored",
+  "measures": [{"measure", "plugin", "function", …the five counts}]}`. `items` are distinct
+  argument tuples, `plugin_calls` the `measure` requests sent, `stored` the results written.
+  With `--no-cache` the counts are there with `enabled: false` and no hits.
+- `summary.json` and the lock file: nothing. They do not say whether a value was computed or
+  read.
+
+## 8. Implementation state and what the executor must still do
 
 Implemented: the language (`upl-syntax`, `upl-check`), the registry and the client (crate
 `upl-plugin`: `Registry`, `Client::start`, `bind`, `measure_batch`, `step`, `shutdown`), the
 `plugin` commands and the Python helper. The checked protocol (HIR) records for every call
 whether it is external, its plugin, cost class, whether it needs the reference, and for external
-calls the declared parameter types and units, `on_error` and `per_target`.
+calls the declared parameter types and units, `on_error` and `per_target`. In the executor
+(`upl-exec`): value conversion, `on_error`, batching with deduplicated argument tuples, the
+details as columns, and the cache of measurement results (section 7: keys and store in
+`upl_plugin::cache`, use during a run in `upl-exec/src/extcache.rs`, the commands in
+`uprobe-cli/src/cache.rs`).
 
 Left to the plan and execution work:
 
-- **Value conversion.** Convert quantities to the declared unit of each parameter, build the
-  `conditions` record (`temperature_c`, `sodium_mM`, `magnesium_mM`, `dntp_mM`, `probe_nM`,
-  `formamide_pct`), the `reference` object (4.3) and the candidate objects (4.4); read results
-  back as quantities of the declared unit.
-- **`on_error`.** `measure_batch` returns one `Result` per item; apply `drop` (remove the
-  candidate, one warning per measurement with the plugin's message and a count) or `fail`.
-- **Caching.** Key results by plugin hash (executable and file hashes of the registry entry),
-  function, signature, batch arguments and item; with `reference`, also the reference hashes.
+- **The reference object.** Build the `reference` object (4.3); until then a function with the
+  flag `reference` is not executable (`E0743`). The cache key already has its place for the
+  reference identity.
 - **Lock file entries.** Record per plugin: name, reported version, hashes, the bound
   signatures; `run --locked` refuses other hashes and recomputes a sample of cached results.
-- **Batch sizing.** The client sends what it is given as one request; choose batch sizes (and
-  split by timeout budget), deduplicate argument tuples first.
+- **Batch sizing.** Split batches by timeout budget.
 - **Parallelism.** One `Client` is one process and one request at a time; for parallel batches
   start several clients of the same entry. `per_target` steps are one `step` call per target.
-- **Details.** Write the `details` of a batch to the output table as extra columns.
 - **Ordering.** Use the cost class (`heavy` after every independent filter) and
   `needs_reference` exactly as for built-ins.
+- **Cache eviction.** The cache only grows until `cache clear`.
 
-## 8. Not in this version
+## 9. Not in this version
 
 - External sources for `windows(…)` and external oligo-building functions.
 - Plugins that return new candidates or modify sequences.

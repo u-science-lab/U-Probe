@@ -19,9 +19,9 @@ and every `from` clause. A file with a syntax error is not formatted.
 
 - Two-space indentation, no tabs, no trailing white space, one line feed at the end.
 - Leading comments, then `protocol NAME "description"` on one line.
-- Declarations are sorted by kind in the order of the `Decl` production (`extern`, `reference`,
+- Declarations are sorted by kind in the order of the `Decl` production (`import`, `extern`, `reference`,
   `targets`, `table`, `conditions`, `sample`, `site`, `part`, `oligo`, `modify`, `measure`,
-  `require`, `select`, `emit`, `summary`). Within one kind the source order is kept. A
+  `require`, `select`, `relax`, `emit`, `summary`). Within one kind the source order is kept. A
   declaration moves together with its comments.
 - One empty line between declarations of different kinds. Between two declarations of one
   kind an empty line is kept if the source has one (several collapse into one).
@@ -85,3 +85,6 @@ a table row, an argument or a select step.
    comment of the innermost item around it.
 
 A call that holds a comment is always printed one argument per line.
+
+`relax when count < N {` is one line; every `level {` and every entry of a level has a line of
+its own, indented like the steps of `select`; comments attach to levels and entries.

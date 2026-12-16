@@ -55,6 +55,7 @@ fn hand_built() -> Plan {
         nodes: Vec::new(),
         batches: Vec::new(),
         notes: Vec::new(),
+        relax: None,
     };
     let out = |name: &str, column| OutColumn {
         name: name.into(),

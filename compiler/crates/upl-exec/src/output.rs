@@ -21,6 +21,7 @@ pub fn tsv(plan: &Plan, table: &Table, emit: &Emit) -> String {
         Column(usize),
         Detail(&'a crate::table::Detail),
         Provenance(&'a crate::table::Cells),
+        Relaxed,
     }
     let mut names: Vec<String> = vec!["target".into(), "site".into()];
     let mut sources = vec![Source::Target, Source::Column(x.site)];
@@ -37,6 +38,10 @@ pub fn tsv(plan: &Plan, table: &Table, emit: &Emit) -> String {
         .take_while(|c| position(c.column))
         .count();
     for (i, c) in emit.columns.iter().enumerate() {
+        if i == after && plan.relax.is_some() {
+            names.push("relaxed".into());
+            sources.push(Source::Relaxed);
+        }
         if i == after {
             for (name, cells) in &table.provenance {
                 names.push(name.clone());
@@ -55,6 +60,7 @@ pub fn tsv(plan: &Plan, table: &Table, emit: &Emit) -> String {
         Source::Column(id) => table.col(*id).map_or(String::new(), |c| c.text(row)),
         Source::Detail(d) => d.cells[row].replace(['\t', '\r', '\n'], " "),
         Source::Provenance(cells) => cells.text(row),
+        Source::Relaxed => table.relaxed.get(row).copied().unwrap_or(0).to_string(),
     };
     let mut out = names.join("\t");
     out.push('\n');
@@ -186,7 +192,11 @@ pub(crate) fn lock(plan: &Plan, bound: &Bound, plugins: &[(String, String, Strin
         json
     });
     json!({
-        "lock_version": 1,
+        "lock_version": 2,
+        // Filled by the command line (`uprobe-cli`, `lock.rs`): the protocol file, the table.
+        "source": null,
+        "output": null,
+        "platform": {"os": std::env::consts::OS, "arch": std::env::consts::ARCH},
         "protocol": plan.protocol,
         "compiler": format!("uprobe-upl {}", env!("CARGO_PKG_VERSION")),
         "plan": {"sha256": plan_hash(plan), "passes": plan.passes},

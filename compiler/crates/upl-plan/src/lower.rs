@@ -201,6 +201,7 @@ pub fn lower(p: &Protocol) -> Res<Plan> {
             nodes: Vec::new(),
             batches: Vec::new(),
             notes: Vec::new(),
+            relax: None,
         },
         params: HashMap::new(),
         seq_cols: vec![None; p.sequences.len()],

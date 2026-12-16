@@ -192,7 +192,7 @@ pub fn render_text(diagnostics: &[Diagnostic], file: &str, src: &str) -> String 
     out
 }
 
-fn snippet(out: &mut String, index: &LineIndex<'_>, span: Span, mark: char) {
+pub(crate) fn snippet(out: &mut String, index: &LineIndex<'_>, span: Span, mark: char) {
     let (line, col) = index.line_col(span.start);
     let text = index.line_text(line);
     let (end_line, end_col) = index.line_col(span.end.max(span.start));

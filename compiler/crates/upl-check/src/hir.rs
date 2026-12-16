@@ -730,6 +730,34 @@ pub struct Protocol {
     pub summary_written: bool,
     /// Every declaration, each after everything it reads.
     pub order: Vec<Item>,
+    /// The `relax` declaration (`upl.md` 16); `None` without one, and in every level.
+    pub relax: Option<Relax>,
+}
+
+/// A checked `relax when count < N { level { ... } ... }`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Relax {
+    pub span: Span,
+    /// The count below which a target is relaxed, per target (in `Protocol::targets` order).
+    pub threshold: Vec<i64>,
+    /// The threshold as written.
+    pub threshold_text: String,
+    pub levels: Vec<Level>,
+}
+
+/// One level: the protocol with this level and every earlier one applied.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Level {
+    pub span: Span,
+    pub changes: Vec<Change>,
+    pub protocol: Protocol,
+}
+
+/// A requirement or step a level replaces, in canonical text.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Change {
+    pub now: String,
+    pub was: String,
 }
 
 impl Protocol {

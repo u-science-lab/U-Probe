@@ -426,6 +426,28 @@ impl Plan {
                 );
             }
         }
+        if let Some(relax) = &self.relax {
+            let _ = writeln!(
+                out,
+                "relax when count < {} (per target after select; kept units stay, \
+                 computed measurements are reused)",
+                relax.threshold_text
+            );
+            let mut seen: Vec<String> = out.lines().map(str::to_string).collect();
+            for (i, level) in relax.levels.iter().enumerate() {
+                let _ = writeln!(out, "  level {}: targets still below the count", i + 1);
+                for (now, was) in &level.changes {
+                    let _ = writeln!(out, "    {now}  (was: {was})");
+                }
+                let text = level.plan.to_text();
+                for line in text.lines().skip(1) {
+                    if !seen.iter().any(|s| s == line) {
+                        let _ = writeln!(out, "    {}", line.trim_start());
+                    }
+                }
+                seen = text.lines().map(str::to_string).collect();
+            }
+        }
         out
     }
 

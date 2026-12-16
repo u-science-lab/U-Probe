@@ -141,7 +141,7 @@ pub struct Quantity {
 // ---------------------------------------------------------------------------------------------
 // File and declarations
 
-/// `File = "protocol" IDENT [ STRING ] { Decl }`.
+/// `File = ( "protocol" | "library" ) IDENT [ STRING ] { Decl }` (`library`: `import.md`).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct File {
     pub span: Span,
@@ -159,6 +159,9 @@ pub struct Protocol {
     pub trivia: Trivia,
     pub name: Ident,
     pub description: Option<StrLit>,
+    /// The header word is `library`: a file of declarations to import (`spec/import.md`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub library: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -175,6 +178,7 @@ pub struct Decl {
 // A file holds few declarations; boxing `Require` would buy nothing.
 #[allow(clippy::large_enum_variant)]
 pub enum DeclKind {
+    Import(Import),
     Extern(Extern),
     Reference(Reference),
     Targets(Targets),
@@ -190,12 +194,14 @@ pub enum DeclKind {
     Select(Select),
     Emit(Emit),
     Summary(Summary),
+    Relax(Relax),
 }
 
 impl DeclKind {
     /// The keyword that starts the declaration.
     pub fn keyword(&self) -> &'static str {
         match self {
+            DeclKind::Import(_) => "import",
             DeclKind::Extern(_) => "extern",
             DeclKind::Reference(_) => "reference",
             DeclKind::Targets(_) => "targets",
@@ -211,12 +217,15 @@ impl DeclKind {
             DeclKind::Select(_) => "select",
             DeclKind::Emit(_) => "emit",
             DeclKind::Summary(_) => "summary",
+            DeclKind::Relax(_) => "relax",
         }
     }
 
     /// Position of the declaration kind in the `Decl` production: the canonical order.
+    /// (`import` comes before everything else: the formatter sorts it in front of rank 0.)
     pub fn rank(&self) -> u8 {
         match self {
+            DeclKind::Import(_) => 0,
             DeclKind::Extern(_) => 0,
             DeclKind::Reference(_) => 1,
             DeclKind::Targets(_) => 2,
@@ -230,8 +239,9 @@ impl DeclKind {
             DeclKind::Measure(_) => 10,
             DeclKind::Require(_) => 11,
             DeclKind::Select(_) => 12,
-            DeclKind::Emit(_) => 13,
-            DeclKind::Summary(_) => 14,
+            DeclKind::Emit(_) => 14,
+            DeclKind::Summary(_) => 15,
+            DeclKind::Relax(_) => 13,
         }
     }
 
@@ -245,13 +255,25 @@ impl DeclKind {
             DeclKind::Part(d) | DeclKind::Oligo(d) => &d.from,
             DeclKind::Measure(d) => &d.from,
             DeclKind::Require(d) => &d.from,
-            DeclKind::Extern(_)
+            DeclKind::Import(_)
+            | DeclKind::Extern(_)
             | DeclKind::Targets(_)
             | DeclKind::Select(_)
             | DeclKind::Emit(_)
-            | DeclKind::Summary(_) => &[],
+            | DeclKind::Summary(_)
+            | DeclKind::Relax(_) => &[],
         }
     }
+}
+
+/// `"import" IDENT { "," IDENT } "from" STRING`: names declared in a library file
+/// (`spec/import.md`).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Import {
+    /// The imported names, in source order.
+    pub names: Vec<Ident>,
+    /// The path of the library, as written.
+    pub path: StrLit,
 }
 
 /// `"extern" IDENT "{" { ExternSig } "}"`: the interface of a plugin (`upl.md` section 15).
@@ -533,6 +555,43 @@ pub struct Step {
     pub trivia: Trivia,
     pub call: Call,
     pub from: Vec<From>,
+}
+
+/// `"relax" "when" "count" "<" Expr "{" Level { Level } "}"` (`relax`, `when`, `count` and
+/// `level` are contextual words).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Relax {
+    /// The number of units below which a target is relaxed.
+    pub threshold: Expr,
+    pub levels: Vec<Level>,
+    /// Comments before the closing brace.
+    pub dangling: Vec<Comment>,
+}
+
+/// `"level" "{" { "require" Cond [ From ] | Call [ From ] } "}"`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Level {
+    pub span: Span,
+    pub trivia: Trivia,
+    pub items: Vec<LevelItem>,
+    pub dangling: Vec<Comment>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct LevelItem {
+    pub span: Span,
+    pub trivia: Trivia,
+    pub kind: LevelItemKind,
+    pub from: Vec<From>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[allow(clippy::large_enum_variant)]
+pub enum LevelItemKind {
+    /// A requirement that replaces the one on the same measurement.
+    Require(Cond),
+    /// A select step that replaces the one of the same name.
+    Step(Call),
 }
 
 /// `"emit" IDENT { "," IDENT }`.

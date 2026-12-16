@@ -1,0 +1,31 @@
+// file comment
+
+protocol   p "d \"q\" \\ e"   // header
+// about emit
+emit a,b
+reference hg38 // human
+part x = rc( site[1..13] ) from "s"
+conditions hyb(temperature:37C, // warm
+  // cold
+  formamide:10%)
+targets { gene "HLA-A" with t r1  // first
+ sequence s="ACGT" from "a" from "b"
+ // dangling
+}
+require not(a<=1 and b) or c in 1..2
+measure g = gc(site) // why
+  from "x"
+measure h = f(a + // mid
+  b, [1, // one
+  2], -3 kcal/mol)
+
+
+measure i = spread(g,h)
+table t(a:seq,b:int [ 2 ]){ r1=["A",[1,-2]] from "z" // row
+}
+select { // sel
+  take_evenly(per_target:{GAPDH:3,"HLA-A":4}) // t
+  cross_hybridization(oligos: [a, b], allow: [])
+}
+summary()
+// the end

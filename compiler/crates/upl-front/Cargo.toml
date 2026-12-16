@@ -11,3 +11,4 @@ upl-check = { path = "../upl-check" }
 upl-migrate = { path = "../upl-migrate" }
 upl-exec = { path = "../upl-exec" }
 serde_json.workspace = true
+sha2.workspace = true
