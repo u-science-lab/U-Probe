@@ -178,7 +178,7 @@ pub struct Hits {
 
 impl Hits {
     /// Reference names become sorted indexes; `sort`: the hits of each query are sorted too.
-    fn finish(names: Names, mut by_query: Vec<Vec<Hit>>, sort: bool) -> Hits {
+    pub(crate) fn finish(names: Names, mut by_query: Vec<Vec<Hit>>, sort: bool) -> Hits {
         let mut order: Vec<(String, u32)> = names.into_iter().collect();
         order.sort();
         let mut remap = vec![0u32; order.len()];
@@ -423,7 +423,7 @@ impl std::hash::Hasher for Fnv {
 /// Reference name -> its number in order of first appearance.
 pub(crate) type Names = HashMap<String, u32, std::hash::BuildHasherDefault<Fnv>>;
 
-fn intern(names: &mut Names, name: &str) -> u32 {
+pub(crate) fn intern(names: &mut Names, name: &str) -> u32 {
     if let Some(id) = names.get(name) {
         return *id;
     }

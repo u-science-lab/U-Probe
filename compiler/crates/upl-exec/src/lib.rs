@@ -61,6 +61,8 @@ pub const BACKEND_FAILED: &str = "E0753";
 pub const EXPRESSION_TABLE: &str = "E0754";
 /// An index without a record of the files it was built from is older than them.
 pub const NOTE_UNVERIFIED_INDEX: &str = "W0750";
+/// `--backend native` was asked for a search that has no in-process back end.
+pub const NOTE_EXTERNAL_ONLY: &str = "W0751";
 /// `isoform_coverage` on literal targets: nothing to evaluate.
 pub const NOTE_NO_ISOFORMS: &str = "W0740";
 /// Candidates removed by `on_error: drop`.
@@ -99,6 +101,10 @@ pub const CODES: &[(&str, &str)] = &[
     (
         NOTE_UNVERIFIED_INDEX,
         "an index of unknown origin is older than the reference",
+    ),
+    (
+        NOTE_EXTERNAL_ONLY,
+        "a search has no in-process back end and runs on the external program",
     ),
     (NOTE_NO_ISOFORMS, "isoform_coverage has nothing to evaluate"),
     (NOTE_DROPPED, "candidates dropped by on_error: drop"),
@@ -201,6 +207,9 @@ pub struct Options<'a> {
     /// Where temporary files go (the locus index of `kmer_count(scope: locus)`): the output
     /// directory of the run; the system's temporary directory when `None`.
     pub work_dir: Option<&'a Path>,
+    /// Which implementation answers `mapped_genes(method: end_to_end)` and `kmer_count`
+    /// (`--backend`); the external programs by default. The tables do not depend on it.
+    pub backend: upl_align::Backend,
 }
 
 /// One row-removing or reordering step, for `summary.json`.

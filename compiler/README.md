@@ -18,7 +18,11 @@ cargo build --release          # the binary is target/release/uprobe-upl
 
 Alignment attributes (`mapped_genes`, `mapped_sites`, `kmer_count`, `fold_score`,
 `cross_hybridization`) call bowtie, bowtie2, jellyfish, RNAfold and blastn: put them on `PATH`
-or set `UPL_TOOLS_DIR` to their directory.
+or set `UPL_TOOLS_DIR` to their directory. Bowtie 1 and Jellyfish are optional: with
+`--backend native` their searches run inside the program, with the same results (below).
+
+The build compiles the C library libsais (suffix arrays; Apache-2.0, through the crate
+`libsais-sys`), so a C compiler is needed.
 
 ## Running a YAML protocol
 
@@ -41,6 +45,22 @@ uprobe-upl run -p protocol.yaml -g genomes.yaml -o results
   A large synthetic reference for timing: `tools/gen_perf_ref.py` (writes `.perf/`).
 - A YAML run builds a missing index as `uprobe run` does (a UPL run with `--build-missing`);
   to build ahead: `uprobe-upl reference build NAME -g genomes.yaml --protocol protocol.yaml`.
+
+### In-process search (`--backend`)
+
+```
+uprobe-upl reference build hg38 -g genomes.yaml --index native -t 8   # once: the FM-index
+uprobe-upl run -p protocol.yaml -g genomes.yaml -o results -t 8 --backend native
+```
+
+`--backend native` answers `mapped_genes` with `aligner: bowtie` from an FM-index of the
+transcriptome built into the program, and `kmer_count` by one pass over the genome FASTA:
+no Bowtie 1, no Jellyfish, the same hits and counts, so the same table (every protocol of the
+alignment suite is checked with both back ends). `--backend auto` uses whichever index is
+ready; the default, `external`, is the behaviour of `uprobe run`. Bowtie 2 searches
+(`aligner: bowtie2`, `mapped_sites`) always run on bowtie2. A missing native index is built
+during the run under the same rules as the others. Details, limits and timings:
+`spec/native-index.md`.
 
 Check a protocol without running it; mistakes are reported at the YAML key, line and column:
 

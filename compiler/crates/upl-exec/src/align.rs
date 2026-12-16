@@ -17,7 +17,7 @@ use crate::eval::arg;
 use crate::select::Kept;
 use crate::table::{Cells, Later, Seq, Table, TextSource};
 use crate::{
-    RunError, BACKEND_FAILED, EXPRESSION_TABLE, MISSING_INDEX, MISSING_PROGRAM,
+    RunError, BACKEND_FAILED, EXPRESSION_TABLE, MISSING_INDEX, MISSING_PROGRAM, NOTE_EXTERNAL_ONLY,
     NOTE_UNVERIFIED_INDEX, STALE_INDEX, STEP_FAILED,
 };
 use serde_json::{json, Map, Value as Json};
@@ -27,8 +27,10 @@ use std::rc::Rc;
 use std::time::Instant;
 use upl_align::gtf::GeneTable;
 use upl_align::index::{self, FileId, Freshness, Kind, Reference};
+use upl_align::native::{Native, NativeKmers};
 use upl_align::search::{Bowtie, Bowtie2, Jellyfish, KmerCounter, Mode, Params, Searcher, Strand};
 use upl_align::tools::Tools;
+use upl_align::Backend;
 use upl_align::{AlignError, ErrorKind};
 use upl_plan::{ColumnId, Extract, Key, Measure, Op, Origin, Plan, Step, Value};
 use upl_syntax::{Diagnostic, Span};
@@ -728,6 +730,13 @@ pub struct Context {
     bowtie: Option<Bowtie>,
     bowtie2: Option<Bowtie2>,
     jellyfish: Option<Jellyfish>,
+    /// The in-process index of the transcriptome, when `mapped_genes(method: end_to_end)`
+    /// runs on it instead of Bowtie.
+    native: Option<Native>,
+    /// The in-process k-mer counters, stranded and canonical, made when first used.
+    native_kmers: [Option<NativeKmers>; 2],
+    /// The `kmer_count` searches counted in process: (k, canonical, scope is locus).
+    native_counts: HashSet<(u32, bool, bool)>,
     records: Vec<String>,
     record_ids: HashMap<String, u32>,
     transcript_sites: HashMap<(Kind, Mode, Strand), HashMap<Seq, Rc<Vec<Site>>>>,
@@ -806,6 +815,9 @@ impl Context {
             bowtie: None,
             bowtie2: None,
             jellyfish: None,
+            native: None,
+            native_kmers: [None, None],
+            native_counts: HashSet::new(),
             records: Vec::new(),
             record_ids: HashMap::new(),
             transcript_sites: HashMap::new(),
@@ -854,6 +866,22 @@ impl Context {
                     }
                     continue;
                 }
+                if options.backend != Backend::External {
+                    let (k, canonical) = key;
+                    ctx.native_counts.insert((k, canonical, true));
+                    ctx.locus_used.insert(
+                        key,
+                        Used {
+                            measures: vec![name],
+                            backend: m.backend.clone(),
+                            program: upl_align::native::PROGRAM,
+                            version: upl_align::native::version(),
+                            index: native_count_identity(k, canonical, true, fasta_id.as_ref()),
+                            verified: fasta_id.is_some(),
+                        },
+                    );
+                    continue;
+                }
                 if ctx.jellyfish.is_none() {
                     match Jellyfish::new(&ctx.tools) {
                         Ok(j) => ctx.jellyfish = Some(j),
@@ -894,15 +922,56 @@ impl Context {
                 );
                 continue;
             }
-            let kind = kind_of(m).expect("an alignment measurement");
+            let asked = kind_of(m).expect("an alignment measurement");
+            let kind = ctx.choose(asked, options);
             if let Some(used) = ctx.used.get_mut(&kind) {
                 if !used.measures.contains(&name) {
                     used.measures.push(name);
                 }
                 continue;
             }
+            if let Kind::Jellyfish { k, canonical } = kind {
+                let in_process = match options.backend {
+                    Backend::External => false,
+                    Backend::Native => true,
+                    // The table that exists is the faster answer; without it, one pass.
+                    Backend::Auto => {
+                        index::files(kind, &ctx.reference.path(kind)).is_none()
+                            || ctx.tools.find("jellyfish").is_none()
+                    }
+                };
+                if in_process {
+                    // Counted in one pass over the FASTA: no index, no program.
+                    ctx.native_counts.insert((k, canonical, false));
+                    ctx.used.insert(
+                        kind,
+                        Used {
+                            measures: vec![name],
+                            backend: m.backend.clone(),
+                            program: upl_align::native::PROGRAM,
+                            version: upl_align::native::version(),
+                            index: native_count_identity(k, canonical, false, fasta_id.as_ref()),
+                            verified: fasta_id.is_some(),
+                        },
+                    );
+                    continue;
+                }
+            } else if options.backend == Backend::Native && !kind.native() {
+                ctx.notes.push(Diagnostic::warning(
+                    NOTE_EXTERNAL_ONLY,
+                    Span::default(),
+                    format!(
+                        "measurement `{name}`: {} has no in-process back end (the alignments \
+                         of Bowtie 2's local mode are not defined by a specification another \
+                         program could reproduce); it runs on bowtie2 although `--backend \
+                         native` was asked",
+                        kind.needed_by()
+                    ),
+                ));
+            }
             let (program, _) = kind.programs();
             let found = match kind {
+                Kind::NativeTranscript | Kind::NativeGenome => Ok(()),
                 Kind::BowtieTranscript => Bowtie::new(&ctx.tools).map(|b| ctx.bowtie = Some(b)),
                 Kind::Bowtie2Transcript | Kind::Bowtie2Genome => {
                     Bowtie2::new(&ctx.tools, &kind.needed_by()).map(|b| ctx.bowtie2 = Some(b))
@@ -928,7 +997,11 @@ impl Context {
                 };
                 log(format!(
                     "building the {} index of the {} of reference `{}` for {} (missing): {}",
-                    kind.aligner(),
+                    if kind.native() {
+                        "native"
+                    } else {
+                        kind.aligner()
+                    },
                     if kind.of() == "transcript" {
                         "transcriptome"
                     } else {
@@ -996,10 +1069,13 @@ impl Context {
                     }
                 }
             }
-            let version = ctx
-                .tools
-                .version(program)
-                .unwrap_or_else(|_| "unknown".into());
+            let version = if kind.native() {
+                upl_align::native::version()
+            } else {
+                ctx.tools
+                    .version(program)
+                    .unwrap_or_else(|_| "unknown".into())
+            };
             let identity = match index::identity(kind, &path) {
                 Ok(v) => v,
                 Err(e) => {
@@ -1007,6 +1083,22 @@ impl Context {
                     continue;
                 }
             };
+            if kind.native() {
+                match Native::open(&path) {
+                    Ok(native) => ctx.native = Some(native),
+                    Err(e) => {
+                        errors.push(error(
+                            if e.kind == ErrorKind::StaleIndex {
+                                STALE_INDEX
+                            } else {
+                                MISSING_INDEX
+                            },
+                            format!("measurement `{name}`: {}", e.message),
+                        ));
+                        continue;
+                    }
+                }
+            }
             ctx.used.insert(
                 kind,
                 Used {
@@ -1023,6 +1115,33 @@ impl Context {
             Ok(Some(ctx))
         } else {
             Err(errors)
+        }
+    }
+
+    /// The index a search runs on under `--backend`: the in-process one for the searches
+    /// that have it, when asked for or (`auto`) when it is the one that is ready.
+    fn choose(&self, kind: Kind, options: &crate::Options) -> Kind {
+        let ready = |kind: Kind| index::files(kind, &self.reference.path(kind)).is_some();
+        match (kind, options.backend) {
+            (Kind::BowtieTranscript, Backend::Native) => Kind::NativeTranscript,
+            (Kind::BowtieTranscript, Backend::Auto) => {
+                let external = ready(kind) && self.tools.find("bowtie").is_some();
+                if ready(Kind::NativeTranscript) || (!external && options.build_missing) {
+                    Kind::NativeTranscript
+                } else {
+                    kind
+                }
+            }
+            _ => kind,
+        }
+    }
+
+    /// The index the searches of a measurement's kind run on, once bound.
+    fn bound_kind(&self, kind: Kind) -> Kind {
+        if kind == Kind::BowtieTranscript && self.native.is_some() {
+            Kind::NativeTranscript
+        } else {
+            kind
         }
     }
 
@@ -1071,6 +1190,12 @@ impl Context {
         if let Some(j) = &self.jellyfish {
             add(j.clock());
         }
+        if let Some(n) = &self.native {
+            add(n.clock());
+        }
+        for counter in self.native_kmers.iter().flatten() {
+            add(counter.clock());
+        }
         total
     }
 
@@ -1097,6 +1222,12 @@ impl Context {
         }
         if let Some(j) = &self.jellyfish {
             add(j.clock());
+        }
+        if let Some(n) = &self.native {
+            add(n.clock());
+        }
+        for counter in self.native_kmers.iter().flatten() {
+            add(counter.clock());
         }
         total
     }
@@ -1190,6 +1321,11 @@ impl Context {
         };
         let path = self.reference.path(kind);
         let hits = match kind {
+            Kind::NativeTranscript => self
+                .native
+                .as_ref()
+                .expect("bound")
+                .search(&path, &queries, &params),
             Kind::BowtieTranscript => self
                 .bowtie
                 .as_ref()
@@ -1589,7 +1725,7 @@ impl Context {
         m: &Measure,
     ) -> Result<(), RunError> {
         let name = plan.columns[m.out].name.clone();
-        let kind = kind_of(m).expect("mapped_genes");
+        let kind = self.bound_kind(kind_of(m).expect("mapped_genes"));
         let (mode, strand) = (mode_of(m), strand_of(m));
         let key = (kind, mode, strand);
         let started = Instant::now();
@@ -1606,8 +1742,11 @@ impl Context {
                 || (m.batch.is_some()
                     && other.batch == m.batch
                     && other.function == "mapped_genes"
-                    && (kind_of(other), mode_of(other), strand_of(other))
-                        == (Some(kind), mode, strand));
+                    && (
+                        kind_of(other).map(|k| self.bound_kind(k)),
+                        mode_of(other),
+                        strand_of(other),
+                    ) == (Some(kind), mode, strand));
             if !same {
                 continue;
             }
@@ -1949,7 +2088,8 @@ impl Context {
             Mode::Local => Json::Null,
         };
         let mut stats = json!({
-            "aligner": kind.aligner(), "max_mismatches": max_mismatches,
+            // The aligner of the attribute as 0.7.0 names it, whichever back end answered.
+            "aligner": kind_of(m).map_or("", Kind::aligner), "max_mismatches": max_mismatches,
             "strand": strand.as_str(), "off_target_genes": count_of(&seen.hit),
         });
         if let Some((k, min_shared)) = exempt {
@@ -2160,7 +2300,18 @@ impl Context {
                 written.push(s);
             }
         }
-        if !todo.is_empty() {
+        if !todo.is_empty() && self.native_counts.contains(&(k, canonical, locus)) {
+            // In process: the k-mers of these sequences are counted in one pass over the
+            // FASTA, with the counts Jellyfish gives for either scope.
+            let counter = self.native_kmers[usize::from(canonical)]
+                .get_or_insert_with(|| NativeKmers::new(canonical, self.threads));
+            let counts = counter
+                .max_counts(&self.reference.fasta, k as usize, &todo)
+                .map_err(backend)?;
+            for (q, c) in todo.iter().zip(counts) {
+                known.insert(q.to_vec(), c);
+            }
+        } else if !todo.is_empty() {
             // `scope: locus`: a temporary index of the k-mers of these candidates (both
             // strands listed), counted in one pass over the FASTA; the same counts as the
             // genome-wide index gives, so the two scopes share `known`.
@@ -2219,6 +2370,21 @@ impl Context {
         table.cols[m.out] = Some(Cells::Int(out));
         Ok(())
     }
+}
+
+/// What the lock file records of a k-mer count made in process: no index, the FASTA scanned.
+fn native_count_identity(k: u32, canonical: bool, locus: bool, fasta: Option<&FileId>) -> Json {
+    json!({
+        "index": format!(
+            "native-kmer:{k}{}{}",
+            if canonical { "" } else { ":stranded" },
+            if locus { ":locus" } else { "" }
+        ),
+        "scope": if locus { "locus" } else { "genome" },
+        "command": "one pass over the FASTA (upl-index kmer)",
+        "path": Json::Null,
+        "built_from": {"fasta": fasta.map(|f| json!({"size": f.size, "sha256": f.sha256}))},
+    })
 }
 
 /// The `.sites` detail: the JSON list 0.7.0 writes, `[["chr1", 101, 130], ...]` (1-based,

@@ -195,7 +195,15 @@ fn prime(data: &[u8], from: usize, k: usize) -> (usize, bool) {
 }
 
 /// Counts the windows that end in `data[from..to]`.
-fn scan(data: &[u8], from: usize, to: usize, k: usize, canonical: bool, table: &Table, counts: &[AtomicU64]) {
+fn scan(
+    data: &[u8],
+    from: usize,
+    to: usize,
+    k: usize,
+    canonical: bool,
+    table: &Table,
+    counts: &[AtomicU64],
+) {
     let (start, mut header) = prime(data, from, k);
     let mut line_start = start == 0 || data[start - 1] == b'\n';
     let mask = (1u128 << (2 * k)) - 1;
@@ -255,7 +263,8 @@ pub fn max_counts(
         )));
     }
     let keys: Vec<Option<Vec<u128>>> = queries.iter().map(|q| keys_of(q, k, canonical)).collect();
-    let distinct: std::collections::HashSet<u128> = keys.iter().flatten().flatten().copied().collect();
+    let distinct: std::collections::HashSet<u128> =
+        keys.iter().flatten().flatten().copied().collect();
     if distinct.is_empty() {
         return Ok(keys.iter().map(|k| k.as_ref().map(|_| 0)).collect());
     }
@@ -354,7 +363,9 @@ mod tests {
         let mut text = Vec::new();
         let mut state = 7u64;
         let mut next = || {
-            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             (state >> 33) as usize
         };
         for record in 0..40 {

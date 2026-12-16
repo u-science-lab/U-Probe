@@ -330,6 +330,7 @@ place in the source.
 | `E0753` | a back-end program failed while running (exit status and the end of its standard error are given) | | |
 | `E0754` | the expression table of a `sample` cannot be used (missing or unreadable file or column, value column not numeric, no gene of the annotation listed); a table whose name ends in `.gz` is read through gzip | | |
 | `W0750` | an index without a record of what it was built from (built by 0.7.0 or by hand) is older than the reference files; it is used as it is | | |
+| `W0751` | `--backend native` was asked and a measurement searches with Bowtie 2 local alignment (`mapped_genes(method: local)`, `mapped_sites`), which has no in-process back end; it runs on bowtie2 (`native-index.md` 6) | measurement `sites`: `mapped_sites` has no in-process back end ...; it runs on bowtie2 although `--backend native` was asked | none needed; `--backend auto` or `external` does not warn |
 | `E0745` | a plugin failed while running (transport, a wrong result, or an item error under `on_error: fail`) | measure `skew`: no G or C in sequence | |
 | `E0746` | a select step failed while running (also: an external step returned unknown or repeated ids) | | |
 | `E0747` | the output could not be written | | |

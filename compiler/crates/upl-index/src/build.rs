@@ -39,6 +39,9 @@ pub struct BuildOptions {
     pub threads: usize,
     /// The checksum of the FASTA to record in the header (64 hex digits), or empty.
     pub source_sha256: String,
+    /// Build the suffix arrays with 64-bit entries whatever the size (they are needed above
+    /// 2^31 - 2 bases only): lets small references test that path. The index is the same.
+    pub force_64bit: bool,
 }
 
 impl Default for BuildOptions {
@@ -47,6 +50,7 @@ impl Default for BuildOptions {
             sa_rate: crate::DEFAULT_SA_RATE,
             threads: 1,
             source_sha256: String::new(),
+            force_64bit: false,
         }
     }
 }
@@ -202,12 +206,12 @@ enum Suffixes {
 
 impl Suffixes {
     /// The suffix array of `text` (symbols 0-3), without the empty suffix.
-    fn of(text: &[u8]) -> Result<Suffixes, Error> {
+    fn of(text: &[u8], wide: bool) -> Result<Suffixes, Error> {
         let failed = |code: i64| Error::Reference(format!("libsais failed (code {code})"));
         if text.is_empty() {
             return Ok(Suffixes::Small(Vec::new()));
         }
-        if text.len() < i32::MAX as usize - 1 {
+        if text.len() < i32::MAX as usize - 1 && !wide {
             let mut sa = vec![0i32; text.len()];
             // SAFETY: `sa` has `text.len()` elements, no extra space is announced (`fs` 0)
             // and no frequency table is passed.
@@ -258,11 +262,9 @@ impl Suffixes {
     /// The rank blocks of the transform, and the row of `$`.
     fn transform(&self, text: &[u8], threads: usize) -> (Vec<u64>, u64) {
         let bases = text.len() as u64;
-        let blocks = pack(bases + 1, threads, |row| {
-            match self.row(row, bases) {
-                0 => 0,
-                p => text[p as usize - 1],
-            }
+        let blocks = pack(bases + 1, threads, |row| match self.row(row, bases) {
+            0 => 0,
+            p => text[p as usize - 1],
         });
         let primary = (0..=bases)
             .find(|row| self.row(*row, bases) == 0)
@@ -273,7 +275,9 @@ impl Suffixes {
 
 fn bytes_of<T>(values: &[T]) -> &[u8] {
     // SAFETY: plain integers (u32, u64) have no padding and any alignment suits u8.
-    unsafe { std::slice::from_raw_parts(values.as_ptr().cast::<u8>(), std::mem::size_of_val(values)) }
+    unsafe {
+        std::slice::from_raw_parts(values.as_ptr().cast::<u8>(), std::mem::size_of_val(values))
+    }
 }
 
 /// Builds the index of `fasta` at `out` (which is overwritten; callers that share the place
@@ -295,7 +299,7 @@ pub fn build(fasta: &Path, out: &Path, options: &BuildOptions) -> Result<BuildRe
     let timed = |total: &mut f64, since: Instant| *total += since.elapsed().as_secs_f64();
 
     let at = Instant::now();
-    let suffixes = Suffixes::of(&text.codes)?;
+    let suffixes = Suffixes::of(&text.codes, options.force_64bit)?;
     timed(&mut suffix_seconds, at);
     let at = Instant::now();
     let (forward, primary_forward) = suffixes.transform(&text.codes, options.threads);
@@ -307,7 +311,7 @@ pub fn build(fasta: &Path, out: &Path, options: &BuildOptions) -> Result<BuildRe
 
     text.codes.reverse();
     let at = Instant::now();
-    let suffixes = Suffixes::of(&text.codes)?;
+    let suffixes = Suffixes::of(&text.codes, options.force_64bit)?;
     timed(&mut suffix_seconds, at);
     let at = Instant::now();
     let (reverse, primary_reverse) = suffixes.transform(&text.codes, options.threads);

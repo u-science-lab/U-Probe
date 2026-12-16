@@ -118,7 +118,8 @@ pub(crate) fn pack(rows: u64, threads: usize, symbol: impl Fn(u64) -> u8 + Sync)
                 for (b, block) in chunk.chunks_mut(BLOCK_WORDS).enumerate() {
                     let start = first + b as u64 * BLOCK_ROWS;
                     for r in 0..BLOCK_ROWS.min(rows.saturating_sub(start)) {
-                        block[2 + (r / 32) as usize] |= u64::from(symbol(start + r)) << (2 * (r % 32));
+                        block[2 + (r / 32) as usize] |=
+                            u64::from(symbol(start + r)) << (2 * (r % 32));
                     }
                 }
             });

@@ -234,8 +234,8 @@ impl Index {
                 if start >= reads.len() {
                     return done;
                 }
-                for i in start..(start + BATCH).min(reads.len()) {
-                    done.push((i, self.search_one(&reads[i], mismatches as usize, strands)));
+                for (i, read) in reads.iter().enumerate().skip(start).take(BATCH) {
+                    done.push((i, self.search_one(read, mismatches as usize, strands)));
                 }
             }
         };

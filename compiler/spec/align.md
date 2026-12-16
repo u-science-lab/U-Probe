@@ -2,8 +2,10 @@
 
 `mapped_genes`, `mapped_sites`, `kmer_count`, `fold` and `cross_hybridization` are answered by external programs, run as
 child processes with the parameters of U-Probe 0.7.0. This file says what is run, where the
-indexes live, how results are made reproducible, and what an in-process back end would have
-to reproduce to replace each program.
+indexes live, how results are made reproducible, and what an in-process back end has
+to reproduce to replace each program. Two of the searches have such a back end
+(`native-index.md`): the Bowtie 1 search of `mapped_genes(method: end_to_end)` and the
+Jellyfish counts of `kmer_count`; `--backend native|external|auto` chooses (section 5).
 
 ## 1. Layers
 
@@ -13,7 +15,8 @@ to reproduce to replace each program.
 | `upl-align::search` | traits `Searcher` (`search(index, queries, params) -> Hits`) and `KmerCounter` (`max_counts`) ; `Bowtie`, `Bowtie2`, `Jellyfish` | one child process per call; queries are written to its standard input by a thread and hits parsed from its standard output line by line: no temporary file at all |
 | `upl-align::index` | `Reference`, `Kind`, `build`, `freshness`, `identity` | 0.7.0 layout, building, the `<index>.upl.json` record |
 | `upl-align::gtf` | `write_transcripts`, `GeneTable` | `transcript.fa` byte-identical to 0.7.0; gene names, biotypes, transcripts |
-| `upl-exec::align` | `Context` | binding (programs, indexes, freshness), per-run cache of hits by sequence, genes / copies / expression rules, `pool_limit`, `avoid_clusters` |
+| `upl-align::native` | `Native` (a `Searcher`), `NativeKmers` (a `KmerCounter`), `Backend` | the in-process back ends of `upl-index` behind the same traits: the same `Hits` and counts as `Bowtie` and `Jellyfish` |
+| `upl-exec::align` | `Context` | binding (back end, programs, indexes, freshness), per-run cache of hits by sequence, genes / copies / expression rules, `pool_limit`, `avoid_clusters` |
 
 ## 2. Commands
 
@@ -52,7 +55,11 @@ Root: `index_dir` of the registry entry, else the directory of the FASTA; an ent
 `uprobe-upl reference build NAME --genomes FILE [--index bowtie,bowtie2,bowtie2-genome,
 jellyfish[:K[:stranded]]] [--protocol FILE.upl]` writes `transcript.fa` and runs
 `bowtie-build` / `bowtie2-build` / `jellyfish count -m K [-C]`. A complete index is left
-alone.
+alone. `--index native[:transcriptome|genome]` builds the in-process FM-index
+(`upl_transcript/<stem>.fmi`, `upl_genome/<stem>.fmi`) under the same rules: lock, temporary
+name, `<index>.upl.json`, on-demand building during `run`, `E0751` / `E0752`.
+`--backend native|auto` makes `native` stand for `bowtie` in the default list and in the
+list derived from `--protocol`, and leaves out the Jellyfish tables.
 
 Building during `run`. A YAML protocol run with the `uprobe` profile (the default for YAML)
 builds a missing index the plan needs before the first measurement, as `uprobe run` does: the
@@ -100,20 +107,38 @@ Tests: tables with 1 and 4 threads are byte-equal for 11 protocols; the hits of 
 sequence are equal for a forward batch (1 thread), the reversed batch (4 threads) and a
 prefix of it.
 
-## 5. What an in-process back end must reproduce (not built)
+## 5. In-process back ends
 
-A back end behind `Searcher` / `KmerCounter` replaces a program when the differential test
-stays green. Per program:
+`run --backend native|external|auto` (default `external`: nothing changes unless asked)
+chooses per search:
+
+| Search | `external` | `native` | `auto` |
+|---|---|---|---|
+| `mapped_genes(method: end_to_end)` | Bowtie 1 | the FM-index `upl_transcript/<stem>.fmi` (built on demand under the rules of section 3, else `E0751`) | the native index when it exists; else Bowtie 1 when its index exists and `bowtie` is installed; else the native index when it may be built (`--build-missing`, the `uprobe` profile); else Bowtie 1 (and its `E0750` / `E0751`) |
+| `kmer_count(scope: locus)` | `jellyfish count --if` | one pass over the FASTA in process | in process |
+| `kmer_count` (genome-wide) | the Jellyfish table | one pass over the FASTA in process, no table | the Jellyfish table when it exists and `jellyfish` is installed, else in process |
+| `mapped_genes(method: local)`, `mapped_sites` | Bowtie 2 | Bowtie 2, with the note `W0751` | Bowtie 2 |
+
+The tables, `summary.json` (the `aligner` of the off-target statistics stays the 0.7.0 name
+of the attribute's aligner) and every detail column are the same with either back end; the
+lock file names the one that answered (`lock.md`). The alignment suite runs with both
+(`tests/align.rs`: 148 protocols, all exact with `--backend native` as with the programs).
+Definition of the hit set and of the counts, the index format, algorithms, limits and the
+evidence of equality: `native-index.md`.
+
+What an in-process back end must reproduce, per program:
 
 * **Bowtie `-v N -a`**: every end-to-end placement with at most N mismatches (N <= 3), on
   both strands unless restricted; `N` in the reference never matches; mismatch count per
   placement. Exhaustive, so an FM-index with backtracking or a k-mer seed index with
   pigeonhole seeds (N+1 pieces) and verification gives the same set. This is the easy one,
-  and the bulk of the run time.
+  and the bulk of the run time. **Built**: `native-index.md`.
 * **Jellyfish**: counts of k-mers over `ACGT` (k up to 32 in 0.7.0 use), canonical or
   stranded; k-mers with other letters are absent; the measurement is the maximum over the
   k-mers of the sequence, 0 when shorter than k. A sorted array or hash of 2-bit k-mers
   reproduces it exactly; reading existing `.jf` files needs their header and hash layout.
+  **Built** as a scan of the FASTA for the k-mers asked (both scopes); no genome-wide table
+  is written and `.jf` files are not read (`native-index.md` 4).
 * **Bowtie 2 `--very-sensitive-local -k 100`**: not reproducible by specification. The set
   of alignments depends on its seed length and interval (`-L 20 -i S,1,0.50`), re-seeding
   (`-R 3`), extension limit (`-D 20`), local scoring (`--ma 2 --mp 6,2 --rdg 5,3 --rfg 5,3`,
@@ -124,7 +149,9 @@ stays green. Per program:
 
 ## 6. Not implemented
 
-In-process back ends (section 5). `reference build` on a bgzipped FASTA is not checked.
+An in-process back end for Bowtie 2 local alignment (section 5, last item). `reference
+build` on a bgzipped FASTA is not checked; the in-process k-mer scan refuses a compressed
+FASTA.
 
 ## 7. Programs without an index: `fold` and `cross_hybridization`
 

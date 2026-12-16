@@ -221,7 +221,7 @@ impl Index {
     pub(crate) fn locate(&self, forward: &Fm, mut row: u64) -> u64 {
         let rate = u64::from(self.info.sa_rate);
         let mut steps = 0u64;
-        while row % rate != 0 {
+        while !row.is_multiple_of(rate) {
             match forward.step(row) {
                 Some(next) => row = next,
                 None => return steps,

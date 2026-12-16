@@ -116,7 +116,10 @@ fn native(
 /// Reads drawn from the reference (with substitutions, `N`, reverse complements, across
 /// record and gap boundaries), palindromes, homopolymers and random ones.
 fn reads(rng: &mut Rng, records: &[(String, Vec<u8>)], count: usize) -> Vec<Vec<u8>> {
-    let all: Vec<u8> = records.iter().flat_map(|(_, s)| s.iter().copied()).collect();
+    let all: Vec<u8> = records
+        .iter()
+        .flat_map(|(_, s)| s.iter().copied())
+        .collect();
     let mut out = Vec::new();
     while out.len() < count {
         let length = match rng.range(0, 19) {
@@ -213,7 +216,11 @@ fn hits_equal_bowtie_on_random_references() {
     let (mut searched, mut compared, mut with_hits, mut unbuildable) = (0u64, 0u64, 0u64, 0u64);
     for case in 0..references {
         let style = Style {
-            gaps: if case % 4 == 0 { b"" } else { b"NNNNnRYKMSWBDHVX-" },
+            gaps: if case % 4 == 0 {
+                b""
+            } else {
+                b"NNNNnRYKMSWBDHVX-"
+            },
             odd: if case % 5 == 0 { b"e*5.Z" } else { b"" },
             lower_case: case % 3 == 0,
         };
@@ -235,10 +242,24 @@ fn hits_equal_bowtie_on_random_references() {
         let options = BuildOptions {
             sa_rate: [1, 2, 7, 16, 32][case % 5],
             threads: 1 + case % 3,
+            force_64bit: case % 4 == 1,
             ..BuildOptions::default()
         };
         let report = upl_index::build(&fasta, &native_path, &options).unwrap();
         assert_eq!(report.bases, bases as u64);
+        if case % 8 == 1 {
+            // The 64-bit suffix arrays give the same file as the 32-bit ones.
+            let narrow = dir.join("narrow.fmi");
+            let options = BuildOptions {
+                force_64bit: false,
+                ..options.clone()
+            };
+            upl_index::build(&fasta, &narrow, &options).unwrap();
+            assert_eq!(
+                std::fs::read(&narrow).unwrap(),
+                std::fs::read(&native_path).unwrap()
+            );
+        }
         let index = Index::open(&native_path).unwrap();
         let reads = reads(&mut rng, &records, 70);
         for mismatches in 0..=3u8 {
@@ -294,7 +315,14 @@ fn short_reads_as_bowtie() {
     for mismatches in 0..=3u8 {
         for length in 1..=6usize {
             let reads = vec![rng.bases(length), b"ACGTTGCATTGACA".to_vec()];
-            let want = bowtie(&bowtie_program, &dir.join("ref"), &reads, mismatches, Strands::Both, 1);
+            let want = bowtie(
+                &bowtie_program,
+                &dir.join("ref"),
+                &reads,
+                mismatches,
+                Strands::Both,
+                1,
+            );
             let got = native(&index, &reads, mismatches, Strands::Both, 1);
             match (want, got) {
                 (Ok(want), Ok(got)) => assert_eq!(got, want, "-v {mismatches}, {length} bases"),
@@ -311,5 +339,59 @@ fn short_reads_as_bowtie() {
         }
     }
     assert!(index.search(&[b"ACGT"], 4, Strands::Both, 1).is_err());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Long reads, up to the 1,024 bases Bowtie handles reliably.
+#[test]
+fn long_reads_as_bowtie() {
+    let Some((bowtie_program, build_program)) = programs("upl-index tests/bowtie.rs") else {
+        return;
+    };
+    let dir = common::scratch("bowtie-long");
+    let mut rng = Rng(11);
+    let genome = rng.bases(6000);
+    let fasta = dir.join("ref.fa");
+    let mut text = b">a\n".to_vec();
+    text.extend_from_slice(&genome[..3000]);
+    text.extend_from_slice(b"\n>b\n");
+    text.extend_from_slice(&genome[3000..]);
+    // A copy of a stretch of `a` with a few substitutions, on the other strand.
+    let mut copy = genome[500..1800].to_vec();
+    for at in [100, 400, 900, 1100] {
+        copy[at] = b"ACGT"[(b"ACGT".iter().position(|b| *b == copy[at]).unwrap() + 1) % 4];
+    }
+    text.extend(reverse_complement(&copy));
+    text.push(b'\n');
+    std::fs::write(&fasta, text).unwrap();
+    assert!(bowtie_build(&build_program, &fasta, &dir.join("ref")));
+    upl_index::build(&fasta, &dir.join("ref.fmi"), &BuildOptions::default()).unwrap();
+    let index = Index::open(&dir.join("ref.fmi")).unwrap();
+    let mut reads = Vec::new();
+    for length in [301usize, 500, 777, 1000, 1023, 1024] {
+        for start in [0usize, 510, 700] {
+            let mut read = genome[start..start + length].to_vec();
+            if start == 700 {
+                read[length / 2] = b'N';
+            }
+            reads.push(read);
+        }
+    }
+    let mut hits = 0;
+    for mismatches in 0..=3u8 {
+        let want = bowtie(
+            &bowtie_program,
+            &dir.join("ref"),
+            &reads,
+            mismatches,
+            Strands::Both,
+            2,
+        )
+        .unwrap();
+        let got = native(&index, &reads, mismatches, Strands::Both, 2).unwrap();
+        assert_eq!(got, want, "-v {mismatches}");
+        hits += want.iter().map(BTreeSet::len).sum::<usize>();
+    }
+    assert!(hits > 40, "{hits} hits compared");
     let _ = std::fs::remove_dir_all(&dir);
 }

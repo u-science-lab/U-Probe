@@ -11,6 +11,8 @@
 //! <root>/bowtie2_genome/<stem>.*.bt2           Bowtie 2, genome
 //! <root>/jf_genome/<stem>.k<K>.jf              Jellyfish, canonical K-mers
 //! <root>/jf_genome/<stem>.k<K>.stranded.jf     Jellyfish, K-mers of the forward strand
+//! <root>/upl_transcript/<stem>.fmi             in-process FM-index, transcriptome
+//! <root>/upl_genome/<stem>.fmi                 in-process FM-index, genome
 //! ```
 //!
 //! `<root>` is the `index_dir` of the registry entry, else the directory of the FASTA;
@@ -51,6 +53,11 @@ pub enum Kind {
     Bowtie2Genome,
     /// Jellyfish counts of the genome's k-mers (`kmer_count`); `canonical`: both strands.
     Jellyfish { k: u32, canonical: bool },
+    /// The in-process FM-index (`upl-index`) of `transcript.fa`: `mapped_genes(method:
+    /// end_to_end)` with the native back end.
+    NativeTranscript,
+    /// The in-process FM-index of the genome FASTA.
+    NativeGenome,
 }
 
 const BOWTIE: [&str; 6] = [
@@ -87,13 +94,20 @@ impl Kind {
             Kind::BowtieTranscript => "bowtie",
             Kind::Bowtie2Transcript | Kind::Bowtie2Genome => "bowtie2",
             Kind::Jellyfish { .. } => "jellyfish",
+            Kind::NativeTranscript | Kind::NativeGenome => "upl",
         }
     }
     pub fn of(self) -> &'static str {
         match self {
-            Kind::BowtieTranscript | Kind::Bowtie2Transcript => "transcript",
-            Kind::Bowtie2Genome | Kind::Jellyfish { .. } => "genome",
+            Kind::BowtieTranscript | Kind::Bowtie2Transcript | Kind::NativeTranscript => {
+                "transcript"
+            }
+            Kind::Bowtie2Genome | Kind::Jellyfish { .. } | Kind::NativeGenome => "genome",
         }
+    }
+    /// Built and searched in process, without an external program.
+    pub fn native(self) -> bool {
+        matches!(self, Kind::NativeTranscript | Kind::NativeGenome)
     }
     /// The program that searches the index, and the one that builds it.
     pub fn programs(self) -> (&'static str, &'static str) {
@@ -101,6 +115,9 @@ impl Kind {
             Kind::BowtieTranscript => ("bowtie", "bowtie-build"),
             Kind::Bowtie2Transcript | Kind::Bowtie2Genome => ("bowtie2", "bowtie2-build"),
             Kind::Jellyfish { .. } => ("jellyfish", "jellyfish"),
+            Kind::NativeTranscript | Kind::NativeGenome => {
+                (crate::native::PROGRAM, crate::native::PROGRAM)
+            }
         }
     }
     /// The word of `reference build --index`.
@@ -114,15 +131,20 @@ impl Kind {
                 k,
                 canonical: false,
             } => format!("jellyfish:{k}:stranded"),
+            Kind::NativeTranscript => "native".into(),
+            Kind::NativeGenome => "native:genome".into(),
         }
     }
-    /// Parses a word of `--index`: `bowtie`, `bowtie2`, `bowtie2-genome`, `jellyfish[:K[:stranded]]`.
+    /// Parses a word of `--index`: `bowtie`, `bowtie2`, `bowtie2-genome`,
+    /// `jellyfish[:K[:stranded]]`, `native[:transcriptome|genome]`.
     pub fn parse(word: &str) -> Result<Kind, String> {
         let parts: Vec<&str> = word.trim().split(':').collect();
         match parts.as_slice() {
             ["bowtie"] => Ok(Kind::BowtieTranscript),
             ["bowtie2"] => Ok(Kind::Bowtie2Transcript),
             ["bowtie2-genome"] => Ok(Kind::Bowtie2Genome),
+            ["native"] | ["native", "transcriptome"] => Ok(Kind::NativeTranscript),
+            ["native", "genome"] => Ok(Kind::NativeGenome),
             ["jellyfish"] => Ok(Kind::Jellyfish {
                 k: 35,
                 canonical: true,
@@ -137,8 +159,8 @@ impl Kind {
                 })
             }
             _ => Err(format!(
-                "unknown index `{word}`; expected bowtie, bowtie2, bowtie2-genome or \
-                 jellyfish[:K[:stranded]]"
+                "unknown index `{word}`; expected bowtie, bowtie2, bowtie2-genome, \
+                 jellyfish[:K[:stranded]] or native[:transcriptome|genome]"
             )),
         }
     }
@@ -156,6 +178,10 @@ impl Kind {
                     "sense | antisense"
                 }
             ),
+            Kind::NativeTranscript => {
+                "`mapped_genes(method: end_to_end)` with the native back end".into()
+            }
+            Kind::NativeGenome => "exact searches of the genome with the native back end".into(),
         }
     }
 }
@@ -221,6 +247,10 @@ impl Reference {
                 }
                 path
             }
+            Kind::NativeTranscript | Kind::NativeGenome => self
+                .root()
+                .join(format!("{}_{}", kind.aligner(), kind.of()))
+                .join(format!("{}.fmi", self.stem())),
             _ => self
                 .root()
                 .join(format!("{}_{}", kind.aligner(), kind.of()))
@@ -274,7 +304,9 @@ pub fn files(kind: Kind, path: &Path) -> Option<Vec<PathBuf>> {
         Kind::Bowtie2Transcript | Kind::Bowtie2Genome => {
             complete(&BOWTIE2, false).or_else(|| complete(&BOWTIE2, true))
         }
-        Kind::Jellyfish { .. } => nonempty(path).then(|| vec![path.to_path_buf()]),
+        Kind::Jellyfish { .. } | Kind::NativeTranscript | Kind::NativeGenome => {
+            nonempty(path).then(|| vec![path.to_path_buf()])
+        }
     }
 }
 
@@ -403,14 +435,28 @@ pub fn identity(kind: Kind, path: &Path) -> Result<serde_json::Value, AlignError
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or(serde_json::Value::Null);
-    Ok(serde_json::json!({
+    let mut identity = serde_json::json!({
         "index": kind.word(),
         "path": path.display().to_string(),
         "files": names,
         "bytes": bytes,
         "sha256": digest,
         "built_from": built_from,
-    }))
+    });
+    if kind.native() {
+        // What the header of the index says of itself.
+        let index = upl_index::Index::open(path).map_err(crate::native::error)?;
+        let info = index.info();
+        identity["format_version"] = info.format_version.into();
+        identity["parameters"] = serde_json::json!({
+            "sa_rate": info.sa_rate, "rank_block_rows": info.block_rows,
+            "bases": info.bases, "records": info.records, "fragments": info.fragments,
+        });
+        identity["source"] = serde_json::json!({
+            "size": info.source_size, "sha256": info.source_sha256,
+        });
+    }
+    Ok(identity)
 }
 
 /// What [`build`] did.
@@ -690,6 +736,9 @@ pub fn build(
             ),
         ));
     }
+    if kind.native() {
+        return build_native(reference, kind, threads, started);
+    }
     let (_, builder) = kind.programs();
     let program = tools.require(
         builder,
@@ -754,6 +803,7 @@ pub fn build(
             }
             result?;
         }
+        Kind::NativeTranscript | Kind::NativeGenome => unreachable!("built in process above"),
         Kind::Jellyfish { k, canonical } => {
             let name = path
                 .file_name()
@@ -787,16 +837,83 @@ pub fn build(
     Ok(done(true, transcripts))
 }
 
+/// Builds the in-process FM-index of the transcriptome or the genome (`upl-index`), under the
+/// same rules as the external indexes: one builder at a time, a temporary name until it is
+/// complete, the record of the reference files next to it.
+fn build_native(
+    reference: &Reference,
+    kind: Kind,
+    threads: usize,
+    started: Instant,
+) -> Result<Built, AlignError> {
+    let path = reference.path(kind);
+    let dir = path.parent().unwrap_or(Path::new(".")).to_path_buf();
+    std::fs::create_dir_all(&dir).map_err(|e| AlignError::io(&dir, e))?;
+    let done = |built: bool, transcripts| Built {
+        kind,
+        path: path.clone(),
+        built,
+        seconds: started.elapsed().as_secs_f64(),
+        transcripts,
+    };
+    let Some(_lock) = BuildLock::acquire(&path, || files(kind, &path).is_some())? else {
+        return Ok(done(false, None));
+    };
+    let fasta_id = FileId::of(&reference.fasta)?;
+    let (source, transcripts, gtf_id, source_id) = if kind == Kind::NativeGenome {
+        (reference.fasta.clone(), None, None, fasta_id.clone())
+    } else {
+        let (source, stats) = ensure_transcript_fasta(reference, kind)?;
+        let gtf_id = reference.gtf.as_deref().map(FileId::of).transpose()?;
+        let id = FileId::of(&source)?;
+        (source, stats, gtf_id, id)
+    };
+    let name = path
+        .file_name()
+        .map_or(String::new(), |n| n.to_string_lossy().into_owned());
+    let temporary = dir.join(format!(".{name}.{}.tmp", std::process::id()));
+    let options = upl_index::BuildOptions {
+        threads: threads.max(1),
+        source_sha256: source_id.sha256.clone(),
+        ..upl_index::BuildOptions::default()
+    };
+    let result = upl_index::build(&source, &temporary, &options)
+        .map_err(crate::native::error)
+        .and_then(|_| {
+            let stamp = serde_json::json!({
+                "built_by": format!("uprobe-upl {}", env!("CARGO_PKG_VERSION")),
+                "program": crate::native::PROGRAM,
+                "version": crate::native::version(),
+                "fasta": fasta_id.json(),
+                "gtf": gtf_id.as_ref().map(FileId::json),
+                "source": source_id.json(),
+            });
+            let stamp_file = stamp_path(&path);
+            std::fs::write(&stamp_file, format!("{stamp:#}\n"))
+                .map_err(|e| AlignError::io(&stamp_file, e))
+        })
+        .and_then(|()| std::fs::rename(&temporary, &path).map_err(|e| AlignError::io(&path, e)));
+    if result.is_err() {
+        let _ = std::fs::remove_file(&temporary);
+        let _ = std::fs::remove_file(stamp_path(&path));
+    }
+    result?;
+    Ok(done(true, transcripts))
+}
+
 /// The error for an index that is not there: which index, what needs it, how to build it.
 pub fn missing(reference: &Reference, kind: Kind, registry: &Path) -> AlignError {
     AlignError::new(
         ErrorKind::MissingIndex,
         format!(
             "{} needs the {} index of the {} of reference `{}`, which is not built (expected at \
-             {}). Build it with `uprobe-upl reference build {} --genomes {} --index {}` \
-             (U-Probe 0.7.0 builds the same index with `uprobe build-index`)",
+             {}). Build it with `uprobe-upl reference build {} --genomes {} --index {}`{}",
             kind.needed_by(),
-            kind.aligner(),
+            if kind.native() {
+                "native"
+            } else {
+                kind.aligner()
+            },
             if kind.of() == "transcript" {
                 "transcriptome"
             } else {
@@ -806,7 +923,12 @@ pub fn missing(reference: &Reference, kind: Kind, registry: &Path) -> AlignError
             reference.path(kind).display(),
             reference.name,
             registry.display(),
-            kind.word()
+            kind.word(),
+            if kind.native() {
+                ""
+            } else {
+                " (U-Probe 0.7.0 builds the same index with `uprobe build-index`)"
+            }
         ),
     )
 }

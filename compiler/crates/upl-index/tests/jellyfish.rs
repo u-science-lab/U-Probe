@@ -88,7 +88,11 @@ fn counts_equal_jellyfish_on_random_references() {
     let (mut compared, mut present, mut failed) = (0u64, 0u64, 0u64);
     for case in 0..references {
         let style = Style {
-            gaps: if case % 4 == 0 { b"" } else { b"NNNNnRYKMSWBDHVX-" },
+            gaps: if case % 4 == 0 {
+                b""
+            } else {
+                b"NNNNnRYKMSWBDHVX-"
+            },
             odd: if case % 3 == 0 { b"e*5.Z\r\r " } else { b"" },
             lower_case: case % 2 == 0,
         };
@@ -168,7 +172,14 @@ fn queries_of_any_length() {
     let dir = common::scratch("kmer-queries");
     let fasta = dir.join("ref.fa");
     std::fs::write(&fasta, ">a\nACGTACGTAAAAAC\nGTTTTNACGT\n>b\nacgtacg\n").unwrap();
-    let queries: [&[u8]; 6] = [b"ACGTACG", b"AAAACGTTTT", b"ACG", b"ACGTNACGT", b"", b"GGGGGGG"];
+    let queries: [&[u8]; 6] = [
+        b"ACGTACG",
+        b"AAAACGTTTT",
+        b"ACG",
+        b"ACGTNACGT",
+        b"",
+        b"GGGGGGG",
+    ];
     let count = |canonical| upl_index::kmer::max_counts(&fasta, 4, canonical, &queries, 2).unwrap();
     // The definition, on the two records as runs of bases.
     let runs: [&[u8]; 3] = [b"ACGTACGTAAAAACGTTTT", b"ACGT", b"ACGTACG"];
