@@ -1,0 +1,322 @@
+schema = "upl-thermo-params/1"
+id = "rnadna_nn_banerjee2020"
+kind = "nn"
+duplex = "rna/dna"
+conditions = "100 mM NaCl, 10 mM Na2HPO4, 1 mM Na2EDTA, pH 7.0"
+reference_temperature_C = 37.0
+description = """
+Watson-Crick nearest-neighbour parameters for RNA/DNA hybrids in 100 mM NaCl (Banerjee et al. 2020, \
+Table 2), as revised by the 2021 correction (all dS values recomputed). 16 stacks plus two initiation \
+terms (one for duplexes with at least one terminal rG-dC/rC-dG pair, one for duplexes whose two terminal \
+pairs are both rA-dT/rU-dA). No separate terminal-AT penalty: the authors tried one and it gave no \
+improvement (main text, 'Improvement of prediction ... new nearest-neighbor parameters'). \
+Fitted on 38 non-self-complementary hybrids, 6-14 bp, by linear least squares; dH of both initiation terms \
+was fixed at 0 by assumption. Average fit uncertainties (Table 2 footnote a, not per value): \
+dH +/-0.08 kcal/mol, dS +/-0.35 cal/(mol K), dG37 +/-0.06 kcal/mol. Exactly one initiation term per duplex."""
+notation = """
+Key XY/X'Y': top strand = RNA written 5'->3', a slash, bottom strand = DNA written 3'->5', column-aligned \
+(X pairs with X', Y with Y'); U in RNA, T in DNA. The paper writes both strands 5'->3' \
+('5'rAG3'/5'dCT3' is represented as rAG/dCT'), so its row rAG/dCT is stored here as key AG/TC, \
+rCA/dTG as CA/GT, rUU/dAA as UU/AA; source.row keeps the paper's label verbatim. Initiation keys: \
+init_GC = 'init. rG-dC/rC-dG' (duplex has at least one rG-dC or rC-dG terminal pair); \
+init_AT = 'init. rA-dT/rU-dA' (both terminal pairs are rA-dT or rU-dA)."""
+
+[transcription]
+date = "2026-12-16"
+status = "complete"
+accessed = [
+  { ref = "Banerjee2020", url = "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC7708073/fullTextXML", form = "Europe PMC full-text JATS XML (PMC7708073), Tables 1 and 2 as text <table-wrap>" },
+  { ref = "Banerjee2021corr", url = "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC8561253/fullTextXML", form = "Europe PMC full-text JATS XML (PMC8561253), corrected Tables 1 and 2 as text <table-wrap>" },
+]
+first_pass = """
+Both XML files parsed locally (python3 xml.etree, every <tr> of every <table-wrap> printed). All 18 rows \
+(16 stacks + 2 initiations, 54 numbers) typed from the corrected Table 2 of Banerjee2021corr; the original \
+2020 Table 2 values were compared cell by cell and every difference is recorded in the value's note. \
+Paper row labels (DNA 5'->3') converted to keys (DNA 3'->5') by reversing the DNA dinucleotide; a script \
+asserted that each paper label's DNA is the exact reverse complement of its RNA."""
+second_pass = """
+Independent re-read by a separate script (scratchpad check_banerjee_toml.py): loads this TOML with tomllib, \
+re-parses both XML files from scratch, maps the paper labels to keys again, and compares every value. \
+Result: 54/54 dH/dS/dG37 values equal the corrected Table 2 (PMC8561253) exactly; all 14 'original printed \
+value' numbers quoted in notes equal the 2020 Table 2 (PMC7708073); the 4 values whose note says \
+'unchanged' are identical in both tables; dH and dG37 are identical in both tables for all 18 rows. \
+All 4 [[checks]] recomputed from these values reproduce the printed predictions. Beyond the checks, \
+the same script recomputed the 'New prediction' dG37 and Tm (Eq. 1, R = 1.987 cal/(mol K), Ct = 8 uM, \
+Ct/4) for all 38 duplexes of corrected Table 1: 38/38 dG37 and 38/38 Tm agree to the printed 0.1. \
+With the uncorrected 2020 dS values, dH - 310.15*dS does not reproduce dG37 (e.g. duplex 1: -7.02 vs -6.5), \
+which is what the correction fixed."""
+notes = [
+  "What the 2021 correction (NAR 49:10796) changed in Table 2: only dS. The authors had computed dS from dH and dG37 carried to three decimals but printed one decimal, so dH - T*dS from the printed numbers did not reproduce the printed dG37. They recomputed every dS from the one-decimal dH and dG37 (dS = (dH - dG37)/310.15). 12 of 16 stack dS values and both initiation dS values changed (init_GC -4.9 -> -6.4, init_AT -7.0 -> -8.4); AA/TT, GC/CG, GU/CA, UA/AT are unchanged. No dH and no dG37 value changed.",
+  "Correction, knock-on: the 'Old prediction' and 'New prediction' columns of Table 1 were recomputed (new-prediction dG37 changed only for duplex 10, -10.9 -> -11.2, and duplex 16, -10.4 -> -10.7; many Tm values changed by 0.1-1.3 C, e.g. duplex 10 48.0 -> 49.2, duplex 16 45.5 -> 46.8); the second '22a' label became '22b'; reported average errors became 3.0% and 1.2 C (was 2.9% and 1.1 C). Measured values in Table 1 are unchanged.",
+  "Correction 2 (not in these values): Tm in Supplementary Tables S1, S3, S4, S5 had been computed with R = 0.00198 instead of 0.001987 kcal/(mol K); revised. The 100 mM KCl average prediction errors became 7.9% and 2.8 C (was 7.3% and 2.4 C).",
+  "Tm for a non-self-complementary duplex: 1/Tm = R ln(Ct/4)/dH + dS/dH (paper Eq. 1), Ct = total strand concentration; dG37 = dH - 310.15 dS (Eq. 2). The paper's Table 1 Tm values use Ct = 8 uM.",
+  "Validity range stated by the paper: duplexes 6-16 bp tested (38 training duplexes 6-14 bp, plus 26 literature duplexes; 64 in total, average error 4.7% dG37 and 1.6 C Tm). Shorter oligos give Tm far from 37 C; longer ones risk non-two-state melting.",
+  "Salt/cation notes: values are for 100 mM Na+. In 100 mM KCl (10 mM K2HPO4, 1 mM K2EDTA, pH 7.0) four test duplexes had the same stability as in 100 mM NaCl (Supplementary Table S5/Figure S8). In 100 mM NaCl + 1 mM MgCl2 three test duplexes were close to the Mg-free values (Supplementary Table S6/Figure S10); a G-C-rich duplex with purine-rich RNA (17a) was slightly more stabilised by Mg2+. The authors state the parameters apply up to 1 mM Mg2+ in 100 mM NaCl; above about 1 mM Mg2+ dominates and they do not apply. A mimic of intracellular buffer (120 mM KCl, 10 mM NaCl, 1 mM MgCl2, 0.2 uM CaCl2, 10 mM K2HPO4, pH 7.0) gave stabilities close to 100 mM NaCl (Supplementary Figure S9). No crowding data.",
+  "The paper's earlier linear 1 M -> 100 mM conversion (Eqs. 4-5, from ref. 21): dG37(100 mM) = 0.63 dG37(1 M) - 1.667; Tm(100 mM) = 0.876 Tm(1 M) - 5.148; and group-specific Eqs. 6-8 (A: 0.698x - 2.065, B: 0.662x - 0.682, C: 0.664x - 1.637). Recorded for completeness only; the NN values here supersede them for 100 mM NaCl.",
+  "Sugimoto et al. 1995 (1 M NaCl) parameters are NOT reprinted in the main text of Banerjee 2020 (Table 1 only shows predictions made with them). Supplementary Table S3 holds 1 M NaCl NN parameters 're-derived by the same algorithm'; the supplement PDF could not be downloaded (Europe PMC supplementaryFiles returned HTTP 503 twice; PMC/OUP not tried as they block curl), so no rnadna_nn_sugimoto1995.toml was written.",
+  "Per-value uncertainties are not given; only the averages in the Table 2 footnote (see description).",
+]
+
+[[references]]
+id = "Banerjee2020"
+citation = "Banerjee D, Tateishi-Karimata H, Ohyama T, Ghosh S, Endoh T, Takahashi S, Sugimoto N (2020). Improved nearest-neighbor parameters for the stability of RNA/DNA hybrids under a physiological condition. Nucleic Acids Res 48(21):12042-12054."
+doi = "10.1093/nar/gkaa572"
+
+[[references]]
+id = "Banerjee2021corr"
+citation = "Banerjee D, Tateishi-Karimata H, Ohyama T, Ghosh S, Endoh T, Takahashi S, Sugimoto N (2021). Correction to 'Improved nearest-neighbor parameters for the stability of RNA/DNA hybrids under a physiological condition'. Nucleic Acids Res 49(18):10796."
+doi = "10.1093/nar/gkab780"
+
+# ---- 16 Watson-Crick stacks (corrected Table 2) ----
+
+[[values]]
+key = "AA/TT"
+type = "stack"
+dH = -7.8
+dS = -22.9
+dG37 = -0.7
+source = { ref = "Banerjee2021corr", table = "Table 2 (corrected)", row = "rAA/dTT" }
+note = "Unchanged by the 2021 correction (2020 Table 2 prints the same dH, dS, dG37)."
+
+[[values]]
+key = "AC/TG"
+type = "stack"
+dH = -10.1
+dS = -27.7
+dG37 = -1.5
+source = { ref = "Banerjee2021corr", table = "Table 2 (corrected)", row = "rAC/dGT" }
+note = "dS replaced by the 2021 correction; original 2020 Table 2 printed dS = -27.3. dH and dG37 unchanged."
+
+[[values]]
+key = "AG/TC"
+type = "stack"
+dH = -9.4
+dS = -26.1
+dG37 = -1.3
+source = { ref = "Banerjee2021corr", table = "Table 2 (corrected)", row = "rAG/dCT" }
+note = "dS replaced by the 2021 correction; original 2020 Table 2 printed dS = -26.2. dH and dG37 unchanged."
+
+[[values]]
+key = "AU/TA"
+type = "stack"
+dH = -5.8
+dS = -17.4
+dG37 = -0.4
+source = { ref = "Banerjee2021corr", table = "Table 2 (corrected)", row = "rAU/dAT" }
+note = "dS replaced by the 2021 correction; original 2020 Table 2 printed dS = -17.5. dH and dG37 unchanged."
+
+[[values]]
+key = "CA/GT"
+type = "stack"
+dH = -9.8
+dS = -27.7
+dG37 = -1.2
+source = { ref = "Banerjee2021corr", table = "Table 2 (corrected)", row = "rCA/dTG" }
+note = "dS replaced by the 2021 correction; original 2020 Table 2 printed dS = -27.4. dH and dG37 unchanged."
+
+[[values]]
+key = "CC/GG"
+type = "stack"
+dH = -9.5
+dS = -25.1
+dG37 = -1.7
+source = { ref = "Banerjee2021corr", table = "Table 2 (corrected)", row = "rCC/dGG" }
+note = "dS replaced by the 2021 correction; original 2020 Table 2 printed dS = -24.8. dH and dG37 unchanged."
+
+[[values]]
+key = "CG/GC"
+type = "stack"
+dH = -9.0
+dS = -24.5
+dG37 = -1.4
+source = { ref = "Banerjee2021corr", table = "Table 2 (corrected)", row = "rCG/dCG" }
+note = "dS replaced by the 2021 correction; original 2020 Table 2 printed dS = -24.3. dH and dG37 unchanged."
+
+[[values]]
+key = "CU/GA"
+type = "stack"
+dH = -6.1
+dS = -18.4
+dG37 = -0.4
+source = { ref = "Banerjee2021corr", table = "Table 2 (corrected)", row = "rCU/dAG" }
+note = "dS replaced by the 2021 correction; original 2020 Table 2 printed dS = -17.9. dH and dG37 unchanged."
+
+[[values]]
+key = "GA/CT"
+type = "stack"
+dH = -8.6
+dS = -22.9
+dG37 = -1.5
+source = { ref = "Banerjee2021corr", table = "Table 2 (corrected)", row = "rGA/dTC" }
+note = "dS replaced by the 2021 correction; original 2020 Table 2 printed dS = -22.7. dH and dG37 unchanged."
+
+[[values]]
+key = "GC/CG"
+type = "stack"
+dH = -10.6
+dS = -27.7
+dG37 = -2.0
+source = { ref = "Banerjee2021corr", table = "Table 2 (corrected)", row = "rGC/dGC" }
+note = "Unchanged by the 2021 correction (2020 Table 2 prints the same dH, dS, dG37)."
+
+[[values]]
+key = "GG/CC"
+type = "stack"
+dH = -13.3
+dS = -35.5
+dG37 = -2.3
+source = { ref = "Banerjee2021corr", table = "Table 2 (corrected)", row = "rGG/dCC" }
+note = "dS replaced by the 2021 correction; original 2020 Table 2 printed dS = -35.7. dH and dG37 unchanged."
+
+[[values]]
+key = "GU/CA"
+type = "stack"
+dH = -9.3
+dS = -25.5
+dG37 = -1.4
+source = { ref = "Banerjee2021corr", table = "Table 2 (corrected)", row = "rGU/dAC" }
+note = "Unchanged by the 2021 correction (2020 Table 2 prints the same dH, dS, dG37)."
+
+[[values]]
+key = "UA/AT"
+type = "stack"
+dH = -6.6
+dS = -19.7
+dG37 = -0.5
+source = { ref = "Banerjee2021corr", table = "Table 2 (corrected)", row = "rUA/dTA" }
+note = "Unchanged by the 2021 correction (2020 Table 2 prints the same dH, dS, dG37)."
+
+[[values]]
+key = "UC/AG"
+type = "stack"
+dH = -6.5
+dS = -16.4
+dG37 = -1.4
+source = { ref = "Banerjee2021corr", table = "Table 2 (corrected)", row = "rUC/dGA" }
+note = "dS replaced by the 2021 correction; original 2020 Table 2 printed dS = -16.3. dH and dG37 unchanged."
+
+[[values]]
+key = "UG/AC"
+type = "stack"
+dH = -8.9
+dS = -23.5
+dG37 = -1.6
+source = { ref = "Banerjee2021corr", table = "Table 2 (corrected)", row = "rUG/dCA" }
+note = "dS replaced by the 2021 correction; original 2020 Table 2 printed dS = -23.3. dH and dG37 unchanged."
+
+[[values]]
+key = "UU/AA"
+type = "stack"
+dH = -7.4
+dS = -24.5
+dG37 = 0.2
+source = { ref = "Banerjee2021corr", table = "Table 2 (corrected)", row = "rUU/dAA" }
+note = "dS replaced by the 2021 correction; original 2020 Table 2 printed dS = -24.3. dH and dG37 unchanged. dG37 is printed positive (0.2)."
+
+# ---- initiation (corrected Table 2) ----
+
+[[values]]
+key = "init_GC"
+type = "init"
+dH = 0
+dS = -6.4
+dG37 = 2.0
+source = { ref = "Banerjee2021corr", table = "Table 2 (corrected)", row = "init. rG - dC/rC - dG" }
+note = "Applies when the duplex has at least one rG-dC or rC-dG terminal pair (footnote b); one initiation term per duplex. dH printed as 0 (an assumption: initiation dH fixed at zero, main text). dS replaced by the 2021 correction; original 2020 Table 2 printed dS = -4.9. dH and dG37 unchanged."
+
+[[values]]
+key = "init_AT"
+type = "init"
+dH = 0
+dS = -8.4
+dG37 = 2.6
+source = { ref = "Banerjee2021corr", table = "Table 2 (corrected)", row = "init. rA - dT/rU - dA" }
+note = "Applies when both terminal pairs are rA-dT or rU-dA (footnote c); one initiation term per duplex. dH printed as 0 (assumption, main text). dS replaced by the 2021 correction; original 2020 Table 2 printed dS = -7.0. dH and dG37 unchanged."
+
+# ---- worked examples: 'New prediction' column of corrected Table 1 ----
+
+[[checks]]
+id = "banerjee_tbl1_dup1_GGUCGC"
+description = "Duplex 1, 5'-rGGUCGC-3'/5'-dGCGACC-3' (6 bp, G-C terminals): predicted dG37 in 100 mM NaCl."
+source = { ref = "Banerjee2021corr", location = "Table 1 (corrected), row 1, New prediction dG37" }
+quantity = "dG37"
+terms = [
+  { key = "GG/CC", count = 1 },
+  { key = "GU/CA", count = 1 },
+  { key = "UC/AG", count = 1 },
+  { key = "CG/GC", count = 1 },
+  { key = "GC/CG", count = 1 },
+  { key = "init_GC", count = 1 },
+]
+expected = -6.5
+tolerance = 0.05
+computed = -6.5
+status = "pass"
+note = "Same value in 2020 Table 1. Measured dG37 = -6.6 +/- 0.3."
+
+[[checks]]
+id = "banerjee_tbl1_dup10_AGGAUGACCG"
+description = "Duplex 10, 5'-rAGGAUGACCG-3'/5'-dCGGTCATCCT-3' (10 bp, one G-C terminal): predicted dG37 in 100 mM NaCl."
+source = { ref = "Banerjee2021corr", location = "Table 1 (corrected), row 10, New prediction dG37" }
+quantity = "dG37"
+terms = [
+  { key = "AG/TC", count = 1 },
+  { key = "GG/CC", count = 1 },
+  { key = "GA/CT", count = 2 },
+  { key = "AU/TA", count = 1 },
+  { key = "UG/AC", count = 1 },
+  { key = "AC/TG", count = 1 },
+  { key = "CC/GG", count = 1 },
+  { key = "CG/GC", count = 1 },
+  { key = "init_GC", count = 1 },
+]
+expected = -11.2
+tolerance = 0.05
+computed = -11.2
+status = "pass"
+note = "Changed by the correction: 2020 Table 1 printed -10.9 (Tm 48.0 C); corrected -11.2 (Tm 49.2 C). The dG37 table values did not change, so summing the dG37 terms of the 2020 Table 2 also gives -11.2; how the 2020 value -10.9 was obtained is not stated. Measured dG37 = -10.4 +/- 0.3."
+
+[[checks]]
+id = "banerjee_tbl1_dup14a_AAUCUGGCCA"
+description = "Duplex 14a, 5'-rAAUCUGGCCA-3' with complementary DNA (10 bp, both terminals rA-dT/rU-dA): predicted dG37 in 100 mM NaCl."
+source = { ref = "Banerjee2021corr", location = "Table 1 (corrected), row 14a, New prediction dG37" }
+quantity = "dG37"
+terms = [
+  { key = "AA/TT", count = 1 },
+  { key = "AU/TA", count = 1 },
+  { key = "UC/AG", count = 1 },
+  { key = "CU/GA", count = 1 },
+  { key = "UG/AC", count = 1 },
+  { key = "GG/CC", count = 1 },
+  { key = "GC/CG", count = 1 },
+  { key = "CC/GG", count = 1 },
+  { key = "CA/GT", count = 1 },
+  { key = "init_AT", count = 1 },
+]
+expected = -9.1
+tolerance = 0.05
+computed = -9.1
+status = "pass"
+note = "Same value in 2020 Table 1. Exercises init_AT. Measured dG37 = -9.1 +/- 0.5."
+
+[[checks]]
+id = "banerjee_tbl1_dup30_UCACGUAGUCGUAU"
+description = "Duplex 30, 5'-rUCACGUAGUCGUAU-3' with complementary DNA (14 bp, both terminals rA-dT/rU-dA): predicted dG37 in 100 mM NaCl."
+source = { ref = "Banerjee2021corr", location = "Table 1 (corrected), row 30, New prediction dG37" }
+quantity = "dG37"
+terms = [
+  { key = "UC/AG", count = 2 },
+  { key = "CA/GT", count = 1 },
+  { key = "AC/TG", count = 1 },
+  { key = "CG/GC", count = 2 },
+  { key = "GU/CA", count = 3 },
+  { key = "UA/AT", count = 2 },
+  { key = "AG/TC", count = 1 },
+  { key = "AU/TA", count = 1 },
+  { key = "init_AT", count = 1 },
+]
+expected = -12.6
+tolerance = 0.05
+computed = -12.6
+status = "pass"
+note = "Same dG37 in 2020 Table 1 (Tm changed 50.7 -> 50.6 C). Measured dG37 = -12.6 +/- 0.7."

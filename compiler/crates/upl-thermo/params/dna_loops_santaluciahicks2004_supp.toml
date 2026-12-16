@@ -1,0 +1,1189 @@
+schema = "upl-thermo-params/1"
+id = "dna_loops_santaluciahicks2004_supp"
+kind = "hairpin_bonus"
+duplex = "dna/dna"
+conditions = "1 M NaCl, 37 C"
+reference_temperature_C = 37.0
+description = """SantaLucia & Hicks 2004, Supplemental Material only (the review itself was not accessible):
+Table S1: sequence-specific free energy (dG37) and enthalpy (dH) increments for DNA hairpin triloops and tetraloops;
+Table S2: preliminary DNA multi-branched loop dG37 increments by number of helices and single-stranded residues (plus +2.6 kcal/mol, footnote a).
+How the S1 increments combine with the hairpin loop initiation and terminal-mismatch terms is defined in the main text of the review, which was NOT accessed; use only together with that text."""
+notation = "Table S1 key = the printed sequence 5'->3' including the closing base pair: first and last nucleotide form the closing pair, the middle 3 (triloop) or 4 (tetraloop) are the loop, e.g. AGAAT = closing A-T around loop GAA. Table S2 key = mbl_<helices>h_<single-stranded residues>ss."
+
+[transcription]
+date = "2026-12-16"
+status = "partial"
+accessed = [ { ref = "SantaLuciaHicks2004", url = "https://www.annualreviews.org/content/journals/10.1146/annurev.biophys.32.110601.141800 (Supplemental Material PDF, bb33_santalucia_supmat.pdf)", form = "publisher supplemental PDF with a text layer" } ]
+first_pass = "Parsed Tables S1 (16 triloops, 115 tetraloops; dG and dH) and S2 (5 x 7 multiloop increments) from pdftotext -layout output."
+second_pass = "Parsed the same tables independently from pdftotext -raw output and compared every row and value programmatically: identical. Every S1 key checked to be 5 (triloop) or 6 (tetraloop) nt."
+notes = [
+  "Partial: only the supplement is transcribed. The review's main tables (Watson-Crick in the 2004 format with a terminal AT penalty, internal and terminal mismatches, dangling ends, hairpin/bulge/internal loop initiation, salt equations) were not accessible.",
+  "Table S2 footnote a: +2.6 kcal/mol is added to the tabulated values to derive the total multiloop penalty; for lengths beyond the table a Jacobson-Stockmayer extrapolation is used.",
+]
+
+[[references]]
+id = "SantaLuciaHicks2004"
+citation = "SantaLucia J Jr, Hicks D (2004). The thermodynamics of DNA structural motifs. Annu Rev Biophys Biomol Struct 33:415-440. Supplemental Material."
+doi = "10.1146/annurev.biophys.32.110601.141800"
+
+[[values]]
+key = "AGAAT"
+type = "triloop_bonus"
+dG37 = -1.5
+dH = -1.5
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (triloops)", row = "AGAAT" }
+
+[[values]]
+key = "AGCAT"
+type = "triloop_bonus"
+dG37 = -1.5
+dH = -1.5
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (triloops)", row = "AGCAT" }
+
+[[values]]
+key = "AGGAT"
+type = "triloop_bonus"
+dG37 = -1.5
+dH = -1.5
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (triloops)", row = "AGGAT" }
+
+[[values]]
+key = "AGTAT"
+type = "triloop_bonus"
+dG37 = -1.5
+dH = -1.5
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (triloops)", row = "AGTAT" }
+
+[[values]]
+key = "CGAAG"
+type = "triloop_bonus"
+dG37 = -2.0
+dH = -2.0
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (triloops)", row = "CGAAG" }
+
+[[values]]
+key = "CGCAG"
+type = "triloop_bonus"
+dG37 = -2.0
+dH = -2.0
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (triloops)", row = "CGCAG" }
+
+[[values]]
+key = "CGGAG"
+type = "triloop_bonus"
+dG37 = -2.0
+dH = -2.0
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (triloops)", row = "CGGAG" }
+
+[[values]]
+key = "CGTAG"
+type = "triloop_bonus"
+dG37 = -2.0
+dH = -2.0
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (triloops)", row = "CGTAG" }
+
+[[values]]
+key = "GGAAC"
+type = "triloop_bonus"
+dG37 = -2.0
+dH = -2.0
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (triloops)", row = "GGAAC" }
+
+[[values]]
+key = "GGCAC"
+type = "triloop_bonus"
+dG37 = -2.0
+dH = -2.0
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (triloops)", row = "GGCAC" }
+
+[[values]]
+key = "GGGAC"
+type = "triloop_bonus"
+dG37 = -2.0
+dH = -2.0
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (triloops)", row = "GGGAC" }
+
+[[values]]
+key = "GGTAC"
+type = "triloop_bonus"
+dG37 = -2.0
+dH = -2.0
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (triloops)", row = "GGTAC" }
+
+[[values]]
+key = "TGAAA"
+type = "triloop_bonus"
+dG37 = -1.5
+dH = -1.5
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (triloops)", row = "TGAAA" }
+
+[[values]]
+key = "TGCAA"
+type = "triloop_bonus"
+dG37 = -1.5
+dH = -1.5
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (triloops)", row = "TGCAA" }
+
+[[values]]
+key = "TGGAA"
+type = "triloop_bonus"
+dG37 = -1.5
+dH = -1.5
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (triloops)", row = "TGGAA" }
+
+[[values]]
+key = "TGTAA"
+type = "triloop_bonus"
+dG37 = -1.5
+dH = -1.5
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (triloops)", row = "TGTAA" }
+
+[[values]]
+key = "AAAAAT"
+type = "tetraloop_bonus"
+dG37 = 0.7
+dH = 0.5
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "AAAAAT" }
+
+[[values]]
+key = "AAAACT"
+type = "tetraloop_bonus"
+dG37 = 0.2
+dH = 0.7
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "AAAACT" }
+
+[[values]]
+key = "AAACAT"
+type = "tetraloop_bonus"
+dG37 = 0.5
+dH = 1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "AAACAT" }
+
+[[values]]
+key = "ACTTGT"
+type = "tetraloop_bonus"
+dG37 = -1.3
+dH = 0
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "ACTTGT" }
+
+[[values]]
+key = "AGAAAT"
+type = "tetraloop_bonus"
+dG37 = -1.6
+dH = -1.1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "AGAAAT" }
+
+[[values]]
+key = "AGAGAT"
+type = "tetraloop_bonus"
+dG37 = -1.6
+dH = -1.1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "AGAGAT" }
+
+[[values]]
+key = "AGATAT"
+type = "tetraloop_bonus"
+dG37 = -2
+dH = -1.5
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "AGATAT" }
+
+[[values]]
+key = "AGCAAT"
+type = "tetraloop_bonus"
+dG37 = -2.1
+dH = -1.6
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "AGCAAT" }
+
+[[values]]
+key = "AGCGAT"
+type = "tetraloop_bonus"
+dG37 = -1.6
+dH = -1.1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "AGCGAT" }
+
+[[values]]
+key = "AGCTTT"
+type = "tetraloop_bonus"
+dG37 = -0.3
+dH = 0.2
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "AGCTTT" }
+
+[[values]]
+key = "AGGAAT"
+type = "tetraloop_bonus"
+dG37 = -1.6
+dH = -1.1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "AGGAAT" }
+
+[[values]]
+key = "AGGGAT"
+type = "tetraloop_bonus"
+dG37 = -1.6
+dH = -1.1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "AGGGAT" }
+
+[[values]]
+key = "AGGGGT"
+type = "tetraloop_bonus"
+dG37 = 0.3
+dH = 0.5
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "AGGGGT" }
+
+[[values]]
+key = "AGTAAT"
+type = "tetraloop_bonus"
+dG37 = -2.1
+dH = -1.6
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "AGTAAT" }
+
+[[values]]
+key = "AGTGAT"
+type = "tetraloop_bonus"
+dG37 = -1.6
+dH = -1.1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "AGTGAT" }
+
+[[values]]
+key = "AGTTCT"
+type = "tetraloop_bonus"
+dG37 = 0.3
+dH = 0.8
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "AGTTCT" }
+
+[[values]]
+key = "ATTCGT"
+type = "tetraloop_bonus"
+dG37 = -0.7
+dH = -0.2
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "ATTCGT" }
+
+[[values]]
+key = "ATTTGT"
+type = "tetraloop_bonus"
+dG37 = -0.5
+dH = 0
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "ATTTGT" }
+
+[[values]]
+key = "ATTTTT"
+type = "tetraloop_bonus"
+dG37 = -1
+dH = -0.5
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "ATTTTT" }
+
+[[values]]
+key = "CAAAAG"
+type = "tetraloop_bonus"
+dG37 = 0.9
+dH = 0.5
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "CAAAAG" }
+
+[[values]]
+key = "CAAACG"
+type = "tetraloop_bonus"
+dG37 = 0.7
+dH = 0.7
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "CAAACG" }
+
+[[values]]
+key = "CAACAG"
+type = "tetraloop_bonus"
+dG37 = 1
+dH = 1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "CAACAG" }
+
+[[values]]
+key = "CAACCG"
+type = "tetraloop_bonus"
+dG37 = 0
+dH = 0
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "CAACCG" }
+
+[[values]]
+key = "CCTTGG"
+type = "tetraloop_bonus"
+dG37 = -0.8
+dH = 0
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "CCTTGG" }
+
+[[values]]
+key = "CGAAAG"
+type = "tetraloop_bonus"
+dG37 = -1.1
+dH = -1.1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "CGAAAG" }
+
+[[values]]
+key = "CGAGAG"
+type = "tetraloop_bonus"
+dG37 = -1.1
+dH = -1.1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "CGAGAG" }
+
+[[values]]
+key = "CGATAG"
+type = "tetraloop_bonus"
+dG37 = -1.5
+dH = -1.5
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "CGATAG" }
+
+[[values]]
+key = "CGCAAG"
+type = "tetraloop_bonus"
+dG37 = -1.6
+dH = -1.6
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "CGCAAG" }
+
+[[values]]
+key = "CGCGAG"
+type = "tetraloop_bonus"
+dG37 = -1.1
+dH = -1.1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "CGCGAG" }
+
+[[values]]
+key = "CGCTTG"
+type = "tetraloop_bonus"
+dG37 = 0.2
+dH = 0.2
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "CGCTTG" }
+
+[[values]]
+key = "CGGAAG"
+type = "tetraloop_bonus"
+dG37 = -1.1
+dH = -1.1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "CGGAAG" }
+
+[[values]]
+key = "CGGGAG"
+type = "tetraloop_bonus"
+dG37 = -1
+dH = -1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "CGGGAG" }
+
+[[values]]
+key = "CGGGGG"
+type = "tetraloop_bonus"
+dG37 = 0.8
+dH = 0.5
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "CGGGGG" }
+
+[[values]]
+key = "CGTAAG"
+type = "tetraloop_bonus"
+dG37 = -1.6
+dH = -1.6
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "CGTAAG" }
+
+[[values]]
+key = "CGTGAG"
+type = "tetraloop_bonus"
+dG37 = -1.1
+dH = -1.1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "CGTGAG" }
+
+[[values]]
+key = "CGTTCG"
+type = "tetraloop_bonus"
+dG37 = 0.8
+dH = 0.8
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "CGTTCG" }
+
+[[values]]
+key = "CTTCGG"
+type = "tetraloop_bonus"
+dG37 = -0.2
+dH = -0.2
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "CTTCGG" }
+
+[[values]]
+key = "CTTTGG"
+type = "tetraloop_bonus"
+dG37 = 0
+dH = 0
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "CTTTGG" }
+
+[[values]]
+key = "CTTTTG"
+type = "tetraloop_bonus"
+dG37 = -0.5
+dH = -0.5
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "CTTTTG" }
+
+[[values]]
+key = "GAAAAC"
+type = "tetraloop_bonus"
+dG37 = 1.5
+dH = 0.5
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GAAAAC" }
+
+[[values]]
+key = "GAAACC"
+type = "tetraloop_bonus"
+dG37 = 0.7
+dH = 0.7
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GAAACC" }
+
+[[values]]
+key = "GAACAC"
+type = "tetraloop_bonus"
+dG37 = 1
+dH = 1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GAACAC" }
+
+[[values]]
+key = "GCTTGC"
+type = "tetraloop_bonus"
+dG37 = -0.8
+dH = 0
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GCTTGC" }
+
+[[values]]
+key = "GGAAAC"
+type = "tetraloop_bonus"
+dG37 = -1.1
+dH = -1.1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GGAAAC" }
+
+[[values]]
+key = "GGAGAC"
+type = "tetraloop_bonus"
+dG37 = -1.1
+dH = -1.1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GGAGAC" }
+
+[[values]]
+key = "GGATAC"
+type = "tetraloop_bonus"
+dG37 = -1.6
+dH = -1.6
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GGATAC" }
+
+[[values]]
+key = "GGCAAC"
+type = "tetraloop_bonus"
+dG37 = -1.6
+dH = -1.6
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GGCAAC" }
+
+[[values]]
+key = "GGCGAC"
+type = "tetraloop_bonus"
+dG37 = -1.1
+dH = -1.1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GGCGAC" }
+
+[[values]]
+key = "GGCTTC"
+type = "tetraloop_bonus"
+dG37 = 0.2
+dH = 0.2
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GGCTTC" }
+
+[[values]]
+key = "GGGAAC"
+type = "tetraloop_bonus"
+dG37 = -1.1
+dH = -1.1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GGGAAC" }
+
+[[values]]
+key = "GGGGAC"
+type = "tetraloop_bonus"
+dG37 = -1.1
+dH = -1.1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GGGGAC" }
+
+[[values]]
+key = "GGGGGC"
+type = "tetraloop_bonus"
+dG37 = 0.8
+dH = 0.5
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GGGGGC" }
+
+[[values]]
+key = "GGTAAC"
+type = "tetraloop_bonus"
+dG37 = -1.6
+dH = -1.6
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GGTAAC" }
+
+[[values]]
+key = "GGTGAC"
+type = "tetraloop_bonus"
+dG37 = -1.1
+dH = -1.1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GGTGAC" }
+
+[[values]]
+key = "GGTTCC"
+type = "tetraloop_bonus"
+dG37 = 0.8
+dH = 0.8
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GGTTCC" }
+
+[[values]]
+key = "GTTCGC"
+type = "tetraloop_bonus"
+dG37 = -0.2
+dH = -0.2
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GTTCGC" }
+
+[[values]]
+key = "GTTTGC"
+type = "tetraloop_bonus"
+dG37 = 0
+dH = 0
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GTTTGC" }
+
+[[values]]
+key = "GTTTTC"
+type = "tetraloop_bonus"
+dG37 = -0.5
+dH = -0.5
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GTTTTC" }
+
+[[values]]
+key = "GAAAAT"
+type = "tetraloop_bonus"
+dG37 = 1.5
+dH = 0.5
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GAAAAT" }
+
+[[values]]
+key = "GAAACT"
+type = "tetraloop_bonus"
+dG37 = 1
+dH = 1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GAAACT" }
+
+[[values]]
+key = "GAACAT"
+type = "tetraloop_bonus"
+dG37 = 1
+dH = 1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GAACAT" }
+
+[[values]]
+key = "GCTTGT"
+type = "tetraloop_bonus"
+dG37 = -0.5
+dH = 0
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GCTTGT" }
+
+[[values]]
+key = "GGAAAT"
+type = "tetraloop_bonus"
+dG37 = -1.1
+dH = -1.1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GGAAAT" }
+
+[[values]]
+key = "GGAGAT"
+type = "tetraloop_bonus"
+dG37 = -1.1
+dH = -1.1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GGAGAT" }
+
+[[values]]
+key = "GGATAT"
+type = "tetraloop_bonus"
+dG37 = -1.6
+dH = -1.6
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GGATAT" }
+
+[[values]]
+key = "GGCAAT"
+type = "tetraloop_bonus"
+dG37 = -1.6
+dH = -1.6
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GGCAAT" }
+
+[[values]]
+key = "GGCGAT"
+type = "tetraloop_bonus"
+dG37 = -1.1
+dH = -1.1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GGCGAT" }
+
+[[values]]
+key = "GGCTTT"
+type = "tetraloop_bonus"
+dG37 = -0.1
+dH = -0.1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GGCTTT" }
+
+[[values]]
+key = "GGGAAT"
+type = "tetraloop_bonus"
+dG37 = -1.1
+dH = -1.1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GGGAAT" }
+
+[[values]]
+key = "GGGGAT"
+type = "tetraloop_bonus"
+dG37 = -1.1
+dH = -1.1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GGGGAT" }
+
+[[values]]
+key = "GGGGGT"
+type = "tetraloop_bonus"
+dG37 = 0.8
+dH = 0.5
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GGGGGT" }
+
+[[values]]
+key = "GGTAAT"
+type = "tetraloop_bonus"
+dG37 = -1.6
+dH = -1.6
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GGTAAT" }
+
+[[values]]
+key = "GGTGAT"
+type = "tetraloop_bonus"
+dG37 = -1.1
+dH = -1.1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GGTGAT" }
+
+[[values]]
+key = "GTATAT"
+type = "tetraloop_bonus"
+dG37 = -0.5
+dH = -0.5
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GTATAT" }
+
+[[values]]
+key = "GTTCGT"
+type = "tetraloop_bonus"
+dG37 = -0.4
+dH = -0.4
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GTTCGT" }
+
+[[values]]
+key = "GTTTGT"
+type = "tetraloop_bonus"
+dG37 = -0.4
+dH = -0.4
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GTTTGT" }
+
+[[values]]
+key = "GTTTTT"
+type = "tetraloop_bonus"
+dG37 = -0.5
+dH = -0.5
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "GTTTTT" }
+
+[[values]]
+key = "TAAAAA"
+type = "tetraloop_bonus"
+dG37 = 0.4
+dH = 0.5
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TAAAAA" }
+
+[[values]]
+key = "TAAACA"
+type = "tetraloop_bonus"
+dG37 = 0.2
+dH = 0.7
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TAAACA" }
+
+[[values]]
+key = "TAACAA"
+type = "tetraloop_bonus"
+dG37 = 0.5
+dH = 1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TAACAA" }
+
+[[values]]
+key = "TCTTGA"
+type = "tetraloop_bonus"
+dG37 = -1.3
+dH = 0
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TCTTGA" }
+
+[[values]]
+key = "TGAAAA"
+type = "tetraloop_bonus"
+dG37 = -1.6
+dH = -1.1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TGAAAA" }
+
+[[values]]
+key = "TGAGAA"
+type = "tetraloop_bonus"
+dG37 = -1.6
+dH = -1.1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TGAGAA" }
+
+[[values]]
+key = "TGATAA"
+type = "tetraloop_bonus"
+dG37 = -2.1
+dH = -1.6
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TGATAA" }
+
+[[values]]
+key = "TGCAAA"
+type = "tetraloop_bonus"
+dG37 = -2.1
+dH = -1.6
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TGCAAA" }
+
+[[values]]
+key = "TGCGAA"
+type = "tetraloop_bonus"
+dG37 = -1.6
+dH = -1.1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TGCGAA" }
+
+[[values]]
+key = "TGCTTA"
+type = "tetraloop_bonus"
+dG37 = -0.3
+dH = 0.2
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TGCTTA" }
+
+[[values]]
+key = "TGGAAA"
+type = "tetraloop_bonus"
+dG37 = -1.6
+dH = -1.1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TGGAAA" }
+
+[[values]]
+key = "TGGGAA"
+type = "tetraloop_bonus"
+dG37 = -1.6
+dH = -1.1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TGGGAA" }
+
+[[values]]
+key = "TGGGGA"
+type = "tetraloop_bonus"
+dG37 = 0.3
+dH = 0.5
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TGGGGA" }
+
+[[values]]
+key = "TGTAAA"
+type = "tetraloop_bonus"
+dG37 = -2.1
+dH = -1.6
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TGTAAA" }
+
+[[values]]
+key = "TGTGAA"
+type = "tetraloop_bonus"
+dG37 = -1.6
+dH = -1.1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TGTGAA" }
+
+[[values]]
+key = "TGTTCA"
+type = "tetraloop_bonus"
+dG37 = 0.3
+dH = 0.8
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TGTTCA" }
+
+[[values]]
+key = "TTTCGA"
+type = "tetraloop_bonus"
+dG37 = -0.7
+dH = -0.2
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TTTCGA" }
+
+[[values]]
+key = "TTTTGA"
+type = "tetraloop_bonus"
+dG37 = -0.5
+dH = 0
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TTTTGA" }
+
+[[values]]
+key = "TTTTTA"
+type = "tetraloop_bonus"
+dG37 = -1
+dH = -0.5
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TTTTTA" }
+
+[[values]]
+key = "TAAAAG"
+type = "tetraloop_bonus"
+dG37 = 1
+dH = 0.5
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TAAAAG" }
+
+[[values]]
+key = "TAAACG"
+type = "tetraloop_bonus"
+dG37 = 0.5
+dH = 1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TAAACG" }
+
+[[values]]
+key = "TAACAG"
+type = "tetraloop_bonus"
+dG37 = 0.5
+dH = 1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TAACAG" }
+
+[[values]]
+key = "TCTTGG"
+type = "tetraloop_bonus"
+dG37 = -1
+dH = 0
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TCTTGG" }
+
+[[values]]
+key = "TGAAAG"
+type = "tetraloop_bonus"
+dG37 = -1.5
+dH = -1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TGAAAG" }
+
+[[values]]
+key = "TGAGAG"
+type = "tetraloop_bonus"
+dG37 = -1.5
+dH = -1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TGAGAG" }
+
+[[values]]
+key = "TGATAG"
+type = "tetraloop_bonus"
+dG37 = -2
+dH = -1.5
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TGATAG" }
+
+[[values]]
+key = "TGCAAG"
+type = "tetraloop_bonus"
+dG37 = -2
+dH = -1.5
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TGCAAG" }
+
+[[values]]
+key = "TGCGAG"
+type = "tetraloop_bonus"
+dG37 = -1.5
+dH = -1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TGCGAG" }
+
+[[values]]
+key = "TGCTTG"
+type = "tetraloop_bonus"
+dG37 = -0.6
+dH = -0.1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TGCTTG" }
+
+[[values]]
+key = "TGGAAG"
+type = "tetraloop_bonus"
+dG37 = -1.5
+dH = -1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TGGAAG" }
+
+[[values]]
+key = "TGGGAG"
+type = "tetraloop_bonus"
+dG37 = -1.5
+dH = -1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TGGGAG" }
+
+[[values]]
+key = "TGGGGG"
+type = "tetraloop_bonus"
+dG37 = 0.3
+dH = 0.5
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TGGGGG" }
+
+[[values]]
+key = "TGTAAG"
+type = "tetraloop_bonus"
+dG37 = -2
+dH = -1.5
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TGTAAG" }
+
+[[values]]
+key = "TGTGAG"
+type = "tetraloop_bonus"
+dG37 = -1.5
+dH = -1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TGTGAG" }
+
+[[values]]
+key = "TTTCGG"
+type = "tetraloop_bonus"
+dG37 = -0.9
+dH = -0.4
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TTTCGG" }
+
+[[values]]
+key = "TTTTAG"
+type = "tetraloop_bonus"
+dG37 = -1.5
+dH = -1
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TTTTAG" }
+
+[[values]]
+key = "TTTTGG"
+type = "tetraloop_bonus"
+dG37 = -0.9
+dH = -0.4
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TTTTGG" }
+
+[[values]]
+key = "TTTTTG"
+type = "tetraloop_bonus"
+dG37 = -1
+dH = -0.5
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S1 (tetraloops)", row = "TTTTTG" }
+
+[[values]]
+key = "mbl_3h_0ss"
+type = "multiloop_increment"
+dG37 = 2.0
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S2", row = "3 helices, 0 single-stranded residues" }
+note = "Preliminary; add +2.6 kcal/mol for the total multiloop penalty (footnote a)."
+
+[[values]]
+key = "mbl_3h_1ss"
+type = "multiloop_increment"
+dG37 = 0.6
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S2", row = "3 helices, 1 single-stranded residues" }
+note = "Preliminary; add +2.6 kcal/mol for the total multiloop penalty (footnote a)."
+
+[[values]]
+key = "mbl_3h_2ss"
+type = "multiloop_increment"
+dG37 = 0.8
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S2", row = "3 helices, 2 single-stranded residues" }
+note = "Preliminary; add +2.6 kcal/mol for the total multiloop penalty (footnote a)."
+
+[[values]]
+key = "mbl_3h_3ss"
+type = "multiloop_increment"
+dG37 = 1.0
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S2", row = "3 helices, 3 single-stranded residues" }
+note = "Preliminary; add +2.6 kcal/mol for the total multiloop penalty (footnote a)."
+
+[[values]]
+key = "mbl_3h_4ss"
+type = "multiloop_increment"
+dG37 = 1.2
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S2", row = "3 helices, 4 single-stranded residues" }
+note = "Preliminary; add +2.6 kcal/mol for the total multiloop penalty (footnote a)."
+
+[[values]]
+key = "mbl_3h_5ss"
+type = "multiloop_increment"
+dG37 = 1.4
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S2", row = "3 helices, 5 single-stranded residues" }
+note = "Preliminary; add +2.6 kcal/mol for the total multiloop penalty (footnote a)."
+
+[[values]]
+key = "mbl_3h_6ss"
+type = "multiloop_increment"
+dG37 = 1.6
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S2", row = "3 helices, 6 single-stranded residues" }
+note = "Preliminary; add +2.6 kcal/mol for the total multiloop penalty (footnote a)."
+
+[[values]]
+key = "mbl_4h_0ss"
+type = "multiloop_increment"
+dG37 = -1.0
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S2", row = "4 helices, 0 single-stranded residues" }
+note = "Preliminary; add +2.6 kcal/mol for the total multiloop penalty (footnote a)."
+
+[[values]]
+key = "mbl_4h_1ss"
+type = "multiloop_increment"
+dG37 = -0.4
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S2", row = "4 helices, 1 single-stranded residues" }
+note = "Preliminary; add +2.6 kcal/mol for the total multiloop penalty (footnote a)."
+
+[[values]]
+key = "mbl_4h_2ss"
+type = "multiloop_increment"
+dG37 = 0.0
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S2", row = "4 helices, 2 single-stranded residues" }
+note = "Preliminary; add +2.6 kcal/mol for the total multiloop penalty (footnote a)."
+
+[[values]]
+key = "mbl_4h_3ss"
+type = "multiloop_increment"
+dG37 = 0.4
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S2", row = "4 helices, 3 single-stranded residues" }
+note = "Preliminary; add +2.6 kcal/mol for the total multiloop penalty (footnote a)."
+
+[[values]]
+key = "mbl_4h_4ss"
+type = "multiloop_increment"
+dG37 = 0.8
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S2", row = "4 helices, 4 single-stranded residues" }
+note = "Preliminary; add +2.6 kcal/mol for the total multiloop penalty (footnote a)."
+
+[[values]]
+key = "mbl_4h_5ss"
+type = "multiloop_increment"
+dG37 = 1.2
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S2", row = "4 helices, 5 single-stranded residues" }
+note = "Preliminary; add +2.6 kcal/mol for the total multiloop penalty (footnote a)."
+
+[[values]]
+key = "mbl_4h_6ss"
+type = "multiloop_increment"
+dG37 = 1.6
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S2", row = "4 helices, 6 single-stranded residues" }
+note = "Preliminary; add +2.6 kcal/mol for the total multiloop penalty (footnote a)."
+
+[[values]]
+key = "mbl_5h_0ss"
+type = "multiloop_increment"
+dG37 = 2.0
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S2", row = "5 helices, 0 single-stranded residues" }
+note = "Preliminary; add +2.6 kcal/mol for the total multiloop penalty (footnote a)."
+
+[[values]]
+key = "mbl_5h_1ss"
+type = "multiloop_increment"
+dG37 = 1.0
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S2", row = "5 helices, 1 single-stranded residues" }
+note = "Preliminary; add +2.6 kcal/mol for the total multiloop penalty (footnote a)."
+
+[[values]]
+key = "mbl_5h_2ss"
+type = "multiloop_increment"
+dG37 = 1.2
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S2", row = "5 helices, 2 single-stranded residues" }
+note = "Preliminary; add +2.6 kcal/mol for the total multiloop penalty (footnote a)."
+
+[[values]]
+key = "mbl_5h_3ss"
+type = "multiloop_increment"
+dG37 = 1.4
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S2", row = "5 helices, 3 single-stranded residues" }
+note = "Preliminary; add +2.6 kcal/mol for the total multiloop penalty (footnote a)."
+
+[[values]]
+key = "mbl_5h_4ss"
+type = "multiloop_increment"
+dG37 = 1.6
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S2", row = "5 helices, 4 single-stranded residues" }
+note = "Preliminary; add +2.6 kcal/mol for the total multiloop penalty (footnote a)."
+
+[[values]]
+key = "mbl_5h_5ss"
+type = "multiloop_increment"
+dG37 = 1.8
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S2", row = "5 helices, 5 single-stranded residues" }
+note = "Preliminary; add +2.6 kcal/mol for the total multiloop penalty (footnote a)."
+
+[[values]]
+key = "mbl_5h_6ss"
+type = "multiloop_increment"
+dG37 = 2.0
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S2", row = "5 helices, 6 single-stranded residues" }
+note = "Preliminary; add +2.6 kcal/mol for the total multiloop penalty (footnote a)."
+
+[[values]]
+key = "mbl_6h_0ss"
+type = "multiloop_increment"
+dG37 = 2.0
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S2", row = "6 helices, 0 single-stranded residues" }
+note = "Preliminary; add +2.6 kcal/mol for the total multiloop penalty (footnote a)."
+
+[[values]]
+key = "mbl_6h_1ss"
+type = "multiloop_increment"
+dG37 = 1.2
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S2", row = "6 helices, 1 single-stranded residues" }
+note = "Preliminary; add +2.6 kcal/mol for the total multiloop penalty (footnote a)."
+
+[[values]]
+key = "mbl_6h_2ss"
+type = "multiloop_increment"
+dG37 = 1.4
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S2", row = "6 helices, 2 single-stranded residues" }
+note = "Preliminary; add +2.6 kcal/mol for the total multiloop penalty (footnote a)."
+
+[[values]]
+key = "mbl_6h_3ss"
+type = "multiloop_increment"
+dG37 = 1.6
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S2", row = "6 helices, 3 single-stranded residues" }
+note = "Preliminary; add +2.6 kcal/mol for the total multiloop penalty (footnote a)."
+
+[[values]]
+key = "mbl_6h_4ss"
+type = "multiloop_increment"
+dG37 = 1.8
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S2", row = "6 helices, 4 single-stranded residues" }
+note = "Preliminary; add +2.6 kcal/mol for the total multiloop penalty (footnote a)."
+
+[[values]]
+key = "mbl_6h_5ss"
+type = "multiloop_increment"
+dG37 = 2.0
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S2", row = "6 helices, 5 single-stranded residues" }
+note = "Preliminary; add +2.6 kcal/mol for the total multiloop penalty (footnote a)."
+
+[[values]]
+key = "mbl_6h_6ss"
+type = "multiloop_increment"
+dG37 = 2.2
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S2", row = "6 helices, 6 single-stranded residues" }
+note = "Preliminary; add +2.6 kcal/mol for the total multiloop penalty (footnote a)."
+
+[[values]]
+key = "mbl_7h_0ss"
+type = "multiloop_increment"
+dG37 = 2.0
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S2", row = "7 helices, 0 single-stranded residues" }
+note = "Preliminary; add +2.6 kcal/mol for the total multiloop penalty (footnote a)."
+
+[[values]]
+key = "mbl_7h_1ss"
+type = "multiloop_increment"
+dG37 = 1.4
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S2", row = "7 helices, 1 single-stranded residues" }
+note = "Preliminary; add +2.6 kcal/mol for the total multiloop penalty (footnote a)."
+
+[[values]]
+key = "mbl_7h_2ss"
+type = "multiloop_increment"
+dG37 = 1.6
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S2", row = "7 helices, 2 single-stranded residues" }
+note = "Preliminary; add +2.6 kcal/mol for the total multiloop penalty (footnote a)."
+
+[[values]]
+key = "mbl_7h_3ss"
+type = "multiloop_increment"
+dG37 = 1.8
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S2", row = "7 helices, 3 single-stranded residues" }
+note = "Preliminary; add +2.6 kcal/mol for the total multiloop penalty (footnote a)."
+
+[[values]]
+key = "mbl_7h_4ss"
+type = "multiloop_increment"
+dG37 = 2.0
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S2", row = "7 helices, 4 single-stranded residues" }
+note = "Preliminary; add +2.6 kcal/mol for the total multiloop penalty (footnote a)."
+
+[[values]]
+key = "mbl_7h_5ss"
+type = "multiloop_increment"
+dG37 = 2.2
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S2", row = "7 helices, 5 single-stranded residues" }
+note = "Preliminary; add +2.6 kcal/mol for the total multiloop penalty (footnote a)."
+
+[[values]]
+key = "mbl_7h_6ss"
+type = "multiloop_increment"
+dG37 = 2.4
+source = { ref = "SantaLuciaHicks2004", table = "Supplemental Table S2", row = "7 helices, 6 single-stranded residues" }
+note = "Preliminary; add +2.6 kcal/mol for the total multiloop penalty (footnote a)."
