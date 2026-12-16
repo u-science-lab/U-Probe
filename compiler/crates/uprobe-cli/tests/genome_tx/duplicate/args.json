@@ -1,0 +1,10 @@
+{
+  "args": [
+    "tx",
+    "--transcriptome",
+    "in/dup.fa",
+    "--records",
+    "in/tx.tsv"
+  ],
+  "exit_code": 1
+}

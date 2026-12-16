@@ -1,0 +1,1 @@
+the FASTA has two records named 'ENST00000000001.2'

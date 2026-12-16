@@ -25,7 +25,7 @@ const DIVISIONS: [(&str, &str); 5] = [
 const MANIFEST_NAME: &str = "genome_source.json";
 const CHECKSUM_ALGORITHM: &str = "BSD sum (16-bit checksum, 1 KiB blocks)";
 /// Folders and files derived from a genome next to it (removed by `fetch --force`).
-const DERIVED: [&str; 10] = [
+pub(crate) const DERIVED: [&str; 10] = [
     "bowtie2_genome",
     "blast_genome",
     "mmseqs_genome",
@@ -40,6 +40,8 @@ const DERIVED: [&str; 10] = [
 const ATTEMPTS: u32 = 3;
 const CHUNK: usize = 1 << 20;
 
+// Parsed once per process: the size of the `add` variant does not matter.
+#[allow(clippy::large_enum_variant)]
 #[derive(clap::Subcommand)]
 pub enum GenomeCommand {
     /// Download an Ensembl genome FASTA and GTF and register them in the registry. Prefers
@@ -114,26 +116,71 @@ pub enum GenomeCommand {
         #[arg(long)]
         mirror: Option<String>,
     },
-    /// Register a genome FASTA and its GTF (files already on disk) as a registry entry
+    /// Register a genome FASTA and its GTF (files already on disk) as a registry entry; or,
+    /// with --transcriptome and --records, a transcriptome FASTA and a transcript table: every
+    /// FASTA record becomes a single-exon transcript of a synthetic GTF carrying the table's
+    /// gene names, gene ids and MANE_Select / Ensembl_canonical tags, written with
+    /// transcript.fa to the entry's own directory (as `uprobe genome add` of U-Probe 0.7.0)
     Add {
         /// Entry name in the registry
         name: String,
         /// The genome FASTA
-        #[arg(long, required_unless_present = "transcriptome")]
+        #[arg(
+            long,
+            required_unless_present = "transcriptome",
+            conflicts_with = "transcriptome"
+        )]
         fasta: Option<PathBuf>,
         /// The annotation (GTF)
-        #[arg(long)]
+        #[arg(long, conflicts_with = "transcriptome")]
         gtf: Option<PathBuf>,
+        /// Transcriptome FASTA, one record per transcript (plain text; the header up to the
+        /// first space is the transcript id)
+        #[arg(long, requires = "records")]
+        transcriptome: Option<PathBuf>,
+        /// Transcript table (TSV, or CSV when named .csv; gzipped when named .gz) with the
+        /// transcript id and gene name, and optionally gene id, tags (MANE_Select,
+        /// Ensembl_canonical) and CDS start/end in the transcript
+        #[arg(long, requires = "transcriptome")]
+        records: Option<PathBuf>,
+        /// With --transcriptome: directory for the files derived from the inputs; the entry
+        /// gets a sub-directory [default: ./genomes]
+        #[arg(short, long, requires = "transcriptome")]
+        out: Option<PathBuf>,
         /// The registry to create or update [default: as `genome fetch`]
         #[arg(short, long)]
         genomes: Option<PathBuf>,
-        /// Directory for the indexes and transcript.fa [default: next to the FASTA]
+        /// Directory for the indexes and transcript.fa [default: next to the FASTA; with
+        /// --transcriptome, the entry directory]
         #[arg(long)]
         index_dir: Option<PathBuf>,
         /// An index that already exists, e.g. bowtie_transcript=/data/bowtie/transcripts (the
         /// prefix given to bowtie); it is never rebuilt. Repeatable
         #[arg(long = "existing-index", value_name = "ALIGNER_KIND=PREFIX")]
         existing: Vec<String>,
+        /// Table column with the transcript ids (FASTA record names)
+        #[arg(long, requires = "transcriptome")]
+        transcript_column: Option<String>,
+        /// Table column with the gene names that targets are written with
+        #[arg(long, requires = "transcriptome")]
+        gene_column: Option<String>,
+        /// Table column with gene ids [default: the gene name]
+        #[arg(long, requires = "transcriptome")]
+        gene_id_column: Option<String>,
+        /// Table column with comma-separated GTF tags, e.g. MANE_Select,Ensembl_canonical
+        #[arg(long, requires = "transcriptome")]
+        tag_column: Option<String>,
+        /// Table column that marks MANE Select transcripts (1/true/yes, or a value containing
+        /// "Select")
+        #[arg(long, requires = "transcriptome")]
+        mane_column: Option<String>,
+        /// Table column that marks Ensembl canonical transcripts (1/true/yes)
+        #[arg(long, requires = "transcriptome")]
+        canonical_column: Option<String>,
+        /// FASTA records missing from the table: leave them out of the annotation and the
+        /// off-target index, or keep each as a gene of its own [default: skip]
+        #[arg(long, value_parser = ["skip", "include"], requires = "transcriptome")]
+        unlisted: Option<String>,
         /// Comma-separated aligners recorded in the entry (`align_index` of U-Probe 0.7.0)
         #[arg(long)]
         align_index: Option<String>,
@@ -147,17 +194,11 @@ pub enum GenomeCommand {
         #[arg(long)]
         species: Option<String>,
         /// Description recorded in the entry
-        #[arg(long)]
+        #[arg(long, conflicts_with = "transcriptome")]
         description: Option<String>,
         /// Print the entry, write nothing
         #[arg(long)]
         dry_run: bool,
-        /// U-Probe 0.7.0 registers a transcriptome FASTA with a transcript table; not
-        /// supported here (use `uprobe genome add --transcriptome`)
-        #[arg(long, hide = true)]
-        transcriptome: Option<PathBuf>,
-        #[arg(long, hide = true)]
-        records: Option<PathBuf>,
     },
     /// Show the registry's entries and whether their files and indexes exist
     List {
@@ -250,26 +291,54 @@ pub fn run(command: &GenomeCommand) -> Result<ExitCode, ExitCode> {
             name,
             fasta,
             gtf,
+            transcriptome,
+            records,
+            out,
             genomes,
             index_dir,
             existing,
+            transcript_column,
+            gene_column,
+            gene_id_column,
+            tag_column,
+            mane_column,
+            canonical_column,
+            unlisted,
             align_index,
             jellyfish,
             no_jellyfish,
             species,
             description,
             dry_run,
-            transcriptome,
-            records,
         } => {
-            if transcriptome.is_some() || records.is_some() {
-                eprintln!(
-                    "error: `genome add --transcriptome --records` (a transcriptome FASTA with a \
-                     transcript table) is not supported by uprobe-upl; register it with \
-                     `uprobe genome add` of U-Probe 0.7.0 and pass that genomes.yaml with -g, or \
-                     register a genome FASTA and GTF with `genome add NAME --fasta F --gtf G`"
-                );
-                return Err(ExitCode::from(2));
+            if let (Some(transcriptome), Some(records)) = (transcriptome, records) {
+                let request = crate::transcriptome::Request {
+                    name,
+                    fasta: transcriptome,
+                    records,
+                    out: out.as_deref().unwrap_or(Path::new("./genomes")),
+                    genomes: genomes.as_deref(),
+                    index_dir: index_dir.as_deref(),
+                    existing,
+                    columns: crate::transcriptome::Columns {
+                        transcript: transcript_column.as_deref(),
+                        gene: gene_column.as_deref(),
+                        gene_id: gene_id_column.as_deref(),
+                        tag: tag_column.as_deref(),
+                        mane: mane_column.as_deref(),
+                        canonical: canonical_column.as_deref(),
+                    },
+                    unlisted_include: unlisted.as_deref() == Some("include"),
+                    align_index: align_index
+                        .as_deref()
+                        .filter(|a| !a.is_empty())
+                        .map(split_list),
+                    jellyfish: flag(*jellyfish, *no_jellyfish).unwrap_or(false),
+                    species: species.as_deref(),
+                    dry_run: *dry_run,
+                };
+                crate::transcriptome::add(&request).map_err(fail)?;
+                return Ok(ExitCode::SUCCESS);
             }
             let request = AddRequest {
                 name,
@@ -314,7 +383,7 @@ fn split_list(text: &str) -> Vec<String> {
         .collect()
 }
 
-fn valid_name(name: &str) -> bool {
+pub(crate) fn valid_name(name: &str) -> bool {
     let mut chars = name.chars();
     chars.next().is_some_and(|c| c.is_ascii_alphanumeric())
         && chars.all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
@@ -344,7 +413,7 @@ fn on_path(program: &str) -> bool {
 }
 
 /// `align_index` of a new entry: bowtie2, plus bowtie when Bowtie 1 is installed (0.7.0).
-fn default_align_index() -> Vec<String> {
+pub(crate) fn default_align_index() -> Vec<String> {
     let mut out = vec!["bowtie2".to_string()];
     if on_path("bowtie-build") {
         out.push("bowtie".into());
@@ -1296,7 +1365,7 @@ fn fetch_file(
 }
 
 /// The registry, read if it exists (an empty one otherwise).
-fn read_registry(path: &Path) -> Result<(String, upl_ref::Registry), String> {
+pub(crate) fn read_registry(path: &Path) -> Result<(String, upl_ref::Registry), String> {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
@@ -1372,7 +1441,7 @@ fn index_keys(
 }
 
 /// Writes the entry into the registry; returns the entry as the registry reads it back.
-fn register(
+pub(crate) fn register(
     path: &Path,
     text: &str,
     name: &str,

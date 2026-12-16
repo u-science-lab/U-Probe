@@ -1,0 +1,15 @@
+{
+  "args": [
+    "tx_csv",
+    "--transcriptome",
+    "in/tx.fa",
+    "--records",
+    "in/tx.csv",
+    "--jellyfish",
+    "--species",
+    "Homo sapiens",
+    "-o",
+    "refs"
+  ],
+  "exit_code": 0
+}

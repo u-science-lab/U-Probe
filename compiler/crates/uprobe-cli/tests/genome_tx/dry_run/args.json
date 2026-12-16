@@ -1,0 +1,11 @@
+{
+  "args": [
+    "tx",
+    "--transcriptome",
+    "in/tx.fa",
+    "--records",
+    "in/tx.tsv",
+    "--dry-run"
+  ],
+  "exit_code": 0
+}

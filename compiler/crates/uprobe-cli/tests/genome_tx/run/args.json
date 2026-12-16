@@ -1,0 +1,12 @@
+{
+  "args": [
+    "tx",
+    "--transcriptome",
+    "in/tx.fa",
+    "--records",
+    "in/tx.tsv",
+    "--align-index",
+    "bowtie"
+  ],
+  "exit_code": 0
+}
