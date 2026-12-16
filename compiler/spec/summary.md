@@ -196,7 +196,8 @@ summary do not depend on the mode. The differential test compares all statistics
 as lowered, and on the optimised plan the settings always and the counts whenever it measured
 every candidate.
 
-`fold` runs through RNAfold and `cross_hybridization` through blastn (`align.md` 7);
+`fold` runs through RNAfold (in process with `--backend native|auto`, `native-fold.md`) and
+`cross_hybridization` through blastn (`align.md` 7);
 `summary.json` gains `optimizer.cross_hybridization` and `optimizer.isoform_coverage` (the
 0.7.0 objects) and `inputs.isoform_coverage`. Not written: `optimizer.homogeneity`.
 

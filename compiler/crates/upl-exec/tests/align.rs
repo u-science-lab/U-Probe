@@ -1244,6 +1244,23 @@ fn the_lock_file_names_the_back_end() {
         "{}",
         kmers.lock["backends"]
     );
+    // `fold` in process with `native` and `auto`, RNAfold with `external`; same table.
+    let folds = |backend| {
+        let run = run("fold_two_temps", backend);
+        let program = programs_used(&run.lock)
+            .into_iter()
+            .find(|(b, _)| b == "fold")
+            .map(|(_, p)| p);
+        (run.tsv, program)
+    };
+    let (external, by_rnafold) = folds(upl_align::Backend::External);
+    let (native, by_native) = folds(upl_align::Backend::Native);
+    let (auto, by_auto) = folds(upl_align::Backend::Auto);
+    assert_eq!(by_rnafold.as_deref(), Some("RNAfold"));
+    assert_eq!(by_native.as_deref(), Some("upl-fold"));
+    assert_eq!(by_auto.as_deref(), Some("upl-fold"));
+    assert_eq!(external, native);
+    assert_eq!(external, auto);
 }
 
 fn yaml_mode(backend: upl_align::Backend) {

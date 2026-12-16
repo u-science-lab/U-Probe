@@ -19,7 +19,8 @@ cargo build --release          # the binary is target/release/uprobe-upl
 Alignment attributes (`mapped_genes`, `mapped_sites`, `kmer_count`, `fold_score`,
 `cross_hybridization`) call bowtie, bowtie2, jellyfish, RNAfold and blastn: put them on `PATH`
 or set `UPL_TOOLS_DIR` to their directory. Bowtie 1 and Jellyfish are optional: with
-`--backend native` their searches run inside the program, with the same results (below).
+`--backend native` their searches run inside the program, with the same results (below);
+so does `fold_score`, without RNAfold.
 
 The build compiles the C library libsais (suffix arrays; Apache-2.0, through the crate
 `libsais-sys`), so a C compiler is needed.
@@ -60,7 +61,8 @@ alignment suite is checked with both back ends). `--backend auto` uses whichever
 ready; the default, `external`, is the behaviour of `uprobe run`. Bowtie 2 searches
 (`aligner: bowtie2`, `mapped_sites`) always run on bowtie2. A missing native index is built
 during the run under the same rules as the others. Details, limits and timings:
-`spec/native-index.md`.
+`spec/native-index.md`. With `--backend native` or `auto`, `fold_score` is computed in
+process too, equal to RNAfold 2.8.0 to the 0.01 kcal/mol (`spec/native-fold.md`).
 
 Check a protocol without running it; mistakes are reported at the YAML key, line and column:
 

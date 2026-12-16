@@ -3,9 +3,10 @@
 `mapped_genes`, `mapped_sites`, `kmer_count`, `fold` and `cross_hybridization` are answered by external programs, run as
 child processes with the parameters of U-Probe 0.7.0. This file says what is run, where the
 indexes live, how results are made reproducible, and what an in-process back end has
-to reproduce to replace each program. Two of the searches have such a back end
-(`native-index.md`): the Bowtie 1 search of `mapped_genes(method: end_to_end)` and the
-Jellyfish counts of `kmer_count`; `--backend native|external|auto` chooses (section 5).
+to reproduce to replace each program. Three have such a back end: the Bowtie 1 search of
+`mapped_genes(method: end_to_end)` and the Jellyfish counts of `kmer_count`
+(`native-index.md`), and the RNAfold energies of `fold` (`native-fold.md`);
+`--backend native|external|auto` chooses (section 5).
 
 ## 1. Layers
 
@@ -118,6 +119,7 @@ chooses per search:
 | `kmer_count(scope: locus)` | `jellyfish count --if` | one pass over the FASTA in process | in process |
 | `kmer_count` (genome-wide) | the Jellyfish table | one pass over the FASTA in process, no table | the Jellyfish table when it exists and `jellyfish` is installed, else in process |
 | `mapped_genes(method: local)`, `mapped_sites` | Bowtie 2 | Bowtie 2, with the note `W0751` | Bowtie 2 |
+| `fold(s, at:)` | `RNAfold` (section 7) | `upl-fold` in process (`native-fold.md`) | in process |
 
 The tables, `summary.json` (the `aligner` of the off-target statistics stays the 0.7.0 name
 of the attribute's aligner) and every detail column are the same with either back end; the
@@ -171,7 +173,9 @@ prints two decimals, so the values are equal to those of 0.7.0, not merely withi
 difference 0; in the differential test the 18 protocols with a `fold` measurement, largest
 difference 0). One process per
 measurement and temperature folds the distinct sequences not folded yet; `--jobs` keeps the
-output in input order. DNA parameters are not used by 0.7.0 and not here.
+output in input order. DNA parameters are not used by 0.7.0 and not here. With `--backend
+native` or `auto` the same energies come from the in-process folder (`native-fold.md`): no
+program is needed.
 
 **`cross_hybridization`.** The distinct listed sequences are written as `>o0`, `>o1`, ... in
 the order 0.7.0 meets them, to one temporary FASTA that is both query and subject (BLAST

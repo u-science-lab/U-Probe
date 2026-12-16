@@ -13,6 +13,9 @@
 //! One child process per call and temperature; sequences go to its standard input one per
 //! line and the two output lines per sequence (sequence, structure and energy) are read back
 //! in input order (`--jobs` keeps the order).
+//!
+//! [`NativeFold`] gives the same energies in process (`upl-fold`, `compiler/spec/
+//! native-fold.md`); [`Folder`] is either.
 
 use crate::search::{stream, Clock};
 use crate::tools::Tools;
@@ -138,6 +141,91 @@ impl RnaFold {
     }
 }
 
+/// What the lock file records as the program of the in-process folder.
+pub const NATIVE_PROGRAM: &str = "upl-fold";
+
+/// What the lock file records as the version of the in-process folder: the crate and the
+/// model it reproduces.
+pub fn native_version() -> String {
+    format!(
+        "{} (model of RNAfold 2.8.0: Turner 2004, dangles 2)",
+        env!("CARGO_PKG_VERSION")
+    )
+}
+
+/// The minimum free energies of `RNAfold`, computed in process by `upl-fold`.
+#[derive(Default)]
+pub struct NativeFold {
+    clock: Clock,
+}
+
+impl NativeFold {
+    pub fn clock(&self) -> &Clock {
+        &self.clock
+    }
+
+    /// As [`RnaFold::mfe`]: the same sequences, the same values.
+    pub fn mfe(
+        &self,
+        seqs: &[&[u8]],
+        temperature_c: f64,
+        threads: usize,
+    ) -> Result<Vec<f64>, AlignError> {
+        let asked: Vec<Vec<u8>> = seqs.iter().map(|s| rna_text(s)).collect();
+        let refs: Vec<&[u8]> = asked.iter().map(|s| &s[..]).collect();
+        let started = Instant::now();
+        let energies = upl_fold::mfe_many(&refs, temperature_c, threads);
+        self.clock.add(started);
+        Ok(asked
+            .iter()
+            .zip(energies)
+            .map(|(s, e)| {
+                if s.is_empty() {
+                    f64::NAN
+                } else {
+                    // Integers of 0.01 kcal/mol, as RNAfold prints them.
+                    f64::from(e) / 100.0
+                }
+            })
+            .collect())
+    }
+}
+
+/// The folding back end of a run: the program or the in-process folder.
+pub enum Folder {
+    External(RnaFold),
+    Native(NativeFold),
+}
+
+impl Folder {
+    pub fn mfe(
+        &self,
+        seqs: &[&[u8]],
+        temperature_c: f64,
+        threads: usize,
+    ) -> Result<Vec<f64>, AlignError> {
+        match self {
+            Folder::External(f) => f.mfe(seqs, temperature_c, threads),
+            Folder::Native(f) => f.mfe(seqs, temperature_c, threads),
+        }
+    }
+
+    pub fn clock(&self) -> &Clock {
+        match self {
+            Folder::External(f) => f.clock(),
+            Folder::Native(f) => f.clock(),
+        }
+    }
+
+    /// The program the lock file names.
+    pub fn program(&self) -> &'static str {
+        match self {
+            Folder::External(_) => PROGRAM,
+            Folder::Native(_) => NATIVE_PROGRAM,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -146,6 +234,17 @@ mod tests {
     fn sequences_are_cleaned_as_in_0_7_0() {
         assert_eq!(rna_text(b"ACGTNacgu-"), b"ACGUAACGUA");
         assert_eq!(rna_text(b""), b"");
+    }
+
+    #[test]
+    fn native_energies_are_those_rnafold_prints() {
+        let f = NativeFold::default();
+        let seqs: [&[u8]; 3] = [b"", b"GGGAAACCCAGGGAAACCCAUUUCCC", b"ggggaaaaccccNT"];
+        let e = f.mfe(&seqs, 37.0, 2).unwrap();
+        assert!(e[0].is_nan());
+        // RNAfold 2.8.0 --noPS: ( -8.40); the third is GGGGAAAACCCCAU: ( -7.10).
+        assert_eq!(&e[1..], &[-8.4, -7.1]);
+        assert_eq!(f.clock().calls(), 1);
     }
 
     #[test]

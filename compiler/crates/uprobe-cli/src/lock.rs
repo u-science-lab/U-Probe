@@ -296,12 +296,18 @@ pub fn compare(locked: &Value, current: &Value, keys: Keys) -> Vec<Difference> {
     out
 }
 
-/// Two programs that answer the same search with the same result (`native-index.md`): the
-/// in-process FM-index for Bowtie 1, the in-process k-mer scan for Jellyfish.
+/// Two programs that answer the same search with the same result: the in-process FM-index
+/// for Bowtie 1, the in-process k-mer scan for Jellyfish (`native-index.md`), the in-process
+/// folder for RNAfold (`native-fold.md`).
 fn equivalent_programs(a: &str, b: &str) -> bool {
-    const NATIVE: &str = "upl-index";
-    const EXTERNAL: [&str; 2] = ["bowtie", "jellyfish"];
-    (a == NATIVE && EXTERNAL.contains(&b)) || (b == NATIVE && EXTERNAL.contains(&a))
+    const PAIRS: [(&str, &str); 3] = [
+        ("upl-index", "bowtie"),
+        ("upl-index", "jellyfish"),
+        ("upl-fold", "RNAfold"),
+    ];
+    PAIRS
+        .iter()
+        .any(|&(native, external)| (a, b) == (native, external) || (b, a) == (native, external))
 }
 
 /// `lock diff` only (`lock.md` 3, "Equivalent back ends"): when both locks record the same

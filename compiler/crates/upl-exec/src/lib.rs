@@ -1071,7 +1071,7 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
     let programs = if stopped.is_some() {
         None
     } else {
-        match optimise::Programs::open(plan, options.tools_dir, options.threads) {
+        match optimise::Programs::open(plan, options.tools_dir, options.threads, options.backend) {
             Ok(p) => p,
             Err(diagnostics) => {
                 plugins.shutdown();
