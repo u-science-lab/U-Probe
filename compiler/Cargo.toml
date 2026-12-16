@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/upl-fold", "crates/upl-seq", "crates/upl-syntax", "crates/upl-check", "crates/upl-migrate", "crates/uprobe-cli", "crates/upl-plugin", "crates/upl-plan", "crates/upl-exec", "crates/upl-ref", "crates/upl-align", "crates/upl-front", "crates/upl-index"]
+members = ["crates/upl-fold", "crates/upl-seq", "crates/upl-syntax", "crates/upl-check", "crates/upl-migrate", "crates/uprobe-cli", "crates/upl-plugin", "crates/upl-plan", "crates/upl-exec", "crates/upl-ref", "crates/upl-align", "crates/upl-front", "crates/upl-index", "crates/upl-thermo"]
 
 [workspace.package]
 version = "0.1.0"
@@ -18,4 +18,8 @@ dirs = "6"
 # The folder is O(n^3): optimised in test and debug builds too, so that the equality tests
 # against RNAfold run in seconds.
 [profile.dev.package.upl-fold]
+opt-level = 3
+
+# The duplex and hairpin dynamic programmes are tested against exhaustive enumeration.
+[profile.dev.package.upl-thermo]
 opt-level = 3
