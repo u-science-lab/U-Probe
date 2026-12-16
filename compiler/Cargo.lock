@@ -695,6 +695,7 @@ dependencies = [
  "upl-align",
  "upl-check",
  "upl-front",
+ "upl-index",
  "upl-migrate",
  "upl-plan",
  "upl-plugin",

@@ -44,7 +44,7 @@ impl Engine<'_> {
         acc.dh - self.ratio * (acc.dh - acc.dg) + acc.stacks * self.salt_g_per_stack
     }
 
-    fn init_left(&self, a: u8) -> f64 {
+    pub(crate) fn init_left(&self, a: u8) -> f64 {
         match &self.model.init {
             Init::PerEnd { gc, at } => self.g(if is_at(a) { at } else { gc }),
             Init::PlusTerminalAt { at, .. } => {
@@ -58,7 +58,7 @@ impl Engine<'_> {
         }
     }
 
-    fn init_right(&self, left_at: bool, b: u8) -> f64 {
+    pub(crate) fn init_right(&self, left_at: bool, b: u8) -> f64 {
         match &self.model.init {
             Init::PerEnd { gc, at } => self.g(if is_at(b) { at } else { gc }),
             Init::PlusTerminalAt { init, at } => {

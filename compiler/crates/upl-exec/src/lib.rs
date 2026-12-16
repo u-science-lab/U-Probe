@@ -21,6 +21,7 @@ pub mod eval;
 pub mod extcache;
 pub mod external;
 pub mod npy;
+pub mod offtarget;
 pub mod optimise;
 mod output;
 mod relax;
