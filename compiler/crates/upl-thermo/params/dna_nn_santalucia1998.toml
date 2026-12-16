@@ -1,0 +1,185 @@
+schema = "upl-thermo-params/1"
+id = "dna_nn_santalucia1998"
+kind = "nn"
+duplex = "dna/dna"
+conditions = "1 M NaCl (unified parameters, ref. 22 of the paper = Allawi & SantaLucia 1997)"
+reference_temperature_C = 37.0
+description = """Unified DNA/DNA Watson-Crick nearest-neighbour parameters: 10 stacks, two initiation terms
+(initiation with terminal G.C and with terminal A.T, applied once per duplex end), the symmetry
+correction for self-complementary duplexes, and the oligomer Na+ corrections (Eq. 7, 8).
+dG37 values are from Table 1 (column 'Unified (ref. 22)'); dH and dS from Table 2.
+Total dG37 = sum of stacks + one initiation term per helix end (by the terminal pair) + dG(sym) (Eq. 1, Fig. 1).
+Note: this 1998 form has no separate terminal A.T penalty; SantaLucia & Hicks 2004 re-expressed
+initiation as one term plus a terminal AT penalty, but that review was not accessible (see MISSING.md)."""
+notation = "key = top 5'->3' / bottom 3'->5', e.g. CA/GT = 5'-CA-3' paired with 3'-GT-5'. Only the 10 unique stacks are listed; a stack and its 180-degree rotation (e.g. AC/TG = GT/CA) are the same parameter."
+
+[transcription]
+date = "2026-12-16"
+status = "complete"
+accessed = [ { ref = "SantaLucia1998", url = "https://pmc.ncbi.nlm.nih.gov/articles/PMC19045/", form = "PMC full-text HTML: Tables 1 and 2 as HTML text; Equations 3, 7, 8 and Figure 1 as images, read visually" } ]
+first_pass = "Parsed Tables 1 and 2 from the PMC HTML with a script (cell text); read Eq. 3, 7, 8 and Figure 1 from the PMC equation/figure images; symmetry dG (+0.43) and the CT/4 rule from the body text."
+second_pass = "A separate script re-parsed Tables 1 and 2 from the HTML and compared them with this file on 2026-12-16: all 38 table numbers (10 stacks x 3, 2 initiation rows x 3, symmetry dH and dS) agree; symmetry dG37 (+0.43) re-read in the text. Equation and figure values re-read from the images. Consistency: dH - 310.15*dS/1000 reproduces the Table 1 dG37 within 0.02 kcal/mol for every stack (e.g. AA/TT: -1.015 vs -1.00)."
+notes = [
+  "Table 1 footnote: the initiation parameter is listed in the format of ref. 22 (initiation with terminal G.C / terminal A.T).",
+  "Eq. 7/8: N is the total number of phosphates in the duplex divided by 2 (e.g. an 8-bp duplex without terminal phosphates has N = 7). Eq. 7 was fitted to 26 duplexes; the slope's standard deviation is 0.033 kcal/mol.",
+  "Eq. 9 of the paper (a polymer salt correction, dG = dG(1 M) - 0.175 ln[Na+] - 0.20) is for polymers, not oligomers, and is not transcribed.",
+]
+
+[[references]]
+id = "SantaLucia1998"
+citation = "SantaLucia J Jr (1998). A unified view of polymer, dumbbell, and oligonucleotide DNA nearest-neighbor thermodynamics. Proc Natl Acad Sci USA 95:1460-1465."
+doi = "10.1073/pnas.95.4.1460"
+
+[[values]]
+key = "AA/TT"
+type = "stack"
+dH = -7.9
+dS = -22.2
+dG37 = -1.00
+source = { ref = "SantaLucia1998", table = "Table 2 (dH, dS); Table 1 Unified column (dG37)", row = "AA/TT" }
+
+[[values]]
+key = "AT/TA"
+type = "stack"
+dH = -7.2
+dS = -20.4
+dG37 = -0.88
+source = { ref = "SantaLucia1998", table = "Table 2 (dH, dS); Table 1 Unified column (dG37)", row = "AT/TA" }
+
+[[values]]
+key = "TA/AT"
+type = "stack"
+dH = -7.2
+dS = -21.3
+dG37 = -0.58
+source = { ref = "SantaLucia1998", table = "Table 2 (dH, dS); Table 1 Unified column (dG37)", row = "TA/AT" }
+
+[[values]]
+key = "CA/GT"
+type = "stack"
+dH = -8.5
+dS = -22.7
+dG37 = -1.45
+source = { ref = "SantaLucia1998", table = "Table 2 (dH, dS); Table 1 Unified column (dG37)", row = "CA/GT" }
+
+[[values]]
+key = "GT/CA"
+type = "stack"
+dH = -8.4
+dS = -22.4
+dG37 = -1.44
+source = { ref = "SantaLucia1998", table = "Table 2 (dH, dS); Table 1 Unified column (dG37)", row = "GT/CA" }
+
+[[values]]
+key = "CT/GA"
+type = "stack"
+dH = -7.8
+dS = -21.0
+dG37 = -1.28
+source = { ref = "SantaLucia1998", table = "Table 2 (dH, dS); Table 1 Unified column (dG37)", row = "CT/GA" }
+
+[[values]]
+key = "GA/CT"
+type = "stack"
+dH = -8.2
+dS = -22.2
+dG37 = -1.30
+source = { ref = "SantaLucia1998", table = "Table 2 (dH, dS); Table 1 Unified column (dG37)", row = "GA/CT" }
+
+[[values]]
+key = "CG/GC"
+type = "stack"
+dH = -10.6
+dS = -27.2
+dG37 = -2.17
+source = { ref = "SantaLucia1998", table = "Table 2 (dH, dS); Table 1 Unified column (dG37)", row = "CG/GC" }
+
+[[values]]
+key = "GC/CG"
+type = "stack"
+dH = -9.8
+dS = -24.4
+dG37 = -2.24
+source = { ref = "SantaLucia1998", table = "Table 2 (dH, dS); Table 1 Unified column (dG37)", row = "GC/CG" }
+
+[[values]]
+key = "GG/CC"
+type = "stack"
+dH = -8.0
+dS = -19.9
+dG37 = -1.84
+source = { ref = "SantaLucia1998", table = "Table 2 (dH, dS); Table 1 Unified column (dG37)", row = "GG/CC" }
+
+[[values]]
+key = "init_GC"
+type = "init"
+dH = 0.1
+dS = -2.8
+dG37 = 0.98
+source = { ref = "SantaLucia1998", table = "Table 2 (dH, dS); Table 1 Unified column (dG37)", row = "Init. w/term. G.C" }
+note = "Applied once for each helix end whose terminal pair is G.C (Figure 1 applies one initiation term per end)."
+
+[[values]]
+key = "init_AT"
+type = "init"
+dH = 2.3
+dS = 4.1
+dG37 = 1.03
+source = { ref = "SantaLucia1998", table = "Table 2 (dH, dS); Table 1 Unified column (dG37)", row = "Init. w/term. A.T" }
+note = "Applied once for each helix end whose terminal pair is A.T."
+
+[[values]]
+key = "symmetry"
+type = "symmetry"
+dH = 0
+dS = -1.4
+dG37 = 0.43
+source = { ref = "SantaLucia1998", table = "Table 2 (dH, dS); text after Eq. 1 (dG37 = +0.43 kcal/mol)", row = "Symmetry correction" }
+note = "Only for self-complementary duplexes; zero otherwise."
+
+[[values]]
+key = "salt_dG_oligomer"
+type = "salt_equation"
+equation = "dG37(oligomer, [Na+]) = dG37(unified, 1 M NaCl) + coef * N * ln([Na+])"
+coef = -0.114
+coef_err = 0.033
+units = "kcal/mol per (N * ln M)"
+source = { ref = "SantaLucia1998", table = "Eq. 7 and following text", row = "-0.114" }
+note = "N = total number of phosphates in the duplex / 2. [Na+] in mol/L."
+
+[[values]]
+key = "salt_dS_oligomer"
+type = "salt_equation"
+equation = "dS(oligomer, [Na+]) = dS(unified, 1 M NaCl) + coef * N * ln([Na+])"
+coef = 0.368
+units = "cal/(mol K) per (N * ln M)"
+source = { ref = "SantaLucia1998", table = "Eq. 8", row = "0.368" }
+note = "Entropy form used for Tm prediction; dH assumed salt-independent. N as in Eq. 7."
+
+[[values]]
+key = "tm_equation"
+type = "equation"
+equation = "Tm = dH / (dS + R ln CT); self-complementary: CT = total strand concentration; non-self-complementary equal strands: CT -> CT/4; unequal: CT -> (CA - CB/2)"
+R = 1.987
+R_units = "cal/(K mol)"
+source = { ref = "SantaLucia1998", table = "Eq. 3 and following text", row = "Tm" }
+
+[[checks]]
+id = "santalucia1998_fig1"
+description = "Figure 1: dG37 of CGTTGA.TCAACG (non-self-complementary, so no symmetry term) = CG/GC + GT/CA + TT/AA + TG/AC + GA/CT + init(G.C) + init(A.T)"
+source = { ref = "SantaLucia1998", location = "Figure 1 (dG37(pred.) = -5.35 kcal/mol; measured -5.20)" }
+quantity = "dG37"
+terms = [
+  { key = "CG/GC", count = 1 },
+  { key = "GT/CA", count = 1 },
+  { key = "AA/TT", count = 1, printed_as = "TT/AA" },
+  { key = "CA/GT", count = 1, printed_as = "TG/AC" },
+  { key = "GA/CT", count = 1 },
+  { key = "init_GC", count = 1 },
+  { key = "init_AT", count = 1 },
+]
+expected = -5.35
+tolerance = 0.005
+computed = -5.35
+status = "pass"
+note = "Figure 1 writes -2.17 - 1.44 - 1.00 - 1.45 - 1.30 + 0.98 + 1.03; TT/AA and TG/AC are the 180-degree rotations of AA/TT and CA/GT."

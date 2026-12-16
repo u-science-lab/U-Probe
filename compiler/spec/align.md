@@ -3,9 +3,10 @@
 `mapped_genes`, `mapped_sites`, `kmer_count`, `fold` and `cross_hybridization` are answered by external programs, run as
 child processes with the parameters of U-Probe 0.7.0. This file says what is run, where the
 indexes live, how results are made reproducible, and what an in-process back end has
-to reproduce to replace each program. Two of the searches have such a back end
-(`native-index.md`): the Bowtie 1 search of `mapped_genes(method: end_to_end)` and the
-Jellyfish counts of `kmer_count`; `--backend native|external|auto` chooses (section 5).
+to reproduce to replace each program. Three have such a back end: the Bowtie 1 search of
+`mapped_genes(method: end_to_end)` and the Jellyfish counts of `kmer_count`
+(`native-index.md`), and the RNAfold energies of `fold` (`native-fold.md`);
+`--backend native|external|auto` chooses (section 5).
 
 ## 1. Layers
 
@@ -109,7 +110,7 @@ prefix of it.
 
 ## 5. In-process back ends
 
-`run --backend native|external|auto` (default `external`: nothing changes unless asked)
+`run --backend native|external|auto` (default `native`; `external` is the behaviour of U-Probe 0.7.0)
 chooses per search:
 
 | Search | `external` | `native` | `auto` |
@@ -118,15 +119,16 @@ chooses per search:
 | `kmer_count(scope: locus)` | `jellyfish count --if` | one pass over the FASTA in process | in process |
 | `kmer_count` (genome-wide) | the Jellyfish table | one pass over the FASTA in process, no table | the Jellyfish table when it exists and `jellyfish` is installed, else in process |
 | `mapped_genes(method: local)`, `mapped_sites` | Bowtie 2 | Bowtie 2, with the note `W0751` | Bowtie 2 |
-| `cross_hybridization` (optimiser) | blastn (section 7) | the exhaustive search of `cross-hybridization.md`, no note | in process |
+| `fold(s, at:)` | `RNAfold` (section 7) | `upl-fold` in process (`native-fold.md`) | in process |
+| `cross_hybridization` (optimiser) | blastn (section 7) | blastn, with the note `W0751`; in process only with `search: exhaustive` (`cross-hybridization.md`) | blastn, as `native` |
 
 The tables, `summary.json` (the `aligner` of the off-target statistics stays the 0.7.0 name
-of the attribute's aligner) and every detail column are the same with either back end,
-except after `cross_hybridization`, whose in-process search finds every conflict of blastn
-and more (`cross-hybridization.md` 7); the
+of the attribute's aligner) and every detail column are the same with either back end; the
 lock file names the one that answered (`lock.md`). The alignment suite runs with both
-(`tests/align.rs`: 148 protocols, all exact with the programs; with `--backend native` 137
-exact and the 11 whose tables `cross_hybridization` changes, `cross-hybridization.md` 7).
+(`tests/align.rs`: 148 protocols, all exact with `--backend native` as with the programs).
+`cross_hybridization(search: exhaustive)`, an opt-in under any back end, finds every
+conflict of blastn and more, and changes 11 of the 20 tables with the step
+(`cross-hybridization.md` 7).
 Definition of the hit set and of the counts, the index format, algorithms, limits and the
 evidence of equality: `native-index.md`.
 
@@ -175,7 +177,9 @@ prints two decimals, so the values are equal to those of 0.7.0, not merely withi
 difference 0; in the differential test the 18 protocols with a `fold` measurement, largest
 difference 0). One process per
 measurement and temperature folds the distinct sequences not folded yet; `--jobs` keeps the
-output in input order. DNA parameters are not used by 0.7.0 and not here.
+output in input order. DNA parameters are not used by 0.7.0 and not here. With `--backend
+native` or `auto` the same energies come from the in-process folder (`native-fold.md`): no
+program is needed.
 
 **`cross_hybridization`.** The distinct listed sequences are written as `>o0`, `>o1`, ... in
 the order 0.7.0 meets them, to one temporary FASTA that is both query and subject (BLAST
@@ -187,8 +191,10 @@ coverage (the larger share of either sequence); it is a conflict between every p
 holding the two sequences except inside one oligo or inside an `allow` pair; units are
 removed by highest degree (or largest target first), ties to the later unit. The report
 (`input_units`, `conflicts_before`, ...) is `summary.json` `optimizer.cross_hybridization`.
-With `--backend native` or `auto` the HSPs come from the in-process search of
-`cross-hybridization.md` instead (no blastn needed); the selection is the same code.
+blastn answers under every `--backend` (`native` and `auto` add the note `W0751`). With
+`search: exhaustive` (default `search: blastn`) the HSPs come from the in-process search of
+`cross-hybridization.md` instead (no blastn needed; more conflicts); the selection is the
+same code.
 
 **`isoform_coverage`** needs no program: binding collects every annotated transcript of each
 gene target as spliced RNA (0.7.0 `load_evaluation_transcripts`), and the step counts, per

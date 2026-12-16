@@ -526,7 +526,17 @@ fn a_missing_index_is_built_for_yaml_and_on_request_for_upl() {
 
     let ran = run_in(
         &dir,
-        &["run", "-p", yaml, "-g", "genomes.yaml", "-o", "out-yaml"],
+        &[
+            "run",
+            "-p",
+            yaml,
+            "-g",
+            "genomes.yaml",
+            "-o",
+            "out-yaml",
+            "--backend",
+            "external",
+        ],
     );
     assert_eq!(ran.code, 0, "{}", ran.stderr);
     assert!(
@@ -539,7 +549,17 @@ fn a_missing_index_is_built_for_yaml_and_on_request_for_upl() {
     // A second run finds it.
     let again = run_in(
         &dir,
-        &["run", "-p", yaml, "-g", "genomes.yaml", "-o", "out-yaml"],
+        &[
+            "run",
+            "-p",
+            yaml,
+            "-g",
+            "genomes.yaml",
+            "-o",
+            "out-yaml",
+            "--backend",
+            "external",
+        ],
     );
     assert_eq!(again.code, 0, "{}", again.stderr);
     assert!(!again.stderr.contains("building the"), "{}", again.stderr);
@@ -553,6 +573,8 @@ fn a_missing_index_is_built_for_yaml_and_on_request_for_upl() {
         "genomes-upl.yaml",
         "-o",
         "out-upl",
+        "--backend",
+        "external",
     ];
     let stopped = run_in(&dir, &upl);
     assert_eq!(stopped.code, 1, "{}", stopped.stderr);

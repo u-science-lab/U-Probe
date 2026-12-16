@@ -219,7 +219,7 @@ pub struct Options<'a> {
     /// nothing is computed.
     pub verify: Option<&'a VerifyHook<'a>>,
     /// Which implementation answers `mapped_genes(method: end_to_end)` and `kmer_count`
-    /// (`--backend`); the external programs by default. The tables do not depend on it.
+    /// (`--backend`); the in-process back ends by default. The tables do not depend on it.
     pub backend: upl_align::Backend,
 }
 
@@ -1221,6 +1221,7 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
         }
     }
     if let Some(programs) = &programs {
+        notes.extend(programs.notes.iter().cloned());
         if let Some(list) = outcome.lock["backends"].as_array_mut() {
             list.extend(programs.lock());
         }

@@ -21,12 +21,13 @@ compiler is needed to build; nothing is needed at run time.
 ## 1. Switching back ends
 
 ```
-uprobe-upl run ... --backend external|native|auto        # default: external
+uprobe-upl run ... --backend external|native|auto        # default: native
 uprobe-upl reference build NAME -g genomes.yaml --index native[:transcriptome|genome]
 uprobe-upl reference build NAME -g genomes.yaml --backend native [--protocol P]
 ```
 
-`external` is the default: without the option nothing changes. The choice is made per
+`native` is the default (it was `external` until 2026-12-16); `--backend external` gives the
+behaviour of `uprobe run`. The choice is made per
 search (table in `align.md` 5): `native` uses the FM-index for the Bowtie 1 search and the
 scan for k-mer counts; `auto` takes the native index when it exists, else the Bowtie index
 when it exists and `bowtie` is installed, else the native index when the run may build it,
@@ -222,9 +223,10 @@ returns next to a line feed but ends the window at one inside a line.
   limits, a pseudo-random choice among seed hits; `align.md` 5), not of a definition another
   program could meet. An in-process back end would have its own semantics and a documented
   difference; none is built.
-- **RNAfold** (`fold`): not a search of the reference. **blastn** (`cross_hybridization`) is
-  replaced in process by an exhaustive search that finds every conflict blastn finds and
-  more (`cross-hybridization.md`), not by an imitation of BLAST.
+- **blastn** (`cross_hybridization`): not a search of the reference; it stays the default
+  under every back end. `search: exhaustive` opts into an in-process exhaustive search that
+  finds every conflict blastn finds and more (`cross-hybridization.md`). **RNAfold** (`fold`) is
+  not one either; it has its own in-process back end, `native-fold.md`.
 - Building `transcript.fa` was already in process.
 
 ## 7. Scale and timing

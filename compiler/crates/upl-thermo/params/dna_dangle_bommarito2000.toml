@@ -1,0 +1,511 @@
+schema = "upl-thermo-params/1"
+id = "dna_dangle_bommarito2000"
+kind = "dangle"
+duplex = "dna/dna"
+conditions = "1 M NaCl, 20 mM sodium cacodylate, 0.5 mM Na2EDTA, pH 7 (Materials and Methods, UV melting curves)"
+reference_temperature_C = 37.0
+description = """Single-nucleotide dangling ends on a Watson-Crick terminal pair, DNA/DNA: all 32 (16 5'-dangling, 16 3'-dangling).
+Each value is the increment added to the nearest-neighbour prediction of the core duplex for one dangling nucleotide.
+The paper derived each value as half the difference between a self-complementary duplex with two dangling ends and its core (Equation 4); see checks."""
+notation = """key = top 5'->3' / bottom 3'->5', aligned by column, '.' = no nucleotide.
+type dangle5: printed as XY over Y' (Y' under Y): key "XY/.Y'" = X dangles at the 5' end of the top strand next to the Y-Y' pair.
+type dangle3: printed as Z over XY (Z above Y): key ".Z/XY" = X dangles at the 3' end of the bottom strand next to the Z-Y pair.
+`key_top3` rotates a dangle3 entry by 180 degrees so the dangling base is a 3' dangle on the top strand ("YX/Z.").
+`source.row` gives the printed layout."""
+
+[transcription]
+date = "2026-12-16"
+status = "complete"
+accessed = [ { ref = "Bommarito2000", url = "https://pmc.ncbi.nlm.nih.gov/articles/PMC103285/pdf/gkd309.pdf", form = "PMC PDF (publisher typeset, encrypted, no extractable text); read from the rendered page in the browser PDF viewer at high magnification" } ]
+first_pass = "Table 2 (p. 1931, both columns, 32 rows: dH, dS, dG37 with errors) read from magnified renders of the PDF page; Table 1 rows used in checks read the same way."
+second_pass = "Re-read all 32 rows from separate, tighter magnified crops of Table 2 and compared value by value with the first pass: all 192 numbers agree. Consistency: dH - 310.15*dS/1000 agrees with the printed dG37 within 0.07 kcal/mol for every row (rounding of dH, dS to one decimal)."
+notes = [
+  "Values were read visually from the rendered PDF (no text layer was extractable); the second pass and the dH/dS/dG37 consistency check guard against misreading.",
+  "Footnote c of Table 2: the GT/.A entry is the error-weighted average of two sequences, (GTGAGCTCA)2 and (GTTAGCTAA)2.",
+  "Footnote a: parameters and errors are calculated from Table 1 using Equations 3 and 5; footnote b: the top strand of each duplex is written 5' to 3'.",
+]
+
+[[references]]
+id = "Bommarito2000"
+citation = "Bommarito S, Peyret N, SantaLucia J Jr (2000). Thermodynamic parameters for DNA sequences with dangling ends. Nucleic Acids Res 28:1929-1934."
+doi = "10.1093/nar/28.9.1929"
+
+[[values]]
+key = "AA/.T"
+type = "dangle5"
+dangling_base = "A"
+closing_pair = "A-T"
+dH = 0.2
+dH_err = 2.6
+dS = 2.3
+dS_err = 8.1
+dG37 = -0.51
+dG37_err = 0.17
+source = { ref = "Bommarito2000", table = "Table 2", row = "AA over T (bottom base under the 3' top base)" }
+
+[[values]]
+key = "AC/.G"
+type = "dangle5"
+dangling_base = "A"
+closing_pair = "C-G"
+dH = -6.3
+dH_err = 0.7
+dS = -17.1
+dS_err = 2.2
+dG37 = -0.96
+dG37_err = 0.05
+source = { ref = "Bommarito2000", table = "Table 2", row = "AC over G (bottom base under the 3' top base)" }
+
+[[values]]
+key = "AG/.C"
+type = "dangle5"
+dangling_base = "A"
+closing_pair = "G-C"
+dH = -3.7
+dH_err = 0.6
+dS = -10.0
+dS_err = 1.8
+dG37 = -0.58
+dG37_err = 0.05
+source = { ref = "Bommarito2000", table = "Table 2", row = "AG over C (bottom base under the 3' top base)" }
+
+[[values]]
+key = "AT/.A"
+type = "dangle5"
+dangling_base = "A"
+closing_pair = "T-A"
+dH = -2.9
+dH_err = 0.5
+dS = -7.6
+dS_err = 1.3
+dG37 = -0.50
+dG37_err = 0.02
+source = { ref = "Bommarito2000", table = "Table 2", row = "AT over A (bottom base under the 3' top base)" }
+
+[[values]]
+key = "CA/.T"
+type = "dangle5"
+dangling_base = "C"
+closing_pair = "A-T"
+dH = 0.6
+dH_err = 2.4
+dS = 3.3
+dS_err = 7.8
+dG37 = -0.42
+dG37_err = 0.12
+source = { ref = "Bommarito2000", table = "Table 2", row = "CA over T (bottom base under the 3' top base)" }
+
+[[values]]
+key = "CC/.G"
+type = "dangle5"
+dangling_base = "C"
+closing_pair = "C-G"
+dH = -4.4
+dH_err = 0.9
+dS = -12.6
+dS_err = 2.5
+dG37 = -0.52
+dG37_err = 0.06
+source = { ref = "Bommarito2000", table = "Table 2", row = "CC over G (bottom base under the 3' top base)" }
+
+[[values]]
+key = "CG/.C"
+type = "dangle5"
+dangling_base = "C"
+closing_pair = "G-C"
+dH = -4.0
+dH_err = 0.5
+dS = -11.9
+dS_err = 1.6
+dG37 = -0.34
+dG37_err = 0.04
+source = { ref = "Bommarito2000", table = "Table 2", row = "CG over C (bottom base under the 3' top base)" }
+
+[[values]]
+key = "CT/.A"
+type = "dangle5"
+dangling_base = "C"
+closing_pair = "T-A"
+dH = -4.1
+dH_err = 1.3
+dS = -13.0
+dS_err = 4.1
+dG37 = -0.02
+dG37_err = 0.03
+source = { ref = "Bommarito2000", table = "Table 2", row = "CT over A (bottom base under the 3' top base)" }
+
+[[values]]
+key = "GA/.T"
+type = "dangle5"
+dangling_base = "G"
+closing_pair = "A-T"
+dH = -1.1
+dH_err = 2.5
+dS = -1.6
+dS_err = 8.2
+dG37 = -0.62
+dG37_err = 0.13
+source = { ref = "Bommarito2000", table = "Table 2", row = "GA over T (bottom base under the 3' top base)" }
+
+[[values]]
+key = "GC/.G"
+type = "dangle5"
+dangling_base = "G"
+closing_pair = "C-G"
+dH = -5.1
+dH_err = 0.5
+dS = -14.0
+dS_err = 1.4
+dG37 = -0.72
+dG37_err = 0.05
+source = { ref = "Bommarito2000", table = "Table 2", row = "GC over G (bottom base under the 3' top base)" }
+
+[[values]]
+key = "GG/.C"
+type = "dangle5"
+dangling_base = "G"
+closing_pair = "G-C"
+dH = -3.9
+dH_err = 1.3
+dS = -10.9
+dS_err = 3.9
+dG37 = -0.56
+dG37_err = 0.07
+source = { ref = "Bommarito2000", table = "Table 2", row = "GG over C (bottom base under the 3' top base)" }
+
+[[values]]
+key = "GT/.A"
+type = "dangle5"
+dangling_base = "G"
+closing_pair = "T-A"
+dH = -4.2
+dH_err = 0.8
+dS = -15.0
+dS_err = 2.7
+dG37 = 0.48
+dG37_err = 0.02
+source = { ref = "Bommarito2000", table = "Table 2", row = "GT over A (bottom base under the 3' top base)" }
+
+[[values]]
+key = "TA/.T"
+type = "dangle5"
+dangling_base = "T"
+closing_pair = "A-T"
+dH = -6.9
+dH_err = 1.8
+dS = -20.0
+dS_err = 5.6
+dG37 = -0.71
+dG37_err = 0.08
+source = { ref = "Bommarito2000", table = "Table 2", row = "TA over T (bottom base under the 3' top base)" }
+
+[[values]]
+key = "TC/.G"
+type = "dangle5"
+dangling_base = "T"
+closing_pair = "C-G"
+dH = -4.0
+dH_err = 0.8
+dS = -10.9
+dS_err = 2.4
+dG37 = -0.58
+dG37_err = 0.05
+source = { ref = "Bommarito2000", table = "Table 2", row = "TC over G (bottom base under the 3' top base)" }
+
+[[values]]
+key = "TG/.C"
+type = "dangle5"
+dangling_base = "T"
+closing_pair = "G-C"
+dH = -4.9
+dH_err = 0.8
+dS = -13.8
+dS_err = 2.4
+dG37 = -0.61
+dG37_err = 0.05
+source = { ref = "Bommarito2000", table = "Table 2", row = "TG over C (bottom base under the 3' top base)" }
+
+[[values]]
+key = "TT/.A"
+type = "dangle5"
+dangling_base = "T"
+closing_pair = "T-A"
+dH = -0.2
+dH_err = 2.7
+dS = -0.5
+dS_err = 8.5
+dG37 = -0.10
+dG37_err = 0.17
+source = { ref = "Bommarito2000", table = "Table 2", row = "TT over A (bottom base under the 3' top base)" }
+
+[[values]]
+key = ".A/AT"
+type = "dangle3"
+key_top3 = "TA/A."
+dangling_base = "A"
+closing_pair = "A-T"
+dH = -0.7
+dH_err = 2.6
+dS = -0.8
+dS_err = 8.3
+dG37 = -0.48
+dG37_err = 0.17
+source = { ref = "Bommarito2000", table = "Table 2", row = "A over AT (top base above the 5' bottom base)" }
+
+[[values]]
+key = ".C/AG"
+type = "dangle3"
+key_top3 = "GA/C."
+dangling_base = "A"
+closing_pair = "C-G"
+dH = -2.1
+dH_err = 0.5
+dS = -3.9
+dS_err = 1.4
+dG37 = -0.92
+dG37_err = 0.05
+source = { ref = "Bommarito2000", table = "Table 2", row = "C over AG (top base above the 5' bottom base)" }
+
+[[values]]
+key = ".G/AC"
+type = "dangle3"
+key_top3 = "CA/G."
+dangling_base = "A"
+closing_pair = "G-C"
+dH = -5.9
+dH_err = 0.4
+dS = -16.5
+dS_err = 1.0
+dG37 = -0.82
+dG37_err = 0.05
+source = { ref = "Bommarito2000", table = "Table 2", row = "G over AC (top base above the 5' bottom base)" }
+
+[[values]]
+key = ".T/AA"
+type = "dangle3"
+key_top3 = "AA/T."
+dangling_base = "A"
+closing_pair = "T-A"
+dH = -0.5
+dH_err = 0.7
+dS = -1.1
+dS_err = 2.0
+dG37 = -0.12
+dG37_err = 0.04
+source = { ref = "Bommarito2000", table = "Table 2", row = "T over AA (top base above the 5' bottom base)" }
+
+[[values]]
+key = ".A/CT"
+type = "dangle3"
+key_top3 = "TC/A."
+dangling_base = "C"
+closing_pair = "A-T"
+dH = 4.4
+dH_err = 2.2
+dS = 14.9
+dS_err = 7.3
+dG37 = -0.19
+dG37_err = 0.12
+source = { ref = "Bommarito2000", table = "Table 2", row = "A over CT (top base above the 5' bottom base)" }
+
+[[values]]
+key = ".C/CG"
+type = "dangle3"
+key_top3 = "GC/C."
+dangling_base = "C"
+closing_pair = "C-G"
+dH = -0.2
+dH_err = 1.0
+dS = -0.1
+dS_err = 3.0
+dG37 = -0.23
+dG37_err = 0.05
+source = { ref = "Bommarito2000", table = "Table 2", row = "C over CG (top base above the 5' bottom base)" }
+
+[[values]]
+key = ".G/CC"
+type = "dangle3"
+key_top3 = "CC/G."
+dangling_base = "C"
+closing_pair = "G-C"
+dH = -2.6
+dH_err = 0.5
+dS = -7.4
+dS_err = 1.4
+dG37 = -0.31
+dG37_err = 0.04
+source = { ref = "Bommarito2000", table = "Table 2", row = "G over CC (top base above the 5' bottom base)" }
+
+[[values]]
+key = ".T/CA"
+type = "dangle3"
+key_top3 = "AC/T."
+dangling_base = "C"
+closing_pair = "T-A"
+dH = 4.7
+dH_err = 2.5
+dS = 14.2
+dS_err = 7.7
+dG37 = 0.28
+dG37_err = 0.16
+source = { ref = "Bommarito2000", table = "Table 2", row = "T over CA (top base above the 5' bottom base)" }
+
+[[values]]
+key = ".A/GT"
+type = "dangle3"
+key_top3 = "TG/A."
+dangling_base = "G"
+closing_pair = "A-T"
+dH = -1.6
+dH_err = 2.5
+dS = -3.6
+dS_err = 8.3
+dG37 = -0.50
+dG37_err = 0.12
+source = { ref = "Bommarito2000", table = "Table 2", row = "A over GT (top base above the 5' bottom base)" }
+
+[[values]]
+key = ".C/GG"
+type = "dangle3"
+key_top3 = "GG/C."
+dangling_base = "G"
+closing_pair = "C-G"
+dH = -3.9
+dH_err = 0.5
+dS = -11.2
+dS_err = 1.6
+dG37 = -0.44
+dG37_err = 0.05
+source = { ref = "Bommarito2000", table = "Table 2", row = "C over GG (top base above the 5' bottom base)" }
+
+[[values]]
+key = ".G/GC"
+type = "dangle3"
+key_top3 = "CG/G."
+dangling_base = "G"
+closing_pair = "G-C"
+dH = -3.2
+dH_err = 0.5
+dS = -10.4
+dS_err = 1.3
+dG37 = -0.01
+dG37_err = 0.04
+source = { ref = "Bommarito2000", table = "Table 2", row = "G over GC (top base above the 5' bottom base)" }
+
+[[values]]
+key = ".T/GA"
+type = "dangle3"
+key_top3 = "AG/T."
+dangling_base = "G"
+closing_pair = "T-A"
+dH = -4.1
+dH_err = 1.4
+dS = -13.1
+dS_err = 4.4
+dG37 = -0.01
+dG37_err = 0.05
+source = { ref = "Bommarito2000", table = "Table 2", row = "T over GA (top base above the 5' bottom base)" }
+
+[[values]]
+key = ".A/TT"
+type = "dangle3"
+key_top3 = "TT/A."
+dangling_base = "T"
+closing_pair = "A-T"
+dH = 2.9
+dH_err = 2.3
+dS = 10.4
+dS_err = 7.5
+dG37 = -0.29
+dG37_err = 0.12
+source = { ref = "Bommarito2000", table = "Table 2", row = "A over TT (top base above the 5' bottom base)" }
+
+[[values]]
+key = ".C/TG"
+type = "dangle3"
+key_top3 = "GT/C."
+dangling_base = "T"
+closing_pair = "C-G"
+dH = -4.4
+dH_err = 0.8
+dS = -13.1
+dS_err = 2.3
+dG37 = -0.35
+dG37_err = 0.05
+source = { ref = "Bommarito2000", table = "Table 2", row = "C over TG (top base above the 5' bottom base)" }
+
+[[values]]
+key = ".G/TC"
+type = "dangle3"
+key_top3 = "CT/G."
+dangling_base = "T"
+closing_pair = "G-C"
+dH = -5.2
+dH_err = 0.6
+dS = -15.0
+dS_err = 1.6
+dG37 = -0.52
+dG37_err = 0.05
+source = { ref = "Bommarito2000", table = "Table 2", row = "G over TC (top base above the 5' bottom base)" }
+
+[[values]]
+key = ".T/TA"
+type = "dangle3"
+key_top3 = "AT/T."
+dangling_base = "T"
+closing_pair = "T-A"
+dH = -3.8
+dH_err = 1.2
+dS = -12.6
+dS_err = 3.9
+dG37 = 0.13
+dG37_err = 0.04
+source = { ref = "Bommarito2000", table = "Table 2", row = "T over TA (top base above the 5' bottom base)" }
+
+[[checks]]
+id = "bommarito2000_eq4_AG"
+description = "5' dangling A on G-C, Equation 4: dG(AG/.C) = 1/2 [dG((AGTAGCTAC)2) - dG((GTAGCTAC)2)], with Table 1 dG37 -8.16 and core -7.01 (both measured)"
+source = { ref = "Bommarito2000", location = "Table 1 rows AGTAGCTAC and core GTAGCTAC; Equation 4" }
+quantity = "dG37"
+terms = [ { key = "AG/.C", count = 1 } ]
+expected = -0.575
+tolerance = 0.006
+computed = -0.58
+status = "pass"
+note = "Table value -0.58 vs half-difference of the measured duplexes -0.575 (rounding to 2 decimals)."
+
+[[checks]]
+id = "bommarito2000_eq4_AG_dH"
+description = "same, enthalpy: 1/2 [(-59.0) - (-51.6)]"
+source = { ref = "Bommarito2000", location = "Table 1 rows AGTAGCTAC and GTAGCTAC" }
+quantity = "dH"
+terms = [ { key = "AG/.C", count = 1 } ]
+expected = -3.7
+tolerance = 0.06
+computed = -3.7
+status = "pass"
+note = "Table value -3.7 vs half-difference of the measured duplexes -3.7 (rounding to 2 decimals)."
+
+[[checks]]
+id = "bommarito2000_AC"
+description = "5' dangling A on C-G: 1/2 [dG((ACGATATCG)2) - dG((CGATATCG)2)] = 1/2 [-8.80 - (-6.89)]"
+source = { ref = "Bommarito2000", location = "Table 1 rows ACGATATCG and core CGATATCG" }
+quantity = "dG37"
+terms = [ { key = "AC/.G", count = 1 } ]
+expected = -0.955
+tolerance = 0.006
+computed = -0.96
+status = "pass"
+note = "Table value -0.96 vs half-difference of the measured duplexes -0.955 (rounding to 2 decimals)."
+
+[[checks]]
+id = "bommarito2000_AT"
+description = "5' dangling A on T-A: 1/2 [dG((ATGAGCTCA)2) - dG((TGAGCTCA)2)] = 1/2 [-8.72 - (-7.73)]"
+source = { ref = "Bommarito2000", location = "Table 1 rows ATGAGCTCA and core TGAGCTCA" }
+quantity = "dG37"
+terms = [ { key = "AT/.A", count = 1 } ]
+expected = -0.495
+tolerance = 0.006
+computed = -0.5
+status = "pass"
+note = "Table value -0.5 vs half-difference of the measured duplexes -0.495 (rounding to 2 decimals)."

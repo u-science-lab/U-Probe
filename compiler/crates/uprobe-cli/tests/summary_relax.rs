@@ -82,7 +82,16 @@ fn a_missing_index_points_at_the_measurement_or_the_attribute() {
 
     let ran = run_in(
         &dir,
-        &["run", "protocol.upl", "-g", "genomes.yaml", "-o", "out"],
+        &[
+            "run",
+            "protocol.upl",
+            "-g",
+            "genomes.yaml",
+            "-o",
+            "out",
+            "--backend",
+            "external",
+        ],
     );
     assert_eq!(ran.code, 1, "{}", ran.stderr);
     let error = block(&ran.stderr, "E0751");
@@ -106,6 +115,8 @@ fn a_missing_index_points_at_the_measurement_or_the_attribute() {
             "genomes.yaml",
             "-o",
             "out-yaml",
+            "--backend",
+            "external",
         ],
     );
     assert_eq!(ran.code, 1, "{}", ran.stderr);

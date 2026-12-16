@@ -1,0 +1,8 @@
+[package]
+name = "upl-fold"
+description = "In-process RNA folding of the U-Probe compiler: minimum free energies equal to those of RNAfold (ViennaRNA 2.8.0 defaults: Turner 2004 parameters, dangles 2) at any temperature"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]

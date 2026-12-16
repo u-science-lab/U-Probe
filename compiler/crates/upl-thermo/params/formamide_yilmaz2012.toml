@@ -1,0 +1,354 @@
+schema = "upl-thermo-params/1"
+id = "formamide_yilmaz2012"
+kind = "formamide"
+duplex = "dna/dna"
+conditions = "Nimblegen 4-plex microarray, DNA probes (18-26 nt) / Cy3-labelled fragmented DNA target (PCR amplicon of the E. coli 16S rRNA gene); hybridization buffer 1 M Na+, 20 mM Tris pH 7.2, 0.02% SDS, 0-45% (v/v) formamide; ~20 h at 42 C"
+reference_temperature_C = 42.0
+description = """
+Linear free energy model (LFEM) of formamide denaturation of probe/target hybrids on microarrays (Yilmaz et al. 2012, \
+Equation 1): [PT]/[T]o = exp[-(dG0 + m[FA])/RT]{P}o / (1 + exp[-(dG0 + m[FA])/RT]{P}o). The formamide term is \
+linear and additive: dG(FA) = dG0 + m*[FA], with [FA] in % (v/v) formamide and m in kcal/mol per %, positive m making \
+dG less negative ('0.173 kcal/mol decrease in the magnitude of free energy at every percentage of formamide'). \
+dG0 is the free energy 'for no formamide condition' at the hybridization temperature T = 315.15 K (42 C), NOT 37 C. \
+m was fitted jointly with {P}o and the dG0 rules, so each m belongs to one model: m = 0.522 (model M1) goes with \
+in-solution dG0 from UNAFold (SantaLucia 1998 parameters), m = 0.528 with in-solution dG0 including dangling ends (M2), \
+and m = 0.173 (model M3) goes with the paper's microarray-specific nearest-neighbour free energies (Table S1A, about \
+1 kcal/mol smaller in magnitude than in solution; initiation +1.96) and {P}o = 10^-2.0 M. All mismatch models (M4-M9) \
+reuse m = 0.173 and {P}o from M3 unchanged (Table 2); there is no separate m for mismatched duplexes. Mismatches enter \
+through dG0 via Equation 2: ddG0 = dG0_MMLoop - dG0_NN- (loop gain minus the lost nearest neighbours). \
+DNA/DNA only (the target is DNA); the paper gives nothing for RNA/DNA. Dangling ends were tested (M2) and excluded. \
+The authors state the parameters are optimized for 4-Plex Nimblegen arrays at 42 C and should be applied directly \
+only under those conditions (Discussion)."""
+notation = """
+Coefficients: key = parameter name, value in `value` with `units`; `model` names the model of the paper's Table 2 the \
+value belongs to. Nearest-neighbour keys (Table S1A) follow the README convention top 5'->3' / bottom 3'->5' \
+(the table prints only the top dimer, e.g. 'AA' = AA/TT; printed_key keeps it). Free energies at 42 C are in field \
+dG42 (kcal/mol). Tandem-mismatch rules (Table S1D) are keyed 'tandem:<closing pair class>:<mismatch class>' as printed."""
+
+[transcription]
+date = "2026-12-16"
+status = "partial"
+accessed = [
+  { ref = "Yilmaz2012", url = "https://doi.org/10.1371/journal.pone.0043862 (JATS XML PMC3428302.xml, local copy)", form = "JATS XML; Tables 1-3 as text; Equations 1-3 as images (e001-e003 downloaded from journals.plos.org and read visually)" },
+  { ref = "Yilmaz2012", url = "https://journals.plos.org/plosone/article/file?type=supplementary&id=10.1371/journal.pone.0043862.s005", form = "Table S1 XLSX (sheets S1A-S1D), cells parsed with a script" },
+]
+first_pass = "Model constants (m, log{P}o, alpha, beta, R, T, dG_ini, exp(-dG_ini/RT){P}o) from the Methods ('Linear Free Energy Model'), Results ('Perfect Matches', 'Central Single Matches', 'Bulged Mismatches') and Table 2 (text cells in the XML). Equation 1 and 2 read from the equation images. Table S1A (10 microarray and in-solution NN dG42 + initiation) and Table S1D (8 tandem-mismatch rules) from the XLSX; values are the cell values stored in the XLSX (full double precision, as the file holds them)."
+second_pass = "Independent re-read: a separate diff script re-parsed Table 2 rows from the raw XML text with regexes and the XLSX sheet XML afresh, loaded this file with tomllib and compared every m, log{P}o, alpha, beta value and model assignment, all 10 S1A rows (both columns) + initiation, and all 8 S1D rows; also searched the body text for 0.00199, 315.15, 1.96, 4.37, 0.0025 nM, 0.010 M, 0.238. Result: 80 field comparisons, 0 differences (m = 0.173 and log{P}o = -2.0 confirmed in every row M3-M9); all 9 text strings found. Both checks recomputed as stored (4.3926e-4 vs printed 4.37e-4; 0.00251 nM vs printed 0.0025 nM)."
+notes = [
+  "The design-document term dG(FA) = dG(0) + m*[FA %] with m = 0.173 kcal/mol per % (v/v) IS in the paper (Results, 'Perfect Matches', last paragraph; Table 2 rows M3-M9; Equation 1). Caveats the design document should carry: (1) 0.173 is valid only together with the paper's microarray-specific NN free energies (Table S1A) and {P}o = 10^-2.0 M; with standard solution free energies (UNAFold/SantaLucia) the paper's fitted m is 0.522 (M1). (2) dG0 is at 42 C (T = 315.15 K in Eq. 1), not 37 C. (3) DNA probe / DNA target on a Nimblegen microarray in 1 M Na+; not RNA/DNA and not in solution. (4) m is the same for perfect-match and mismatched duplexes (no separate mismatch m). (5) No uncertainty is given for m.",
+  "Units: [FA] is percent formamide, volume by volume (Results: 'eight concentrations: 0, 5, 10, 15, 20, 25, 32.5, and 45% on a volume by volume basis (v/v)'); m column header in Table 2: 'm (kcal/mol/%)'.",
+  "Table S1B (104 single-mismatch loop dG42, M5) and Table S1C (64 bulge loop dG42, M6/M7) are in the same XLSX but were not transcribed here (out of scope of this formamide-term file); Table S2 (extended rules, PDF) and Text S1/S2 not transcribed.",
+  "In Table 2 the bold/italic marking of the concluding models and fitted parameters (footnotes a, c) is typographic and not recoverable from the XML text; the text names M3, M5, M7 and M9 as the preferred models.",
+  "The S1A 'in solution' column is footnoted 'According to SantaLucia 1998'; it is recorded as printed in the supplement (dG at 42 C), not taken from any program file.",
+  "Effective probe concentration {P}o: Table 2 gives log{P}o; text gives M1 '{P}o equivalent to 0.0025 nM' and M3 'ca. 0.010 M', so {P}o is in mol/L and log is base 10 (10^-11.6 M = 0.0025 nM; 10^-2.0 M = 0.010 M).",
+]
+
+[[references]]
+id = "Yilmaz2012"
+citation = "Yilmaz LS, Loy A, Wright ES, Wagner M, Noguera DR (2012). Modeling formamide denaturation of probe-target hybrids for improved microarray probe design in microbial diagnostics. PLoS ONE 7(8):e43862."
+doi = "10.1371/journal.pone.0043862"
+pmcid = "PMC3428302"
+
+# ---- Equation 1 and its constants ----
+
+[[values]]
+key = "m"
+type = "coefficient"
+model = "M3 (perfect match, microarray NN rules); reused unchanged by M4, M5, M6, M7, M8, M9"
+value = 0.173
+units = "kcal/mol per % (v/v) formamide"
+equation = "dG(FA) = dG0 + m*[FA];  [PT]/[T]o = exp(-(dG0 + m*[FA])/(R*T))*{P}o / (1 + exp(-(dG0 + m*[FA])/(R*T))*{P}o)"
+source = { ref = "Yilmaz2012", table = "Table 2", row = "M3 (and M4-M9), column 'm (kcal/mol/%)'", location = "Equation 1; Results, 'Perfect Matches', last paragraph ('The resulting m-value showed 0.173 kcal/mol decrease in the magnitude of free energy at every percentage of formamide')" }
+note = "The value cited by our design document. Valid with dG0 from the microarray NN rules (values below, type nn_microarray) at 42 C and log{P}o = -2.0."
+
+[[values]]
+key = "m_M1"
+type = "coefficient"
+model = "M1 (perfect match, in-solution dG0 from UNAFold, no dangling ends)"
+value = 0.522
+units = "kcal/mol per % (v/v) formamide"
+equation = "same as key m"
+source = { ref = "Yilmaz2012", table = "Table 2", row = "M1", location = "Results, 'Perfect Matches' ('The best-fitting m-value showed 0.522 kcal/mol free energy increase with every percent of formamide added')" }
+
+[[values]]
+key = "m_M2"
+type = "coefficient"
+model = "M2 (perfect match, in-solution dG0 from UNAFold with dangling ends; rejected by the authors)"
+value = 0.528
+units = "kcal/mol per % (v/v) formamide"
+equation = "same as key m"
+source = { ref = "Yilmaz2012", table = "Table 2", row = "M2" }
+
+[[values]]
+key = "log10_Po"
+type = "coefficient"
+model = "M3; reused by M4-M9"
+value = -2.0
+units = "log10 of effective probe concentration in mol/L"
+equation = "{P}o in Equation 1"
+source = { ref = "Yilmaz2012", table = "Table 2", row = "M3 (and M4-M9), column 'log{Po}'", location = "Results, 'Perfect Matches' ('high effective probe concentration of ca. 0.010 M')" }
+note = "Only the product exp(-dG_ini/RT)*{P}o is identifiable (see key exp_ini_Po)."
+
+[[values]]
+key = "log10_Po_M1"
+type = "coefficient"
+model = "M1"
+value = -11.6
+units = "log10 of effective probe concentration in mol/L"
+source = { ref = "Yilmaz2012", table = "Table 2", row = "M1", location = "Results, 'Perfect Matches' ('effective probe concentration was equivalent to 0.0025 nM')" }
+
+[[values]]
+key = "log10_Po_M2"
+type = "coefficient"
+model = "M2"
+value = -12.4
+units = "log10 of effective probe concentration in mol/L"
+source = { ref = "Yilmaz2012", table = "Table 2", row = "M2" }
+
+[[values]]
+key = "R"
+type = "constant"
+value = 0.00199
+units = "kcal/(mol K)"
+source = { ref = "Yilmaz2012", location = "Methods, 'Linear Free Energy Model (LFEM)' ('the gas constant (0.00199 kcal/molK)')" }
+
+[[values]]
+key = "T"
+type = "constant"
+value = 315.15
+units = "K"
+source = { ref = "Yilmaz2012", location = "Methods, 'Linear Free Energy Model (LFEM)' ('hybridization temperature (315.15 K)'); Methods, hybridization at 42 C" }
+
+[[values]]
+key = "dG_ini"
+type = "init"
+model = "M3-M9 (fixed, not fitted; taken as the in-solution value)"
+dG42 = 1.96
+units = "kcal/mol"
+source = { ref = "Yilmaz2012", table = "Table S1A", row = "ini (microarray column)", location = "Results, 'Perfect Matches' ('a constant initiation free energy penalty (dG_ini = 1.96 kcal/mol) was used')" }
+note = "Table S1A footnote: 'assumed to be the same for microarray as in solution hybridizations'; the S1A in-solution column prints 1.9648399999999997."
+
+[[values]]
+key = "exp_ini_Po"
+type = "coefficient"
+model = "M3"
+value = 4.37e-4
+units = "mol/L (exp(-dG_ini/RT)*{P}o)"
+equation = "exp(-dG_ini/(R*T))*{P}o = 4.37e-4"
+source = { ref = "Yilmaz2012", location = "Results, 'Perfect Matches' ('The best-fitting parameters point to a constant value of 4.37*10^-4 for the term exp(-dG_ini/RT){P}o')" }
+note = "dG_ini and {P}o are interdependent; either can be changed as long as this product is kept."
+
+# ---- Equation 2 loop mappings (linear in in-solution loop energies) ----
+
+[[values]]
+key = "alpha_M4"
+type = "coefficient"
+model = "M4 (single mismatch, dG_MMLoop = alpha*dG_SM,sln + beta)"
+value = 0.354
+equation = "ddG0 = dG0_MMLoop - dG0_NN-,ma  (Equation 2);  dG0_MMLoop = alpha*dG0_SM,sln + beta"
+source = { ref = "Yilmaz2012", table = "Table 2", row = "M4, column alpha" }
+
+[[values]]
+key = "beta_M4"
+type = "coefficient"
+model = "M4"
+value = 0.487
+units = "kcal/mol"
+source = { ref = "Yilmaz2012", table = "Table 2", row = "M4, column beta" }
+
+[[values]]
+key = "alpha_M6"
+type = "coefficient"
+model = "M6 (bulge, dG_BM,ma = alpha*dG_BM,sln + beta)"
+value = 0.132
+source = { ref = "Yilmaz2012", table = "Table 2", row = "M6, column alpha" }
+
+[[values]]
+key = "beta_M6"
+type = "coefficient"
+model = "M6"
+value = 0.296
+units = "kcal/mol"
+source = { ref = "Yilmaz2012", table = "Table 2", row = "M6, column beta" }
+
+[[values]]
+key = "alpha_M7"
+type = "coefficient"
+model = "M7 (bulge, dG_BM,ma = alpha*dG_BM,sln; preferred bulge model)"
+value = 0.238
+source = { ref = "Yilmaz2012", table = "Table 2", row = "M7, column alpha", location = "Results, 'Bulged Mismatches' ('slope alpha (0.238)')" }
+
+[[values]]
+key = "alpha_M8"
+type = "coefficient"
+model = "M8 (tandem mismatch, dG_TM,ma = alpha*dG_TM,sln + beta)"
+value = 0.198
+source = { ref = "Yilmaz2012", table = "Table 2", row = "M8, column alpha" }
+
+[[values]]
+key = "beta_M8"
+type = "coefficient"
+model = "M8"
+value = 1.167
+units = "kcal/mol"
+source = { ref = "Yilmaz2012", table = "Table 2", row = "M8, column beta" }
+
+# ---- Table S1A: nearest-neighbour dG at 42 C (microarray rules of M3; in-solution column as printed) ----
+
+[[values]]
+key = "AA/TT"
+type = "nn_microarray"
+printed_key = "AA"
+dG42 = -0.14137010185815599
+dG42_solution = -0.90367000000000175
+source = { ref = "Yilmaz2012", table = "Table S1A", row = "AA" }
+
+[[values]]
+key = "AC/TG"
+type = "nn_microarray"
+printed_key = "AC"
+dG42 = -0.43980527616405501
+dG42_solution = -1.3406400000000014
+source = { ref = "Yilmaz2012", table = "Table S1A", row = "AC" }
+
+[[values]]
+key = "AG/TC"
+type = "nn_microarray"
+printed_key = "AG"
+dG42 = -0.28523603464277902
+dG42_solution = -1.1818499999999998
+source = { ref = "Yilmaz2012", table = "Table S1A", row = "AG" }
+
+[[values]]
+key = "AT/TA"
+type = "nn_microarray"
+printed_key = "AT"
+dG42 = -0.20511178093466001
+dG42_solution = -0.7709400000000004
+source = { ref = "Yilmaz2012", table = "Table S1A", row = "AT" }
+
+[[values]]
+key = "CA/GT"
+type = "nn_microarray"
+printed_key = "CA"
+dG42 = -0.32112976754769001
+dG42_solution = -1.3460950000000009
+source = { ref = "Yilmaz2012", table = "Table S1A", row = "CA" }
+
+[[values]]
+key = "CC/GG"
+type = "nn_microarray"
+printed_key = "CC"
+dG42 = -0.42923182638006002
+dG42_solution = -1.7285150000000016
+source = { ref = "Yilmaz2012", table = "Table S1A", row = "CC" }
+
+[[values]]
+key = "CG/GC"
+type = "nn_microarray"
+printed_key = "CG"
+dG42 = -0.489336610299199
+dG42_solution = -2.0279199999999999
+source = { ref = "Yilmaz2012", table = "Table S1A", row = "CG" }
+
+[[values]]
+key = "GA/CT"
+type = "nn_microarray"
+printed_key = "GA"
+dG42 = -0.43070604725753098
+dG42_solution = -1.2036700000000007
+source = { ref = "Yilmaz2012", table = "Table S1A", row = "GA" }
+
+[[values]]
+key = "GC/CG"
+type = "nn_microarray"
+printed_key = "GC"
+dG42 = -0.81274221832188498
+dG42_solution = -2.1103400000000017
+source = { ref = "Yilmaz2012", table = "Table S1A", row = "GC" }
+
+[[values]]
+key = "TA/AT"
+type = "nn_microarray"
+printed_key = "TA"
+dG42 = -8.5841845287852506e-2
+dG42_solution = -0.4873050000000001
+source = { ref = "Yilmaz2012", table = "Table S1A", row = "TA" }
+
+# ---- Table S1D: tandem-mismatch rules (M9); loop dG = sum of the two halves ----
+
+[[values]]
+key = "tandem:GC or CG:GT or TG"
+type = "tandem_half_microarray"
+dG42 = 0.552804210078507
+source = { ref = "Yilmaz2012", table = "Table S1D", row = "Closing Pair 'GC or CG', Mismatch Pair 'GT or TG'" }
+
+[[values]]
+key = "tandem:AT or TA:GT or TG"
+type = "tandem_half_microarray"
+dG42 = 0.65261219503555201
+source = { ref = "Yilmaz2012", table = "Table S1D", row = "Closing Pair 'AT or TA', Mismatch Pair 'GT or TG'" }
+
+[[values]]
+key = "tandem:GC or CG:GA or AG"
+type = "tandem_half_microarray"
+dG42 = 0.37571019957130902
+source = { ref = "Yilmaz2012", table = "Table S1D", row = "Closing Pair 'GC or CG', Mismatch Pair 'GA or AG'" }
+
+[[values]]
+key = "tandem:AT or TA:GA or AG"
+type = "tandem_half_microarray"
+dG42 = 0.74023187738984897
+source = { ref = "Yilmaz2012", table = "Table S1D", row = "Closing Pair 'AT or TA', Mismatch Pair 'GA or AG'" }
+
+[[values]]
+key = "tandem:GC or CG:GG"
+type = "tandem_half_microarray"
+dG42 = 0.79793001012829601
+source = { ref = "Yilmaz2012", table = "Table S1D", row = "Closing Pair 'GC or CG', Mismatch Pair 'GG'" }
+
+[[values]]
+key = "tandem:AT or TA:GG"
+type = "tandem_half_microarray"
+dG42 = 0.598920459808572
+source = { ref = "Yilmaz2012", table = "Table S1D", row = "Closing Pair 'AT or TA', Mismatch Pair 'GG'" }
+
+[[values]]
+key = "tandem:GC or CG:Other"
+type = "tandem_half_microarray"
+dG42 = 0.83505356060628799
+source = { ref = "Yilmaz2012", table = "Table S1D", row = "Closing Pair 'GC or CG', Mismatch Pair 'Other'" }
+
+[[values]]
+key = "tandem:AT or TA:Other"
+type = "tandem_half_microarray"
+dG42 = 1.0967643030815599
+source = { ref = "Yilmaz2012", table = "Table S1D", row = "Closing Pair 'AT or TA', Mismatch Pair 'Other'" }
+note = "S1D footnote: 'Total for a given tandem mismatch loop is to be calculated as the sum of the contributions from the two mismatched pairs.'"
+
+# ---- checks ----
+
+[[checks]]
+id = "yilmaz_ini_Po_product"
+description = "The paper states exp(-dG_ini/RT){P}o = 4.37e-4 for M3; recompute from dG_ini = 1.96, R = 0.00199, T = 315.15 and {P}o = 10^-2.0 M."
+source = { ref = "Yilmaz2012", location = "Results, 'Perfect Matches'; Table 2 row M3" }
+quantity = "exp(-dG_ini/(R*T))*10^log10_Po"
+formula = "exp(-dG_ini/(R*T)) * 10^log10_Po"
+terms = [ { key = "dG_ini" }, { key = "R" }, { key = "T" }, { key = "log10_Po" } ]
+expected = 4.37e-4
+tolerance = 0.5e-4
+computed = 4.3926e-4
+status = "pass"
+note = "Not a sum of terms; computed 4.3926e-4 vs printed 4.37e-4 (0.5% apart). log10_Po is printed to one decimal (-2.0), which alone allows about +/-12%; the printed product implies log10 {P}o = -2.002."
+
+[[checks]]
+id = "yilmaz_Po_M1"
+description = "Text: M1 effective probe concentration 'equivalent to 0.0025 nM'; Table 2: log{Po} = -11.6."
+source = { ref = "Yilmaz2012", location = "Results, 'Perfect Matches'; Table 2 row M1" }
+quantity = "Po_nM"
+formula = "10^log10_Po_M1 * 1e9"
+terms = [ { key = "log10_Po_M1" } ]
+expected = 0.0025
+tolerance = 0.0001
+computed = 0.00251
+status = "pass"

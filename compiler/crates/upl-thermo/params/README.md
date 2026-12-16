@@ -1,0 +1,102 @@
+# upl-thermo parameter data
+
+Nearest-neighbour (NN) thermodynamic parameters for the `upl-thermo` crate, transcribed by
+hand from the primary papers. Nothing here was taken from the parameter files of primer3,
+ViennaRNA, NUPACK, UNAFold, MELTING or any other program.
+
+One TOML file per parameter set. Every number carries its source (paper, table, row). Each
+file also records how it was transcribed and re-checked, and a `[[checks]]` list of worked
+examples from the paper. The checks are plain data: the crate's tests should recompute each
+check whose `terms` sum a value field (`dG37`, `dH`, `dS`) and compare with `expected`
+within `tolerance`. A check with `status = "fail"` records an inconsistency in the paper
+itself and must stay failing (the test should assert the recorded status).
+
+## Files
+
+| File | Content | Duplex | Status |
+| --- | --- | --- | --- |
+| `dna_nn_santalucia1998.toml` | Watson–Crick stacks, initiation, symmetry, oligomer Na+ correction, Tm equation | DNA/DNA | complete |
+| `dna_mismatch_ct_allawi1998c.toml` | internal C·T mismatch stacks (8 dimers) and trimers (16) | DNA/DNA | complete |
+| `dna_dangle_bommarito2000.toml` | 5′ and 3′ single dangling ends (32) | DNA/DNA | complete |
+| `dna_loops_santaluciahicks2004_supp.toml` | tri/tetraloop bonuses, multiloop increments (review supplement only) | DNA/DNA | partial |
+| `rnadna_nn_banerjee2020.toml` | hybrid Watson–Crick stacks + initiation, 100 mM NaCl, with the 2021 correction | RNA/DNA | complete |
+| `rnadna_mismatch_watkins2011.toml` | rA·dA, rC·dC, rG·dG, rU·dT internal mismatch dimers | RNA/DNA | complete |
+| `salt_owczarzy.toml` | monovalent (2004, via the 2008 restatement) and Mg2+ (2008) Tm corrections | DNA/DNA | partial |
+| `formamide_yilmaz2012.toml` | linear formamide free-energy term and the model it was fitted with | DNA/DNA (microarray) | partial |
+| `MISSING.md` | sets that could not be transcribed (paper not accessible) and what is needed | | |
+
+The status of each set (complete, partial, missing) is in the file's `[transcription]`
+table and summarised in `MISSING.md`.
+
+## Format
+
+```toml
+schema = "upl-thermo-params/1"
+id = "dna_nn_santalucia1998"        # equals the file stem
+kind = "nn"                          # nn | mismatch | dangle | salt | formamide | ...
+duplex = "dna/dna"                   # dna/dna | rna/dna
+conditions = "1 M NaCl, pH 7"        # the conditions the values refer to
+reference_temperature_C = 37.0
+description = "..."
+notation = "..."                     # how keys are written (see below)
+
+[transcription]
+date = "2026-12-16"
+status = "complete"                  # complete | partial
+accessed = [ { ref = "SantaLucia1998", url = "...", form = "PMC HTML, tables as text" } ]
+first_pass = "what was transcribed, from where"
+second_pass = "independent re-read against the source; result"
+notes = [ "..." ]
+
+[[references]]
+id = "SantaLucia1998"
+citation = "SantaLucia J Jr (1998). ... PNAS 95:1460-1465."
+doi = "10.1073/pnas.95.4.1460"
+
+[[values]]
+key = "AA/TT"                        # see Notation
+type = "stack"                       # stack | init | terminal_at | symmetry | mismatch_stack | dangle3 | dangle5 | ...
+dH = -7.9                            # kcal/mol      (only fields the paper gives)
+dS = -22.2                           # cal/(mol K)
+dG37 = -1.00                         # kcal/mol at 37 C
+source = { ref = "SantaLucia1998", table = "Table 2", row = "AA/TT" }
+note = "optional"
+
+[[checks]]
+id = "..."
+description = "..."
+source = { ref = "...", location = "Figure 1" }
+quantity = "dG37"                    # dG37 | dH | dS | Tm
+terms = [ { key = "CG/GC", count = 1 }, { set = "other_file_id", key = "x", count = 1 } ]
+expected = -5.35                     # value stated in the paper
+tolerance = 0.01
+computed = -5.35                     # sum of the terms from this data (recomputed by tests)
+status = "pass"                      # pass | fail (with explanation in `note`)
+```
+
+Rules:
+
+- Values are exactly as printed (same number of decimals). Fields the paper does not give
+  are omitted, not derived. If a value is derived (e.g. ΔG37 = ΔH − 310.15·ΔS/1000 when the
+  paper gives only ΔH, ΔS), it goes in a field with the suffix `_derived` and the note says
+  how.
+- Units: ΔH and ΔG in kcal/mol, ΔS in cal/(mol·K) (= e.u.), temperatures in °C unless a
+  field name says K.
+- Published uncertainties, when given per value, are `dH_err`, `dS_err`, `dG37_err`.
+- Equations (salt, formamide) are stored as named coefficients with the equation written out
+  in `equation` and its source.
+
+## Notation
+
+Keys follow the papers' convention `XY/X'Y'`: top strand 5′→3′, a slash, then the bottom
+strand 3′→5′, aligned column by column (X pairs with X′, Y with Y′). Example `CA/GT` is
+5′-CA-3′ paired with 3′-GT-5′.
+
+- RNA/DNA files: the top strand is the RNA, the bottom strand the DNA, as in Sugimoto et
+  al. 1995 and Banerjee et al. 2020 (`rCA/dGT` is written `CA/GT`; the file's `notation`
+  field says so). U is written as U in RNA.
+- Mismatch stacks: same convention; the mismatched column is the one whose two letters do
+  not pair, e.g. `CT/GT` has a T·T mismatch in the second column.
+- Dangling ends: `.` marks a missing nucleotide, e.g. `AC/T.` is a 3′-dangling C on the
+  top strand next to an A·T pair; `CA/.T` is a 5′-dangling C on the top strand next to an
+  A·T pair. Each file's `notation` field states its convention.

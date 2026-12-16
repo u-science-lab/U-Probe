@@ -264,6 +264,9 @@ fn a_bowtie_run_and_a_native_run_are_equivalent_for_lock_diff_and_not_for_locked
     .unwrap();
     let run = |out: &str, more: &[&str]| {
         let mut args = vec!["run", "-p", "p.yaml", "-g", "genomes.yaml", "-o", out];
+        if !more.contains(&"--backend") {
+            args.extend(["--backend", "external"]);
+        }
         args.extend(more);
         run_in(&dir, &args)
     };

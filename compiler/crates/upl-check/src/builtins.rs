@@ -645,6 +645,7 @@ pub static BUILTINS: &[Sig] = &[
                 Ty::Enum(&["by_degree", "by_larger_region"]),
                 "by_degree",
             ),
+            def("search", Ty::Enum(&["blastn", "exhaustive"]), "blastn"),
             named("oligos", Ty::List(&Ty::SeqName)),
             def(
                 "allow",

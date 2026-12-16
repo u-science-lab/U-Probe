@@ -8,5 +8,6 @@ license.workspace = true
 [dependencies]
 upl-ref = { path = "../upl-ref" }
 upl-index = { path = "../upl-index" }
+upl-fold = { path = "../upl-fold" }
 sha2.workspace = true
 serde_json.workspace = true

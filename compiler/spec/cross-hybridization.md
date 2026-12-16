@@ -1,17 +1,26 @@
 # In-process `cross_hybridization` search (`upl-align::xhyb`)
 
 U-Probe 0.7.0 finds cross-hybridisation in a probe set with `blastn -task blastn-short` of
-the listed sequences against themselves (`align.md` 7). With `--backend native` or `auto`
-the compiler answers the same question in process, without BLAST, by an exhaustive and
-deterministic search with blastn-short's scores. `--backend external` (the default) calls
-blastn exactly as before.
+the listed sequences against themselves (`align.md` 7). The compiler does the same under
+every `--backend` (`native`, the default, `auto` and `external`). A step that says
+`search: exhaustive` opts into an answer in process, without BLAST: an exhaustive and
+deterministic search with blastn-short's scores.
+
+```
+cross_hybridization(oligos: [probe], search: exhaustive)   # default: search: blastn
+```
+
+It is not the default because its results differ: the 80 %/10 filter of the step was
+calibrated to the alignments blastn's seeded search reports, and the exhaustive search flags
+some twelve times as many pairs with it (section 6). A thermodynamic criterion is to replace
+the filter; until then blastn stays the reference.
 
 The search is not an imitation of BLAST: it has no word seeds, no X-drop and no e-value
 statistics. It finds every alignment of a class defined below, which contains every HSP
 BLAST can report; so every conflict blastn finds is found (tested against BLAST+ 2.17.0,
 section 6), and more: the alignments BLAST's seeds and X-drop happen to miss. The tables of
-protocols with `cross_hybridization` therefore differ from those of 0.7.0 under `native` and
-`auto` (section 7). Every other search keeps its rules (`align.md` 5, `native-index.md`).
+protocols with `cross_hybridization(search: exhaustive)` therefore differ from those of
+0.7.0 (section 7). Every other search keeps its rules (`align.md` 5, `native-index.md`).
 
 ## 1. What the HSPs decide
 
@@ -134,20 +143,29 @@ Pairs are spread over the run's threads (`--threads`) by rows; the result is sor
 and span, so it does not depend on the thread count. Cost: two passes over `|a| x |b|` cells
 per pair, a few nanoseconds per empty cell; all pairs `O(N^2 L^2)`.
 
-## 5. Back ends and lock file
+## 5. The `search` argument, back ends and lock file
 
-| `--backend` | `cross_hybridization` |
-|---|---|
-| `external` (default) | blastn, as 0.7.0 (`align.md` 7) |
-| `native` | in process; no program, no note |
-| `auto` | in process (it needs neither a program nor an index) |
+`search` is an enumeration, `blastn` (the default) or `exhaustive`; the back end does not
+change it:
 
-`W0751` is never given for `cross_hybridization`. The lock file entry is
-`{"backend": "cross_hybridization", "program": "upl-align", "version": "<crate version>
-(exhaustive blastn-short scoring)", "parameters": "exhaustive: ...", "index": null}`; a lock
-file written with blastn does not verify a native run and the other way round (`E0761`,
-`lock.md`). The time is counted in `summary.json` `external_programs` as for the other
-in-process back ends.
+| `--backend` | `search: blastn` (default) | `search: exhaustive` |
+|---|---|---|
+| `native` (default) | blastn, as 0.7.0 (`align.md` 7), with the note `W0751` | in process, no note |
+| `auto` | blastn, with `W0751` | in process |
+| `external` | blastn, no note | in process |
+
+`W0751` says the step runs on blastn although an in-process back end was asked, and why (the
+filter is calibrated to blastn; the exhaustive search finds more conflicts). Without blastn
+the error `E0750` names `search: exhaustive` as the in-process alternative and says its
+results differ. A step with `search: exhaustive` needs no program.
+
+The lock file records the search that ran: the `cross_hybridization` entry has
+`"search": "blastn"` with `program: "blastn"`, or `"search": "exhaustive"` with
+`{"program": "upl-align", "version": "<crate version> (exhaustive blastn-short scoring)",
+"parameters": "exhaustive: ...", "index": null}`. A lock file written with one search does not
+verify a run with the other (`E0761`, `lock.md`). The time is counted in `summary.json`
+`external_programs` as for the other in-process back ends. The YAML front end has no key for
+the argument: YAML protocols run on blastn.
 
 ## 6. Evidence
 
@@ -201,11 +219,13 @@ none more, table above).
 
 ## 7. Protocol tables
 
-`tests/align.rs` runs the 148 protocols of the alignment suite with each back end. With
-`--backend external` all 148 are exact, as before. With `--backend native`, 137 are exact and
-11 differ, all through `cross_hybridization`; the test requires of them that the same units
-enter the step, that at least blastn's conflicts are found and that the optimised and
-unoptimised plans agree. Of the 20 protocols with the step, 9 are unchanged (`opt_all_isoforms`,
+`tests/align.rs` runs the 148 protocols of the alignment suite with each back end; with the
+default `search: blastn` all 148 are exact under `external` and `native`, and the YAML tables
+byte-identical. `cross_hybridization_protocols_with_the_exhaustive_search` runs the 20
+protocols with the step again, each step given `search: exhaustive`: 11 differ, all through
+`cross_hybridization`; the test requires of them that the same units enter the step, that at
+least blastn's conflicts are found and that the optimised and unoptimised plans agree. 9 are
+unchanged (`opt_all_isoforms`,
 `opt_fixture`, `opt_larger_region`, `opt_no_homogeneity`, `xhyb_coverage_60`,
 `xhyb_empty_section`, `xhyb_identity_100`, `xhyb_min_len_6`, `xhyb_padlock`). The 11:
 
@@ -225,5 +245,4 @@ unoptimised plans agree. Of the 20 protocols with the step, 9 are unchanged (`op
 
 In 3 of them (`xhyb_hcr_*` but `parts`) only the report differs (conflicts,
 `allowed_interaction_count`); in `iso_with_xhyb` and `opt_short_windows` the same number of
-rows, other units. In YAML mode with the `uprobe` profile (`--backend native`) 140 tables are
-byte-identical and 8 differ, the same protocols less those three.
+rows, other units.

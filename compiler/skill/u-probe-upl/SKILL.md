@@ -30,8 +30,9 @@ uprobe-upl reference hg38 -g genomes.yaml          # the reference: sequences, g
   `E0751` (it prints the build command) when one is missing, unless `--build-missing` is given.
 - `--backend native` (on `reference build` and on `run`) answers the exhaustive transcriptome search
   (`mapped_genes(method: end_to_end)`, rule 4) and `kmer_count` inside the program, with the same
-  results: no Bowtie 1, no Jellyfish. Bowtie 2 searches (`method: local`, `mapped_sites`), `fold`
-  (RNAfold) and `cross_hybridization` (blastn) always need their program.
+  results: no Bowtie 1, no Jellyfish; `fold` too, without RNAfold (`--backend native` or `auto`).
+  Bowtie 2 searches (`method: local`, `mapped_sites`) and `cross_hybridization` (blastn) always
+  need their program.
 - A missing program (`E0750`) is installed (`conda install -c bioconda bowtie bowtie2
   kmer-jellyfish viennarna blast`) or replaced by `--backend native` where that applies, never by
   your own code.

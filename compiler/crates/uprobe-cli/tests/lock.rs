@@ -495,6 +495,9 @@ fn a_changed_back_end_is_refused() {
     .unwrap();
     let run = |out: &str, more: &[&str]| {
         let mut args = vec!["run", "-p", "p.yaml", "-g", "genomes.yaml", "-o", out];
+        if !more.contains(&"--backend") {
+            args.extend(["--backend", "external"]);
+        }
         args.extend(more);
         run_in(&dir, &args)
     };

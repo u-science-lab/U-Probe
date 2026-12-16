@@ -1,0 +1,368 @@
+schema = "upl-thermo-params/1"
+id = "dna_mismatch_ct_allawi1998c"
+kind = "mismatch"
+duplex = "dna/dna"
+conditions = "1 M NaCl, 20 mM sodium cacodylate, 0.5 mM Na2EDTA, pH 7.0 (Table 1 footnote a)"
+reference_temperature_C = 37.0
+description = """Internal single C.T mismatches in DNA/DNA. Two equivalent representations, both published:
+(1) type mismatch_stack: 8 dimer nearest-neighbour parameters (Table 4), a least-squares fit of a rank-7 (singular) matrix;
+(2) type mismatch_trimer: 16 trimer parameters (Table 3; 7 linearly independent + 9 derived), each = the two dimer stacks flanking the mismatch.
+The paper states both give the same predictions and apply only to internal C.T mismatches, not to terminal or penultimate ones.
+A duplex prediction = Watson-Crick stacks (dna_nn_santalucia1998) + the two mismatch stacks (or one trimer) + initiation (+ symmetry)."""
+notation = "key = top 5'->3' / bottom 3'->5', aligned by column. Dimers: the C.T or T.C mismatch is the second column (e.g. AC/TT = 5'-AC-3'/3'-TT-5', C.T in column 2); a dimer's 180-degree rotation is the same parameter (CC/TG = GT/CC). Trimers: the mismatch is the middle column."
+
+[transcription]
+date = "2026-12-16"
+status = "complete"
+accessed = [ { ref = "Allawi1998c", url = "https://pmc.ncbi.nlm.nih.gov/articles/PMC147606/pdf/262694.pdf", form = "PMC PDF (no extractable text layer reachable); read from the rendered pages in the browser PDF viewer at high magnification" } ]
+first_pass = "Table 3 (16 trimers, dH/dS/dG37 with resampling errors) and Table 4 (8 dimers, no errors) read from magnified renders of p. 2699; Table 2 rows used in checks from p. 2698."
+second_pass = "Re-read Tables 3 and 4 from separate magnified crops: all 72 + 24 numbers agree with the first pass. Independent consistency: every trimer in Table 3 equals the sum of its two flanking dimers in Table 4 (dH, dS and dG37; all 16 trimers within 0.01 kcal/mol and 0.1 e.u.), as the Table 4 footnote states."
+notes = [
+  "Table 4 footnote: parameters are a linear least-squares fit for a singular matrix of rank 7; linear combinations of them give the Table 3 trimers. Not applicable to terminal or penultimate C.T mismatches.",
+  "Table 3 footnote b: the nine other trimer contexts are linear combinations of the seven linearly independent trimers.",
+  "pH 5.0 measurements (protonated C+.T) are discussed in the paper (about 0.3 kcal/mol less stable on average) but no parameters are given for them; not transcribed.",
+]
+
+[[references]]
+id = "Allawi1998c"
+citation = "Allawi HT, SantaLucia J Jr (1998). Thermodynamics of internal C.T mismatches in DNA. Nucleic Acids Res 26:2694-2701."
+doi = "10.1093/nar/26.11.2694"
+
+[[values]]
+key = "AC/TT"
+type = "mismatch_stack"
+dH = 0.7
+dS = 0.2
+dG37 = 0.64
+source = { ref = "Allawi1998c", table = "Table 4", row = "AC/TT" }
+
+[[values]]
+key = "AT/TC"
+type = "mismatch_stack"
+dH = -1.2
+dS = -6.2
+dG37 = 0.73
+source = { ref = "Allawi1998c", table = "Table 4", row = "AT/TC" }
+
+[[values]]
+key = "CC/GT"
+type = "mismatch_stack"
+dH = -0.8
+dS = -4.5
+dG37 = 0.62
+source = { ref = "Allawi1998c", table = "Table 4", row = "CC/GT" }
+
+[[values]]
+key = "CT/GC"
+type = "mismatch_stack"
+dH = -1.5
+dS = -6.1
+dG37 = 0.40
+source = { ref = "Allawi1998c", table = "Table 4", row = "CT/GC" }
+
+[[values]]
+key = "GC/CT"
+type = "mismatch_stack"
+dH = 2.3
+dS = 5.4
+dG37 = 0.62
+source = { ref = "Allawi1998c", table = "Table 4", row = "GC/CT" }
+
+[[values]]
+key = "GT/CC"
+type = "mismatch_stack"
+dH = 5.2
+dS = 13.5
+dG37 = 0.98
+source = { ref = "Allawi1998c", table = "Table 4", row = "GT/CC" }
+
+[[values]]
+key = "TC/AT"
+type = "mismatch_stack"
+dH = 1.2
+dS = 0.7
+dG37 = 0.97
+source = { ref = "Allawi1998c", table = "Table 4", row = "TC/AT" }
+
+[[values]]
+key = "TT/AC"
+type = "mismatch_stack"
+dH = 1.0
+dS = 0.7
+dG37 = 0.75
+source = { ref = "Allawi1998c", table = "Table 4", row = "TT/AC" }
+
+[[values]]
+key = "ACC/TTG"
+type = "mismatch_trimer"
+dH = 5.9
+dH_err = 1.3
+dS = 13.8
+dS_err = 2.6
+dG37 = 1.62
+dG37_err = 0.10
+source = { ref = "Allawi1998c", table = "Table 3 (seven linearly independent trimers)", row = "ACC/TTG" }
+equals_dimers = ["AC/TT", "GT/CC"]
+
+[[values]]
+key = "CCC/GTG"
+type = "mismatch_trimer"
+dH = 4.4
+dH_err = 1.2
+dS = 9.0
+dS_err = 2.5
+dG37 = 1.60
+dG37_err = 0.13
+source = { ref = "Allawi1998c", table = "Table 3 (seven linearly independent trimers)", row = "CCC/GTG" }
+equals_dimers = ["CC/GT", "GT/CC"]
+
+[[values]]
+key = "GCA/CTT"
+type = "mismatch_trimer"
+dH = 3.3
+dH_err = 1.1
+dS = 6.2
+dS_err = 2.2
+dG37 = 1.37
+dG37_err = 0.12
+source = { ref = "Allawi1998c", table = "Table 3 (seven linearly independent trimers)", row = "GCA/CTT" }
+equals_dimers = ["GC/CT", "TT/AC"]
+
+[[values]]
+key = "GCC/CTG"
+type = "mismatch_trimer"
+dH = 7.5
+dH_err = 1.5
+dS = 19.0
+dS_err = 3.0
+dG37 = 1.60
+dG37_err = 0.13
+source = { ref = "Allawi1998c", table = "Table 3 (seven linearly independent trimers)", row = "GCC/CTG" }
+equals_dimers = ["GC/CT", "GT/CC"]
+
+[[values]]
+key = "GCG/CTC"
+type = "mismatch_trimer"
+dH = 0.8
+dH_err = 1.2
+dS = -0.7
+dS_err = 2.5
+dG37 = 1.02
+dG37_err = 0.11
+source = { ref = "Allawi1998c", table = "Table 3 (seven linearly independent trimers)", row = "GCG/CTC" }
+equals_dimers = ["GC/CT", "CT/GC"]
+
+[[values]]
+key = "GCT/CTA"
+type = "mismatch_trimer"
+dH = 1.1
+dH_err = 1.3
+dS = -0.8
+dS_err = 2.0
+dG37 = 1.35
+dG37_err = 0.12
+source = { ref = "Allawi1998c", table = "Table 3 (seven linearly independent trimers)", row = "GCT/CTA" }
+equals_dimers = ["GC/CT", "AT/TC"]
+
+[[values]]
+key = "TCC/ATG"
+type = "mismatch_trimer"
+dH = 6.4
+dH_err = 1.3
+dS = 14.3
+dS_err = 2.9
+dG37 = 1.95
+dG37_err = 0.14
+source = { ref = "Allawi1998c", table = "Table 3 (seven linearly independent trimers)", row = "TCC/ATG" }
+equals_dimers = ["TC/AT", "GT/CC"]
+
+[[values]]
+key = "ACA/TTT"
+type = "mismatch_trimer"
+dH = 1.7
+dH_err = 1.4
+dS = 1.0
+dS_err = 2.0
+dG37 = 1.39
+dG37_err = 0.11
+source = { ref = "Allawi1998c", table = "Table 3 (nine other trimer contexts)", row = "ACA/TTT" }
+equals_dimers = ["AC/TT", "TT/AC"]
+
+[[values]]
+key = "ACG/TTC"
+type = "mismatch_trimer"
+dH = -0.8
+dH_err = 1.7
+dS = -5.9
+dS_err = 3.0
+dG37 = 1.04
+dG37_err = 0.14
+source = { ref = "Allawi1998c", table = "Table 3 (nine other trimer contexts)", row = "ACG/TTC" }
+equals_dimers = ["AC/TT", "CT/GC"]
+
+[[values]]
+key = "ACT/TTA"
+type = "mismatch_trimer"
+dH = -0.5
+dH_err = 1.3
+dS = -6.0
+dS_err = 2.8
+dG37 = 1.37
+dG37_err = 0.15
+source = { ref = "Allawi1998c", table = "Table 3 (nine other trimer contexts)", row = "ACT/TTA" }
+equals_dimers = ["AC/TT", "AT/TC"]
+
+[[values]]
+key = "CCA/GTT"
+type = "mismatch_trimer"
+dH = 0.2
+dH_err = 1.1
+dS = -3.8
+dS_err = 2.2
+dG37 = 1.37
+dG37_err = 0.10
+source = { ref = "Allawi1998c", table = "Table 3 (nine other trimer contexts)", row = "CCA/GTT" }
+equals_dimers = ["CC/GT", "TT/AC"]
+
+[[values]]
+key = "CCG/GTC"
+type = "mismatch_trimer"
+dH = -2.3
+dH_err = 1.4
+dS = -10.7
+dS_err = 2.2
+dG37 = 1.02
+dG37_err = 0.13
+source = { ref = "Allawi1998c", table = "Table 3 (nine other trimer contexts)", row = "CCG/GTC" }
+equals_dimers = ["CC/GT", "CT/GC"]
+
+[[values]]
+key = "CCT/GTA"
+type = "mismatch_trimer"
+dH = -2.0
+dH_err = 1.5
+dS = -10.8
+dS_err = 2.3
+dG37 = 1.35
+dG37_err = 0.14
+source = { ref = "Allawi1998c", table = "Table 3 (nine other trimer contexts)", row = "CCT/GTA" }
+equals_dimers = ["CC/GT", "AT/TC"]
+
+[[values]]
+key = "TCA/ATT"
+type = "mismatch_trimer"
+dH = 2.2
+dH_err = 1.3
+dS = 1.5
+dS_err = 2.1
+dG37 = 1.72
+dG37_err = 0.13
+source = { ref = "Allawi1998c", table = "Table 3 (nine other trimer contexts)", row = "TCA/ATT" }
+equals_dimers = ["TC/AT", "TT/AC"]
+
+[[values]]
+key = "TCG/ATC"
+type = "mismatch_trimer"
+dH = -0.3
+dH_err = 1.3
+dS = -5.4
+dS_err = 3.0
+dG37 = 1.37
+dG37_err = 0.12
+source = { ref = "Allawi1998c", table = "Table 3 (nine other trimer contexts)", row = "TCG/ATC" }
+equals_dimers = ["TC/AT", "CT/GC"]
+
+[[values]]
+key = "TCT/ATA"
+type = "mismatch_trimer"
+dH = 0.0
+dH_err = 1.5
+dS = -5.5
+dS_err = 2.9
+dG37 = 1.70
+dG37_err = 0.15
+source = { ref = "Allawi1998c", table = "Table 3 (nine other trimer contexts)", row = "TCT/ATA" }
+equals_dimers = ["TC/AT", "AT/TC"]
+
+[[checks]]
+id = "allawi1998c_trimer_ACC_TTG"
+description = "Table 4 footnote: trimer ACC/TTG (Table 3) = dimer stacks AC/TT + GT/CC (Table 4)"
+source = { ref = "Allawi1998c", location = "Tables 3 and 4" }
+quantity = "dG37"
+terms = [
+  { key = "AC/TT", count = 1 },
+  { key = "GT/CC", count = 1 },
+]
+expected = 1.62
+tolerance = 0.005
+computed = 1.62
+status = "pass"
+
+[[checks]]
+id = "allawi1998c_trimer_GCG_CTC"
+description = "Table 4 footnote: trimer GCG/CTC (Table 3) = dimer stacks GC/CT + CT/GC (Table 4)"
+source = { ref = "Allawi1998c", location = "Tables 3 and 4" }
+quantity = "dG37"
+terms = [
+  { key = "GC/CT", count = 1 },
+  { key = "CT/GC", count = 1 },
+]
+expected = 1.02
+tolerance = 0.005
+computed = 1.02
+status = "pass"
+
+[[checks]]
+id = "allawi1998c_trimer_TCT_ATA"
+description = "Table 4 footnote: trimer TCT/ATA (Table 3) = dimer stacks TC/AT + AT/TC (Table 4)"
+source = { ref = "Allawi1998c", location = "Tables 3 and 4" }
+quantity = "dG37"
+terms = [
+  { key = "TC/AT", count = 1 },
+  { key = "AT/TC", count = 1 },
+]
+expected = 1.7
+tolerance = 0.005
+computed = 1.70
+status = "pass"
+
+[[checks]]
+id = "allawi1998c_table2_GGACCCTCG"
+description = "Table 2: predicted dG37 of GGACCCTCG with the underlined C (position 5) opposite T: WC stacks GG/CC, GA/CT, AC/TG(=GT/CA), CT/GA, TC/AG(=GA/CT), CG/GC + mismatch stacks CC/GT + CC/TG(=GT/CC) + two G.C initiations"
+source = { ref = "Allawi1998c", location = "Table 2, row GGACCCTCG (predicted -dG37 = 5.77 kcal/mol; experimental 6.22)" }
+quantity = "dG37"
+terms = [
+  { set = "dna_nn_santalucia1998", key = "GG/CC", count = 1 },
+  { set = "dna_nn_santalucia1998", key = "GA/CT", count = 2 },
+  { set = "dna_nn_santalucia1998", key = "GT/CA", count = 1 },
+  { set = "dna_nn_santalucia1998", key = "CT/GA", count = 1 },
+  { set = "dna_nn_santalucia1998", key = "CG/GC", count = 1 },
+  { key = "CC/GT", count = 1 },
+  { key = "GT/CC", count = 1 },
+  { set = "dna_nn_santalucia1998", key = "init_GC", count = 2 },
+]
+expected = -5.77
+tolerance = 0.005
+computed = -5.77
+status = "pass"
+note = "The paper predicts with the Watson-Crick parameters of its ref. 17 (Allawi & SantaLucia 1997), which are the unified values in dna_nn_santalucia1998."
+
+[[checks]]
+id = "allawi1998c_table2_CATGTTACTAC"
+description = "Table 2: predicted dG37 of CATGTTACTAC with the underlined T (position 6) opposite C: WC stacks CA/GT x2(CA, TG=CA/GT), AT/TA, GT/CA, AC/TG(=GT/CA) x2, CT/GA, TA/AT + mismatch stacks TT/AC + TA/CT(=TC/AT) + two G.C initiations"
+source = { ref = "Allawi1998c", location = "Table 2, row CATGTTACTAC (predicted -dG37 = 6.28 kcal/mol; experimental 6.92)" }
+quantity = "dG37"
+terms = [
+  { set = "dna_nn_santalucia1998", key = "CA/GT", count = 2 },
+  { set = "dna_nn_santalucia1998", key = "AT/TA", count = 1 },
+  { set = "dna_nn_santalucia1998", key = "GT/CA", count = 3 },
+  { set = "dna_nn_santalucia1998", key = "CT/GA", count = 1 },
+  { set = "dna_nn_santalucia1998", key = "TA/AT", count = 1 },
+  { key = "TT/AC", count = 1 },
+  { key = "TC/AT", count = 1 },
+  { set = "dna_nn_santalucia1998", key = "init_GC", count = 2 },
+]
+expected = -6.28
+tolerance = 0.005
+computed = -6.28
+status = "pass"
