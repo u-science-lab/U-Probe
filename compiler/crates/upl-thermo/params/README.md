@@ -10,18 +10,31 @@ examples from the paper. The checks are plain data: the crate's tests should rec
 check whose `terms` sum a value field (`dG37`, `dH`, `dS`) and compare with `expected`
 within `tolerance`. A check with `status = "fail"` records an inconsistency in the paper
 itself and must stay failing (the test should assert the recorded status).
+A term may also be a printed number used by the paper's example, `{ literal = -12.19, count = 1 }`
+(e.g. a measured duplex value, or a constant quoted only in the text). Checks whose
+`quantity` ends in `_vs_measured` compare an equation's prediction with a measured value;
+a `fail` there records model error, not a transcription problem. Checks with another
+quantity (`Tm_C`, `inv_Tm_correction`) carry no summable terms and are recomputed by hand.
 
 ## Files
 
 | File | Content | Duplex | Status |
 | --- | --- | --- | --- |
 | `dna_nn_santalucia1998.toml` | Watson–Crick stacks, initiation, symmetry, oligomer Na+ correction, Tm equation | DNA/DNA | complete |
+| `dna_santaluciahicks2004.toml` | 2004 review main text: WC set (initiation + terminal AT penalty), all 48 internal-mismatch ΔG37, 32 dangling ends, loop initiation by length (internal, bulge, hairpin), salt Eqs. 4–5, loop rules | DNA/DNA | complete |
+| `dna_mismatch_gt_allawi1997.toml` | internal G·T mismatch stacks (11 dimers) | DNA/DNA | complete |
+| `dna_mismatch_ga_allawi1998a.toml` | internal G·A mismatch stacks (8 dimers) and trimers (16) | DNA/DNA | complete |
+| `dna_mismatch_ac_allawi1998b.toml` | internal A·C mismatch stacks (8 dimers) and trimers (16), pH 7 with pH 5 fields | DNA/DNA | complete |
 | `dna_mismatch_ct_allawi1998c.toml` | internal C·T mismatch stacks (8 dimers) and trimers (16) | DNA/DNA | complete |
+| `dna_mismatch_homo_peyret1999.toml` | internal A·A, C·C, G·G, T·T mismatch stacks (16 dimers) | DNA/DNA | complete |
 | `dna_dangle_bommarito2000.toml` | 5′ and 3′ single dangling ends (32) | DNA/DNA | complete |
-| `dna_loops_santaluciahicks2004_supp.toml` | tri/tetraloop bonuses, multiloop increments (review supplement only) | DNA/DNA | partial |
+| `dna_bulge1_tanaka2004.toml` | sequence-dependent single-nucleotide bulges (40 contexts) | DNA/DNA | complete |
+| `dna_loops_santaluciahicks2004_supp.toml` | tri/tetraloop bonuses, multiloop increments (review supplement) | DNA/DNA | complete |
+| `rnadna_nn_sugimoto1995.toml` | hybrid Watson–Crick stacks + initiation, 1 M NaCl | RNA/DNA | complete |
 | `rnadna_nn_banerjee2020.toml` | hybrid Watson–Crick stacks + initiation, 100 mM NaCl, with the 2021 correction | RNA/DNA | complete |
+| `rnadna_nn_banerjee2020_1M.toml` | hybrid stacks + initiation for 1 M NaCl re-derived from the 1995 data (Supplementary Table S3) | RNA/DNA | complete |
 | `rnadna_mismatch_watkins2011.toml` | rA·dA, rC·dC, rG·dG, rU·dT internal mismatch dimers | RNA/DNA | complete |
-| `salt_owczarzy.toml` | monovalent (2004, via the 2008 restatement) and Mg2+ (2008) Tm corrections | DNA/DNA | partial |
+| `salt_owczarzy.toml` | monovalent (Owczarzy 2004 Eq. 22) and Mg2+ (2008) Tm corrections | DNA/DNA | complete |
 | `formamide_yilmaz2012.toml` | linear formamide free-energy term and the model it was fitted with | DNA/DNA (microarray) | partial |
 | `MISSING.md` | sets that could not be transcribed (paper not accessible) and what is needed | | |
 
@@ -71,7 +84,7 @@ terms = [ { key = "CG/GC", count = 1 }, { set = "other_file_id", key = "x", coun
 expected = -5.35                     # value stated in the paper
 tolerance = 0.01
 computed = -5.35                     # sum of the terms from this data (recomputed by tests)
-status = "pass"                      # pass | fail (with explanation in `note`)
+status = "pass"                      # pass | fail (with explanation in `note` or `description`)
 ```
 
 Rules:

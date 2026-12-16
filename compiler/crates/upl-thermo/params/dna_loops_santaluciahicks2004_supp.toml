@@ -4,20 +4,20 @@ kind = "hairpin_bonus"
 duplex = "dna/dna"
 conditions = "1 M NaCl, 37 C"
 reference_temperature_C = 37.0
-description = """SantaLucia & Hicks 2004, Supplemental Material only (the review itself was not accessible):
+description = """SantaLucia & Hicks 2004, Supplemental Material (the main-text tables and equations are in dna_santaluciahicks2004):
 Table S1: sequence-specific free energy (dG37) and enthalpy (dH) increments for DNA hairpin triloops and tetraloops;
 Table S2: preliminary DNA multi-branched loop dG37 increments by number of helices and single-stranded residues (plus +2.6 kcal/mol, footnote a).
-How the S1 increments combine with the hairpin loop initiation and terminal-mismatch terms is defined in the main text of the review, which was NOT accessed; use only together with that text."""
+How the S1 increments combine with the hairpin loop initiation and terminal-mismatch terms is defined by Eqs. 8-10 of the main text (see dna_santaluciahicks2004): hairpin of 3 = loop initiation + triloop bonus + closing AT penalty; hairpin of 4 = loop initiation + tetraloop bonus + terminal mismatch. The hairpin terminal-mismatch increments are unpublished and not available."""
 notation = "Table S1 key = the printed sequence 5'->3' including the closing base pair: first and last nucleotide form the closing pair, the middle 3 (triloop) or 4 (tetraloop) are the loop, e.g. AGAAT = closing A-T around loop GAA. Table S2 key = mbl_<helices>h_<single-stranded residues>ss."
 
 [transcription]
 date = "2026-12-16"
-status = "partial"
+status = "complete"
 accessed = [ { ref = "SantaLuciaHicks2004", url = "https://www.annualreviews.org/content/journals/10.1146/annurev.biophys.32.110601.141800 (Supplemental Material PDF, bb33_santalucia_supmat.pdf)", form = "publisher supplemental PDF with a text layer" } ]
 first_pass = "Parsed Tables S1 (16 triloops, 115 tetraloops; dG and dH) and S2 (5 x 7 multiloop increments) from pdftotext -layout output."
 second_pass = "Parsed the same tables independently from pdftotext -raw output and compared every row and value programmatically: identical. Every S1 key checked to be 5 (triloop) or 6 (tetraloop) nt."
 notes = [
-  "Partial: only the supplement is transcribed. The review's main tables (Watson-Crick in the 2004 format with a terminal AT penalty, internal and terminal mismatches, dangling ends, hairpin/bulge/internal loop initiation, salt equations) were not accessible.",
+  "The review's main tables and equations were accessed on 2026-12-16 via the Stanford library proxy and are transcribed separately in dna_santaluciahicks2004. Cross-check: the text after Eq. 9 uses a CGCAAG tetraloop bonus of -1.6, equal to the S1 value here.",
   "Table S2 footnote a: +2.6 kcal/mol is added to the tabulated values to derive the total multiloop penalty; for lengths beyond the table a Jacobson-Stockmayer extrapolation is used.",
 ]
 
