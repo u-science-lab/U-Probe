@@ -59,6 +59,11 @@ YAML. Validation on measured melting data; defaults change only if the new measu
 old ones. Later phases: target RNA accessibility (partition function), competition from the
 complementary genomic strand for DNA targets.
 
+Status 2026-12-16: phase 1 (`upl-thermo`, `thermo.md`) and phase 3a done: `experiment` block,
+`duplex_dg`, `hairpin_dg`, `bound_fraction`, `dimer_dg`, `dimer_limit`, YAML `wash:`,
+`target_type:` and the attributes of the same names (`thermo.md` 11). Next: off-target
+measures (`offtarget_dg`, `offtarget_load`, `specificity`, `offtarget_pool`).
+
 Decisions 2026-12-16: specificity at hybridisation conditions, and also at wash conditions
 when declared; thresholds calibrated on data; RNA/DNA parameter sets switchable, default by
 fit to data; provenance record per parameter, no legal review; no NUPACK, the two-strand

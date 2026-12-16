@@ -28,6 +28,16 @@ One JSON object, keys sorted, two-space indent. `uprobe-upl run --locked` reads 
 | `output` | the probe table as written: `table` (file name, `null` when no probe was designed), `sha256` (of the file's bytes, `null` without a table), `rows` (data rows, the header not counted), `profile` (`upl` or `uprobe`: which table, `summary.md`). `null` as for `source` |
 | `platform` | `os` and `arch` of the machine that ran (`macos`, `linux`; `aarch64`, `x86_64`): a note for the reader, never an error (section 3) |
 
+The thermodynamic measurements (`duplex_dg`, `hairpin_dg`, `bound_fraction`, `dimer_dg`) and
+the step `dimer_limit` (`upl.md` 18, `thermo.md` 11) share one `backends` entry with
+`backend: "thermo"`, `measures` and `steps` (the names using it), `program: "upl-thermo"`, its
+`version`, `index: null`, `parameters` (the DNA/DNA and RNA/DNA parameter sets by provenance
+id, with the salt, formamide and loop-length choices, and one line per model choice: duplex,
+hairpin, bound fraction, dimer, wash rule) and `flags_used`: per measurement or step, the
+function, the target types it was evaluated for and the union of the approximation flags
+(`thermo.md` 1) carried by any value it computed. `flags_used` depends on the sequences of the
+run: `--locked` compares the rest of the entry before the run and leaves `flags_used` out.
+
 `checksum_scope` is `full` (SHA-256 of the whole file) for files up to 256 MiB, and
 `head-tail-1MiB` above: SHA-256 over the first MiB followed by the last MiB (read with
 `size`). The same head-tail hash keys the GTF cache (`summary.md` 4a). The `reference` object

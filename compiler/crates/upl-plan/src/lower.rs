@@ -882,6 +882,9 @@ impl Lowerer<'_> {
             (None, _) if derived => "derived".into(),
             (None, "tm" | "rna_dna_dg37") => "thermo".into(),
             (None, "fold") => "fold".into(),
+            (None, "duplex_dg" | "hairpin_dg" | "bound_fraction" | "dimer_dg") => {
+                "thermo/nn".into()
+            }
             (None, "mapped_genes") => format!("transcriptome/{}", word("method")),
             (None, "mapped_sites") => "genome/local".into(),
             (None, "kmer_count") => format!("kmer/{}", word("k")),
@@ -999,7 +1002,12 @@ impl Lowerer<'_> {
     fn step(&mut self, s: &hir::Step) -> Res<Step> {
         let c = &s.call;
         let mut args = self.args(c)?;
-        if !c.is_external() && matches!(c.name, "cross_hybridization" | "isoform_coverage") {
+        if !c.is_external()
+            && matches!(
+                c.name,
+                "cross_hybridization" | "dimer_limit" | "isoform_coverage"
+            )
+        {
             // Both steps identify a unit by its oligos (0.7.0 `collapse_units`): the emitted
             // oligos that exist during selection are read whatever `oligos:` lists.
             let unit = self
@@ -1014,7 +1022,7 @@ impl Lowerer<'_> {
         }
         let scope = match (&c.external, c.name) {
             (Some(x), _) if x.per_target => Scope::PerTarget,
-            (Some(_), _) | (None, "order" | "cross_hybridization") => Scope::Pool,
+            (Some(_), _) | (None, "order" | "cross_hybridization" | "dimer_limit") => Scope::Pool,
             _ => Scope::PerTarget,
         };
         let effect = match (c.is_external(), c.name) {

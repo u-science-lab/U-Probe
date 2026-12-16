@@ -1,7 +1,9 @@
 # Thermodynamic model (`upl-thermo`)
 
-Status: library crate only (phase 1 of the thermodynamic specificity work). No UPL language
-surface yet; the `audit` command and the language bindings build on this crate.
+Status: library crate (phase 1) with its UPL surface (phase 3a, section 11): the measurements
+`duplex_dg`, `hairpin_dg`, `bound_fraction`, `dimer_dg`, the select step `dimer_limit` and the
+`experiment` block. Off-target energies (`offtarget_dg`, `offtarget_load`, `specificity`,
+`offtarget_pool`) and condition recommendation are later phases.
 
 The crate evaluates nearest-neighbour (NN) free energies of DNA/DNA and RNA/DNA duplexes at
 given conditions, finds the most stable duplex of two strands, finds the most stable DNA
@@ -261,3 +263,75 @@ Systematic differences, as far as black-box comparison shows:
 - Formamide is a linear microarray-fitted term; no formamide for hairpins.
 - Hybrid salt outside each set's reference uses the DNA salt term (flagged); the Owczarzy
   2008 Mg2+ model is DNA-derived.
+
+## 11. UPL surface
+
+Opt-in: a protocol that calls none of these functions runs exactly as before. Language rules
+and defaults are in `upl.md` 9, 10 and 18; YAML in `yaml-mapping.md`.
+
+```upl
+conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 2.6 nM, formamide: 10 %)
+conditions hyb_wash(temperature: 37 C, sodium: 30 mM, probe: 2.6 nM, formamide: 10 %)
+experiment {
+  hybridize probe at hyb
+  wash at hyb_wash
+}
+site = windows(mrna(), length: 20 nt, step: 1 nt)
+part binding = rc(site)
+oligo probe = binding + "TTCCACTAACCATACAACTATT"
+measure dg = duplex_dg(binding)               // target rna, from the source
+measure hp = hairpin_dg(probe)
+measure on = bound_fraction(binding)          // min of theta at hyb and at hyb_wash
+measure dimer = dimer_dg(probe)
+require on >= 50 % and hp >= -3 kcal/mol
+select {
+  spacing(2 nt)
+  dimer_limit(max_bound: 1 %)                 // oligos: [probe], at: hyb, wash: hyb_wash
+  take_evenly(10)
+}
+emit probe
+```
+
+| Function | Value | Engine |
+|---|---|---|
+| `duplex_dg(s, at:, target:)` | `evaluate_dg(Alignment::perfect(s))` at `at`, set `Spec::rna()` for `target: rna`, `Spec::dna()` for `dna`; dG includes the formamide term | per distinct sequence |
+| `hairpin_dg(s, at:)` | `hairpin(s)` with `Spec::dna()` at `at`, `min(dG, 0)`; formamide not applied (section 5) | per distinct sequence |
+| `bound_fraction(s, at:, target:, wash:)` | `bound_fraction(duplex_dg, hairpin_dg, T, probe)` (section 1): two-state, perfect target, probe in excess at the `probe` field, the probe's DNA hairpin as competitor. With `wash`: `min(theta(at), theta(wash))` | per distinct sequence |
+| `dimer_dg(s, with:, at:)` | `best_duplex(with or s, s)` with `Spec::dna()` at `at`, `min(dG, 0)`; 0 when no duplex | per distinct pair |
+| `dimer_limit(oligos:, at:, wash:, max_bound:, ...)` | for every pair of distinct listed sequences of the pool (each with itself included), theta = `bound_fraction(best_duplex dG, 0, T, probe)`; a conflict when theta >= `max_bound`, and with `wash` also theta at the wash >= `max_bound` | pairs in parallel (`--threads`) |
+
+Units: energies in kcal/mol, `bound_fraction` a `float` 0-1, so `require on >= 50 %` and
+`require hp >= -3 kcal/mol` check as other measurements (ranges: `upl.md` 10). The fields read
+from `conditions`: `temperature`, `sodium`, `magnesium`, `dntp`, `formamide` for all, and
+`probe` for `bound_fraction` and `dimer_limit` (`E0501` when one without a default is missing).
+
+**Target type.** `target:` chooses the parameter set of the probe/target duplex: `rna` the
+RNA/DNA hybrid set, `dna` the DNA/DNA set. Left out, it is the `target` line of `experiment`,
+else inferred from the source:
+
+| Source | Target type |
+|---|---|
+| `mrna()`, `cds()`, `utr()` | `rna` |
+| `genome()` | `dna` |
+| `literal()` | none: write `target:` or `target` in `experiment` (`E0531`) |
+
+Hairpins and dimers are probe strands, always DNA (`target:` on them is `E0532`).
+
+**Wash rule.** With a `wash` (the block's `wash at W`, or `wash:` in the call) a site counts as
+bound only when it is bound at the hybridisation and still bound after the wash: the bound
+fraction is the smaller of the two, and a dimer pair is a conflict only when it is bound above
+`max_bound` under both conditions. The `wash` of the block is not added to a call that writes
+its own `at:`, which then measures under its own conditions only. The energies (`duplex_dg`,
+`hairpin_dg`, `dimer_dg`) are values at `at`.
+
+**`dimer_limit`.** The successor of `cross_hybridization` with the same removal (`strategy`
+`by_degree` or `by_larger_region`, `allow` pairs) and the same report in `summary.json`
+(`optimizer.dimer_limit`: units before and after, conflicts, removed), plus `pairs_evaluated`,
+`seconds` and `threads`. Where `cross_hybridization` asks blastn for identity and coverage,
+`dimer_limit` asks the energy model whether the two strands stay paired. Cost: one
+`best_duplex` per pair, n(n+1)/2 for n distinct sequences (section 9: about 50-200 us a pair).
+
+**Lock file.** One `backends` entry `thermo` records the parameter sets, the model choices of
+the table above and, per measurement and step, the approximation flags its values carried
+(`lock.md` 1). `uprobe-upl audit` evaluates these measurements on given probes like any other
+(`audit.md`).

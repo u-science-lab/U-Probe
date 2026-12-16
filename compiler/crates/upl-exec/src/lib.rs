@@ -26,6 +26,7 @@ mod output;
 mod relax;
 pub mod select;
 pub mod table;
+pub mod thermo;
 pub mod uprobe;
 
 use external::Plugins;
@@ -370,6 +371,10 @@ const NATIVE_MEASURES: &[&str] = &[
     "matches",
     "start",
     "end",
+    "duplex_dg",
+    "hairpin_dg",
+    "bound_fraction",
+    "dimer_dg",
 ];
 
 const NATIVE_STEPS: &[&str] = &[
@@ -382,6 +387,7 @@ const NATIVE_STEPS: &[&str] = &[
     "pool_limit",
     "avoid_clusters",
     "cross_hybridization",
+    "dimer_limit",
 ];
 
 /// Everything in the plan this executor cannot run, one diagnostic per node, each naming the
@@ -859,6 +865,15 @@ impl Run<'_> {
                                 })?;
                                 Some(programs.cross_hybridization(plan, &self.table, s)?)
                             }
+                            "dimer_limit" => {
+                                let programs = self.programs.as_mut().ok_or_else(|| {
+                                    RunError::new(
+                                        BACKEND_FAILED,
+                                        "the thermodynamic model is not bound",
+                                    )
+                                })?;
+                                Some(programs.dimer_limit(plan, &self.table, s)?)
+                            }
                             "isoform_coverage" => {
                                 if !plan.targets.iter().any(|t| t.kind == "gene") {
                                     self.notes.push(Diagnostic::warning(
@@ -1012,6 +1027,10 @@ pub(crate) fn measure_any(
         let programs = programs
             .ok_or_else(|| RunError::new(BACKEND_FAILED, "the folding back end is not bound"))?;
         programs.fold(plan, table, m).map(|()| None)
+    } else if thermo::MEASURES.contains(&m.function.as_str()) {
+        let programs = programs
+            .ok_or_else(|| RunError::new(BACKEND_FAILED, "the thermodynamic model is not bound"))?;
+        programs.thermo_measure(plan, table, m).map(|()| None)
     } else if align::MEASURES.contains(&m.function.as_str()) {
         let ctx = align.ok_or_else(|| {
             RunError::new(BACKEND_FAILED, "the alignment back ends are not bound")

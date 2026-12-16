@@ -117,6 +117,29 @@ non-numeric value column `E0519`, both at the `file:` argument. Whether the iden
 of the annotation is known only at `run` (`E0754`), as is everything about the table of a YAML
 protocol.
 
+### experiment
+
+```upl
+conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 2.6 nM, formamide: 10 %)
+conditions hyb_wash(temperature: 37 C, sodium: 30 mM, probe: 2.6 nM, formamide: 10 %)
+experiment {
+  target rna                  // optional: inferred from the source (mrna/cds/utr rna, genome dna)
+  hybridize probe at hyb      // an oligo or part, or `probes` (every emitted oligo)
+  wash at hyb_wash            // optional; needs `hybridize`
+}
+measure on = bound_fraction(rc(site))     // = (rc(site), at: hyb, target: rna, wash: hyb_wash)
+require on >= 50 %
+select { spacing(2 nt)  dimer_limit()  take_evenly(30) }   // dimer_limit(oligos: [probe], ...)
+```
+
+At most one block, each line at most once (`E0530`). It only fills the `at:`, `target:`,
+`wash:` and `oligos:` that thermodynamic calls (`duplex_dg`, `hairpin_dg`, `bound_fraction`,
+`dimer_dg`, `dimer_limit`) leave out; written arguments win, and a call with its own `at:` gets
+no wash. Wash rule: bound only if bound at the hybridisation and still bound at the wash (the
+smaller bound fraction; a dimer pair conflicts only if over `max_bound` under both). With a
+`literal()` source write `target` (`E0531`); `target` against the source warns (`W0017`);
+`duplex_dg`/`bound_fraction` of `site` (sense) on RNA warns (`W0018`): measure `rc(site)`.
+
 ### site
 
 `site = windows(SOURCE, length: L | L .. L, step = 1 nt, parts?: [name L, name L .. L, ...])`
@@ -287,6 +310,7 @@ emit probe
 | `kmer_count` | `k`, `strand` | `35 nt`, `both` |
 | `avoid_clusters` | `density`, `upstream`, `downstream`, `overlap_target` | `0.0001`, `1_000_000 nt`, `1_000_000 nt`, `true` |
 | `cross_hybridization` | `identity`, `coverage`, `min_length`, `strategy`, `allow` | `80 %`, `0 %`, `10 nt`, `by_degree`, `[]` |
+| `dimer_limit` | `max_bound`, `strategy`, `allow` | `1 %`, `by_degree`, `[]` |
 | `take_uniform` | `normalize`, `iterations` | `minmax`, `1000` |
 | `isoform_coverage` | `min_probes` | `1` |
 | `summary` | `columns`, `stats`, `report`, `embed_raw` | every numeric measurement, `[count, mean, std, min, max]`, `none`, `false` |

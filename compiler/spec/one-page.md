@@ -18,6 +18,7 @@ Decl   = "reference" Name
        | "table" IDENT "(" IDENT ":" Type { "," IDENT ":" Type } ")" [ "shared" ]
                  "{" { Name "=" "[" Cells "]" } "}"
        | "conditions" IDENT Args | "sample" IDENT Args
+       | "experiment" "{" ["target" IDENT] ["hybridize" IDENT "at" IDENT] ["wash" "at" IDENT] "}"
        | "site" "=" "windows" Args
        | "part" IDENT "=" Expr | "oligo" IDENT "=" Expr | "modify" IDENT Args
        | "measure" IDENT "=" Call
@@ -68,6 +69,11 @@ Rules that are easy to get wrong:
   arguments and the right side of a `require` comparison; not in `windows` or measurement arguments.
 - `index` (1, 2, 3, ... along each target after selection) may be used in `part`/`oligo` only;
   nothing that depends on it can be measured for `require` or `select`.
+- `experiment { target rna  hybridize probe at hyb  wash at hyb_wash }` (each line optional,
+  any order; `probes` = every emitted oligo) gives the thermodynamic calls their `at:`,
+  `target:`, `wash:` and `oligos:` when the call leaves them out. `target` is inferred from the
+  source (mrna/cds/utr: rna, genome: dna, literal: write it). A site is bound only if bound at
+  the hybridisation and still at the wash.
 - Measurement functions are called only in `measure`; `require` and `select` use the names.
 - All `require`s apply first; `select` steps then run top to bottom.
 - Every `oligo` must be listed in `emit`. Use `part` for named pieces.
@@ -100,6 +106,9 @@ tm(s, at: CONDITIONS, method = primer3)                      -> C
   method: primer3 | multi_padlock_design | merfish_design | oligominer; all read sodium and probe
 fold(s, at: CONDITIONS)  rna_dna_dg37(s)                     -> kcal/mol   (fold reads temperature)
 self_match(s)                                                -> float
+duplex_dg(s, at:, target:)  hairpin_dg(s, at:)  dimer_dg(s, with?: OLIGO, at:)   -> kcal/mol
+bound_fraction(s, at:, target:, wash?: CONDITIONS)           -> float 0-1   target: rna | dna
+  nearest-neighbour model (thermo.md); at, target, wash: from `experiment` when left out
 mapped_genes(s, method: end_to_end | local, mismatches: 0-3 (end_to_end only), strand: sense | antisense | both,
              exempt?: copies(kmer = 30 nt, shared = 0.5), binding?: [site.a, site.b + site.c], max_gap?: L,
              expression?: SAMPLE)                            -> int (genes with a site, target included)
@@ -117,6 +126,9 @@ select steps:
                                                              strategy: by_degree | by_larger_region
                                                              search: seeded (blastn) | exhaustive (in process, more conflicts)
                                                              allow: [within_unit(a, b), across_pool(a, b)]
+  dimer_limit(oligos: [...], at:, wash?:, max_bound = 1 %, strategy = by_degree, allow = [])
+                                                             pairs whose DNA/DNA duplex is bound >= max_bound
+                                                             (at hyb and wash); removal as cross_hybridization
   take_evenly(n?, per_target?: {GENE: n})
   take_uniform(n?, per_target?:, by: {m: weight}, seed: n, normalize = minmax, iterations = 1000)
                                                              normalize: minmax | zscore | none

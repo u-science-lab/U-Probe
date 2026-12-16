@@ -164,6 +164,79 @@ fn tm_and_fold_take_the_legacy_values_when_nothing_is_declared() {
     assert!(m.exact);
 }
 
+/// The thermodynamic extension (`yaml-mapping.md`): `wash`, `target_type`, the attributes
+/// `duplex_dg`, `hairpin_dg`, `bound_fraction`, `dimer_dg` and the step `dimer_limit`.
+#[test]
+fn thermodynamic_attributes_wash_and_dimer_limit() {
+    let hyb = "hybridization: {temperature_c: 37, na_mM: 390, probe_nM: 2.6, formamide_pct: 10}";
+    let m = run(&[
+        ("hybridization", hyb),
+        ("wash", "wash: {temperature_c: 42, na_mM: 30, probe_nM: 2.6}"),
+        ("target_type", "target_type: rna"),
+        (
+            "probes",
+            "probes:\n  p:\n    template: '{b}TTCCACTAACC'\n    parts:\n      b: {expr: rc(target_region)}",
+        ),
+        (
+            "attributes",
+            "attributes:\n  dg: {target: p.b, type: duplex_dg}\n  hp: {target: p, type: hairpin_dg}\n  on: {target: target_region, type: bound_fraction}\n  di: {target: p, type: dimer_dg, with: p.b}",
+        ),
+        (
+            "post_process",
+            "post_process:\n  filters:\n    on: {condition: on >= 0.5}\n  dimer_limit: {max_bound_pct: 2, oligos: [p], strategy: remove_by_larger_region}",
+        ),
+        ("summary", "summary: {report_name: rna_report, attributes: [dg, hp, on, di]}"),
+    ]);
+    assert_has(
+        &m,
+        &[
+            "conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 2.6 nM, formamide: 10 %)",
+            "conditions hyb_wash(temperature: 42 C, sodium: 30 mM, probe: 2.6 nM)",
+            "experiment { target rna hybridize probes at hyb wash at hyb_wash }",
+            "measure dg = duplex_dg(p_b)",
+            "measure hp = hairpin_dg(p)",
+            "measure on = bound_fraction(rc(site))",
+            "measure di = dimer_dg(p, with: p_b)",
+            "require on >= 0.5",
+            "dimer_limit(max_bound: 2 %, strategy: by_larger_region, oligos: [p])",
+        ],
+    );
+    assert!(m.exact, "{}", m.render("test"));
+    assert_eq!(upl_syntax::format(upl(&m)).unwrap(), upl(&m));
+    let a = upl_check::analyze(upl(&m));
+    assert!(!a.has_errors(), "{:?}", a.diagnostics);
+
+    // Without `target_type` the block has no `target` line (inferred from the source); without
+    // `hybridization` the thermodynamic attributes have no conditions.
+    let m = run(&[
+        ("hybridization", hyb),
+        (
+            "attributes",
+            "attributes:\n  hp: {target: p, type: hairpin_dg}",
+        ),
+        ("post_process", ""),
+        (
+            "summary",
+            "summary: {report_name: rna_report, attributes: [hp]}",
+        ),
+    ]);
+    assert_has(&m, &["experiment { hybridize probes at hyb }"]);
+    let m = run(&[(
+        "attributes",
+        "attributes:\n  hp: {target: p, type: hairpin_dg}",
+    )]);
+    assert!(
+        m.output.is_none() && has(&m, "M0002"),
+        "{}",
+        m.render("test")
+    );
+    let m = run(&[
+        ("hybridization", hyb),
+        ("target_type", "target_type: protein"),
+    ]);
+    assert!(m.output.is_none() && has(&m, "M0002"));
+}
+
 #[test]
 fn hybridization_block_and_filter_units() {
     let m = run(&[

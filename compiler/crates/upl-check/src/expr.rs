@@ -176,7 +176,10 @@ impl Checker<'_> {
                         )
                     };
                     self.error(codes::MISSING_ARGUMENT, name_span, message);
-                } else if let Some(text) = self.default_text(p.req) {
+                } else if let Some(text) = self
+                    .default_text(p.req)
+                    .or_else(|| self.context_default(sig, p, args))
+                {
                     let arg = parse_arg(p.name, &text);
                     if self.in_default == 0 {
                         self.inserts.push(Insert {

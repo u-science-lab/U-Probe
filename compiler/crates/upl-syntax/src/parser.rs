@@ -142,7 +142,7 @@ impl Parser<'_> {
     fn at_decl_start(&self) -> bool {
         match self.kind() {
             TokenKind::Eof => true,
-            TokenKind::Ident => self.at_import() || self.at_relax(),
+            TokenKind::Ident => self.at_import() || self.at_relax() || self.at_experiment(),
             // `table: ...` is a keyword misused as an argument name, not a declaration.
             TokenKind::Kw(_) if self.kind_at(1) == &TokenKind::Colon => false,
             TokenKind::Kw(Kw::Protocol) => true,
@@ -158,6 +158,78 @@ impl Parser<'_> {
             && self.text(self.span()) == "relax"
             && self.kind_at(1) == &TokenKind::Ident
             && self.text(self.toks[(self.pos + 1).min(self.toks.len() - 1)].span) == "when"
+    }
+
+    /// True at `experiment {`: the contextual start of an `experiment` block.
+    fn at_experiment(&self) -> bool {
+        self.kind() == &TokenKind::Ident
+            && self.text(self.span()) == "experiment"
+            && self.kind_at(1) == &TokenKind::LBrace
+    }
+
+    /// True at the first word of a line of an `experiment` block.
+    fn at_experiment_item(&self) -> bool {
+        self.kind() == &TokenKind::Ident
+            && matches!(self.text(self.span()), "target" | "hybridize" | "wash")
+    }
+
+    /// `"experiment" "{" { ExperimentItem } "}"`.
+    fn experiment(&mut self) -> PResult<Experiment> {
+        self.bump();
+        let open = self.expect(&TokenKind::LBrace, "`{` after `experiment`")?;
+        let mut items = Vec::new();
+        let dangling = loop {
+            if self.at(&TokenKind::RBrace) {
+                let dangling = self.take_comments();
+                self.bump();
+                break dangling;
+            } else if self.at_decl_start() && !self.at_experiment_item() {
+                self.unclosed_brace(open, "`target`, `hybridize ... at ...` or `wash at ...`");
+                return Err(());
+            } else {
+                match self.experiment_item() {
+                    Ok(i) => items.push(i),
+                    Err(()) => {
+                        if !self.at_experiment_item() {
+                            self.bump();
+                        }
+                        self.skip_in_block(Self::at_experiment_item);
+                    }
+                }
+            }
+        };
+        Ok(Experiment { items, dangling })
+    }
+
+    /// `"target" IDENT | "hybridize" IDENT "at" IDENT | "wash" "at" IDENT`.
+    fn experiment_item(&mut self) -> PResult<ExperimentItem> {
+        let item = self.begin();
+        if !self.at_experiment_item() {
+            self.expected("`target`, `hybridize`, `wash` or `}`");
+            return Err(());
+        }
+        let word = self.text(self.span()).to_string();
+        self.bump();
+        let conditions = "the name of a `conditions` declaration";
+        let kind = match word.as_str() {
+            "target" => ExperimentItemKind::Target(self.ident("`rna` or `dna`")?),
+            "hybridize" => {
+                let subject = self.ident("the name of an oligo or part, or `probes`")?;
+                self.word("at", "`at` and the conditions of the hybridisation")?;
+                ExperimentItemKind::Hybridize {
+                    subject,
+                    at: self.ident(conditions)?,
+                }
+            }
+            _ => {
+                self.word("at", "`at` and the conditions of the wash")?;
+                ExperimentItemKind::Wash {
+                    at: self.ident(conditions)?,
+                }
+            }
+        };
+        let (trivia, span) = self.finish(item, true);
+        Ok(ExperimentItem { span, trivia, kind })
     }
 
     /// Consumes the contextual word `word`, or reports what was expected.
@@ -636,6 +708,16 @@ impl Parser<'_> {
     fn decl(&mut self) -> PResult<Decl> {
         let item = self.begin();
         let blank_before = item.blank_before;
+        if self.at_experiment() {
+            let kind = DeclKind::Experiment(self.experiment()?);
+            let (trivia, span) = self.finish(item, true);
+            return Ok(Decl {
+                span,
+                trivia,
+                blank_before,
+                kind,
+            });
+        }
         if self.at_relax() {
             let kind = DeclKind::Relax(self.relax()?);
             let (trivia, span) = self.finish(item, true);
@@ -1323,6 +1405,16 @@ impl Parser<'_> {
                     name = Some(self.ident("an argument name")?);
                     self.bump();
                 }
+                // `dimer_dg(s, with: other)`: `with` before `:` is an argument name; the
+                // keyword only joins a target to a table row.
+                TokenKind::Kw(Kw::With) => {
+                    let span = self.bump();
+                    name = Some(Ident {
+                        span,
+                        name: "with".to_string(),
+                    });
+                    self.bump();
+                }
                 TokenKind::Kw(kw) => {
                     let kw = *kw;
                     self.keyword_as_name(kw, "an argument name");
@@ -1718,6 +1810,7 @@ pub fn check_structure(file: &File) -> Vec<Diagnostic> {
         "emit",
         "summary",
         "relax",
+        "experiment",
     ];
     let required = ["targets", "site", "emit"];
     for keyword in single {

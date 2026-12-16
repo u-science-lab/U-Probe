@@ -63,8 +63,8 @@ names, provenance) are uninterpreted text.
 
 ```ebnf
 File       = ( "protocol" | "library" ) IDENT [ STRING ] { Decl } .   (* library: import.md *)
-Decl       = Import | Extern | Reference | Targets | Table | Conditions | Sample | Site | Part | Oligo
-           | Modify | Measure | Require | Select | Relax | Emit | Summary .
+Decl       = Import | Extern | Reference | Targets | Table | Conditions | Sample | Experiment
+           | Site | Part | Oligo | Modify | Measure | Require | Select | Relax | Emit | Summary .
 
 Import     = "import" IDENT { "," IDENT } "from" STRING .         (* import.md *)
 Extern     = "extern" IDENT "{" { ExternSig } "}" .
@@ -89,6 +89,8 @@ Row        = Name "=" "[" Cell { "," Cell } "]" [ From ] .
 Cell       = STRING | [ "-" ] ( INT | FLOAT ) | "[" Cell { "," Cell } "]" .
 Conditions = "conditions" IDENT Args [ From ] .
 Sample     = "sample" IDENT Args [ From ] .
+Experiment = "experiment" "{" { ExpItem } "}" .        (* section 18; contextual words *)
+ExpItem    = "target" IDENT | "hybridize" IDENT "at" IDENT | "wash" "at" IDENT .
 Site       = "site" "=" Call [ From ] .
 Part       = "part" IDENT "=" Expr [ From ] .
 Oligo      = "oligo" IDENT "=" Expr [ From ] .
@@ -135,8 +137,8 @@ Parsing notes (the grammar is LL(2) with these rules):
 4. `{` after `:` or inside a list is a map; `{` after `targets`, a table header or `select` is a
    block.
 5. Positional arguments come before named ones. No trailing commas.
-6. `File` may hold at most one each of `Reference`, `Targets`, `Site`, `Select`, `Relax`, `Emit`,
-   `Summary`, and must hold `Reference`, `Targets`, `Site` and `Emit`.
+6. `File` may hold at most one each of `Reference`, `Targets`, `Experiment`, `Site`, `Select`,
+   `Relax`, `Emit`, `Summary`, and must hold `Reference`, `Targets`, `Site` and `Emit`.
 7. Inside `extern NAME { ... }` a signature starts with `measure IDENT (` or `step IDENT (`;
    `step`, `heavy` and `per_target` are plain identifiers recognised by position. After a
    signature the word `reference` is the flag: no declaration can stand inside the braces. The
@@ -370,6 +372,10 @@ may be called only in a `measure` declaration. A parameter is required unless it
 | `spread(m1, m2, ...)` (`difference`, `tm_diff`) | type of `m1` | max - min of two or more measurements of one type; with two, `\|m1 - m2\|` |
 | `matches(s, pattern)` (`sequence_pattern`) | `bool` | whether the base pattern `pattern` (below) occurs in `s` |
 | `start(s)`, `end(s)` (`target_start`, `target_end`) | `length` | 1-based position of the first / last base of `site` or a site part along the target |
+| `duplex_dg(s, at:, target:)` (`duplex_dg`) | `energy` | nearest-neighbour free energy of `s` (the probe, 5'->3') paired with its perfect complement at `at`; `target`: `rna` (RNA/DNA hybrid) \| `dna`. Section 18 |
+| `hairpin_dg(s, at:)` (`hairpin_dg`) | `energy` <= 0 | most stable hairpin of `s` as DNA at `at` (salt, temperature; formamide not modelled); 0 when none is stable. No `target:` (`E0532`) |
+| `bound_fraction(s, at:, target:, wash:)` (`bound_fraction`) | `float` 0-1 | two-state fraction of perfect targets bound by probe `s` at `at` and its `probe` concentration, the probe's own hairpin competing (`thermo.md` 11); with `wash` (opt.): the smaller of the fractions at `at` and at `wash` |
+| `dimer_dg(s, with:, at:)` (`dimer_dg`) | `energy` <= 0 | most stable duplex of `s` with itself, or with the oligo or part `with` (opt.) of the same unit, DNA/DNA at `at`; 0 when none |
 
 Conditions fields read by `tm`: `primer3`: sodium, magnesium, dntp, probe, formamide;
 `multi_padlock_design`: sodium, magnesium, probe, formamide; `merfish_design`: sodium, probe;
@@ -426,13 +432,15 @@ The checker knows the range of each built-in measurement and compares constant b
 | `max_homopolymer`, `max_window_count`, `mapped_genes`, `kmer_count` | 0 and above | `E0219`, `W0015` |
 | `mapped_sites` | 0 .. 100 | `E0219`, `W0015` |
 | `fold` | 0 kcal/mol and above | `E0219`, `W0015` |
+| `hairpin_dg`, `dimer_dg` | 0 kcal/mol and below | `E0219`, `W0015` |
+| `bound_fraction` | 0 .. 1 | `E0219`, `W0015` |
 | `spread` | 0 and above; of fractions 0 .. 1 | `E0219`, `W0015` |
 | `length` | 1 nt and above | `E0219` only (`W0101`/`W0102` of the plan decide the rest from the static lengths) |
 | `tm` | -100 C .. 200 C (what is plausible) | `E0219` only |
 
 `require gc in 40 .. 60` is therefore an error: a fraction is never 40. A percentage is written
 with its unit or as a fraction, `gc in 40 % .. 60 %` or `gc in 0.40 .. 0.60` (`40 %` is the
-`float` 0.40, section 1). `rna_dna_dg37`, `self_match`, `start`, `end` and external measurements
+`float` 0.40, section 1). `rna_dna_dg37`, `duplex_dg`, `self_match`, `start`, `end` and external measurements
 have no known range.
 
 `select { ... }` runs its steps **top to bottom**, each per target unless stated; a step may
@@ -446,6 +454,7 @@ measurements are built, and the table is written in the order the last step left
 | `spacing(gap, prefer:)` (`remove_overlap`) | `gap`: `length` >= 0 nt; `prefer` (opt.): numeric measurement, lowest wins | Visits candidates by start along the target and keeps one when it starts more than `gap` after the end of the last kept one (first fit from the 5' end). Among candidates of one start: lowest `prefer`, else the shortest. Identical sequences of a target are one oligo, kept once. |
 | `pool_limit(m..., max_per_gene:, rank:)` (`off_target_pool`) | one or more `mapped_genes` measurements; `max_per_gene`: `int` >= 0; `rank` (optional): list of sort keys `[m ascending, n descending]` | Visits the units of each target from best to worst and drops a unit when one of its off-target genes is already hit by `max_per_gene` kept units. Best to worst is the order of `rank` (stable, each key in its own direction, undefined values last), or the current order without `rank`. The kept units stay in the order they had: `rank` decides who is kept, never where a row stands. |
 | `cross_hybridization(identity:, coverage:, min_length:, strategy:, search:, oligos:, allow:)` | `identity`, `coverage`: `float` 0-1; `min_length`: `length` >= 4 nt; `strategy`: `by_degree` \| `by_larger_region`; `search`: `seeded` (default; blastn-short as in U-Probe 0.7.0, so it runs blastn, under every back end) \| `exhaustive` (in process, every conflict of blastn and more, `cross-hybridization.md`); `oligos`: list of oligos or parts; `allow` : list of `within_unit(a, b)` / `across_pool(a, b)`, `a`, `b` oligos or parts | Whole set. Aligns the listed sequences against each other's reverse complements and removes units until no pair meets all three minima, except alignments lying inside an allowed pair of sequences. |
+| `dimer_limit(oligos:, at:, wash:, max_bound:, strategy:, allow:)` (no 0.7.0 name) | `oligos`: list of oligos or parts (default from `experiment`, section 18); `at`, `wash` (opt.): conditions (default from `experiment`); `max_bound`: `float` above 0, at most 1; `strategy`, `allow`: as `cross_hybridization` | Whole set. The thermodynamic successor of `cross_hybridization`: for every pair of listed sequences of the pool (a sequence with itself included) the most stable DNA/DNA duplex (`thermo.md` 4) at `at`; a pair conflicts when the bound fraction of that duplex at the `probe` concentration is at least `max_bound` (and, with `wash`, also at the wash). Removes units as `cross_hybridization`; same report, with the pairs evaluated and the time. |
 | `take_evenly(count, per_target:)` (`equal_space`) | `count` (opt.): `int` >= 1; `per_target` (opt.): map target -> `int`; at least one of the two | Keeps that many units at evenly spaced ranks along the target (first and last kept); fewer candidates: all kept, target status `partial`. A target with no number keeps all. |
 | `take_uniform(count, per_target:, by:, normalize:, iterations:, seed:)` (`homogeneity`) | `count`, `per_target` as above, both opt.; `by`: map measurement -> weight (`float` >= 0, one > 0); `normalize`: `minmax` \| `zscore` \| `none`; `iterations`: `int` >= 0; `seed`: `int` >= 0 | Keeps the units whose weighted measurements are least dispersed. |
 | `take_best(count, per_target:, by:)` (no 0.7.0 name) | `count`, `per_target` as for `take_evenly`, at least one of the two; `by`: one sort key (`by: m ascending`) or a non-empty list of them (`by: [m ascending, n descending]`), numeric measurements | Per target, keeps the `count` best units: best to worst is the order of the keys (each in its own direction, undefined values last); units equal on every key are ranked by their start along the target, then by their candidate number (extraction order), so the choice never depends on the order the table is in. The step only removes: the kept units stay in the order they had (`order` afterwards to sort them). Fewer candidates: all kept, target status `partial`. A target with no number keeps all. Identical oligos at several sites are separate units here: put `spacing` first, which keeps each once. |
@@ -532,6 +541,9 @@ parameter is required, or optional in the sense that leaving it out switches a f
 | `cross_hybridization` | `strategy` | `by_degree` | same |
 | `cross_hybridization` | `search` | `seeded` | same (0.7.0 has only blastn-short) |
 | `cross_hybridization` | `allow` | `[]` | same |
+| `dimer_limit` | `max_bound` | `1 %` | (no 0.7.0 step) |
+| `dimer_limit` | `strategy` | `by_degree` | (no 0.7.0 step) |
+| `dimer_limit` | `allow` | `[]` | (no 0.7.0 step) |
 | `take_uniform` | `normalize` | `minmax` | same |
 | `take_uniform` | `iterations` | `1000` | same |
 | `isoform_coverage` | `min_probes` | `1` | same |
@@ -547,6 +559,11 @@ Deliberately without a default, although 0.7.0 has one: `conditions` `temperatur
 which depends on `emit`); `take_uniform` `seed` (0.7.0: unseeded); `take_best` `by` (no ranking is the obvious one);
 `spacing` gap; `sample`
 `ids` and `value` (0.7.0 reads them off the file).
+
+The `at:`, `target:` and `wash:` of the thermodynamic measurements and `dimer_limit`, and the
+`oligos:` of `dimer_limit`, are not defaults of this table: they come from the protocol's own
+`experiment` block or its source (section 18), are shown by `explain` as "from experiment"
+and are written out by `fmt --explicit`.
 
 ## 13. Static checks
 
@@ -944,3 +961,46 @@ protocols have no counterpart and are unaffected.
 `import NAME, ... from "file.upl"` shares tables, conditions, `extern` blocks and sequence
 constants between protocol files; importable files start with `library NAME`. Specified in
 `import.md`.
+
+## 18. The experiment: `experiment`
+
+```upl
+conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 2.6 nM, formamide: 10 %)
+conditions hyb_wash(temperature: 37 C, sodium: 30 mM, probe: 2.6 nM, formamide: 10 %)
+experiment {
+  target rna
+  hybridize probe at hyb
+  wash at hyb_wash
+}
+measure on = bound_fraction(rc(site))          // at: hyb, target: rna, wash: hyb_wash
+measure hp = hairpin_dg(probe)                 // at: hyb
+```
+
+The block states how the probes are used: which oligo (or part, or `probes`: every emitted
+oligo) hybridises, under which `conditions`, what the target is, and the wash. Each line is
+optional and given at most once (`E0530`); `wash` needs `hybridize` (`E0530`); `target` is `rna`
+or `dna` (`E0303`). `experiment`, `hybridize` and `wash` are not reserved words. The block
+changes nothing but the arguments the thermodynamic calls leave out (`duplex_dg`, `hairpin_dg`,
+`bound_fraction`, `dimer_dg`, `dimer_limit`); an argument written in a call always wins.
+
+| Left out | Taken from |
+|---|---|
+| `at:` | `hybridize ... at C` |
+| `wash:` (`bound_fraction`, `dimer_limit`) | `wash at W`, only when the call does not write its own `at:` |
+| `oligos:` (`dimer_limit`) | the `hybridize` subject; `probes`: every emitted oligo |
+| `target:` (`duplex_dg`, `bound_fraction`) | `target` of the block, else the source |
+
+Target inference from the source: `mrna()`, `cds()`, `utr()` -> `rna`; `genome()` -> `dna`;
+`literal()` -> none, so `target:` must be written (`E0531`). A `target` that disagrees with the
+source is allowed and warned (`W0017`). `hairpin_dg` and `dimer_dg` score DNA strands only and
+take no `target:` (`E0532`). A thermodynamic call with no `at:` and no block is `E0201`; the
+conditions must declare `temperature` and `sodium` (all four functions) and `probe`
+(`bound_fraction`, `dimer_limit`), else `E0501`. `duplex_dg` or `bound_fraction` of a sense
+sequence (`site`) on an RNA target is warned (`W0018`): the probe is the reverse complement.
+
+Wash rule: a site counts as bound only when it is bound at the hybridisation and still bound at
+the wash. `bound_fraction` with `wash` is the smaller of the two fractions; `dimer_limit` with
+`wash` counts a pair as a conflict only when its bound fraction reaches `max_bound` under both
+conditions. `duplex_dg`, `hairpin_dg` and `dimer_dg` are values at `at` alone. The model, the
+parameter sets and the approximations are in `thermo.md`; each run records them in the lock
+file (`lock.md`). An `image` line (encoding-design 5.4) is a later phase and is not parsed.

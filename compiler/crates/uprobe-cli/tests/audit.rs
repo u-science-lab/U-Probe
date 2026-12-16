@@ -188,6 +188,117 @@ fn a_yaml_design_passes_its_own_audit() {
     assert_eq!(audited, designed);
 }
 
+/// The thermodynamic YAML protocol (`wash`, `target_type`, `duplex_dg` ... `dimer_limit`):
+/// its design passes its own audit with the same values, and a probe that pairs with itself
+/// is reported by `dimer_limit`.
+#[test]
+fn a_thermodynamic_design_passes_its_own_audit_and_dimers_are_found() {
+    let dir = scratch("thermo");
+    let yaml = here().join("tests/yaml_cases/thermo.yaml");
+    let yaml = yaml.to_str().unwrap();
+    let genomes = here().join("../upl-exec/tests/refs/genomes.yaml");
+    let genomes = genomes.to_str().unwrap();
+    let ran = run_in(
+        &dir,
+        &["run", yaml, "-g", genomes, "-o", "out", "--profile", "upl"],
+    );
+    assert_eq!(ran.code, 0, "{}", ran.stderr);
+    let designed = std::fs::read_to_string(dir.join("out/toy_thermo_probes.tsv")).unwrap();
+    let header = designed.lines().next().unwrap();
+    for column in ["dg", "hairpin", "bound", "dimer"] {
+        assert!(header.split('\t').any(|c| c == column), "{header}");
+    }
+    let summary = json(&dir, "out/summary.json");
+    let report = &summary["optimizer"]["dimer_limit"];
+    assert!(report["pairs_evaluated"].as_u64().unwrap() > 0, "{report}");
+    let lock = json(&dir, "out/toy_thermo.lock.json");
+    let thermo = lock["backends"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["backend"] == "thermo")
+        .unwrap();
+    assert_eq!(
+        thermo["steps"],
+        serde_json::json!(["dimer_limit"]),
+        "{thermo}"
+    );
+    assert_eq!(
+        thermo["flags_used"]["bound"]["targets"],
+        serde_json::json!(["rna"])
+    );
+    // `--locked` holds the run to the recorded model.
+    let ran = run_in(
+        &dir,
+        &[
+            "run",
+            yaml,
+            "-g",
+            genomes,
+            "-o",
+            "out",
+            "--profile",
+            "upl",
+            "--locked",
+        ],
+    );
+    assert_eq!(ran.code, 0, "{}", ran.stderr);
+
+    let ran = run_in(
+        &dir,
+        &[
+            "audit",
+            "out/toy_thermo_probes.tsv",
+            "-p",
+            yaml,
+            "-g",
+            genomes,
+            "-o",
+            "aud",
+        ],
+    );
+    assert_eq!(ran.code, 0, "{}\n{}", ran.stdout, ran.stderr);
+    let audited = std::fs::read_to_string(dir.join("aud/toy_thermo_audit_probes.tsv")).unwrap();
+    assert_eq!(audited, designed);
+
+    // A designed probe, and its binding region followed by its own reverse complement.
+    let probe = designed
+        .lines()
+        .nth(1)
+        .unwrap()
+        .split('\t')
+        .zip(header.split('\t'))
+        .find(|(_, h)| *h == "probe")
+        .unwrap()
+        .0
+        .to_string();
+    let bind = &probe[..20];
+    let rc: String = bind
+        .bytes()
+        .rev()
+        .map(|b| match b {
+            b'A' => 'T',
+            b'C' => 'G',
+            b'G' => 'C',
+            _ => 'A',
+        })
+        .collect();
+    let fasta = format!(">pal target=ToyGeneA\n{bind}{rc}\n>p1 target=ToyGeneA\n{probe}\n");
+    std::fs::write(dir.join("bad.fa"), fasta).unwrap();
+    let ran = run_in(
+        &dir,
+        &["audit", "bad.fa", "-p", yaml, "-g", genomes, "-o", "bad"],
+    );
+    assert_ne!(ran.code, 0, "{}", ran.stdout);
+    let report = json(&dir, "bad/audit.json");
+    assert!(codes(&report, "pal").contains("E0823"), "{report:#}");
+    assert!(report["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|f| f["check"] == "dimer_limit" && f["bound"] == "max_bound: 1 %"));
+}
+
 /// Each fault of `BAD` is reported against the protocol: the probe in the wrong orientation,
 /// one that pairs nowhere, one stated for another gene or for a gene not in the reference, a
 /// mismatch in the binding region, a changed flank, failing requirements with their margins,

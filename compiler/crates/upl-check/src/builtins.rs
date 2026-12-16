@@ -374,6 +374,8 @@ const END_MOD: Ty = Ty::Either(
     &Ty::Call(&["fluorophore"]),
 );
 const STRAND: Ty = Ty::Enum(&["sense", "antisense", "both"]);
+/// The strand the probes bind (`spec/thermo.md` 11.2).
+pub const TARGET_TYPE: Ty = Ty::Enum(&["rna", "dna"]);
 const S: Param = pos("s", Ty::Seq);
 const POSITIONS: Param = opt("positions", Ty::Range(&Ty::Int));
 const COUNT: Param = pos("count", Ty::Int).optional().within(1.0, INF);
@@ -591,6 +593,37 @@ pub static BUILTINS: &[Sig] = &[
         Res::Bool,
         &[S, pos("pattern", Ty::Pattern)],
     ),
+    // Section 9, thermodynamic measurements (`spec/thermo.md` 11): `at:` and `target:` may
+    // come from the `experiment` block (section 17).
+    sig(
+        "duplex_dg",
+        Kind::Measurement,
+        Res::Qty(Dim::Energy),
+        &[S, opt("at", Ty::Conditions), opt("target", TARGET_TYPE)],
+    ),
+    sig(
+        "hairpin_dg",
+        Kind::Measurement,
+        Res::Qty(Dim::Energy),
+        &[S, opt("at", Ty::Conditions)],
+    ),
+    sig(
+        "bound_fraction",
+        Kind::Measurement,
+        Res::Float,
+        &[
+            S,
+            opt("at", Ty::Conditions),
+            opt("target", TARGET_TYPE),
+            opt("wash", Ty::Conditions),
+        ],
+    ),
+    sig(
+        "dimer_dg",
+        Kind::Measurement,
+        Res::Qty(Dim::Energy),
+        &[S, opt("with", Ty::SeqName), opt("at", Ty::Conditions)],
+    ),
     sig("start", Kind::Measurement, Res::Qty(Dim::Length), &[S]),
     sig("end", Kind::Measurement, Res::Qty(Dim::Length), &[S]),
     // Section 10: select steps.
@@ -647,6 +680,27 @@ pub static BUILTINS: &[Sig] = &[
             ),
             def("search", Ty::Enum(&["seeded", "exhaustive"]), "seeded"),
             named("oligos", Ty::List(&Ty::SeqName)),
+            def(
+                "allow",
+                Ty::List(&Ty::Call(&["within_unit", "across_pool"])),
+                "[]",
+            ),
+        ],
+    ),
+    sig(
+        "dimer_limit",
+        Kind::Step,
+        Res::None,
+        &[
+            opt("oligos", Ty::List(&Ty::SeqName)),
+            opt("at", Ty::Conditions),
+            opt("wash", Ty::Conditions),
+            def("max_bound", Ty::Float, "1 %").above(0.0, 1.0),
+            def(
+                "strategy",
+                Ty::Enum(&["by_degree", "by_larger_region"]),
+                "by_degree",
+            ),
             def(
                 "allow",
                 Ty::List(&Ty::Call(&["within_unit", "across_pool"])),
@@ -751,12 +805,13 @@ pub const NEEDS_REFERENCE: &[&str] = &[
 /// The cost class of a built-in measurement or step.
 pub fn cost(name: &str) -> Cost {
     match name {
-        "fold" => Cost::Medium,
+        "fold" | "hairpin_dg" | "bound_fraction" | "dimer_dg" => Cost::Medium,
         "mapped_genes"
         | "mapped_sites"
         | "kmer_count"
         | "avoid_clusters"
-        | "cross_hybridization" => Cost::Heavy,
+        | "cross_hybridization"
+        | "dimer_limit" => Cost::Heavy,
         _ => Cost::Cheap,
     }
 }
@@ -829,6 +884,32 @@ pub const TM_READS: &[(&str, &[&str])] = &[
 
 /// Conditions fields without a default: a measurement that reads one needs it declared.
 pub const NO_DEFAULT_FIELDS: &[&str] = &["temperature", "sodium", "probe"];
+
+/// The thermodynamic measurements and steps (`spec/thermo.md` 11): the ones whose `at:`,
+/// `target:`, `wash:` (and for `dimer_limit` `oligos:`) the `experiment` block supplies.
+pub const THERMO: &[&str] = &[
+    "duplex_dg",
+    "hairpin_dg",
+    "bound_fraction",
+    "dimer_dg",
+    "dimer_limit",
+];
+
+/// Conditions fields each thermodynamic function reads: all of the model's (Na+, Mg2+,
+/// dNTP, formamide, temperature) and, for an occupancy, the probe concentration.
+pub fn thermo_reads(function: &str) -> &'static [&'static str] {
+    match function {
+        "bound_fraction" | "dimer_limit" => &[
+            "temperature",
+            "sodium",
+            "magnesium",
+            "dntp",
+            "formamide",
+            "probe",
+        ],
+        _ => &["temperature", "sodium", "magnesium", "dntp", "formamide"],
+    }
+}
 
 /// Measurement functions where a lower value is better (warning on `descending`).
 pub const LOWER_IS_BETTER: &[&str] = &["fold", "self_match", "kmer_count", "mapped_genes"];

@@ -442,7 +442,16 @@ fn args_text(call: &hir::Call, out: &mut String) {
         } else {
             a.name.to_string()
         };
-        let mark = if a.defaulted { "default" } else { "written" };
+        // `at:`, `target:`, `wash:` and `oligos:` of a thermodynamic call left out: taken from
+        // the `experiment` block or the site source.
+        let inferred = crate::builtins::THERMO.contains(&call.name)
+            && matches!(a.name, "at" | "target" | "wash" | "oligos");
+        let mark = match (a.defaulted, inferred) {
+            (false, _) => "written",
+            (true, true) if a.name == "target" => "from experiment or source",
+            (true, true) => "from experiment",
+            (true, false) => "default",
+        };
         let length = match a.value.expr() {
             Some(e) if e.ty == Type::Seq => e
                 .len

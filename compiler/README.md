@@ -160,6 +160,17 @@ and with `-o` all three plus the measured probe table. Exit 1 when there is an e
 `--strict`, a warning). A design audited against its own protocol passes with the same table.
 Details: `spec/audit.md`.
 
+## Thermodynamic measurements
+
+Opt-in nearest-neighbour energies (`upl-thermo`, in process, every parameter with its source):
+`duplex_dg`, `hairpin_dg`, `bound_fraction` (fraction of targets bound at the probe
+concentration) and `dimer_dg`, and the select step `dimer_limit`, the energy-based successor of
+`cross_hybridization`. An `experiment { target rna  hybridize probe at hyb  wash at hyb_wash }`
+block gives them their conditions; with a wash, a site counts as bound only if it is still bound
+after the wash. YAML protocols get them with `wash:`, `target_type:`, attributes of the same
+names and `post_process.dimer_limit`. The lock file records the parameter sets and every
+approximation used. Details: `spec/thermo.md` 11, `spec/upl.md` 18.
+
 ## Migrating YAML to UPL
 
 Nobody has to. For those who want the typed language:

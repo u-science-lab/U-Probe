@@ -13,6 +13,7 @@ upl-seq = { path = "../upl-seq" }
 upl-plugin = { path = "../upl-plugin" }
 upl-ref = { path = "../upl-ref" }
 upl-align = { path = "../upl-align" }
+upl-thermo = { path = "../upl-thermo" }
 sha2.workspace = true
 serde_json.workspace = true
 

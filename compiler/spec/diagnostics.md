@@ -39,6 +39,7 @@ every span carries `start`, `end` and the line and column of both ends (`from`, 
 | `W0001`-`W0099` | warnings | `upl-check` |
 | `W0100`-`W0199` | notes of the plan passes (`plan.md`) | `upl-plan` |
 | `E0520`-`E0527`, `W0012`, `W0104` | `relax` (`upl.md` 16) | `upl-check`, `upl-plan` |
+| `E0530`-`E0532`, `W0017`, `W0018` | `experiment` block and thermodynamic measurements (`upl.md` 18, `thermo.md` 11) | `upl-check` |
 | `E0518`, `E0519` | sample files (`upl.md` 13, check 35): need the directory of the protocol file | `upl-front` (constants in `upl-check`) |
 | `E0760`-`E0769`, `W0760`-`W0769` | lock verification (`lock.md`) | `uprobe-upl run --locked`, `lock` |
 | `E0770`-`E0779`, `W0770`-`W0779` | plugin result cache (`extern.md` 7) | `upl-exec`, `uprobe-upl cache` |
@@ -252,6 +253,9 @@ of zero elements.
 | `E0525` | loosening cannot be proven | cannot prove that this is looser than `require genes <= 1`: both bounds must be literals | bounds read from a table column cannot be relaxed in this version |
 | `E0526` | select step that a level cannot relax | only the select step `spacing` can be relaxed | only the gap of `spacing` changes; `prefer` stays as in `select` |
 | `E0527` | `relax` with a select step that cannot keep earlier units | `relax` cannot be combined with the select step `take_uniform` in this version (supported: `spacing`, `take_evenly`, `take_best`, `order`, `isoform_coverage`) | label: the step |
+| `E0530` | `experiment` line repeated, or `wash` without `hybridize` (`upl.md` 18). Span: the line | `wash` needs `hybridize NAME at CONDITIONS` in the same `experiment`: a site counts as bound when it is bound at the hybridisation and still at the wash | one `target`, `hybridize`, `wash` each; label: the first |
+| `E0531` | thermodynamic measurement without a target type: `duplex_dg` or `bound_fraction` with no `target:`, no `target` in `experiment` and a `literal()` source. Span: the function name | `duplex_dg` needs `target: rna` or `target: dna`: the site source `literal` does not say which strand the probes bind | `target: rna` in the call or `target rna` in `experiment` |
+| `E0532` | `target:` on `hairpin_dg` or `dimer_dg`, which score DNA strands only. Span: the argument | `hairpin_dg` takes no `target:`: a hairpin is one DNA strand folded on itself, always scored with the DNA/DNA parameters | remove the argument |
 
 ### Plugins (`E0700`-`E0719`)
 
@@ -306,6 +310,8 @@ Warnings do not fail `check` (exit code 0) and do not prevent `explain`.
 | `W0014` | table row that no target binds (check 33); not for a table that no target binds or nothing reads, nor for imported rows. Span: the row name | no target binds row `B2` of table `amp` (`with amp B2` on a target); remove the row or bind it |  |
 | `W0015` | requirement that every value of the measurement satisfies, or an `in` with one bound outside the range (check 34) | `genes >= 0` holds for every candidate: `genes` is a count, 0 or more | remove the requirement, or write the percentage with `%` |
 | `W0016` | inline reference: the protocol names its reference files (`reference NAME(fasta: "...", gtf: "...")`, `upl.md` 5). Span: the `reference` declaration. The arguments of an inline reference are checked with the codes of arguments: a positional one `E0202`, an unknown name `E0302` (with the nearest of `fasta`, `gtf`, `index_dir` as fix), a repeated one `E0102`, a value that is not a non-empty string `E0200`, no `fasta` `E0201` | reference `mm39` names its files in the protocol, which then runs only where those files are; for a protocol meant to be shared, register them (`uprobe-upl genome add mm39 --fasta ...`) and write `reference mm39` | `reference mm39` with a registry entry |
+| `W0017` | `target` of `experiment` disagrees with the source (`upl.md` 18). Span: the word | `target dna`, but the site source `mrna` gives rna: the thermodynamic measurements use the dna parameters | the inferred type, or keep it if meant |
+| `W0018` | `duplex_dg` or `bound_fraction` of a sense sequence on an RNA target. Span: the sequence | `duplex_dg` scores `site` as the probe, but it is the sense sequence of the RNA target, which no probe binds; measure the probe-side sequence, e.g. `rc(site)` | `rc(site)` or the probe part |
 
 `W0001` is not reported for a numeric measurement when `summary` or its `columns:` is left
 out: the default `columns` lists it. A `conditions` declaration that no measurement names is

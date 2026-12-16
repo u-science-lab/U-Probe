@@ -26,14 +26,32 @@ const ATTRIBUTE_KEYS: &[&str] = &[
     "bases",
     "window",
     "positions",
+    "with",
 ];
-const OPTIMIZER_STEPS: &[&str] = &["cross_hybridization", "homogeneity", "isoform_coverage"];
+const OPTIMIZER_STEPS: &[&str] = &[
+    "cross_hybridization",
+    "dimer_limit",
+    "homogeneity",
+    "isoform_coverage",
+];
+/// Options of `post_process.dimer_limit` (UPL extension).
+const DIMER_OPTIONS: &[&str] = &[
+    "max_bound_pct",
+    "strategy",
+    "oligos",
+    "allowed_interactions",
+    "enabled",
+];
+/// The thermodynamic attribute types (UPL extension, `yaml-mapping.md` 1).
+pub(crate) const THERMO_ATTRIBUTES: &[&str] =
+    &["duplex_dg", "hairpin_dg", "bound_fraction", "dimer_dg"];
 const STEP_ORDER: &[&str] = &[
     "filters",
     "avoid_otp",
     "remove_overlap",
     "off_target_pool",
     "cross_hybridization",
+    "dimer_limit",
     "equal_space",
     "homogeneity",
     "sorts",
@@ -257,6 +275,60 @@ impl Mig<'_> {
         let i = self.measures.len() - 1;
         self.columns.insert(yaml_name.to_string(), Some(i));
         i
+    }
+
+    /// Whether the protocol uses the thermodynamic extension: an attribute of
+    /// [`THERMO_ATTRIBUTES`], `post_process.dimer_limit`, `wash` or `target_type`.
+    fn uses_thermo(&self, attrs: &Node) -> bool {
+        let root = self.root;
+        attrs.entries().iter().any(|(_, _, a)| {
+            a.get("type")
+                .map(Node::key_text)
+                .is_some_and(|t| THERMO_ATTRIBUTES.contains(&t.to_lowercase().as_str()))
+        }) || root
+            .get("post_process")
+            .is_some_and(|pp| pp.get("dimer_limit").is_some())
+            || root.get("wash").is_some_and(Node::truthy)
+            || root.get("target_type").is_some()
+    }
+
+    /// `wash:` as `conditions hyb_wash(...)` and the `experiment` block: the probes are
+    /// hybridised at `hyb`, washed at the wash conditions, `target_type` stated.
+    fn experiment(&mut self, hyb: &str) -> R<()> {
+        let root = self.root;
+        let mut lines = Vec::new();
+        if let Some(t) = root.get("target_type") {
+            let word = t.key_text().to_lowercase();
+            if word != "rna" && word != "dna" {
+                return self.fatal(
+                    "M0002",
+                    "target_type",
+                    root.key_line("target_type"),
+                    "target_type must be rna or dna",
+                );
+            }
+            lines.push(format!("  target {word}"));
+        }
+        lines.push(format!("  hybridize probes at {hyb}"));
+        if let Some(w) = root.get("wash").filter(|n| n.truthy()) {
+            let fields = self.hyb_fields(Some(w), "wash")?;
+            let group = Group {
+                declared: fields,
+                is_block: true,
+                read: Vec::new(),
+                name: self.fresh("hyb_wash"),
+                key: "wash".into(),
+                first_line: root.key_line("wash"),
+            };
+            let decl = self.render_conditions(&group);
+            self.conditions.push(decl);
+            lines.push(format!("  wash at {}", group.name));
+        }
+        self.experiment_decl = Some(Decl::new(
+            "experiment",
+            format!("experiment {{\n{}\n}}", lines.join("\n")),
+        ));
+        Ok(())
     }
 
     /// The measure behind a 0.7.0 column name; built-in columns get a measure on first use.
@@ -518,8 +590,19 @@ impl Mig<'_> {
             }
             group_of.push(Some(gi));
         }
-        let block_used =
-            !groups[0].read.is_empty() || root.get("hybridization").is_some_and(|h| h.truthy());
+        let thermo = self.uses_thermo(attrs);
+        if thermo && root.get("hybridization").is_none_or(|h| !h.truthy()) {
+            return self.fatal(
+                "M0002",
+                "hybridization",
+                root.line,
+                "thermodynamic attributes, `dimer_limit`, `wash` and `target_type` need the \
+                 `hybridization` conditions",
+            );
+        }
+        let block_used = thermo
+            || !groups[0].read.is_empty()
+            || root.get("hybridization").is_some_and(|h| h.truthy());
         for (gi, g) in groups.iter_mut().enumerate() {
             if gi == 0 && !block_used {
                 continue;
@@ -540,6 +623,9 @@ impl Mig<'_> {
                 );
             }
             self.conditions.push(decl);
+        }
+        if thermo {
+            self.experiment(&groups[0].name)?;
         }
         // The gene_expression block is named on every mapped_genes.
         self.read_sample()?;
@@ -690,6 +776,42 @@ impl Mig<'_> {
                         MType::Energy
                     } else {
                         MType::Temp
+                    }
+                }
+                "duplex_dg" | "hairpin_dg" | "bound_fraction" | "dimer_dg" => {
+                    // The probe-side sequence as synthesised: a sense target is the site the
+                    // probe binds, measured as the probe `rc(...)`.
+                    if sense {
+                        args[0] = format!("rc({s})");
+                    }
+                    if let Some(w) = attr.get("with").filter(|n| !n.is_null()) {
+                        let name = w.key_text();
+                        if kind != "dimer_dg" {
+                            return self.fatal(
+                                "M0002",
+                                &format!("{path}.with"),
+                                line,
+                                "`with` applies to dimer_dg attributes only",
+                            );
+                        }
+                        match self.seq_ref(&name)? {
+                            Some((text, false, _)) if crate::migrate::is_ident(&text) => {
+                                args.push(format!("with: {text}"))
+                            }
+                            _ => {
+                                return self.fatal(
+                                    "M0002",
+                                    &format!("{path}.with"),
+                                    line,
+                                    format!("`{name}` is not a probe or a declared probe part"),
+                                )
+                            }
+                        }
+                    }
+                    if kind == "bound_fraction" {
+                        MType::Float
+                    } else {
+                        MType::Energy
                     }
                 }
                 "rna_dna_dg37" => {
@@ -1455,6 +1577,106 @@ impl Mig<'_> {
         (count, per)
     }
 
+    /// `strategy`, `oligos` and `allowed_interactions` of `cross_hybridization` and
+    /// `dimer_limit`, as UPL arguments.
+    fn pair_step_args(&mut self, ch: &Node, path: &str, line: usize, step: &str) -> R<Vec<String>> {
+        let mut args = Vec::new();
+        match ch.get("strategy").map(Node::key_text).as_deref() {
+            None => {}
+            Some("remove_by_degree") => args.push("strategy: by_degree".into()),
+            Some("remove_by_larger_region") => args.push("strategy: by_larger_region".into()),
+            Some(_) => {
+                return self.fatal(
+                    "M0002",
+                    &format!("{path}.strategy"),
+                    line,
+                    "strategy must be remove_by_degree or remove_by_larger_region",
+                )
+            }
+        }
+        let listed: Vec<String> = match ch.get("oligos").and_then(Node::as_seq) {
+            Some(items) => items.iter().map(Node::key_text).collect(),
+            None => self
+                .nodes
+                .iter()
+                .filter(|n| n.top)
+                .map(|n| n.path.clone())
+                .collect(),
+        };
+        let mut oligos = Vec::new();
+        for o in &listed {
+            match self.seq_ref(o)? {
+                Some((text, false, false)) => oligos.push(text),
+                Some((_, true, _)) => {
+                    self.warn("M0014", &format!("{path}.oligos"), line, format!("`{o}` depends on `probe_index`; UPL cannot read it during selection and it is left out of `oligos`"));
+                }
+                _ => {
+                    return self.fatal(
+                        "M0002",
+                        &format!("{path}.oligos"),
+                        line,
+                        format!("`{o}` is not a probe or probe part"),
+                    )
+                }
+            }
+        }
+        if oligos.is_empty() {
+            return self.fatal(
+                "M0034",
+                &format!("{path}.oligos"),
+                line,
+                format!("not expressible: every sequence of `{step}` depends on `probe_index`"),
+            );
+        }
+        args.push(format!("oligos: [{}]", oligos.join(", ")));
+        let mut allow = Vec::new();
+        for rule in ch
+            .get("allowed_interactions")
+            .and_then(Node::as_seq)
+            .unwrap_or(&[])
+        {
+            let parts: Vec<String> = rule
+                .get("parts")
+                .and_then(Node::as_seq)
+                .unwrap_or(&[])
+                .iter()
+                .map(Node::key_text)
+                .collect();
+            let scope = rule.get("scope").map(Node::key_text).unwrap_or_default();
+            let func = match (scope.as_str(), parts.len()) {
+                ("unit", 2) => "within_unit",
+                ("pool", 2) => "across_pool",
+                _ => {
+                    return self.fatal(
+                        "M0002",
+                        &format!("{path}.allowed_interactions"),
+                        rule.line,
+                        "an allowed interaction is {parts: [a, b], scope: unit | pool}",
+                    )
+                }
+            };
+            let mut refs = Vec::new();
+            for part in &parts {
+                match self.seq_ref(part)? {
+                    Some((text, _, false)) => refs.push(text),
+                    _ => {
+                        return self.fatal(
+                            "M0002",
+                            &format!("{path}.allowed_interactions"),
+                            rule.line,
+                            format!("`{part}` is not a probe or probe part"),
+                        )
+                    }
+                }
+            }
+            allow.push(format!("{func}({})", refs.join(", ")));
+        }
+        if !allow.is_empty() {
+            args.push(format!("allow: [{}]", allow.join(", ")));
+        }
+        Ok(args)
+    }
+
     fn read_steps(&mut self, pp: &Node) -> R<()> {
         let p = "post_process";
         let line_of = |name: &str| pp.key_line(name);
@@ -1685,98 +1907,46 @@ impl Mig<'_> {
                     args.push(format!("{upl}: {}{unit}", v.number_text()));
                 }
             }
-            match ch.get("strategy").map(Node::key_text).as_deref() {
-                None => {}
-                Some("remove_by_degree") => args.push("strategy: by_degree".into()),
-                Some("remove_by_larger_region") => args.push("strategy: by_larger_region".into()),
-                Some(_) => {
-                    return self.fatal(
-                        "M0002",
-                        &format!("{path}.strategy"),
-                        line,
-                        "strategy must be remove_by_degree or remove_by_larger_region",
-                    )
-                }
-            }
-            let listed: Vec<String> = match ch.get("oligos").and_then(Node::as_seq) {
-                Some(items) => items.iter().map(Node::key_text).collect(),
-                None => self
-                    .nodes
-                    .iter()
-                    .filter(|n| n.top)
-                    .map(|n| n.path.clone())
-                    .collect(),
-            };
-            let mut oligos = Vec::new();
-            for o in &listed {
-                match self.seq_ref(o)? {
-                    Some((text, false, false)) => oligos.push(text),
-                    Some((_, true, _)) => {
-                        self.warn("M0014", &format!("{path}.oligos"), line, format!("`{o}` depends on `probe_index`; UPL cannot read it during selection and it is left out of `oligos`"));
-                    }
-                    _ => {
-                        return self.fatal(
-                            "M0002",
-                            &format!("{path}.oligos"),
-                            line,
-                            format!("`{o}` is not a probe or probe part"),
-                        )
-                    }
-                }
-            }
-            if oligos.is_empty() {
-                return self.fatal("M0034", &format!("{path}.oligos"), line, "not expressible: every sequence of `cross_hybridization` depends on `probe_index`");
-            }
-            args.push(format!("oligos: [{}]", oligos.join(", ")));
-            let mut allow = Vec::new();
-            for rule in ch
-                .get("allowed_interactions")
-                .and_then(Node::as_seq)
-                .unwrap_or(&[])
-            {
-                let parts: Vec<String> = rule
-                    .get("parts")
-                    .and_then(Node::as_seq)
-                    .unwrap_or(&[])
-                    .iter()
-                    .map(Node::key_text)
-                    .collect();
-                let scope = rule.get("scope").map(Node::key_text).unwrap_or_default();
-                let func = match (scope.as_str(), parts.len()) {
-                    ("unit", 2) => "within_unit",
-                    ("pool", 2) => "across_pool",
-                    _ => {
-                        return self.fatal(
-                            "M0002",
-                            &format!("{path}.allowed_interactions"),
-                            rule.line,
-                            "an allowed interaction is {parts: [a, b], scope: unit | pool}",
-                        )
-                    }
-                };
-                let mut refs = Vec::new();
-                for part in &parts {
-                    match self.seq_ref(part)? {
-                        Some((text, _, false)) => refs.push(text),
-                        _ => {
-                            return self.fatal(
-                                "M0002",
-                                &format!("{path}.allowed_interactions"),
-                                rule.line,
-                                format!("`{part}` is not a probe or probe part"),
-                            )
-                        }
-                    }
-                }
-                allow.push(format!("{func}({})", refs.join(", ")));
-            }
-            if !allow.is_empty() {
-                args.push(format!("allow: [{}]", allow.join(", ")));
-            }
+            args.extend(self.pair_step_args(ch, &path, line, "cross_hybridization")?);
             self.steps.push(Decl::new(
                 path,
                 format!("cross_hybridization({})", args.join(", ")),
             ));
+        }
+        // dimer_limit (UPL extension, `yaml-mapping.md` 1)
+        if step_enabled(pp, "dimer_limit") {
+            let dl = pp.get("dimer_limit").unwrap();
+            let path = format!("{p}.dimer_limit");
+            let line = line_of("dimer_limit");
+            for (key, k, _) in dl.entries() {
+                if !DIMER_OPTIONS.contains(&key.as_str()) {
+                    return self.fatal(
+                        "M0002",
+                        &format!("{path}.{key}"),
+                        k.line,
+                        format!("unknown dimer_limit option `{key}`"),
+                    );
+                }
+            }
+            let mut args = Vec::new();
+            if let Some(v) = dl.get("max_bound_pct").filter(|n| !n.is_null()) {
+                match v.as_number() {
+                    Some(x) if x > 0.0 && x <= 100.0 => {
+                        args.push(format!("max_bound: {} %", v.number_text()))
+                    }
+                    _ => {
+                        return self.fatal(
+                            "M0002",
+                            &format!("{path}.max_bound_pct"),
+                            line,
+                            "max_bound_pct must be a number above 0 and at most 100",
+                        )
+                    }
+                }
+            }
+            args.extend(self.pair_step_args(dl, &path, line, "dimer_limit")?);
+            self.steps
+                .push(Decl::new(path, format!("dimer_limit({})", args.join(", "))));
         }
         // equal_space
         if step_enabled(pp, "equal_space") {
@@ -2016,6 +2186,7 @@ impl Mig<'_> {
         all.extend(self.table_decl.iter_mut());
         all.extend(self.conditions.iter_mut());
         all.extend(self.sample_decl.iter_mut());
+        all.extend(self.experiment_decl.iter_mut());
         all.extend(self.site_args.iter_mut());
         all.push(&mut self.site);
         all.extend(self.parts.iter_mut());
@@ -2290,6 +2461,9 @@ impl Mig<'_> {
             if let Some(t) = attr.get("target") {
                 self.mark_read(&t.key_text());
             }
+            if let Some(t) = attr.get("with") {
+                self.mark_read(&t.key_text());
+            }
         }
         if let Some(filters) = pp.get("filters") {
             for (_, _, f) in filters.entries() {
@@ -2298,7 +2472,10 @@ impl Mig<'_> {
                 }
             }
         }
-        if let Some(ch) = pp.get("cross_hybridization") {
+        for ch in ["cross_hybridization", "dimer_limit"]
+            .iter()
+            .filter_map(|k| pp.get(k))
+        {
             for o in ch.get("oligos").and_then(Node::as_seq).unwrap_or(&[]) {
                 self.mark_read(&o.key_text());
             }
@@ -2395,6 +2572,7 @@ impl Mig<'_> {
             .iter()
             .chain(&self.conditions)
             .chain(&self.sample_decl)
+            .chain(&self.experiment_decl)
         {
             out.push_str(&d.render_marked("", true));
             out.push('\n');

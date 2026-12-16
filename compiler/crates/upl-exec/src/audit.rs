@@ -2456,6 +2456,56 @@ impl Auditor<'_> {
                     );
                 }
             }
+            "dimer_limit" => {
+                let programs = self.programs.as_mut().ok_or_else(|| {
+                    RunError::new(
+                        crate::BACKEND_FAILED,
+                        "the thermodynamic model is not bound",
+                    )
+                })?;
+                // The same conflict search as the step (`thermo.md` 11.4).
+                let conflicts = programs.cross_conflicts(plan, &self.table, s)?;
+                let bound = eval::arg(&s.args, "max_bound")
+                    .and_then(Value::number)
+                    .map(|b| format!("max_bound: {} %", b * 100.0));
+                let mut found = Vec::new();
+                for (a, b) in &conflicts.edges {
+                    let (ra, rb) = (conflicts.unit_rows[*a], conflicts.unit_rows[*b]);
+                    let (pa, pb) = (self.table.tag[ra], self.table.tag[rb]);
+                    if a == b {
+                        found.push((
+                            vec![pa],
+                            format!(
+                                "`{}` forms a dimer with another copy of itself, bound at or \
+                                 above the limit at the protocol's conditions",
+                                self.name(pa)
+                            ),
+                        ));
+                    } else {
+                        found.push((
+                            vec![pa, pb],
+                            format!(
+                                "`{}` and `{}` form a dimer bound at or above the limit at the \
+                                 protocol's conditions",
+                                self.name(pa),
+                                self.name(pb)
+                            ),
+                        ));
+                    }
+                }
+                for (probes, message) in found {
+                    self.conflict(
+                        s,
+                        span,
+                        probes,
+                        message,
+                        None,
+                        bound.clone(),
+                        None,
+                        Some("replace one probe of the pair".into()),
+                    );
+                }
+            }
             "cross_hybridization" => {
                 let programs = self
                     .programs

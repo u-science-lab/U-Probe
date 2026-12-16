@@ -195,6 +195,7 @@ pub enum DeclKind {
     Emit(Emit),
     Summary(Summary),
     Relax(Relax),
+    Experiment(Experiment),
 }
 
 impl DeclKind {
@@ -218,6 +219,7 @@ impl DeclKind {
             DeclKind::Emit(_) => "emit",
             DeclKind::Summary(_) => "summary",
             DeclKind::Relax(_) => "relax",
+            DeclKind::Experiment(_) => "experiment",
         }
     }
 
@@ -227,21 +229,22 @@ impl DeclKind {
         match self {
             DeclKind::Import(_) => 0,
             DeclKind::Extern(_) => 0,
-            DeclKind::Reference(_) => 1,
-            DeclKind::Targets(_) => 2,
-            DeclKind::Table(_) => 3,
-            DeclKind::Conditions(_) => 4,
-            DeclKind::Sample(_) => 5,
-            DeclKind::Site(_) => 6,
-            DeclKind::Part(_) => 7,
-            DeclKind::Oligo(_) => 8,
-            DeclKind::Modify(_) => 9,
-            DeclKind::Measure(_) => 10,
-            DeclKind::Require(_) => 11,
-            DeclKind::Select(_) => 12,
-            DeclKind::Emit(_) => 14,
-            DeclKind::Summary(_) => 15,
-            DeclKind::Relax(_) => 13,
+            DeclKind::Reference(_) => 2,
+            DeclKind::Targets(_) => 4,
+            DeclKind::Table(_) => 6,
+            DeclKind::Conditions(_) => 8,
+            DeclKind::Sample(_) => 10,
+            DeclKind::Experiment(_) => 11,
+            DeclKind::Site(_) => 12,
+            DeclKind::Part(_) => 14,
+            DeclKind::Oligo(_) => 16,
+            DeclKind::Modify(_) => 18,
+            DeclKind::Measure(_) => 20,
+            DeclKind::Require(_) => 22,
+            DeclKind::Select(_) => 24,
+            DeclKind::Emit(_) => 28,
+            DeclKind::Summary(_) => 30,
+            DeclKind::Relax(_) => 26,
         }
     }
 
@@ -261,7 +264,8 @@ impl DeclKind {
             | DeclKind::Select(_)
             | DeclKind::Emit(_)
             | DeclKind::Summary(_)
-            | DeclKind::Relax(_) => &[],
+            | DeclKind::Relax(_)
+            | DeclKind::Experiment(_) => &[],
         }
     }
 }
@@ -600,6 +604,35 @@ pub enum LevelItemKind {
     Require(Cond),
     /// A select step that replaces the one of the same name.
     Step(Call),
+}
+
+/// `"experiment" "{" { ExperimentItem } "}"` (`experiment`, `target`, `hybridize`, `wash` and
+/// `at` are contextual words): the conditions of the steps of the experiment, which the
+/// thermodynamic measurements read when they name none themselves (`upl.md` 17).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Experiment {
+    pub items: Vec<ExperimentItem>,
+    /// Comments before the closing brace.
+    pub dangling: Vec<Comment>,
+}
+
+/// One line of an `experiment` block.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ExperimentItem {
+    pub span: Span,
+    pub trivia: Trivia,
+    pub kind: ExperimentItemKind,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub enum ExperimentItemKind {
+    /// `target rna` or `target dna`: the strand the probes bind.
+    Target(Ident),
+    /// `hybridize NAME at CONDITIONS`: NAME is an oligo, a part or `probes` (every emitted
+    /// oligo).
+    Hybridize { subject: Ident, at: Ident },
+    /// `wash at CONDITIONS`.
+    Wash { at: Ident },
 }
 
 /// `"emit" IDENT { "," IDENT }`.

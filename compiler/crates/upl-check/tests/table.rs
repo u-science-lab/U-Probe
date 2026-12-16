@@ -133,6 +133,7 @@ fn every_default_is_a_valid_value_of_its_parameter() {
         select {
           avoid_clusters(m, on_target: {"chr1:1-900": ["chr1:1-900"]})
           cross_hybridization(oligos: [o])
+          dimer_limit(oligos: [o], at: c)
           take_uniform(3, by: {t: 1}, seed: 1)
         }
         emit o"#;
