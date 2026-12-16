@@ -32,9 +32,9 @@ pub mod tools;
 use std::fmt;
 
 /// Which implementation answers the searches that have an in-process one
-/// (`--backend`): `mapped_genes(method: end_to_end)`, `kmer_count` and `fold`. Bowtie 2 local
-/// alignment (`mapped_genes(method: local)`, `mapped_sites`) and blastn
-/// (`cross_hybridization`) are external whatever is asked.
+/// (`--backend`): `mapped_genes` (end to end and local), `mapped_sites`, `kmer_count` and
+/// `fold`. The local search is defined differently from Bowtie 2's (`spec/native-local.md`).
+/// blastn (`cross_hybridization`) is external whatever is asked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Backend {
     /// The external programs, as U-Probe 0.7.0.

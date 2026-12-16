@@ -59,6 +59,33 @@ const SKIPPED: &[&str] = &[
 /// (`upl_align::ReadNames::Sha1`), so the alignments and their order are equal.
 const EXPECTED: &[(&str, &str, &str)] = &[];
 
+/// Protocols whose tables differ with `--backend native` because they search with local
+/// alignment: the in-process search finds alignments Bowtie 2 does not, and lists the sites of
+/// `mapped_sites` in its own order (`spec/native-local.md` 4). Their differences are counted
+/// and reported; every other protocol must stay exact on the native back end.
+const LOCAL_DIFFERS: &[&str] = &[
+    "bt2_both",
+    "bt2_sense",
+    "copies_bt2",
+    "expr_bt2",
+    "expr_tx_bt2",
+    "fold_double_hyb_rca",
+    "long_bt2_both",
+    "long_bt2_sense",
+    "otp_default",
+    "otp_dense",
+    "otp_one_target",
+    "otp_range",
+    "otp_two_attrs",
+    "pipe_bt2",
+    "probe_bt2_antisense",
+    "sites_30",
+    "sites_50",
+    "sites_mrna",
+    "sites_probe",
+    "two_attrs",
+];
+
 /// Why a protocol cannot run here, from the diagnostics of `upl_exec::run`; `None`: the
 /// failure is not an accepted exclusion.
 fn excluded(error: &str) -> Option<String> {
@@ -205,6 +232,7 @@ fn setup() -> Option<&'static Setup> {
             let started = std::time::Instant::now();
             // The in-process index too: the suites run a second time on it.
             kinds.insert(Kind::NativeTranscript);
+            kinds.insert(Kind::NativeGenome);
             for kind in &kinds {
                 index::build(&entry, *kind, &tools, 2).unwrap_or_else(|e| panic!("{}: {e}", kind.word()));
             }
@@ -317,6 +345,8 @@ fn renames(diagnostics: &[upl_migrate::MDiag]) -> BTreeMap<String, String> {
 #[derive(Default)]
 struct Report {
     differences: Vec<String>,
+    /// Cells that differ, in the columns compared row by row.
+    differing: usize,
     documented: Vec<(&'static str, String)>,
     rows: usize,
     compared: usize,
@@ -358,6 +388,7 @@ fn counterpart(name: &str, renamed: &BTreeMap<String, String>) -> (String, i64) 
 }
 
 fn compare_cells(name: &str, golden: &[&str], ours: &[&str], shift: i64, r: &mut Report) {
+    let mut differing = 0usize;
     for (row, (g, o)) in golden.iter().zip(ours).enumerate() {
         let same = if let (Ok(a), Ok(b)) = (g.parse::<i64>(), o.parse::<i64>()) {
             a + shift == b
@@ -370,14 +401,19 @@ fn compare_cells(name: &str, golden: &[&str], ours: &[&str], shift: i64, r: &mut
             g == o
         };
         if !same {
-            r.differences.push(format!(
-                "column `{name}`, row {}: U-Probe `{g}`, UPL `{o}`",
-                row + 1
-            ));
-            return;
+            if differing == 0 {
+                r.differences.push(format!(
+                    "column `{name}`, row {}: U-Probe `{g}`, UPL `{o}`",
+                    row + 1
+                ));
+            }
+            differing += 1;
         }
     }
-    r.cells += golden.len();
+    r.differing += differing;
+    if differing == 0 {
+        r.cells += golden.len();
+    }
 }
 
 /// The codes of the summary warnings; `stable`: without those that describe the candidates a
@@ -738,6 +774,26 @@ fn judge(setup: &Setup, name: &str) -> Verdict {
         }
     }
     report.alignment_cells = report.alignment_cells.max(other.alignment_cells);
+    let native = strict::BACKEND.with(|b| b.get()) == upl_align::Backend::Native;
+    if native && LOCAL_DIFFERS.contains(&name) {
+        if report.differences.is_empty() {
+            return Verdict::Failed("listed in LOCAL_DIFFERS but it matches".into());
+        }
+        let columns: BTreeSet<&str> = report
+            .differences
+            .iter()
+            .filter(|d| !d.starts_with("optimised"))
+            .filter_map(|d| d.split('`').nth(1))
+            .collect();
+        let text = format!(
+            "native local alignment (spec/native-local.md 4): {} of {} cells differ, in {}; first: {}",
+            report.differing,
+            report.rows * report.compared,
+            columns.into_iter().collect::<Vec<_>>().join(", "),
+            report.differences[0]
+        );
+        return Verdict::Documented(report, text);
+    }
     let want = EXPECTED.iter().find(|e| e.0 == name);
     match (report.differences.is_empty(), want) {
         (true, None) if report.documented.is_empty() => Verdict::Exact(report),
@@ -1217,24 +1273,28 @@ fn the_lock_file_names_the_back_end() {
     assert_eq!(program(&native).as_deref(), Some("upl-index"));
     assert_eq!(program(&auto).as_deref(), Some("upl-index"));
     let entry = &native.lock["backends"][0];
-    assert_eq!(entry["index"]["format_version"], 1, "{entry}");
+    assert_eq!(entry["index"]["format_version"], 2, "{entry}");
     assert_eq!(entry["index"]["index"], "native");
     assert_eq!(entry["index_verified"], true);
     assert!(entry["index"]["parameters"]["sa_rate"].is_number());
     assert!(entry["version"]
         .as_str()
         .unwrap()
-        .contains("index format 1"));
-    // Bowtie 2 searches stay external, with a note.
+        .contains("index format 2"));
+    // Local alignment in process too: no bowtie2, no note.
     let local = run("bt2_both", upl_align::Backend::Native);
-    assert!(programs_used(&local.lock)
-        .iter()
-        .any(|(_, p)| p == "bowtie2"));
+    let used = programs_used(&local.lock);
+    assert!(!used.iter().any(|(_, p)| p == "bowtie2"), "{used:?}");
+    assert!(used.iter().any(|(_, p)| p == "upl-index"), "{used:?}");
     assert!(
-        local.notes.iter().any(|n| n.contains("W0751")),
+        !local.notes.iter().any(|n| n.contains("W0751")),
         "{:?}",
         local.notes
     );
+    let external = run("bt2_both", upl_align::Backend::External);
+    assert!(programs_used(&external.lock)
+        .iter()
+        .any(|(_, p)| p == "bowtie2"));
     // k-mer counts in process: no Jellyfish.
     let kmers = run("copies_k20", upl_align::Backend::Native);
     assert!(
@@ -1291,6 +1351,9 @@ fn yaml_mode(backend: upl_align::Backend) {
         };
         let ours = strict::uprobe_run(&dir.join("align_corpus").join(format!("{name}.yaml")), &env);
         let expected = STRICT_EXPECTED.iter().find(|e| e.0 == name).map(|e| e.1);
+        // Local alignment differs on the native back end (LOCAL_DIFFERS): any difference.
+        let local = backend == upl_align::Backend::Native && LOCAL_DIFFERS.contains(&name.as_str());
+        let expected = if local { Some("") } else { expected };
         tally.record(name, golden.as_deref(), ours, expected);
     }
     strict::BACKEND.with(|b| b.set(upl_align::Backend::External));

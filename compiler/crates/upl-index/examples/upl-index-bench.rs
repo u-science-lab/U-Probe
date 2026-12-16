@@ -4,7 +4,18 @@
 //! upl-index-bench build  FASTA INDEX [-p THREADS] [--sa-rate N]
 //! upl-index-bench search INDEX READS.fa -v N [-p THREADS] [--hits FILE]
 //! upl-index-bench kmer   FASTA K QUERIES.fa [-p THREADS] [--stranded] [--counts FILE]
+//! upl-index-bench sample INDEX COUNT MIN MAX SEED READS.fa [READS.fq]
+//! upl-index-bench local  INDEX READS.fa [-p THREADS] [--cap N] [--hits FILE] [--compare SAM]
 //! ```
+//!
+//! `sample` draws reads of MIN to MAX bases from the reference (without `N`), the record
+//! chosen in proportion to its length; the FASTQ has the quality `~` (as U-Probe writes
+//! Bowtie 2 reads) and names the reads 0, 1, ... `local` runs the exhaustive local search
+//! (both strands), keeping the first N loci per read with `--cap N` (U-Probe: 100; give no
+//! cap with `--compare`); `--hits` writes `READ STRAND RECORD START END SCORE CIGAR` per locus in
+//! the order of the search; `--compare` reads the SAM of `bowtie2 -x IDX -U READS.fq --no-hd
+//! -k 100 --very-sensitive-local` and checks that every Bowtie 2 alignment has a native
+//! locus on the same record and strand, overlapping, with a score at least as high.
 //!
 //! `search --hits` writes one line per hit, `READ STRAND RECORD OFFSET MISMATCHES` (tabs;
 //! `READ` is the 0-based number of the read), sorted: the columns of
@@ -108,6 +119,199 @@ fn main() {
                 }
             }
         }
-        _ => eprintln!("usage: upl-index-bench build|search|kmer ... (see the source)"),
+        Some("sample") => {
+            let index =
+                upl_index::Index::open(Path::new(&args[1])).unwrap_or_else(|e| panic!("{e}"));
+            let count: usize = args[2].parse().expect("COUNT");
+            let (min, max): (u64, u64) = (args[3].parse().unwrap(), args[4].parse().unwrap());
+            let mut state: u64 = args[5].parse().expect("SEED");
+            let mut next = move || {
+                state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+                let mut z = state;
+                z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+                z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+                z ^ (z >> 31)
+            };
+            let lengths: Vec<u64> = (0..index.info().records as u32)
+                .map(|r| index.record_length(r))
+                .collect();
+            let total: u64 = lengths.iter().sum();
+            let mut fa = std::io::BufWriter::new(std::fs::File::create(&args[6]).unwrap());
+            let mut fq = args
+                .get(7)
+                .map(|p| std::io::BufWriter::new(std::fs::File::create(p).unwrap()));
+            let mut made = 0;
+            while made < count {
+                let length = min + next() % (max - min + 1);
+                let mut at = next() % total;
+                let mut record = 0;
+                while at >= lengths[record] {
+                    at -= lengths[record];
+                    record += 1;
+                }
+                if at + length > lengths[record] {
+                    continue;
+                }
+                let read = index.sequence(record as u32, at, at + length);
+                if read.contains(&b'N') {
+                    continue;
+                }
+                writeln!(fa, ">{made}\n{}", String::from_utf8_lossy(&read)).unwrap();
+                if let Some(fq) = fq.as_mut() {
+                    writeln!(
+                        fq,
+                        "@{made}\n{}\n+\n{}",
+                        String::from_utf8_lossy(&read),
+                        "~".repeat(read.len())
+                    )
+                    .unwrap();
+                }
+                made += 1;
+            }
+        }
+        Some("local") => {
+            let index =
+                upl_index::Index::open(Path::new(&args[1])).unwrap_or_else(|e| panic!("{e}"));
+            let reads = reads(&args[2]);
+            let queries: Vec<&[u8]> = reads.iter().map(|r| &r[..]).collect();
+            let at = Instant::now();
+            let options = upl_index::LocalOptions {
+                max_loci: flag("--cap").map(|v| v.parse().expect("--cap N")),
+                ..upl_index::LocalOptions::default()
+            };
+            let hits = index
+                .local_search_with(&queries, upl_index::Strands::Both, threads, &options)
+                .unwrap_or_else(|e| panic!("{e}"));
+            let seconds = at.elapsed().as_secs_f64();
+            let total: usize = hits.iter().map(Vec::len).sum();
+            let capped: usize = hits.iter().map(|h| h.len().min(100)).sum();
+            let many = hits.iter().filter(|h| h.len() > 100).count();
+            let none = hits.iter().filter(|h| h.is_empty()).count();
+            println!(
+                "{} reads, {threads} thread(s): {total} loci ({capped} after the cap of 100; {many} \
+                 reads above it, {none} without a locus) in {seconds:.2} s",
+                reads.len()
+            );
+            if let Some(path) = flag("--hits") {
+                let mut out = std::io::BufWriter::new(std::fs::File::create(path).unwrap());
+                for (i, found) in hits.iter().enumerate() {
+                    for h in found {
+                        writeln!(
+                            out,
+                            "{i}\t{}\t{}\t{}\t{}\t{}\t{}",
+                            if h.forward { '+' } else { '-' },
+                            index.record_name(h.record),
+                            h.start,
+                            h.end,
+                            h.score,
+                            h.cigar
+                        )
+                        .unwrap();
+                    }
+                }
+            }
+            if let Some(path) = flag("--compare") {
+                compare(&index, &reads, &hits, &path);
+            }
+        }
+        _ => {
+            eprintln!("usage: upl-index-bench build|search|kmer|sample|local ... (see the source)")
+        }
     }
+}
+
+/// One Bowtie 2 alignment: record name, forward, start, end, score.
+type Alignment = (String, bool, u64, u64, i32);
+
+/// Checks the SAM of Bowtie 2 against the native loci (`local --compare`).
+fn compare(
+    index: &upl_index::Index,
+    reads: &[Vec<u8>],
+    hits: &[Vec<upl_index::LocalHit>],
+    sam: &str,
+) {
+    let text = std::fs::read_to_string(sam).unwrap_or_else(|e| panic!("{sam}: {e}"));
+    let mut theirs: Vec<Vec<Alignment>> = vec![Vec::new(); reads.len()];
+    for line in text.lines().filter(|l| !l.starts_with('@')) {
+        let f: Vec<&str> = line.split('\t').collect();
+        let flag: u32 = f[1].parse().unwrap();
+        if flag & 4 != 0 {
+            continue;
+        }
+        let start = f[3].parse::<u64>().unwrap() - 1;
+        let (mut span, mut number) = (0u64, 0u64);
+        for b in f[5].bytes() {
+            if b.is_ascii_digit() {
+                number = number * 10 + u64::from(b - b'0');
+            } else {
+                if b"MDN=X".contains(&b) {
+                    span += number;
+                }
+                number = 0;
+            }
+        }
+        let score: i32 = f
+            .iter()
+            .find_map(|x| x.strip_prefix("AS:i:"))
+            .unwrap()
+            .parse()
+            .unwrap();
+        theirs[f[0].parse::<usize>().unwrap()].push((
+            f[2].to_string(),
+            flag & 16 == 0,
+            start,
+            start + span,
+            score,
+        ));
+    }
+    let (mut alignments, mut found, mut same, mut misses) = (0usize, 0usize, 0usize, 0usize);
+    let (mut extra, mut gained, mut unaligned, mut capped, mut loci) =
+        (0usize, 0usize, 0usize, 0usize, 0usize);
+    for (i, (theirs, ours)) in theirs.iter().zip(hits).enumerate() {
+        let name = |h: &upl_index::LocalHit| index.record_name(h.record).into_owned();
+        let overlap = |a: &Alignment, h: &upl_index::LocalHit| {
+            name(h) == a.0 && h.forward == a.1 && h.start < a.3 && a.2 < h.end
+        };
+        if theirs.len() >= 100 {
+            capped += 1;
+        }
+        loci += ours.len();
+        for a in theirs {
+            alignments += 1;
+            match ours.iter().filter(|h| overlap(a, h)).map(|h| h.score).max() {
+                Some(s) if s >= a.4 => {
+                    found += 1;
+                    if s == a.4 {
+                        same += 1;
+                    }
+                }
+                best => {
+                    misses += 1;
+                    if misses <= 20 {
+                        println!(
+                            "MISS read {i} ({} nt): bowtie2 {a:?}, native best there {best:?}",
+                            reads[i].len()
+                        );
+                    }
+                }
+            }
+        }
+        let more = ours
+            .iter()
+            .filter(|h| !theirs.iter().any(|a| overlap(a, h)))
+            .count();
+        extra += more;
+        if more > 0 {
+            gained += 1;
+        }
+        if theirs.is_empty() && !ours.is_empty() {
+            unaligned += 1;
+        }
+    }
+    println!(
+        "bowtie2: {alignments} alignments ({capped} reads at its cap of 100); found {found} \
+         ({same} with the same score), missed {misses}; native: {loci} loci (uncapped), {extra} \
+         not overlapping a bowtie2 alignment, on {gained} reads; {unaligned} reads bowtie2 \
+         leaves unaligned have native loci"
+    );
 }

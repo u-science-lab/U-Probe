@@ -63,7 +63,8 @@ pub const BACKEND_FAILED: &str = "E0753";
 pub const EXPRESSION_TABLE: &str = "E0754";
 /// An index without a record of the files it was built from is older than them.
 pub const NOTE_UNVERIFIED_INDEX: &str = "W0750";
-/// `--backend native` was asked for a search that has no in-process back end.
+/// `--backend native` was asked for a search that has no in-process back end. Not emitted
+/// since local alignment has one; the code stays reserved.
 pub const NOTE_EXTERNAL_ONLY: &str = "W0751";
 /// `isoform_coverage` on literal targets: nothing to evaluate.
 pub const NOTE_NO_ISOFORMS: &str = "W0740";

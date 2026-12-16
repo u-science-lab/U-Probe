@@ -162,12 +162,14 @@ enum Command {
         /// The lock file of `--locked`
         #[arg(long, requires = "locked")]
         lock: Option<PathBuf>,
-        /// Which implementation answers the searches that have an in-process one
-        /// (`mapped_genes` end to end, `kmer_count`): `native` (the FM-index and k-mer scan built
-        /// into this program, the default), `external` (Bowtie 1 and Jellyfish), or
-        /// `auto` (whichever is ready: the native index when it exists, else the external
-        /// one, else the native one is built). The tables are the same; Bowtie 2 searches are
-        /// always external
+        /// Which implementation answers the searches (`mapped_genes`, `mapped_sites`,
+        /// `kmer_count`, `fold`): `native` (the FM-index, k-mer scan and folder built into this
+        /// program, the default), `external` (Bowtie 1, Bowtie 2, Jellyfish and RNAfold, the
+        /// behaviour of `uprobe run`), or `auto` (per search, whichever is ready: the native
+        /// index when it exists, else the external one, else the native one is built).
+        /// End-to-end searches, k-mer counts and folding give the same tables; the native local
+        /// alignment is exhaustive, so `mapped_genes(method: local)` and `mapped_sites` find
+        /// every site Bowtie 2 reports and those its heuristics miss
         #[arg(long, value_parser = ["external", "native", "auto"], default_value = "native")]
         backend: String,
     },
@@ -213,7 +215,7 @@ enum Command {
         cache_dir: Option<PathBuf>,
         /// `build`: the indexes, comma-separated: bowtie, bowtie2 (transcriptome),
         /// bowtie2-genome, jellyfish[:K[:stranded]], native[:transcriptome|genome] (the
-        /// in-process FM-index) [default: native,bowtie2,bowtie2-genome; with `--backend
+        /// in-process FM-index) [default: native,native:genome; with `--backend
         /// external`: bowtie,bowtie2,bowtie2-genome]
         #[arg(long, value_delimiter = ',')]
         index: Vec<String>,
@@ -224,7 +226,8 @@ enum Command {
         #[arg(short, long, default_value_t = 1)]
         threads: usize,
         /// `build`: the back end the indexes are for: with `native` or `auto` the in-process
-        /// index replaces the Bowtie 1 index, and k-mer counts need none
+        /// indexes replace those of Bowtie 1 and Bowtie 2 (`native` for the transcriptome,
+        /// `native:genome` for the genome), and k-mer counts need none
         #[arg(long, value_parser = ["external", "native", "auto"], default_value = "native")]
         backend: String,
     },
@@ -678,10 +681,13 @@ pub(crate) fn reference_build(
         ];
     }
     if backend != upl_align::Backend::External {
-        // The in-process index stands in for Bowtie 1's; k-mers are counted without one.
+        // The in-process indexes stand in for those of Bowtie 1 and Bowtie 2; k-mers are
+        // counted without one.
         for kind in &mut kinds {
-            if *kind == Kind::BowtieTranscript {
-                *kind = Kind::NativeTranscript;
+            match *kind {
+                Kind::BowtieTranscript | Kind::Bowtie2Transcript => *kind = Kind::NativeTranscript,
+                Kind::Bowtie2Genome => *kind = Kind::NativeGenome,
+                _ => {}
             }
         }
         if kinds.iter().any(|k| matches!(k, Kind::Jellyfish { .. })) {
@@ -691,15 +697,6 @@ pub(crate) fn reference_build(
                 backend.as_str()
             );
             kinds.retain(|k| !matches!(k, Kind::Jellyfish { .. }));
-        }
-        if kinds
-            .iter()
-            .any(|k| matches!(k, Kind::Bowtie2Transcript | Kind::Bowtie2Genome))
-        {
-            eprintln!(
-                "note: Bowtie 2 local alignment (`mapped_genes(method: local)`, `mapped_sites`) \
-                 has no in-process back end: its indexes are built with bowtie2-build"
-            );
         }
     }
     for word in index {
