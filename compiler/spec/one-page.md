@@ -113,7 +113,9 @@ select steps:
   spacing(L, prefer?: m)                       min gap between kept sites, first fit from the 5' end
   pool_limit(m, max_per_gene: n, rank?: [m asc|desc]) m: mapped_genes measurements; rank: visiting order
   cross_hybridization(oligos: [...], identity = 80 %, coverage = 0 %, min_length = 10 nt,
-                      strategy = by_degree, allow = [])      strategy: by_degree | by_larger_region
+                      strategy = by_degree, search = seeded, allow = [])
+                                                             strategy: by_degree | by_larger_region
+                                                             search: seeded (blastn) | exhaustive (in process, more conflicts)
                                                              allow: [within_unit(a, b), across_pool(a, b)]
   take_evenly(n?, per_target?: {GENE: n})
   take_uniform(n?, per_target?:, by: {m: weight}, seed: n, normalize = minmax, iterations = 1000)

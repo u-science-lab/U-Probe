@@ -169,7 +169,8 @@ enum Command {
         /// index when it exists, else the external one, else the native one is built).
         /// End-to-end searches, k-mer counts and folding give the same tables; the native local
         /// alignment is exhaustive, so `mapped_genes(method: local)` and `mapped_sites` find
-        /// every site Bowtie 2 reports and those its heuristics miss
+        /// every site Bowtie 2 reports and those its heuristics miss. `cross_hybridization`
+        /// runs blastn under every back end unless the step says `search: exhaustive`
         #[arg(long, value_parser = ["external", "native", "auto"], default_value = "native")]
         backend: String,
     },

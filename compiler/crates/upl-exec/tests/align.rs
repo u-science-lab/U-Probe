@@ -738,6 +738,13 @@ fn judge(setup: &Setup, name: &str) -> Verdict {
             });
         return Verdict::Failed(format!("migrate: {why}"));
     };
+    let searched;
+    let upl = if EXHAUSTIVE.with(|e| e.get()) {
+        searched = with_exhaustive_search(upl);
+        &searched
+    } else {
+        upl
+    };
     let literal = match run_upl(setup, upl, false, 1) {
         Ok(run) => run,
         Err(e) => {
@@ -774,6 +781,9 @@ fn judge(setup: &Setup, name: &str) -> Verdict {
         }
     }
     report.alignment_cells = report.alignment_cells.max(other.alignment_cells);
+    if EXHAUSTIVE.with(|e| e.get()) && !report.differences.is_empty() {
+        return exhaustive_cross_hybridization(&golden, &literal, report);
+    }
     let native = strict::BACKEND.with(|b| b.get()) == upl_align::Backend::Native;
     if native && LOCAL_DIFFERS.contains(&name) {
         if report.differences.is_empty() {
@@ -815,17 +825,96 @@ fn judge(setup: &Setup, name: &str) -> Verdict {
     }
 }
 
+thread_local! {
+    /// The protocols run with `cross_hybridization(search: exhaustive)`.
+    static EXHAUSTIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// The protocol with every `cross_hybridization` step opting into the exhaustive search.
+fn with_exhaustive_search(upl: &str) -> String {
+    upl.replace(
+        "cross_hybridization()",
+        "cross_hybridization(search: exhaustive)",
+    )
+    .replace(
+        "cross_hybridization(",
+        "cross_hybridization(search: exhaustive, ",
+    )
+    .replace(
+        "search: exhaustive, search: exhaustive)",
+        "search: exhaustive)",
+    )
+}
+
+/// With `search: exhaustive`, `cross_hybridization` runs the in-process exhaustive search
+/// (`spec/cross-hybridization.md`): its conflicts include every conflict of blastn, so the
+/// table may differ from U-Probe's. What must hold: the same units enter the step, at least
+/// the conflicts of blastn are found, and the optimised and unoptimised plans agree.
+fn exhaustive_cross_hybridization(golden: &Path, run: &Run, report: Report) -> Verdict {
+    if let Some(d) = report
+        .differences
+        .iter()
+        .find(|d| d.starts_with("optimised and unoptimised plans differ"))
+    {
+        return Verdict::Failed(d.clone());
+    }
+    let summary: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(golden.join("summary.json")).unwrap())
+            .unwrap();
+    let (theirs, ours) = (
+        &summary["optimizer"]["cross_hybridization"],
+        &run.summary["optimizer"]["cross_hybridization"],
+    );
+    let number = |v: &serde_json::Value, key: &str| v[key].as_u64().unwrap_or(0);
+    if theirs["input_units"] != ours["input_units"] {
+        return Verdict::Failed(format!(
+            "exhaustive cross_hybridization: input units {} (blastn {})",
+            ours["input_units"], theirs["input_units"]
+        ));
+    }
+    if number(ours, "conflicts_before") < number(theirs, "conflicts_before") {
+        return Verdict::Failed(format!(
+            "exhaustive cross_hybridization: {} conflicts, fewer than blastn's {}",
+            ours["conflicts_before"], theirs["conflicts_before"]
+        ));
+    }
+    let text = format!(
+        "exhaustive search (spec/cross-hybridization.md 7): {} conflicts (blastn {}), \
+         {} of {} units kept (blastn {}), {} rows (U-Probe {})",
+        ours["conflicts_before"],
+        theirs["conflicts_before"],
+        ours["output_units"],
+        ours["input_units"],
+        theirs["output_units"],
+        run.tsv
+            .as_deref()
+            .map_or(0, |t| t.lines().count().saturating_sub(1)),
+        report.rows
+    );
+    Verdict::Documented(report, text)
+}
+
 #[test]
 fn alignment_protocols_match_u_probe_or_are_explained() {
-    alignment_protocols(upl_align::Backend::External);
+    alignment_protocols(upl_align::Backend::External, false);
 }
 
 /// The same suite with `--backend native`: `mapped_genes(method: end_to_end)` on the
-/// in-process FM-index and `kmer_count` by the in-process scan (Bowtie 2 searches stay
-/// external). Every table must equal the golden output exactly as with the programs.
+/// in-process FM-index and `kmer_count` by the in-process scan (Bowtie 2 searches and blastn
+/// stay external). Every table must equal the golden output exactly as with the programs.
 #[test]
 fn alignment_protocols_match_u_probe_on_the_native_back_end() {
-    alignment_protocols(upl_align::Backend::Native);
+    alignment_protocols(upl_align::Backend::Native, false);
+}
+
+/// The protocols with `cross_hybridization`, each step given `search: exhaustive`: the units
+/// entering the step and the plans agree, at least blastn's conflicts are found
+/// ([`exhaustive_cross_hybridization`]); the tables that differ are listed.
+#[test]
+fn cross_hybridization_protocols_with_the_exhaustive_search() {
+    // External programs for every other search, so that only the cross-hybridization search
+    // differs from the golden runs.
+    alignment_protocols(upl_align::Backend::External, true);
 }
 
 /// The lock file of a run names the back end that answered each search.
@@ -843,14 +932,21 @@ fn programs_used(lock: &serde_json::Value) -> BTreeSet<(String, String)> {
         .collect()
 }
 
-fn alignment_protocols(backend: upl_align::Backend) {
+fn alignment_protocols(backend: upl_align::Backend, exhaustive: bool) {
     let Some(setup) = setup() else { return };
-    let names = corpus();
+    let mut names = corpus();
     assert!(
         names.len() >= 59,
         "the corpus has {} protocols",
         names.len()
     );
+    if exhaustive {
+        names.retain(|n| {
+            std::fs::read_to_string(root().join("align_corpus").join(format!("{n}.yaml")))
+                .unwrap()
+                .contains("cross_hybridization")
+        });
+    }
     let only = std::env::var("UPL_DIFF_ONLY").ok();
     let names: Vec<String> = names
         .into_iter()
@@ -863,6 +959,7 @@ fn alignment_protocols(backend: upl_align::Backend) {
                 let names = &names;
                 scope.spawn(move || {
                     strict::BACKEND.with(|b| b.set(backend));
+                    EXHAUSTIVE.with(|e| e.set(exhaustive));
                     names
                         .iter()
                         .enumerate()
@@ -933,15 +1030,20 @@ fn alignment_protocols(backend: upl_align::Backend) {
         announce(&table);
     }
     announce(&format!(
-        "alignment suite, --backend {}: {} protocols, {exact} exact, {documented} documented, \
+        "alignment suite, --backend {}{}: {} protocols, {exact} exact, {documented} documented, \
          {excluded} excluded, {} unexplained; {alignment} alignment cells",
         backend.as_str(),
+        if exhaustive {
+            ", search: exhaustive"
+        } else {
+            ""
+        },
         names.len(),
         failures.len()
     ));
     assert!(failures.is_empty(), "\n{table}\n{}", failures.join("\n"));
     assert!(
-        only.is_some() || alignment > 20_000,
+        only.is_some() || exhaustive || alignment > 20_000,
         "only {alignment} alignment cells were compared"
     );
 }
@@ -1295,6 +1397,41 @@ fn the_lock_file_names_the_back_end() {
     assert!(programs_used(&external.lock)
         .iter()
         .any(|(_, p)| p == "bowtie2"));
+    // `cross_hybridization` on blastn under every back end (a note with `native`); in
+    // process only with `search: exhaustive`; the lock file records the search.
+    let search = |run: &Run| {
+        run.lock["backends"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|b| b["backend"] == "cross_hybridization")
+            .map(|b| (b["search"].clone(), b["program"].clone()))
+    };
+    let xhyb = run("xhyb_opposite", upl_align::Backend::Native);
+    assert_eq!(
+        search(&xhyb),
+        Some((serde_json::json!("seeded"), serde_json::json!("blastn")))
+    );
+    assert!(
+        xhyb.notes
+            .iter()
+            .any(|n| n.contains("W0751") && n.contains("search: exhaustive")),
+        "{:?}",
+        xhyb.notes
+    );
+    let quiet = run("xhyb_opposite", upl_align::Backend::External);
+    assert!(!quiet.notes.iter().any(|n| n.contains("W0751")));
+    assert_eq!(quiet.tsv, xhyb.tsv);
+    let upl = with_exhaustive_search(&migrate("xhyb_opposite").output.unwrap());
+    let exhaustive = run_upl(setup, &upl, true, 2).unwrap();
+    assert_eq!(
+        search(&exhaustive),
+        Some((
+            serde_json::json!("exhaustive"),
+            serde_json::json!("upl-align")
+        ))
+    );
+    assert!(!exhaustive.notes.iter().any(|n| n.contains("W0751")));
     // k-mer counts in process: no Jellyfish.
     let kmers = run("copies_k20", upl_align::Backend::Native);
     assert!(

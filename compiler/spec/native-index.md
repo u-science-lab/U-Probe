@@ -228,7 +228,9 @@ returns next to a line feed but ends the window at one inside a line.
   heuristic (seed length and interval, re-seeding, extension limits, a pseudo-random choice
   among seed hits; `align.md` 5). The in-process local search answers an exact definition
   whose hits contain Bowtie 2's, with documented differences (`native-local.md`).
-- **blastn** (`cross_hybridization`): not a search of the reference. **RNAfold** (`fold`) is
+- **blastn** (`cross_hybridization`): not a search of the reference; it stays the default
+  (`search: seeded`) under every back end. `search: exhaustive` opts into an in-process
+  exhaustive search that finds every conflict blastn finds and more (`cross-hybridization.md`). **RNAfold** (`fold`) is
   not one either; it has its own in-process back end, `native-fold.md`.
 - Building `transcript.fa` was already in process.
 

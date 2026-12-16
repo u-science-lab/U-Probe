@@ -63,8 +63,9 @@ pub const BACKEND_FAILED: &str = "E0753";
 pub const EXPRESSION_TABLE: &str = "E0754";
 /// An index without a record of the files it was built from is older than them.
 pub const NOTE_UNVERIFIED_INDEX: &str = "W0750";
-/// `--backend native` was asked for a search that has no in-process back end. Not emitted
-/// since local alignment has one; the code stays reserved.
+/// `--backend native` or `auto`, and `cross_hybridization(search: seeded)` (the default) runs
+/// on blastn (`spec/cross-hybridization.md` 5). Until native-local it was also given for
+/// Bowtie 2 local alignment, which now has an in-process back end.
 pub const NOTE_EXTERNAL_ONLY: &str = "W0751";
 /// `isoform_coverage` on literal targets: nothing to evaluate.
 pub const NOTE_NO_ISOFORMS: &str = "W0740";
@@ -107,7 +108,7 @@ pub const CODES: &[(&str, &str)] = &[
     ),
     (
         NOTE_EXTERNAL_ONLY,
-        "a search has no in-process back end and runs on the external program",
+        "cross_hybridization runs on blastn although an in-process back end was asked",
     ),
     (NOTE_NO_ISOFORMS, "isoform_coverage has nothing to evaluate"),
     (NOTE_DROPPED, "candidates dropped by on_error: drop"),
@@ -1222,6 +1223,7 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
         }
     }
     if let Some(programs) = &programs {
+        notes.extend(programs.notes.iter().cloned());
         if let Some(list) = outcome.lock["backends"].as_array_mut() {
             list.extend(programs.lock());
         }

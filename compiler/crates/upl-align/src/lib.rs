@@ -15,6 +15,8 @@
 //!   the same energies in process (`upl-fold`, `compiler/spec/native-fold.md`).
 //! - [`blast`]: `blastn-short` of a set of oligos against itself (0.7.0
 //!   `cross_hybridization`).
+//! - [`xhyb`]: its in-process counterpart, an exhaustive search with blastn-short's scores
+//!   that finds every conflict blastn finds (`compiler/spec/cross-hybridization.md`).
 //! - [`search`]: the [`search::Searcher`] and [`search::KmerCounter`] traits and their
 //!   process-backed implementations.
 //! - [`native`]: the same traits answered in process by `upl-index` (the hit set of Bowtie 1
@@ -28,13 +30,15 @@ pub mod index;
 pub mod native;
 pub mod search;
 pub mod tools;
+pub mod xhyb;
 
 use std::fmt;
 
 /// Which implementation answers the searches that have an in-process one
 /// (`--backend`): `mapped_genes` (end to end and local), `mapped_sites`, `kmer_count` and
 /// `fold`. The local search is defined differently from Bowtie 2's (`spec/native-local.md`).
-/// blastn (`cross_hybridization`) is external whatever is asked.
+/// `cross_hybridization` runs blastn whatever is asked (`search: seeded`, the default);
+/// `search: exhaustive` opts into the in-process [`xhyb`] search, under any back end.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Backend {
     /// The external programs, as U-Probe 0.7.0.

@@ -73,7 +73,7 @@ Steps run top to bottom, each per target unless stated. Stage names are those of
 | `take_uniform(count?, per_target?:, by: {m: weight}, seed: n, normalize = minmax, iterations = 1000)` | weights >= 0, one > 0; `normalize`: `minmax` \| `zscore` \| `none` | keeps the units whose weighted measurements are least dispersed; replaces `take_evenly` | `Homogeneity` |
 | `take_best(count?, per_target?: {GENE: n}, by: m ascending)` or `by: [m ascending, n descending]` | int >= 1, at least one of the two; `by`: sort keys on numeric measurements, required | per target, keeps the `count` best units by the keys (undefined values last); ties go to the 5'-most unit (start, then candidate number), never to table order. Filters only: the kept units stay in the order they had. Fewer candidates: all kept, target status `partial`. Lower-is-better key sorted `descending`: `W0005` | `take_best` |
 | `pool_limit(m, ..., max_per_gene: n, rank?: [m ascending, n descending])` | `mapped_genes` measurements | visits the units of each target from best to worst (`rank`, else the current order) and drops a unit when one of its off-target genes is already hit by `max_per_gene` kept units. No effect next to `require m <= 1` (`W0006`) | `Off-target pool limit` |
-| `cross_hybridization(oligos: [a, b], identity = 80 %, coverage = 0 %, min_length = 10 nt, strategy = by_degree, allow = [])` | `oligos`: oligos or parts; `strategy`: `by_degree` \| `by_larger_region`; `allow`: `[within_unit(a, b), across_pool(a, b)]` | whole set: aligns the listed sequences against each other's reverse complements (blastn) and removes units until no pair meets all three minima, except inside an allowed pair | `Cross-hybridization` |
+| `cross_hybridization(oligos: [a, b], identity = 80 %, coverage = 0 %, min_length = 10 nt, strategy = by_degree, search = seeded, allow = [])` | `oligos`: oligos or parts; `strategy`: `by_degree` \| `by_larger_region`; `search`: `seeded` (blastn-short as in U-Probe 0.7.0, so it runs blastn, every back end) \| `exhaustive` (in process, no blastn, finds more conflicts, so removes more units); `allow`: `[within_unit(a, b), across_pool(a, b)]` | whole set: aligns the listed sequences against each other's reverse complements (blastn) and removes units until no pair meets all three minima, except inside an allowed pair | `Cross-hybridization` |
 | `avoid_clusters(m, on_target: {"chr:s-e": ["chr:s-e"]}, density = 0.0001, upstream = 1_000_000 nt, downstream = 1_000_000 nt, overlap_target = true)` | `m`: a `mapped_sites` measurement or a list of them | removes units whose off-target genome hits cluster with other units' hits; `genome` source only; adds columns `on_target`, `off_target`, `target_ratio` | |
 | `order(m ascending, n descending, ...)` | sort keys | stable sort of the whole table (all targets together) | `Sort` |
 | `isoform_coverage(min_probes = 1)` | int >= 1 | evaluation only, removes nothing: per target, the share of annotated isoforms bound by at least `min_probes` final units; must be last; gene targets | |
@@ -91,12 +91,12 @@ picks evenly spaced ranks of overlapping windows.
 | Measurement or step | Index (`reference build --index`) | Program | With `--backend native` |
 | --- | --- | --- | --- |
 | `mapped_genes(method: end_to_end)` | `bowtie` (transcriptome) | bowtie | index `native`, no program |
-| `mapped_genes(method: local)` | `bowtie2` (transcriptome) | bowtie2 | unchanged (`W0751`) |
-| `mapped_sites` | `bowtie2-genome` | bowtie2 | unchanged (`W0751`) |
+| `mapped_genes(method: local)` | `bowtie2` (transcriptome) | bowtie2 | index `native`, exhaustive local alignment: Bowtie 2's hits and more |
+| `mapped_sites` | `bowtie2-genome` | bowtie2 | genome index `native`, exhaustive local alignment: Bowtie 2's hits and more |
 | `kmer_count`, `scope: genome` | `jellyfish:K` (one per `k`; `:stranded` for `sense`/`antisense`) | jellyfish | one pass over the FASTA, no index |
 | `kmer_count`, `scope: locus` | none | jellyfish 2 | none |
-| `fold` | none | RNAfold | unchanged |
-| `cross_hybridization` | none | blastn | unchanged |
+| `fold` | none | RNAfold | in process, same energies |
+| `cross_hybridization` | none | blastn | still blastn (`W0751`); in process only with `search: exhaustive` |
 
 `uprobe-upl reference build NAME -g genomes.yaml --protocol protocol.upl` builds exactly the
 indexes the protocol's measurements search.

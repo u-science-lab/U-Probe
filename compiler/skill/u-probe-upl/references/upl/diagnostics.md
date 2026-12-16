@@ -103,6 +103,6 @@ declaration (an output file that cannot be written, the plugin cache).
 | `E0752` | index built from other FASTA/GTF files | delete the index and build again |
 | `E0754` | expression table of a `sample` unusable (file, column, no gene of the annotation listed) | path relative to the protocol; `ids`, `value` are column names; right species and id type |
 | `W0741` | candidates dropped by `on_error: drop` of an external measurement | read the plugin's message; `on_error: fail` to stop instead |
-| `W0751` | `--backend native` asked, the search runs on bowtie2 anyway | none needed |
+| `W0751` | `--backend native` or `auto`, and `cross_hybridization` (default `search: seeded`) runs on blastn: its filter is calibrated to blastn | none needed; `search: exhaustive` runs in process but finds more conflicts |
 | `E0760` - `E0762` | `--locked`: no lock file; an input differs from the lock; the table differs | run once without `--locked`; restore the input |
 | `W0762` | `lock diff`: the runs used equivalent back ends (Bowtie 1 / Jellyfish, `--backend native`) and their tables have the same checksum: same result expected, exit code not affected | none needed |
