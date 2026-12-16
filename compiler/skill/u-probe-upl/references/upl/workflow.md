@@ -12,7 +12,7 @@ failures: `references/upl/troubleshooting.md`. Paths are relative to the skill f
   uprobe-cli` (a Rust toolchain and a C compiler), binary `compiler/target/release/uprobe-upl`.
 - External programs, looked up in `UPL_TOOLS_DIR`, then on `PATH`: `bowtie` and `bowtie-build`
   (Bowtie 1, bioconda package `bowtie`), `bowtie2`/`bowtie2-build`, `jellyfish` (Jellyfish 2, only
-  for `kmer_count`), `RNAfold` (ViennaRNA, only for `fold`), `blastn` (only for
+  for `kmer_count`), `RNAfold` (ViennaRNA, only for `fold` with `--backend external`), `blastn` (only for
   `cross_hybridization`). Install missing ones with `conda install -c bioconda bowtie bowtie2
   kmer-jellyfish viennarna blast`; `uprobe-upl` never installs them. When conda is slow or lacks a
   package, Bowtie 1 also comes as prebuilt binaries in the release assets of

@@ -24,7 +24,7 @@ One JSON object, keys sorted, two-space indent. `uprobe-upl run --locked` reads 
 | `reference.fasta`, `reference.gtf` | `path` (as the registry gives it, relative ones resolved against the registry file), `size` (bytes), `sha256`, `checksum_scope` |
 | `reference.transcripts` | per gene target: `{selection, chosen_by, ids}`, the transcripts the windows were cut from |
 | `plugins` | one entry per bound plugin: `name`, `version`, `sha256` of its executable |
-| `backends` | one entry per index searched (empty list when none; `kmer_count(scope: locus)` has an entry with `index.scope: "locus"`, `index.path: null` and the FASTA identity, `align.md` 2): `backend` (`transcriptome/end_to_end`, `transcriptome/local`, `genome/local`, `kmer/<k>`), `measures`, `program`, `version` (as the program reports it), `index` (`path`, `files` with sizes, `sha256` over the index files, `built_from`: the FASTA / GTF identity recorded in `<index>.upl.json`, or null), `index_verified` (the record matches the bound reference). `fold` (`RNAfold`) and `cross_hybridization` (`blastn`) have entries with `backend`, `program`, `version`, `parameters`, and `index: null`. A search answered in process (`--backend native` or `auto`, `native-index.md`) has `program: "upl-index"`, `version: "<crate version> (index format <N>)"`, and for the FM-index an `index` object with, besides the keys above, `index: "native"`, `format_version`, `parameters` (`sa_rate`, `rank_block_rows`, `bases`, `records`, `fragments`) and `source` (size and SHA-256 of the FASTA indexed, read from the index header); an in-process k-mer count has `index: {index: "native-kmer:<K>[:stranded][:locus]", scope: "genome" or "locus", command, path: null, built_from: {fasta}}` |
+| `backends` | one entry per index searched (empty list when none; `kmer_count(scope: locus)` has an entry with `index.scope: "locus"`, `index.path: null` and the FASTA identity, `align.md` 2): `backend` (`transcriptome/end_to_end`, `transcriptome/local`, `genome/local`, `kmer/<k>`), `measures`, `program`, `version` (as the program reports it), `index` (`path`, `files` with sizes, `sha256` over the index files, `built_from`: the FASTA / GTF identity recorded in `<index>.upl.json`, or null), `index_verified` (the record matches the bound reference). `fold` (`RNAfold`, or `upl-fold` in process, `native-fold.md`) and `cross_hybridization` (`blastn`) have entries with `backend`, `program`, `version`, `parameters`, and `index: null`. A search answered in process (`--backend native` or `auto`, `native-index.md`) has `program: "upl-index"`, `version: "<crate version> (index format <N>)"`, and for the FM-index an `index` object with, besides the keys above, `index: "native"`, `format_version`, `parameters` (`sa_rate`, `rank_block_rows`, `bases`, `records`, `fragments`) and `source` (size and SHA-256 of the FASTA indexed, read from the index header); an in-process k-mer count has `index: {index: "native-kmer:<K>[:stranded][:locus]", scope: "genome" or "locus", command, path: null, built_from: {fasta}}` |
 | `output` | the probe table as written: `table` (file name, `null` when no probe was designed), `sha256` (of the file's bytes, `null` without a table), `rows` (data rows, the header not counted), `profile` (`upl` or `uprobe`: which table, `summary.md`). `null` as for `source` |
 | `platform` | `os` and `arch` of the machine that ran (`macos`, `linux`; `aarch64`, `x86_64`): a note for the reader, never an error (section 3) |
 
@@ -173,7 +173,8 @@ Any other key present on one side only is an error.
 
 `native-index.md` defines two pairs of implementations of the same search: Bowtie 1
 (`program: "bowtie"`) and the in-process FM-index, Jellyfish (`program: "jellyfish"`) and the
-in-process k-mer scan (both `program: "upl-index"`). A run with `--backend external` and one
+in-process k-mer scan (both `program: "upl-index"`); `native-fold.md` a third, `RNAfold`
+and the in-process folder (`program: "upl-fold"`, same `parameters`). A run with `--backend external` and one
 with `--backend native` therefore differ in `backends` although nothing that decides the
 result differs. `lock diff` separates the two cases:
 
@@ -181,7 +182,7 @@ result differs. `lock diff` separates the two cases:
 |---|---|---|
 | a `backends` entry of the same label (back end and measurements) has `program` of one such pair on the two sides, **and** both locks record `output.sha256` and `output.rows` and they are equal: its differences in `program`, `version`, `index` and every field of `index` except `index.built_from.fasta` / `.gtf` | note, *same result expected* | `W0762` |
 | the same change of back end, but the output checksums differ or one side records no `output` (lock version 1) | error (a real difference; with `E0762` for the table) | `E0761` |
-| in such an entry: `parameters`, `index_verified`, `index.built_from.fasta` / `.gtf`; any other pair of programs (`bowtie2`, `blastn`, `RNAfold`, another version of the same program, another index of the same program) | error | `E0761` |
+| in such an entry: `parameters`, `index_verified`, `index.built_from.fasta` / `.gtf`; any other pair of programs (`bowtie2`, `blastn`, another version of the same program, another index of the same program) | error | `E0761` |
 
 The exit code of `lock diff` counts errors only, so two runs that differ by an equivalent
 back end and wrote the same table compare as `equivalent` (exit 0). `run --locked` does not

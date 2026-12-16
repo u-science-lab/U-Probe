@@ -11,7 +11,8 @@
 //! - [`gtf`]: the exon lines of a GTF as 0.7.0 reads them: gene keys, names, biotypes,
 //!   transcript records, and the transcriptome FASTA (`transcript.fa`).
 //! - [`index`]: where indexes live, building them, their identity and staleness.
-//! - [`fold`]: minimum free energies from `RNAfold` (ViennaRNA), as 0.7.0 `fold_score`.
+//! - [`fold`]: minimum free energies from `RNAfold` (ViennaRNA), as 0.7.0 `fold_score`, or
+//!   the same energies in process (`upl-fold`, `compiler/spec/native-fold.md`).
 //! - [`blast`]: `blastn-short` of a set of oligos against itself (0.7.0
 //!   `cross_hybridization`).
 //! - [`search`]: the [`search::Searcher`] and [`search::KmerCounter`] traits and their
@@ -31,8 +32,9 @@ pub mod tools;
 use std::fmt;
 
 /// Which implementation answers the searches that have an in-process one
-/// (`--backend`): `mapped_genes(method: end_to_end)` and `kmer_count`. Bowtie 2 local
-/// alignment (`mapped_genes(method: local)`, `mapped_sites`) is external whatever is asked.
+/// (`--backend`): `mapped_genes(method: end_to_end)`, `kmer_count` and `fold`. Bowtie 2 local
+/// alignment (`mapped_genes(method: local)`, `mapped_sites`) and blastn
+/// (`cross_hybridization`) are external whatever is asked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Backend {
     /// The external programs, as U-Probe 0.7.0.
@@ -43,7 +45,7 @@ pub enum Backend {
     /// Per search, whichever is ready: the native index when it exists, else the external
     /// index when it exists and its program is installed, else the native one (built when
     /// building is allowed). k-mer counts: in process, except a genome-wide count whose
-    /// Jellyfish table exists.
+    /// Jellyfish table exists. `fold`: in process.
     Auto,
 }
 

@@ -223,7 +223,8 @@ returns next to a line feed but ends the window at one inside a line.
   limits, a pseudo-random choice among seed hits; `align.md` 5), not of a definition another
   program could meet. An in-process back end would have its own semantics and a documented
   difference; none is built.
-- **RNAfold** and **blastn** (`fold`, `cross_hybridization`): not searches of the reference.
+- **blastn** (`cross_hybridization`): not a search of the reference. **RNAfold** (`fold`) is
+  not one either; it has its own in-process back end, `native-fold.md`.
 - Building `transcript.fa` was already in process.
 
 ## 7. Scale and timing

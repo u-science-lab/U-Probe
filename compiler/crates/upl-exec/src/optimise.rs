@@ -1,5 +1,5 @@
 //! What needs a program without an index, and the probe-set optimisers built on them:
-//! `fold` (RNAfold), `cross_hybridization` (blastn-short of the oligos against each other)
+//! `fold` (RNAfold, or the same energies in process), `cross_hybridization` (blastn-short of the oligos against each other)
 //! and `isoform_coverage` (exact binding on every annotated transcript), each as U-Probe
 //! 0.7.0 computes it (`attributes/_attributes.py` `cal_target_fold_score`,
 //! `process/cross_hybridization.py`, `process/isoform_coverage.py`,
@@ -17,7 +17,7 @@ use serde_json::{json, Map, Value as Json};
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, HashSet};
 use std::path::Path;
 use upl_align::blast::Blastn;
-use upl_align::fold::RnaFold;
+use upl_align::fold::{Folder, NativeFold, RnaFold};
 use upl_align::tools::Tools;
 use upl_plan::{ColumnId, Measure, Op, Origin, Plan, SeqExpr, Step, Value};
 use upl_syntax::{Diagnostic, Span};
@@ -33,7 +33,7 @@ fn step_error(message: impl Into<String>) -> RunError {
 /// The programs of a run that search no index, their caches and the optimiser reports.
 pub struct Programs {
     threads: usize,
-    fold: Option<(RnaFold, String, Vec<String>)>,
+    fold: Option<(Folder, String, Vec<String>)>,
     /// MFE by (bits of the temperature, sequence).
     folded: HashMap<(u64, Vec<u8>), f64>,
     blast: Option<(Blastn, String)>,
@@ -49,11 +49,13 @@ fn has_step(plan: &Plan, name: &str) -> bool {
 }
 
 impl Programs {
-    /// Finds the programs the plan needs. `Ok(None)`: it needs none.
+    /// Finds the programs the plan needs. `Ok(None)`: it needs none. `fold` runs in process
+    /// unless `backend` is `external` (`native-fold.md` 5).
     pub fn open(
         plan: &Plan,
         tools_dir: Option<&Path>,
         threads: usize,
+        backend: upl_align::Backend,
     ) -> Result<Option<Programs>, Vec<Diagnostic>> {
         let folds: Vec<String> = plan
             .measures()
@@ -74,9 +76,19 @@ impl Programs {
         let version = |program: &str| tools.version(program).unwrap_or_else(|_| "unknown".into());
         let fold = if folds.is_empty() {
             None
+        } else if backend != upl_align::Backend::External {
+            Some((
+                Folder::Native(NativeFold::default()),
+                upl_align::fold::native_version(),
+                folds,
+            ))
         } else {
             match RnaFold::new(&tools) {
-                Ok(f) => Some((f, version(upl_align::fold::PROGRAM), folds)),
+                Ok(f) => Some((
+                    Folder::External(f),
+                    version(upl_align::fold::PROGRAM),
+                    folds,
+                )),
                 Err(e) => {
                     missing(e, plan.spans.column(&folds[0]));
                     None
@@ -109,9 +121,10 @@ impl Programs {
     /// The `backends` entries of the lock file.
     pub fn lock(&self) -> Vec<Json> {
         let mut out = Vec::new();
-        if let Some((_, version, measures)) = &self.fold {
+        if let Some((folder, version, measures)) = &self.fold {
+            // The same `parameters` for both: they name the model, which is the same.
             out.push(json!({
-                "backend": "fold", "measures": measures, "program": upl_align::fold::PROGRAM,
+                "backend": "fold", "measures": measures, "program": folder.program(),
                 "version": version, "index": null, "index_verified": null,
                 "parameters": "--noPS -T <temperature of the conditions>; RNA parameters, dangles 2",
             }));
@@ -127,10 +140,11 @@ impl Programs {
         out
     }
 
-    /// Seconds spent inside the programs, and the number of calls.
+    /// Seconds spent inside the programs, and the number of calls (the in-process folder is
+    /// not a program).
     pub fn external_seconds(&self) -> (f64, u64) {
         let mut total = (0.0, 0);
-        if let Some((f, ..)) = &self.fold {
+        if let Some((Folder::External(f), ..)) = &self.fold {
             total = (total.0 + f.clock().seconds(), total.1 + f.clock().calls());
         }
         if let Some((b, _)) = &self.blast {
@@ -140,8 +154,8 @@ impl Programs {
     }
 
     /// `fold(s, at:)`: minus the minimum free energy at the temperature of the conditions,
-    /// two decimals; undefined for the empty sequence. One RNAfold call for the sequences
-    /// not folded yet at that temperature.
+    /// two decimals; undefined for the empty sequence. One RNAfold call (or one in-process
+    /// batch) for the sequences not folded yet at that temperature.
     pub fn fold(&mut self, plan: &Plan, table: &mut Table, m: &Measure) -> Result<(), RunError> {
         let temperature = match m.conditions() {
             Some(Value::Record { fields, .. }) => arg(fields, "temperature")
@@ -178,7 +192,7 @@ impl Programs {
             let (program, ..) = self
                 .fold
                 .as_ref()
-                .ok_or_else(|| RunError::new(BACKEND_FAILED, "RNAfold is not bound"))?;
+                .ok_or_else(|| RunError::new(BACKEND_FAILED, "the folder is not bound"))?;
             let energies = program
                 .mfe(&todo, temperature, self.threads)
                 .map_err(failed)?;
