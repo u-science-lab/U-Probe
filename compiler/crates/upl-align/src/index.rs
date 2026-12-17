@@ -590,7 +590,10 @@ pub fn keep_record_check(kind: Kind, path: &Path, gtf: &FileId, check: &RecordCh
     })
     .to_string();
     let target = record_check_path(path);
-    let temporary = with_suffix(path, &format!(".upl.names.{}.tmp", std::process::id()));
+    // Unique per process and per call: threads of one process may write it at once.
+    static WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let temporary = with_suffix(path, &format!(".upl.names.{}.{n}.tmp", std::process::id()));
     if std::fs::write(&temporary, text).is_err() || std::fs::rename(&temporary, &target).is_err() {
         let _ = std::fs::remove_file(&temporary);
     }
