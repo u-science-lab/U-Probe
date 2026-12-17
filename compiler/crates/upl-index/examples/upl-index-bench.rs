@@ -5,7 +5,8 @@
 //! upl-index-bench search INDEX READS.fa -v N [-p THREADS] [--hits FILE]
 //! upl-index-bench kmer   FASTA K QUERIES.fa [-p THREADS] [--stranded] [--counts FILE]
 //! upl-index-bench sample INDEX COUNT MIN MAX SEED READS.fa [READS.fq]
-//! upl-index-bench local  INDEX READS.fa [-p THREADS] [--cap N] [--hits FILE] [--compare SAM]
+//! upl-index-bench local  INDEX READS.fa [-p THREADS] [--cap N] [--budgeted] [--hits FILE]
+//!                        [--compare SAM]
 //! upl-index-bench fasta  INDEX OUT.fa
 //! ```
 //!
@@ -13,8 +14,9 @@
 //! chosen in proportion to its length; the FASTQ has the quality `~` (as U-Probe writes
 //! Bowtie 2 reads) and names the reads 0, 1, ... `local` runs the exhaustive local search
 //! (both strands), keeping the first N loci per read with `--cap N` (U-Probe: 100; give no
-//! cap with `--compare`); `--hits` writes `READ STRAND RECORD START END SCORE CIGAR` per locus in
-//! the order of the search; `--compare` reads the SAM of `bowtie2 -x IDX -U READS.fq --no-hd
+//! cap with `--compare`), with `--budgeted` the budgeted search (`search: budgeted`;
+//! `--budget PER_SEED,LONGEST,SAMPLED[,INTERVAL]` sets its budgets); `--hits` writes
+//! `READ STRAND RECORD START END SCORE CIGAR` per locus in the order of the search; `--compare` reads the SAM of `bowtie2 -x IDX -U READS.fq --no-hd
 //! -k 100 --very-sensitive-local` and checks that every Bowtie 2 alignment has a native
 //! locus on the same record and strand, overlapping, with a score at least as high.
 //!
@@ -182,8 +184,26 @@ fn main() {
             let reads = reads(&args[2]);
             let queries: Vec<&[u8]> = reads.iter().map(|r| &r[..]).collect();
             let at = Instant::now();
+            // `--budgeted` (U-Probe's `search: budgeted`), or
+            // `--budget PER_SEED,LONGEST,SAMPLED[,INTERVAL]`.
+            let search = match flag("--budget") {
+                Some(v) => {
+                    let n: Vec<u64> = v.split(',').map(|x| x.parse().expect("--budget")).collect();
+                    upl_index::LocalSearch::Budgeted {
+                        per_seed: n[0],
+                        longest: n[1] as usize,
+                        sampled: n[2],
+                        interval: n
+                            .get(3)
+                            .map_or(upl_index::local::BUDGET_INTERVAL, |i| *i as usize),
+                    }
+                }
+                None if args.iter().any(|a| a == "--budgeted") => upl_index::LocalSearch::BUDGETED,
+                None => upl_index::LocalSearch::Exhaustive,
+            };
             let options = upl_index::LocalOptions {
                 max_loci: flag("--cap").map(|v| v.parse().expect("--cap N")),
+                search,
                 ..upl_index::LocalOptions::default()
             };
             let hits = index

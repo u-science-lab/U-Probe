@@ -310,6 +310,7 @@ fn capped_loci(
                 complete_from: k,
                 one_mismatch: false,
                 max_loci: None,
+                ..LocalOptions::default()
             };
             let found = index
                 .local_search_with(&[read], strands, 1, &options)

@@ -1083,6 +1083,69 @@ fn results_do_not_depend_on_the_thread_count() {
     }
 }
 
+/// `search: budgeted` on `mapped_genes(method: local)` and `mapped_sites`
+/// (`spec/native-local.md` 6), in process: the run succeeds, its table does not depend on the
+/// thread count, the measurements keep their columns, and every off-target gene or site it
+/// reports is one the exhaustive search reports too (counts at most the exhaustive ones, below
+/// the cap of 100).
+#[test]
+fn budgeted_local_search_on_the_native_back_end() {
+    let Some(setup) = setup() else { return };
+    strict::BACKEND.with(|b| b.set(upl_align::Backend::Native));
+    let budgeted = |upl: &str| -> String {
+        let mut out = upl.replace("method: local", "method: local, search: budgeted");
+        let mut from = 0;
+        while let Some(at) = out[from..].find("mapped_sites(") {
+            let open = from + at + "mapped_sites(".len();
+            let close = open + out[open..].find(')').unwrap();
+            out.insert_str(close, ", search: budgeted");
+            from = close;
+        }
+        out
+    };
+    for name in ["bt2_both", "two_attrs", "sites_30", "otp_dense"] {
+        let upl = migrate(name).output.unwrap();
+        let changed = budgeted(&upl);
+        assert!(changed.contains("search: budgeted"), "{name}");
+        let one = run_upl(setup, &changed, true, 1).unwrap();
+        let four = run_upl(setup, &changed, true, 4).unwrap();
+        assert_eq!(tables_differ(&one, &four, name), None);
+        let all = run_upl(setup, &upl, true, 4).unwrap();
+        let (ours, theirs) = (
+            parse_tsv(one.tsv.as_deref().unwrap()),
+            parse_tsv(all.tsv.as_deref().unwrap()),
+        );
+        assert_eq!(ours.header, theirs.header, "{name}");
+        let mut compared = 0;
+        // The measurements searched with the budget: `measure NAME = mapped_...`.
+        let measured: Vec<&str> = changed
+            .lines()
+            .filter(|l| l.contains("search: budgeted"))
+            .filter_map(|l| l.trim().strip_prefix("measure "))
+            .filter_map(|l| l.split(" =").next())
+            .collect();
+        assert!(!measured.is_empty(), "{name}");
+        for column in measured {
+            let (Some(a), Some(b)) = (ours.column(column), theirs.column(column)) else {
+                continue;
+            };
+            if a.len() != b.len() {
+                continue;
+            }
+            for (x, y) in a.iter().zip(&b) {
+                if let (Ok(x), Ok(y)) = (x.parse::<i64>(), y.parse::<i64>()) {
+                    if y < 100 {
+                        assert!(x <= y, "{name}: {column} {x} > {y}");
+                        compared += 1;
+                    }
+                }
+            }
+        }
+        assert!(compared > 0, "{name}: no count compared");
+    }
+    strict::BACKEND.with(|b| b.set(upl_align::Backend::External));
+}
+
 /// `kmer_count(scope: locus)` (0.7.0 `locus_only: true`) reads no index of the reference;
 /// a missing index is an error (`E0751`) unless the run may build it, and is then built
 /// where 0.7.0 keeps it, once, also when several runs ask for it at the same time.
@@ -1212,7 +1275,7 @@ fn hits_of_a_sequence_do_not_depend_on_the_batch() {
     };
     let bowtie2 = Bowtie2::new(&tools, "the test").unwrap();
     let local = |threads| Params {
-        mode: Mode::Local,
+        mode: Mode::Local { budgeted: false },
         strand: Strand::Both,
         threads,
         names: Default::default(),

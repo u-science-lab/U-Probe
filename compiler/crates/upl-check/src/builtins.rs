@@ -383,6 +383,9 @@ const STRAND: Ty = Ty::Enum(&["sense", "antisense", "both"]);
 /// `genome` for `target: dna`.
 pub const OFFTARGET_SCOPE: Ty = Ty::Enum(&["transcriptome", "genome"]);
 const MIN_BOUND: Param = def("min_bound", Ty::Float, "1 %").above(0.0, 1.0);
+/// How far `mapped_genes(method: local)` and `mapped_sites` search (`native-local.md` 6): every
+/// qualifying alignment the seeds reach, or within a budget per sequence.
+const LOCAL_SEARCH: Ty = Ty::Enum(&["exhaustive", "budgeted"]);
 /// The strand the probes bind (`spec/thermo.md` 11.2).
 pub const TARGET_TYPE: Ty = Ty::Enum(&["rna", "dna"]);
 const S: Param = pos("s", Ty::Seq);
@@ -565,6 +568,7 @@ pub static BUILTINS: &[Sig] = &[
             opt("binding", Ty::List(&Ty::Seq)),
             opt("max_gap", LEN).within(0.0, INF),
             opt("expression", Ty::Sample),
+            def("search", LOCAL_SEARCH, "exhaustive"),
         ],
     ),
     sig(
@@ -576,7 +580,12 @@ pub static BUILTINS: &[Sig] = &[
             def("shared", Ty::Float, "0.5").above(0.0, 1.0),
         ],
     ),
-    sig("mapped_sites", Kind::Measurement, Res::Int, &[S]),
+    sig(
+        "mapped_sites",
+        Kind::Measurement,
+        Res::Int,
+        &[S, def("search", LOCAL_SEARCH, "exhaustive")],
+    ),
     sig(
         "kmer_count",
         Kind::Measurement,

@@ -111,9 +111,16 @@ fn strand_of(m: &Measure) -> Strand {
         .unwrap_or(Strand::Both)
 }
 
+/// `search: budgeted` of `mapped_genes(method: local)` and `mapped_sites` (`native-local.md` 6).
+fn budgeted(m: &Measure) -> bool {
+    word(&m.args, "search") == Some("budgeted")
+}
+
 fn mode_of(m: &Measure) -> Mode {
     match word(&m.args, "method") {
-        Some("local") => Mode::Local,
+        Some("local") => Mode::Local {
+            budgeted: budgeted(m),
+        },
         _ => Mode::EndToEnd {
             mismatches: arg(&m.args, "mismatches")
                 .and_then(Value::number)
@@ -709,7 +716,8 @@ pub struct Context {
     records: Vec<String>,
     record_ids: HashMap<String, u32>,
     transcript_sites: HashMap<(Kind, Mode, Strand), HashMap<Seq, Rc<Vec<Site>>>>,
-    genome_sites: HashMap<Seq, Rc<Vec<GenomeSite>>>,
+    /// Sites of `mapped_sites` by `search: budgeted` and sequence.
+    genome_sites: HashMap<(bool, Seq), Rc<Vec<GenomeSite>>>,
     kmer_counts: HashMap<(u32, bool), HashMap<Vec<u8>, Option<u64>>>,
     samples: HashMap<String, Rc<Expression>>,
     copy_shares: HashMap<(usize, String, String), Option<f64>>,
@@ -2082,7 +2090,7 @@ impl Context {
         }
         let max_mismatches = match mode {
             Mode::EndToEnd { mismatches } => json!(mismatches),
-            Mode::Local => Json::Null,
+            Mode::Local { .. } => Json::Null,
         };
         let mut stats = json!({
             // The aligner of the attribute as 0.7.0 names it, whichever back end answered.
@@ -2184,17 +2192,18 @@ impl Context {
         m: &Measure,
     ) -> Result<(), RunError> {
         let cells = Self::seqs(plan, table, arg(&m.args, "s"))?;
+        let budgeted = budgeted(m);
         let mut todo: Vec<Seq> = Vec::new();
         let mut seen: HashSet<&[u8]> = HashSet::new();
         for s in cells {
-            if !self.genome_sites.contains_key(s) && seen.insert(&s[..]) {
+            if !self.genome_sites.contains_key(&(budgeted, s.clone())) && seen.insert(&s[..]) {
                 todo.push(s.clone());
             }
         }
         if !todo.is_empty() {
             let queries: Vec<&[u8]> = todo.iter().map(|s| &s[..]).collect();
             let params = Params {
-                mode: Mode::Local,
+                mode: Mode::Local { budgeted },
                 strand: Strand::Both,
                 threads: self.threads,
                 // The read names of U-Probe: the same alignments in the same order.
@@ -2225,16 +2234,16 @@ impl Context {
                         )
                     })
                     .collect();
-                self.genome_sites.insert(seq, Rc::new(sites));
+                self.genome_sites.insert((budgeted, seq), Rc::new(sites));
             }
         }
         let counts: Vec<Option<i64>> = cells
             .iter()
-            .map(|s| Some(self.genome_sites[s].len() as i64))
+            .map(|s| Some(self.genome_sites[&(budgeted, s.clone())].len() as i64))
             .collect();
         let lists: Vec<String> = cells
             .iter()
-            .map(|s| sites_text(&self.genome_sites[s]))
+            .map(|s| sites_text(&self.genome_sites[&(budgeted, s.clone())]))
             .collect();
         table.cols[m.out] = Some(Cells::Int(counts));
         if let Some(column) = Self::detail(plan, m, "sites") {

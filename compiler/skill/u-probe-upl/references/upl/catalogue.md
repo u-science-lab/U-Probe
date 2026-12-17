@@ -22,8 +22,8 @@ part, an oligo, `rc(site)`).
 | `rna_dna_dg37(s)` | kcal/mol | RNA/DNA duplex energy at 37 C with `s` read as the DNA probe 5'->3'; for a sense sequence pass `rc(...)` | |
 | `self_match(s)` | float | 4-mer pairs between `s` and its reverse complement; lower is better | |
 | `spread(m1, m2, ...)` | type of `m1` | max - min of two or more measurements of one type (two Tm: their difference) | |
-| `mapped_genes(s, method:, mismatches:, strand:, exempt?:, binding?:, max_gap?:, expression?:)` | int | below | transcriptome index |
-| `mapped_sites(s)` | int 0-100 | genome sites of `s`, local alignment, both strands, at most 100 | Bowtie 2 genome index |
+| `mapped_genes(s, method:, mismatches:, strand:, exempt?:, binding?:, max_gap?:, expression?:, search = exhaustive)` | int | below | transcriptome index |
+| `mapped_sites(s, search = exhaustive)` | int 0-100 | genome sites of `s`, local alignment, both strands, at most 100; `search: budgeted` as for `mapped_genes` | Bowtie 2 genome index |
 | `kmer_count(s, k = 35 nt, strand = both, scope?:)` | int | highest genome count among the `k`-mers of `s` (0 if shorter than `k`); `strand`: `both` \| `sense` \| `antisense`; `scope: locus` counts only the candidates' k-mers in one pass over the FASTA (no index; same counts), `genome` (default) uses the genome-wide table | Jellyfish table of that `k`, or none |
 
 Thermodynamic measurements (nearest-neighbour model, in process, `spec/thermo.md`). `at`,
@@ -54,6 +54,7 @@ means no other gene, so the specificity requirement is `require m <= 1`.
 | `binding?` | list of 2 or more site parts | units of several oligos: `s` must be `site`; each entry is a site part or a `+` of adjacent parts in order (`[site.arm5 + site.arm3, site.primer]`). Each entry is searched on its own; a gene counts when every entry has a site on one of its transcripts. Needs `end_to_end` |
 | `max_gap?` | length | with `binding`: the sites must also lie on one strand, not overlapping, within this distance |
 | `expression?` | a `sample` name | off-target genes below the sample's thresholds are not counted; listed in `.unexpressed` |
+| `search` | `exhaustive` (default) \| `budgeted` | `local` only (`E0528` otherwise). `budgeted` bounds the work per sequence like Bowtie 2: about 6 times faster on a genome, but may miss sites in repeats (`W0019`); keep the default when every off-target site must count |
 
 Detail columns in the table (output only, not usable in `require`): `<m>.off_targets`
 (`GENE:mismatches, ...`), `<m>.copies`, `<m>.unexpressed`, `<m>.hit_transcripts` (sample of level

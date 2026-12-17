@@ -472,6 +472,17 @@ const CASES: &[Case] = &[
         &[("", "measure od = offtarget_dg(site.left, at: hyb)")],
         "site.left",
     ),
+    // `search: budgeted` of local alignment (native-local.md 6).
+    c(
+        "E0528",
+        &[("mismatches: 2, strand: sense", "mismatches: 2, search: budgeted, strand: sense")],
+        "budgeted",
+    ),
+    c(
+        "W0019",
+        &[("mapped_sites(site)", "mapped_sites(site, search: budgeted)")],
+        "budgeted",
+    ),
     c("W0017", &[("", "experiment { target dna }")], "dna"),
     c(
         "W0018",

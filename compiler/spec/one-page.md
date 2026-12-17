@@ -115,8 +115,9 @@ specificity(s, at:, target:, wash?:, scope?:, expression: SAMPLE, min_bound = 1 
   sites bound >= min_bound on the native index (thermo.md 12); exclude: own_gene | none
 mapped_genes(s, method: end_to_end | local, mismatches: 0-3 (end_to_end only), strand: sense | antisense | both,
              exempt?: copies(kmer = 30 nt, shared = 0.5), binding?: [site.a, site.b + site.c], max_gap?: L,
-             expression?: SAMPLE)                            -> int (genes with a site, target included)
-mapped_sites(s)  kmer_count(s, k = 35 nt, strand = both)     -> int        strand: both | sense | antisense
+             expression?: SAMPLE, search = exhaustive)       -> int (genes with a site, target included)
+  search (local only): exhaustive | budgeted (bounded work per sequence, may miss sites: W0019)
+mapped_sites(s, search = exhaustive)  kmer_count(s, k = 35 nt, strand = both)  -> int  strand: both | sense | antisense
                  optional scope: genome | locus (locus: count only the candidates' k-mers, no index)
 spread(m1, m2, ...)                                          -> max - min, type of m1
 matches(s, "PATTERN")                                        -> bool
