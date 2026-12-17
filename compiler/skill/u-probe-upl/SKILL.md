@@ -30,11 +30,15 @@ uprobe-upl reference hg38 -g genomes.yaml          # the reference: sequences, g
 - Searches need an index. Build the ones the protocol uses once, after step 4:
   `uprobe-upl reference build NAME -g genomes.yaml --protocol protocol.upl -t 16`. A run stops with
   `E0751` (it prints the build command) when one is missing, unless `--build-missing` is given.
-- `--backend native` (on `reference build` and on `run`) answers the exhaustive transcriptome search
-  (`mapped_genes(method: end_to_end)`, rule 4) and `kmer_count` inside the program, with the same
-  results: no Bowtie 1, no Jellyfish; `fold` too, without RNAfold (`--backend native` or `auto`).
-  Bowtie 2 searches (`method: local`, `mapped_sites`) and `cross_hybridization` (blastn) always
-  need their program.
+- `--backend native` (the default, on `reference build` and on `run`) answers the exhaustive
+  transcriptome search (`mapped_genes(method: end_to_end)`, rule 4) and `kmer_count` inside the
+  program, with the same results: no Bowtie 1, no Jellyfish; `fold` too, without RNAfold. Local
+  searches (`method: local`, `mapped_sites`) run as an exhaustive local alignment (Bowtie 2's hits
+  and more) on a native genome index; `--backend external` or `auto` uses Bowtie 2 instead.
+  `cross_hybridization` (blastn) always needs its program.
+- Files already on disk (genome or transcriptome FASTA, GTF or transcript table, prebuilt
+  indexes): `references/upl/references-setup.md` says how to register them, which indexes can be
+  reused and which must be built.
 - A missing program (`E0750`) is installed (`conda install -c bioconda bowtie bowtie2
   kmer-jellyfish viennarna blast`) or replaced by `--backend native` where that applies, never by
   your own code.
@@ -46,7 +50,7 @@ Copy this checklist into your notes and tick it off:
 ```text
 - [ ] 1. Clarify: organism, cell type, technology, targets, probes per target, conditions, deliverable
 - [ ] 2. Choose the technology and template (references/techniques/README.md)
-- [ ] 3. Reference: genome + annotation in genomes.yaml; indexes (or --backend native)
+- [ ] 3. Reference: genome + annotation in genomes.yaml (files given: references/upl/references-setup.md); indexes
 - [ ] 4. Copy the template; edit reference, targets, tables, conditions, sample, probe count
 - [ ] 5. uprobe-upl check: no errors, every warning read; explain: confirm what will run; plan: cost
 - [ ] 6. uprobe-upl run --json into a fresh output directory (after step 5)
@@ -83,13 +87,17 @@ uprobe-upl reference build NAME -g genomes.yaml --protocol protocol.upl --backen
 
 - Write the registry entry by hand, with `uprobe-upl genome fetch -s SPECIES -r RELEASE` (Ensembl;
   pin `--release`; `--index native` also builds the native index) or `uprobe-upl genome add NAME
-  --fasta F --gtf G` (files on disk). `uprobe-upl genome list` shows the entries and their indexes.
+  --fasta F --gtf G` (files on disk); a transcriptome FASTA with a transcript table and no GTF:
+  `uprobe-upl genome add NAME --transcriptome T.fa --records T.tsv`. Given files and prebuilt
+  indexes: `references/upl/references-setup.md` (a Bowtie index of a plain transcriptome FASTA
+  cannot be reused). `uprobe-upl genome list` shows the entries and their indexes.
   MANE Select tags exist for human only; Ensembl canonical for every species
   (`references/upl/workflow.md`, section 1).
 - One-off run on files without a registry: `reference NAME(fasta: "g.fa", gtf: "g.gtf")` (paths
   relative to the protocol; warning `W0016`). Use a registry name for a protocol meant to be shared.
 - RNA probes of ~30 nt or less need the exhaustive search: the Bowtie 1 transcriptome index
-  (`--index bowtie`) or the native one. The slow Bowtie 2 genome index is built only for
+  (`--index bowtie`) or the native one. A genome index (`native:genome`, or Bowtie 2's
+  `bowtie2-genome`, slow to build; an existing one can be reused) is needed only for
   `mapped_sites` (DNA FISH); a locus counts only its own k-mers (`kmer_count(..., scope: locus)`,
   no index). Check free disk first.
 

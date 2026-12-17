@@ -24,6 +24,10 @@ failures: `references/upl/troubleshooting.md`. Paths are relative to the skill f
 
 ## 1. The reference
 
+Sequences already on disk (a genome or transcriptome FASTA, a GTF or a transcript table,
+prebuilt Bowtie indexes): follow `references/upl/references-setup.md`, which covers registering
+them, which existing indexes can be reused, and the back ends.
+
 `reference NAME` in the protocol is a key of the registry, a `genomes.yaml`:
 
 ```yaml
@@ -80,6 +84,7 @@ uprobe-upl reference build hg38 -g genomes.yaml --protocol protocol.upl --backen
 | `native` | `upl_transcript/NAME.fmi` (in-process FM-index) | the same, with `--backend native` |
 | `bowtie2` | `bowtie2_transcript/` | `mapped_genes(method: local)` |
 | `bowtie2-genome` | `bowtie2_genome/` | `mapped_sites` |
+| `native:genome` | `upl_genome/NAME.fmi` | `mapped_sites` with `--backend native` |
 | `jellyfish:K[:stranded]` | `jf_genome/NAME.kK.jf`, one per k-mer length | `kmer_count` with `scope: genome` (the default scope) |
 | none | nothing kept | `kmer_count(..., scope: locus)`; every `kmer_count` with `--backend native` |
 
@@ -87,8 +92,10 @@ uprobe-upl reference build hg38 -g genomes.yaml --protocol protocol.upl --backen
   `<gene_id>_<transcript_id>`), extracted next to the FASTA (or in `index_dir`) once; it is also
   what `check_probes.py --transcripts` reads.
 - `--backend native` (default) answers the Bowtie 1 searches and k-mer counts in the program;
-  `external` runs Bowtie 1 and Jellyfish (same hits and counts, same table); `auto` uses whichever index is ready. Bowtie 2
-  searches always run on bowtie2. Use the same `--backend` on `reference build` and `run`.
+  `external` runs Bowtie 1 and Jellyfish (same hits and counts, same table); `auto` uses whichever index is ready. Local
+  searches (`method: local`, `mapped_sites`) run on bowtie2 with `external`, and as an exhaustive
+  local alignment (Bowtie 2's hits and more) on the native index with `native`. Use the same
+  `--backend` on `reference build` and `run`.
 - Sizes to expect (measured with Bowtie): Bowtie 1 transcriptome index of human Ensembl 113 about
   5 min and 650 MB; a Bowtie 2 *genome* index of a mammalian genome much longer (mouse GRCm39:
   13.5 min, 3.5 GB). RNA designs only search the transcriptome and never need it. Before any
