@@ -261,6 +261,16 @@ fn hits_equal_bowtie_on_random_references() {
                 std::fs::read(&native_path).unwrap()
             );
         }
+        if case % 8 == 3 {
+            // A memory budget too small for libsais: the suffixes sorted in parts.
+            let parts = dir.join("parts.fmi");
+            let options = BuildOptions {
+                memory: Some(1),
+                ..options.clone()
+            };
+            assert!(upl_index::build(&fasta, &parts, &options).unwrap().parts);
+            assert!(std::fs::read(&parts).unwrap() == std::fs::read(&native_path).unwrap());
+        }
         let index = Index::open(&native_path).unwrap();
         let mut reads = reads(&mut rng, &records, 70);
         if old_bowtie {

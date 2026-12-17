@@ -709,6 +709,21 @@ pub fn build(
     tools: &Tools,
     threads: usize,
 ) -> Result<Built, AlignError> {
+    build_with_memory(reference, kind, tools, threads, None)
+}
+
+/// Reads a memory budget such as `8G` (for [`build_with_memory`]).
+pub use upl_index::parse_memory;
+
+/// [`build`], with the memory budget of the native index builder in bytes
+/// (`upl_index::default_memory()` when `None`; the other builders ignore it).
+pub fn build_with_memory(
+    reference: &Reference,
+    kind: Kind,
+    tools: &Tools,
+    threads: usize,
+    memory: Option<u64>,
+) -> Result<Built, AlignError> {
     let started = Instant::now();
     let path = reference.path(kind);
     let done = |built: bool, transcripts| Built {
@@ -735,7 +750,7 @@ pub fn build(
         ));
     }
     if kind.native() {
-        return build_native(reference, kind, threads, started);
+        return build_native(reference, kind, threads, memory, started);
     }
     let (_, builder) = kind.programs();
     let program = tools.require(
@@ -842,6 +857,7 @@ fn build_native(
     reference: &Reference,
     kind: Kind,
     threads: usize,
+    memory: Option<u64>,
     started: Instant,
 ) -> Result<Built, AlignError> {
     let path = reference.path(kind);
@@ -873,6 +889,7 @@ fn build_native(
     let options = upl_index::BuildOptions {
         threads: threads.max(1),
         source_sha256: source_id.sha256.clone(),
+        memory,
         ..upl_index::BuildOptions::default()
     };
     let result = upl_index::build(&source, &temporary, &options)

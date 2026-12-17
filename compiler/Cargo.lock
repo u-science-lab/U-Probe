@@ -825,6 +825,7 @@ dependencies = [
 name = "upl-index"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "libsais-sys",
  "memmap2",
 ]

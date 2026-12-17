@@ -279,7 +279,7 @@ pub fn run(command: &GenomeCommand) -> Result<ExitCode, ExitCode> {
                 registry: Some(fetched.registry),
             };
             let backend = upl_align::Backend::parse(backend).expect("clap: one of the three");
-            reference_build(&target, index, None, *threads, backend).inspect_err(|_| {
+            reference_build(&target, index, None, *threads, None, backend).inspect_err(|_| {
                 eprintln!(
                     "error: genome `{}` was downloaded and registered, but building indexes \
                      failed; re-run `uprobe-upl reference build {}`",

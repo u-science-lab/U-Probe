@@ -17,8 +17,9 @@ Bowtie 2 and documented in `native-local.md`.
 
 Dependencies added: `libsais-sys` 0.2 (MIT OR Apache-2.0; raw bindings that compile the C
 library libsais by Ilya Grebnov, Apache-2.0, into the binary; built without OpenMP) for
-suffix-array construction, and `memmap2` 0.9 (MIT OR Apache-2.0) for memory mapping. A C
-compiler is needed to build; nothing is needed at run time.
+suffix-array construction, `memmap2` 0.9 (MIT OR Apache-2.0) for memory mapping, and
+`libc` 0.2 (MIT OR Apache-2.0, already a dependency of `memmap2`) for the size of the
+machine's memory. A C compiler is needed to build; nothing is needed at run time.
 
 ## 1. Switching back ends
 
@@ -26,6 +27,7 @@ compiler is needed to build; nothing is needed at run time.
 uprobe-upl run ... --backend external|native|auto        # default: native
 uprobe-upl reference build NAME -g genomes.yaml --index native[:transcriptome|genome]
 uprobe-upl reference build NAME -g genomes.yaml --backend native [--protocol P]
+uprobe-upl reference build NAME -g genomes.yaml --index native:genome -t 8 --memory 8G
 ```
 
 `native` is the default (it was `external` until 2026-12-16); `--backend external` gives the
@@ -120,12 +122,37 @@ its reverse complement, so the reference is indexed once.
 About 0.92 n bytes plus the tables: 1.0 byte per base measured on a transcriptome of 418,774
 records (Bowtie 1: 1.2 bytes per base there).
 
-**Construction.** The FASTA is read into one byte per base; libsais builds the suffix
-array of the text (32-bit entries up to 2^31 - 2 bases, 64-bit above); the transform is
-packed (threaded) and the samples taken; the text is reversed in place and the same is done
-again. Peak memory is the text plus one suffix array plus the packed transforms: 5.9 to
-6.8 bytes per base measured up to 349 Mb (section 7), about 10 n above 2.1 Gb. libsais runs on one thread here (no OpenMP, to
-keep the build portable); `--threads` speeds only the packing.
+**Construction.** The FASTA is read (in pieces, not mapped) into 2 bits per base. The
+sizes of all sections are known then, so the file is laid out at once and each section
+written when it is made, the header (with the two end-marker rows) last. Two ways to the
+suffix order, chosen by a memory budget (`BuildOptions::memory`; `reference build
+--memory 8G`; default `$UPL_INDEX_MEMORY`, else half of the machine's memory, or of the
+Linux control group's limit when lower):
+
+- *In memory*, when the budget allows it: the text is unpacked to one byte per base;
+  libsais builds the suffix array (32-bit entries up to 2^31 - 2 bases, 64-bit above); the
+  transform is packed (threaded), written, and the samples taken; the same for the reversed
+  text. Peak: the text plus one suffix array plus one transform, about 6 bytes per base up
+  to 2.1 Gb, 10 above (31 GB for hg38). libsais runs on one thread here (no OpenMP, to keep
+  the build portable); `--threads` speeds only the packing.
+- *In parts* (`upl-index/src/blockwise.rs`), otherwise: the blockwise suffix sorting of
+  Kärkkäinen (2007), as `bowtie-build` does it. The suffixes are split into rounds by
+  their first `k` bases (`k` up to 12; the text read as padded with `A`, which keeps the
+  order), each round as many suffixes as the budget leaves room for (16 bytes each, 20
+  counted). The threads scan the packed text together and drop each position of the round
+  into the bucket of its `k`-mer (the counts of a first scan give the places); the buckets
+  are cut into pieces, each sorted by one thread by 32-base words, runs of equal words
+  again at the next word, down to 1,024 bases; runs still equal there are ordered by a
+  difference cover of period 1,024 (63 sampled residues: `0..32` and the multiples of 32),
+  whose suffix ranks come from libsais on the string of the names of the sampled
+  1,024-base windows (6% of the text, 32-bit integers; the names come from the same
+  rounds). Each round is streamed out in order: transform blocks, samples, end-marker row.
+  Memory: the packed text (n / 4), the cover ranks (n / 4; n / 2 while they are built), 64
+  MB per `k`-mer count table, and the round. Any suffix sort gives the same suffix array,
+  so the file is the one of libsais, byte for byte (property test
+  `build::tests::parts_give_the_file_of_libsais`, the Bowtie property test, and the mouse
+  and human genomes in section 7). The floor is about 0.6 n plus a round: below 2 GB the
+  rounds get small and the scans many.
 
 **File** (format version 2, little-endian, sections aligned to 64 bytes; layout in
 `upl-index/src/file.rs`): a 320-byte header with magic `UPLFMIDX`, format version and
@@ -306,10 +333,22 @@ Counts of the 49,963 queries identical on both genomes, and with 1 and 8 threads
 - Genome k-mer scan (3.1 Gb): linear in the file, so about 30 s on one thread and 5 s on
   eight with the file in the page cache; a cold read of 3.1 GB is added otherwise. The
   Oligopaint run spends most of its 73.8 s in `jellyfish count --if`.
-- Genome FM-index (2.9 Gb of bases): above 2^31, so the 64-bit suffix array: about 10 bytes
-  per base, near 30 GB of memory, minutes of time, index about 3 GB. The 64-bit path is
-  tested on small references only (`BuildOptions::force_64bit` in the property test); no
-  input of that size was built.
+- Genome FM-index: measured since, below.
+
+**Genome index builds** (`upl-index-bench build FASTA OUT -p 8 [--memory B]`, by hand,
+2026-12-16, Apple M-series laptop, 18 cores, 64 GB, shared: load average 15 to 30 from
+other jobs; peak = `/usr/bin/time -l` peak memory footprint; `cmp` of the two files):
+
+| Genome | Bases | In memory (libsais, 64-bit) | In parts, `--memory 8G` | Files |
+|---|---|---|---|---|
+| mouse GRCm39 (Ensembl primary assembly) | 2.65 G | 308 s wall, 296 + 70 s CPU, 27.0 GB | 149 s wall, 829 + 4 s CPU, 8.4 GB | identical (3.1 GB) |
+| human hg38 (UCSC, with alternate contigs) | 3.05 G | 259 s wall, 298 + 27 s CPU, 31.0 GB | 192 s wall, 1,067 + 6 s CPU, 8.6 GB | identical (3.6 GB) |
+
+Mouse with `--memory 4G -p 4`: 314 s wall, 988 s CPU, 4.5 GB, identical (the budget is
+met to about 5%; the fixed part, 0.6 n, is half of it there). In parts the work is about
+3 times the CPU of libsais, spread over the threads: faster
+than libsais (one thread) from about 4 threads, slower below (`reference build` defaults
+to `-t 1`: give `-t`). On the cluster: `tools/real_genome_local.sbatch`.
 
 **To check on the human genome** (the machine of `real-genome.md`; `tools/real_genome_parity.sbatch`
 has the paths):
@@ -328,7 +367,7 @@ cargo run --release -p upl-index --example upl-index-bench -- search \
 bowtie -f -v 2 -a -p 8 --suppress 5,6,7 INDEXDIR/bowtie_transcript/STEM reads.fa bowtie.out
 awk -F'\t' '{n=($5==""?0:split($5,a,","));print $1"\t"$2"\t"$3"\t"$4"\t"n}' bowtie.out | LC_ALL=C sort > bowtie.norm
 LC_ALL=C sort native.hits | cmp - bowtie.norm
-uprobe-upl reference build hg38 -g genomes.yaml --index native:genome -t 8   # 64-bit path, ~30 GB
+uprobe-upl reference build hg38 -g genomes.yaml --index native:genome -t 8   # 64-bit path, ~31 GB (in parts below the budget)
 UPL_INDEX_CASES=300 cargo test -p upl-index --release                        # with the cluster's Bowtie 1.2.2, Jellyfish 2.2.10
 ```
 
@@ -339,7 +378,8 @@ The last line matters: the rules of section 2 were found on Bowtie 1.3.1 and Jel
 
 | | Limit |
 |---|---|
-| reference size | 4,294,967,294 bases outside gaps (32-bit samples and counters); 32-bit suffix array up to 2,147,483,645 bases, 64-bit above (that path is tested on small inputs only: section 7) |
+| reference size | 4,294,967,294 bases outside gaps (32-bit samples and counters); 32-bit suffix array up to 2,147,483,645 bases, 64-bit above (built on the mouse and human genomes: section 7) |
+| build memory | in memory 6 to 10 bytes per base; in parts about 0.6 n plus the round (`--memory`; peak within the budget on the two genomes of section 7) |
 | records | 2^32 - 1 |
 | read length | any; property-tested to 300, and Bowtie itself is reliable only to 1,024 |
 | mismatches | 0 to 3, substitutions only |

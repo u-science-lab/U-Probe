@@ -260,6 +260,13 @@ enum Command {
         /// `build`: threads of the index builders
         #[arg(short, long, default_value_t = 1)]
         threads: usize,
+        /// `build`: the memory the native index builder may take (e.g. `8G`, `512M`). Above
+        /// what the fast in-memory build needs (about 6 bytes per base up to 2.1 Gb, 10
+        /// above: 31 GB for hg38), the suffixes are sorted in parts within it: the same
+        /// index, in more time (use --threads) [default: $UPL_INDEX_MEMORY, or half of the
+        /// machine's memory]
+        #[arg(long, value_parser = upl_align::index::parse_memory)]
+        memory: Option<u64>,
         /// `build`: the back end the indexes are for: with `native` or `auto` the in-process
         /// indexes replace those of Bowtie 1 and Bowtie 2 (`native` for the transcriptome,
         /// `native:genome` for the genome), and k-mer counts need none
@@ -685,6 +692,7 @@ pub(crate) fn reference_build(
     index: &[String],
     protocol: Option<&Path>,
     threads: usize,
+    memory: Option<u64>,
     backend: upl_align::Backend,
 ) -> Result<ExitCode, ExitCode> {
     use upl_align::index::{self, Kind};
@@ -746,7 +754,8 @@ pub(crate) fn reference_build(
         reference.root().display()
     );
     for kind in kinds {
-        let built = index::build(&reference, kind, &tools, threads).map_err(|e| fail(e.message))?;
+        let built = index::build_with_memory(&reference, kind, &tools, threads, memory)
+            .map_err(|e| fail(e.message))?;
         if let Some(t) = built.transcripts {
             println!(
                 "  transcript.fa: {} record(s), {} bases{}",
@@ -1297,6 +1306,7 @@ fn main() -> ExitCode {
             index,
             protocol,
             threads,
+            memory,
             backend,
         } => {
             let files = RefFiles {
@@ -1327,6 +1337,7 @@ fn main() -> ExitCode {
                             index,
                             protocol.as_deref(),
                             *threads,
+                            *memory,
                             upl_align::Backend::parse(backend).expect("clap: one of the three"),
                         )
                     } else {
