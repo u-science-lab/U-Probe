@@ -54,6 +54,17 @@ pub enum Strands {
     Reverse,
 }
 
+impl Strands {
+    /// The strand is searched: the read itself (`forward`) or its reverse complement.
+    pub(crate) fn wants(self, forward: bool) -> bool {
+        match self {
+            Strands::Both => true,
+            Strands::Forward => forward,
+            Strands::Reverse => !forward,
+        }
+    }
+}
+
 pub(crate) const N: u8 = 4;
 
 /// A read as Bowtie holds it: 0-3 for `ACGT`, 4 for `N`; other bytes dropped.
