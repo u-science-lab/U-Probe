@@ -41,7 +41,12 @@ echo "== 2,000 probes of 30-120 nt sampled from the genome"
 $X sample $FMI 2000 30 120 7 $O/reads.fa $O/reads.fq
 /usr/bin/time -f "bowtie2 -p 8: %e s wall, %M KB max" bowtie2 -x $BT2 -U $O/reads.fq --no-hd -k 100 --very-sensitive-local -p 8 > $O/bt2.sam 2> $O/bt2.err
 tail -4 $O/bt2.err
-/usr/bin/time -f "native -p 8, cap 100: %e s wall, %M KB max" $X local $FMI $O/reads.fa -p 8 --cap 100
+/usr/bin/time -f "native -p 8, cap 100: %e s wall, %U s user, %M KB max" $X local $FMI $O/reads.fa -p 8 --cap 100
 /usr/bin/time -f "native -p 8, no cap, compared: %e s wall, %M KB max" $X local $FMI $O/reads.fa -p 8 --compare $O/bt2.sam > $O/compare.txt 2>&1
 grep -v '^MISS' $O/compare.txt | tail -3; grep -c '^MISS' $O/compare.txt; grep '^MISS' $O/compare.txt | head -20
+echo "== search: budgeted (spec/native-local.md 6)"
+/usr/bin/time -f "native budgeted -p 8, cap 100: %e s wall, %U s user, %M KB max" $X local $FMI $O/reads.fa -p 8 --cap 100 --budgeted
+/usr/bin/time -f "bowtie2 -p 8 again: %e s wall, %U s user, %M KB max" bowtie2 -x $BT2 -U $O/reads.fq --no-hd -k 100 --very-sensitive-local -p 8 > /dev/null 2>&1
+/usr/bin/time -f "native budgeted -p 8, cap 100, compared: %e s wall, %U s user" $X local $FMI $O/reads.fa -p 8 --cap 100 --budgeted --compare $O/bt2.sam > $O/compare_budgeted.txt 2>&1
+grep -v '^MISS' $O/compare_budgeted.txt | tail -3; echo "budgeted misses: $(grep -c '^MISS' $O/compare_budgeted.txt)"
 echo "== done $(date)"
