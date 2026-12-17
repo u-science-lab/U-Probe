@@ -279,7 +279,7 @@ impl State {
 }
 
 /// The model of the recall's duplexes for a target type.
-fn model_spec(target: Target) -> Spec {
+pub fn model_spec(target: Target) -> Spec {
     let base = match target {
         Target::Dna => Spec::dna(),
         Target::Rna => Spec::rna(),
@@ -429,12 +429,7 @@ fn load(hits: &[&Hit], genome: bool, records: &mut Records, sample: Option<&Expr
             })
             .sum(),
         _ => {
-            let mut per_gene: BTreeMap<String, f64> = BTreeMap::new();
-            for (r, sum) in &per_record {
-                let gene = records.info(*r).0.clone();
-                let best = per_gene.entry(gene).or_insert(0.0);
-                *best = best.max(*sum);
-            }
+            let per_gene = gene_terms(&per_record, |r| records.info(r).0.clone());
             per_gene
                 .iter()
                 .map(|(gene, best)| {
@@ -452,6 +447,21 @@ fn load(hits: &[&Hit], genome: bool, records: &mut Records, sample: Option<&Expr
                 .sum()
         }
     }
+}
+
+/// The terms of the transcriptome load without transcript weights (module documentation):
+/// per gene, the largest summed theta of one of its transcripts. `per_record`: the summed
+/// theta of the sites on each record; `gene`: the gene key of a record.
+pub fn gene_terms(
+    per_record: &BTreeMap<u32, f64>,
+    mut gene: impl FnMut(u32) -> String,
+) -> BTreeMap<String, f64> {
+    let mut per_gene: BTreeMap<String, f64> = BTreeMap::new();
+    for (r, sum) in per_record {
+        let best = per_gene.entry(gene(*r)).or_insert(0.0);
+        *best = best.max(*sum);
+    }
+    per_gene
 }
 
 /// `dG` with two decimals, `-0.00` written `0.00`.

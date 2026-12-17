@@ -49,6 +49,8 @@ pub struct Site {
     /// The duplex (at the first engine) pairs every probe base with no mismatch or loop: a
     /// perfect full-length site, such as the designed one.
     pub perfect: bool,
+    /// Watson-Crick pairs of the duplex (at the first engine).
+    pub pairs: usize,
 }
 
 /// How the recall seeds: the shortest seed, and the substitutions a seed may have.
@@ -122,24 +124,60 @@ pub fn recall(
     both: bool,
     seeds: Seeds,
 ) -> (Vec<Site>, Work) {
-    let mut work = Work::default();
     let proven = match seeds.mismatches {
         0 => envelope.seed,
         _ => envelope.window,
     };
     let Some(proven) = proven else {
-        return (Vec::new(), work);
+        return (Vec::new(), Work::default());
     };
-    let seed = proven.max(seeds.floor);
-    work.seed = seed;
-    work.truncated = proven < seeds.floor;
+    let set = RecallSet {
+        engines,
+        dg_max: envelope.dg_max,
+        proven,
+        target_gap: envelope.target_gap,
+    };
+    let (mut sets, work) = recall_sets(index, &[set], probe, both, seeds);
+    (sets.pop().unwrap_or_default(), work)
+}
+
+/// One set of [`recall_sets`]: the engines (the first searches, the others score the same
+/// windows), the threshold, and the proven seed and target gap of the set's envelope.
+#[derive(Clone, Copy)]
+pub struct RecallSet<'a, 'm> {
+    pub engines: &'a [&'a Engine<'m>],
+    pub dg_max: f64,
+    /// The envelope's seed (its window with one-mismatch seeds), before the floor.
+    pub proven: usize,
+    pub target_gap: usize,
+}
+
+/// Several recalls of one probe at once (the condition sweep, `compiler/spec/conditions.md`
+/// 4): the seed diagonals are located once per distinct seed length (`proven` raised to
+/// `seeds.floor`), and each set searches the windows of its own seed's diagonals with its own
+/// target gap, exactly as [`recall`] with an envelope of that seed, gap and threshold. One
+/// list of sites per set, each sorted as [`recall`]'s. [`Work`] sums over the sets; its
+/// `seed` is the shortest, `truncated` whether any set is.
+pub fn recall_sets(
+    index: &Index,
+    sets: &[RecallSet],
+    probe: &[u8],
+    both: bool,
+    seeds: Seeds,
+) -> (Vec<Vec<Site>>, Work) {
+    let mut work = Work::default();
+    let mut out: Vec<Vec<Site>> = vec![Vec::new(); sets.len()];
+    let seed_of = |s: &RecallSet| s.proven.max(seeds.floor);
+    let mut lengths: Vec<usize> = sets.iter().map(seed_of).collect();
+    lengths.sort_unstable();
+    lengths.dedup();
+    work.seed = lengths.first().copied().unwrap_or(seeds.floor);
+    work.truncated = sets.iter().any(|s| s.proven < seeds.floor);
     let probe: Vec<u8> = probe.iter().map(u8::to_ascii_uppercase).collect();
     let n = probe.len();
     if n == 0 || probe.iter().any(|b| !b"ACGT".contains(b)) {
-        return (Vec::new(), work);
+        return (out, work);
     }
-    let reach = envelope.target_gap as i64 + 1;
-    let mut sites: Vec<Site> = Vec::new();
     let site_rc = revcomp(&probe);
     for forward in [true, false] {
         if !forward && !both {
@@ -148,79 +186,127 @@ pub fn recall(
         // Forward strand: the target holds the probe's reverse complement. Reverse strand:
         // the forward record holds the probe itself.
         let query = if forward { &site_rc } else { &probe };
-        let diagonals = index.mismatch_runs(query, seed, seeds.mismatches.min(1));
-        work.diagonals += diagonals.len();
-        for (record, d) in diagonals {
-            let length = index.record_length(record) as i64;
-            let mut lo = (d - reach).max(0);
-            let mut hi = (d + n as i64 + reach).min(length);
-            loop {
-                let text = index.sequence(record, lo as u64, hi as u64);
-                // The stretch of bases (no gap) that holds the seed's diagonal: a duplex does
-                // not pair across a gap, and a gap gives no dangle.
-                let (a, b) = stretch(&text, (d - lo).max(0) as usize, n);
-                if b - a < seed {
-                    break;
-                }
-                let part = &text[a..b];
-                let target = if forward {
-                    part.to_vec()
-                } else {
-                    revcomp(part)
-                };
-                work.windows += 1;
-                let Ok(Some(best)) = engines[0].best_duplex(&target, &probe) else {
-                    break;
-                };
-                let (t0, t1) = best.target_span;
-                // Span in the window, forward coordinates.
-                let (s0, s1) = if forward {
-                    (a + t0, a + t1)
-                } else {
-                    (b - t1, b - t0)
-                };
-                // Widen while the duplex touches an edge the reference continues past.
-                let left_open = s0 == a && a == 0 && lo > 0;
-                let right_open = s1 == b && b == text.len() && hi < length;
-                if left_open || right_open {
-                    if left_open {
-                        lo = (lo - reach).max(0);
+        for &seed in &lengths {
+            let diagonals = index.mismatch_runs(query, seed, seeds.mismatches.min(1));
+            work.diagonals += diagonals.len();
+            for (record, d) in diagonals {
+                for (set, sites) in sets.iter().zip(out.iter_mut()) {
+                    if seed_of(set) != seed {
+                        continue;
                     }
-                    if right_open {
-                        hi = (hi + reach).min(length);
-                    }
-                    continue;
-                }
-                if best.energy.dg <= envelope.dg_max + 1e-9 {
-                    let mut dg = vec![best.energy.dg];
-                    for eng in &engines[1..] {
-                        let v = eng
-                            .best_duplex(&target, &probe)
-                            .ok()
-                            .flatten()
-                            .map_or(f64::INFINITY, |d| d.energy.dg);
-                        dg.push(v);
-                    }
-                    sites.push(Site {
+                    let w = Window {
+                        index,
                         record,
                         forward,
-                        start: (lo as usize + s0) as u64,
-                        end: (lo as usize + s1) as u64,
-                        dg,
-                        perfect: best.energy.pairs == n && t1 - t0 == n,
-                    });
+                        d,
+                        reach: set.target_gap as i64 + 1,
+                        seed,
+                    };
+                    if let Some(site) = w.search(set.engines, &probe, set.dg_max, &mut work) {
+                        sites.push(site);
+                    }
                 }
-                break;
             }
         }
     }
-    sites.sort_by(|x, y| {
-        (x.record, !x.forward, x.start, x.end).cmp(&(y.record, !y.forward, y.start, y.end))
-    });
-    sites.dedup_by(|x, y| {
-        (x.record, x.forward, x.start, x.end) == (y.record, y.forward, y.start, y.end)
-    });
-    (sites, work)
+    for sites in &mut out {
+        sites.sort_by(|x, y| {
+            (x.record, !x.forward, x.start, x.end).cmp(&(y.record, !y.forward, y.start, y.end))
+        });
+        sites.dedup_by(|x, y| {
+            (x.record, x.forward, x.start, x.end) == (y.record, y.forward, y.start, y.end)
+        });
+    }
+    (out, work)
+}
+
+/// The window of one seed diagonal (module documentation).
+struct Window<'i> {
+    index: &'i Index,
+    record: u32,
+    forward: bool,
+    d: i64,
+    reach: i64,
+    seed: usize,
+}
+
+impl Window<'_> {
+    /// The most stable duplex of the window at `engines[0]` (widened while it touches an edge
+    /// the reference continues past) when it is at or below `dg_max`, with the energies of
+    /// the other engines on the same text.
+    fn search(
+        &self,
+        engines: &[&Engine],
+        probe: &[u8],
+        dg_max: f64,
+        work: &mut Work,
+    ) -> Option<Site> {
+        let (index, record, forward, d, reach) =
+            (self.index, self.record, self.forward, self.d, self.reach);
+        let n = probe.len();
+        let length = index.record_length(record) as i64;
+        let mut lo = (d - reach).max(0);
+        let mut hi = (d + n as i64 + reach).min(length);
+        loop {
+            let text = index.sequence(record, lo as u64, hi as u64);
+            // The stretch of bases (no gap) that holds the seed's diagonal: a duplex does
+            // not pair across a gap, and a gap gives no dangle.
+            let (a, b) = stretch(&text, (d - lo).max(0) as usize, n);
+            if b - a < self.seed {
+                return None;
+            }
+            let part = &text[a..b];
+            let target = if forward {
+                part.to_vec()
+            } else {
+                revcomp(part)
+            };
+            work.windows += 1;
+            let Ok(Some(best)) = engines[0].best_duplex(&target, probe) else {
+                return None;
+            };
+            let (t0, t1) = best.target_span;
+            // Span in the window, forward coordinates.
+            let (s0, s1) = if forward {
+                (a + t0, a + t1)
+            } else {
+                (b - t1, b - t0)
+            };
+            // Widen while the duplex touches an edge the reference continues past.
+            let left_open = s0 == a && a == 0 && lo > 0;
+            let right_open = s1 == b && b == text.len() && hi < length;
+            if left_open || right_open {
+                if left_open {
+                    lo = (lo - reach).max(0);
+                }
+                if right_open {
+                    hi = (hi + reach).min(length);
+                }
+                continue;
+            }
+            if best.energy.dg > dg_max + 1e-9 {
+                return None;
+            }
+            let mut dg = vec![best.energy.dg];
+            for eng in &engines[1..] {
+                let v = eng
+                    .best_duplex(&target, probe)
+                    .ok()
+                    .flatten()
+                    .map_or(f64::INFINITY, |d| d.energy.dg);
+                dg.push(v);
+            }
+            return Some(Site {
+                record,
+                forward,
+                start: (lo as usize + s0) as u64,
+                end: (lo as usize + s1) as u64,
+                dg,
+                perfect: best.energy.pairs == n && t1 - t0 == n,
+                pairs: best.energy.pairs,
+            });
+        }
+    }
 }
 
 /// The free energy (kcal/mol) at which a site is bound to the fraction `theta` with the probe

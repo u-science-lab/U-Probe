@@ -198,6 +198,22 @@ fn source_spans(p: &Protocol) -> Spans {
 
 /// Lowers a checked protocol to the unoptimised plan.
 pub fn lower(p: &Protocol) -> Res<Plan> {
+    let mut lw = lowerer(p);
+    lw.run()?;
+    Ok(lw.plan)
+}
+
+/// The `conditions` declarations of a protocol as values (`Value::Record`, defaults
+/// included), in source order, read or not by a measurement: for `uprobe-upl conditions`.
+pub fn declared_conditions(p: &Protocol) -> Vec<Value> {
+    let mut lw = lowerer(p);
+    p.conditions
+        .iter()
+        .filter_map(|r| lw.record("conditions", r).ok())
+        .collect()
+}
+
+fn lowerer(p: &Protocol) -> Lowerer<'_> {
     let targets = p
         .targets
         .iter()
@@ -216,7 +232,7 @@ pub fn lower(p: &Protocol) -> Res<Plan> {
             values: Vec::new(),
         })
         .collect();
-    let mut lw = Lowerer {
+    Lowerer {
         p,
         plan: Plan {
             protocol: p.name.clone(),
@@ -251,9 +267,7 @@ pub fn lower(p: &Protocol) -> Res<Plan> {
         provisional: false,
         shadow_seqs: vec![None; p.sequences.len()],
         shadow_measures: vec![None; p.measures.len()],
-    };
-    lw.run()?;
-    Ok(lw.plan)
+    }
 }
 
 impl Lowerer<'_> {

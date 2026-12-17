@@ -35,7 +35,7 @@ use upl_align::{AlignError, ErrorKind};
 use upl_plan::{ColumnId, Extract, Key, Measure, Op, Origin, Plan, Step, Value};
 use upl_syntax::Diagnostic;
 
-mod recall;
+pub mod recall;
 
 /// The functions this module evaluates: the alignment measurements and the thermodynamic
 /// off-target measurements, which search the native index of their scope.

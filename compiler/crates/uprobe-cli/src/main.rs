@@ -1,5 +1,5 @@
 //! `uprobe-upl`: the command line of the UPL front end (parse, format, check, explain, plan, migrate),
-//! of the probe audit (`audit`)
+//! of the probe audit (`audit`), the condition sweep (`conditions`)
 //! and of the plugin registry (`plugin add | list | remove | describe | check`).
 //!
 //! Exit codes: 0 success (warnings included); 1 the input has errors (or, with `fmt --check`,
@@ -9,6 +9,7 @@
 
 mod audit;
 mod cache;
+mod conditions;
 mod genome;
 mod lock;
 mod plugin;
@@ -192,6 +193,11 @@ enum Command {
     /// what fails, where, by how much, with a suggestion (exit 0 no error, 1 errors found,
     /// 2 usage error or the audit could not run; `spec/audit.md`)
     Audit(audit::AuditArgs),
+    /// Sweep hybridisation conditions (temperature, formamide, sodium, probe concentration)
+    /// over a probe set or a design table: on-target bound fraction against off-target load
+    /// and dimers, and the conditions with the widest margin (model-based, uncalibrated;
+    /// exit 0 a recommendation, 1 none, 2 usage error; `spec/conditions.md`)
+    Conditions(Box<conditions::ConditionsArgs>),
     /// The HTML design report of a result table, as `uprobe generate-report` writes it
     /// (`spec/report.md`): `<name>_report.html` in the output directory
     Report {
@@ -1347,6 +1353,7 @@ fn main() -> ExitCode {
             }
         }
         Command::Audit(args) => audit::run(args),
+        Command::Conditions(args) => conditions::run(args),
         Command::Report {
             protocol,
             probes,

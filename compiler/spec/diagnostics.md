@@ -45,6 +45,7 @@ every span carries `start`, `end` and the line and column of both ends (`from`, 
 | `E0770`-`E0779`, `W0770`-`W0779` | plugin result cache (`extern.md` 7) | `upl-exec`, `uprobe-upl cache` |
 | `E0800`-`E0819`, `W0800`-`W0809` | `import` and libraries; the table of codes is in `import.md` 6 | `upl-check`, `upl-front` |
 | `E0820`-`E0839`, `W0820`-`W0839` | probe audit: findings about given probes (`audit.md` 7; section "Probe audit" below) | `upl-exec::audit`, `uprobe-upl audit` |
+| `E0840`-`E0849`, `W0840`-`W0849` | condition sweep: invalid grids and criteria, notes of the sweep (`conditions.md` 7; section "Condition sweep" below) | `upl-exec::conditions`, `uprobe-upl conditions` |
 | `M0001`-`M0099` | migration of 0.7.0 protocol YAML | `upl-migrate` |
 
 ## Lexical
@@ -524,3 +525,24 @@ Rows 1-32 of `yaml-mapping.md` section 2 are all covered: 1 `M0011`; 2 `M0003`; 
 19 `M0019`; 20 `M0020`, `M0005`; 21 `M0021`; 22 `M0024`, `M0099`; 23 `M0025`; 24 `M0026`;
 25 `M0027`; 26 `M0028`; 27 `M0029`; 28 `M0030`; 29 `M0031`; 30 `M0032`; 31 `M0022`, `M0023`;
 32 `M0004`.
+
+### Condition sweep (`upl-exec::conditions`, `uprobe-upl conditions`, `E0840`-`E0849`, `W0840`-`W0849`)
+
+About the command line of `uprobe-upl conditions`, not about a protocol: no span. Errors stop
+the command (exit 2) and are printed as `error[CODE]: message`; the notes are in the report
+(`notes` of the JSON).
+
+| Code | Meaning | Example |
+|---|---|---|
+| `E0840` | a grid axis does not parse | --temperature: the step of 30:60:0 must be above 0 |
+| `E0841` | a grid value outside what the model accepts | `--formamide: formamide 150 % is outside 0 .. 100 %` |
+| `E0842` | more than 20,000 grid points | `the grid has 1010101 points (at most 20000)` |
+| `E0843` | a criterion outside its range | `--on-fraction: 1.2 is outside (0, 100 %]` |
+| `E0844` | `--wash` or `--declared` does not parse | --wash: temperature and sodium are required |
+| `W0840` | no grid point meets the criteria | no recommendation |
+| `W0841` | the declared conditions lie outside the grid | `(temperature 25 C)` |
+| `W0842` | no off-target reference, or probes without a target | the off-target criterion is not applied |
+| `W0843` | the recall is truncated by the seed floor | off-target loads are lower bounds |
+| `W0844` | the binding region is the whole given sequence | no binding column and not placed |
+| `W0845` | a sequence with letters outside `ACGT` | its values are undefined |
+| `W0846` | the feasible range reaches the edge of the grid | widen `--temperature` |

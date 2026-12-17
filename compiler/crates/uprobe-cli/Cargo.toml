@@ -16,6 +16,7 @@ upl-migrate = { path = "../upl-migrate" }
 upl-plugin = { path = "../upl-plugin" }
 upl-plan = { path = "../upl-plan" }
 upl-exec = { path = "../upl-exec" }
+upl-thermo = { path = "../upl-thermo" }
 upl-ref = { path = "../upl-ref" }
 upl-align = { path = "../upl-align" }
 upl-front = { path = "../upl-front" }

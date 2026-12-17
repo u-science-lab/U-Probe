@@ -47,7 +47,7 @@ pub mod schedule;
 mod verify;
 
 pub use ir::*;
-pub use lower::{cycle_position, int_value, lower, static_len, LowerError};
+pub use lower::{cycle_position, declared_conditions, int_value, lower, static_len, LowerError};
 pub use passes::{optimise, Pass, PASSES};
 pub use print::{number, quantity};
 pub use schedule::{Action, Rows, ScheduleStep, Slot};

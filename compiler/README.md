@@ -177,6 +177,21 @@ and with `-o` all three plus the measured probe table. Exit 1 when there is an e
 `--strict`, a warning). A design audited against its own protocol passes with the same table.
 Details: `spec/audit.md`.
 
+## Recommending hybridisation conditions
+
+```
+uprobe-upl conditions out/name_probes.tsv -p protocol.upl -r GRCh38 -o cond -t 4
+uprobe-upl conditions probes.fa --index tx.uplidx --genes records.tsv --temperature 30:60:2 --formamide 0:50:5
+```
+
+Sweeps temperature, formamide, Na+ and probe concentration over a probe set (read as `audit`
+reads it) and measures, per grid point, the on-target bound fraction (`bound_fraction`), the
+off-target load (`offtarget_load`; one recall for the whole grid) and the dimers of the oligos
+(`dimer_limit`'s energies). Recommends the feasible point with the widest margin, its ranges,
+and where the protocol's own conditions fall; `-o` writes the grid as TSV and JSON and the
+curves as HTML. Model-based, thresholds uncalibrated: it narrows the range for a pilot
+experiment. Exit 1 when no point is feasible. Details: `spec/conditions.md`.
+
 ## Thermodynamic measurements
 
 Opt-in nearest-neighbour energies (`upl-thermo`, in process, every parameter with its source):
