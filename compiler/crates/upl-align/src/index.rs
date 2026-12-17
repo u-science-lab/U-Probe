@@ -457,6 +457,148 @@ pub fn identity(kind: Kind, path: &Path) -> Result<serde_json::Value, AlignError
     Ok(identity)
 }
 
+/// The record names of a transcriptome index, each up to its first white space: Bowtie and
+/// Bowtie 2 through `<aligner>-inspect -n`, the in-process index from its header. `Ok(None)`:
+/// the inspect program is not installed.
+pub fn record_names(
+    kind: Kind,
+    path: &Path,
+    tools: &Tools,
+) -> Result<Option<Vec<String>>, AlignError> {
+    if kind.native() {
+        let index = upl_index::Index::open(path).map_err(crate::native::error)?;
+        let records = u32::try_from(index.info().records).unwrap_or(u32::MAX);
+        return Ok(Some(
+            (0..records)
+                .map(|r| index.record_name(r).into_owned())
+                .collect(),
+        ));
+    }
+    let program = format!("{}-inspect", kind.aligner());
+    let Some(tool) = tools.find(&program) else {
+        return Ok(None);
+    };
+    let out = std::process::Command::new(&tool)
+        .arg("-n")
+        .arg(path)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|e| AlignError::failed(format!("{program} cannot start: {e}")))?;
+    if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        let short: String = stderr.trim().chars().take(300).collect();
+        return Err(AlignError::failed(format!(
+            "{program} -n {} failed: {short}",
+            path.display()
+        )));
+    }
+    Ok(Some(
+        String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .filter_map(|l| l.split_whitespace().next().map(String::from))
+            .collect(),
+    ))
+}
+
+/// Whether the records of a transcriptome index are named `<gene_id>_<transcript_id>` after
+/// the annotation, as `mapped_genes` reads the gene of a hit from its record name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecordCheck {
+    pub records: u64,
+    /// Records that name no gene of the annotation.
+    pub wrong: u64,
+    /// Up to four of them.
+    pub examples: Vec<String>,
+}
+
+impl RecordCheck {
+    /// Checks `names`; `maps`: the record names a gene of the annotation.
+    pub fn of(names: &[String], maps: impl Fn(&str) -> bool) -> RecordCheck {
+        let mut check = RecordCheck {
+            records: names.len() as u64,
+            wrong: 0,
+            examples: Vec::new(),
+        };
+        for name in names.iter().filter(|n| !maps(n)) {
+            check.wrong += 1;
+            if check.examples.len() < 4 {
+                check.examples.push(name.clone());
+            }
+        }
+        check
+    }
+}
+
+/// Where the result of [`RecordCheck`] on an index is kept, so that `<aligner>-inspect`
+/// does not run again while the index files and the annotation stay the same.
+pub fn record_check_path(path: &Path) -> PathBuf {
+    with_suffix(path, ".upl.names.json")
+}
+
+/// The files of an index with their sizes and modification times: what the cached
+/// [`RecordCheck`] is keyed by, with the annotation's identity.
+fn record_check_key(kind: Kind, path: &Path, gtf: &FileId) -> Option<serde_json::Value> {
+    let files: Vec<serde_json::Value> = files(kind, path)?
+        .iter()
+        .map(|f| {
+            let meta = f.metadata().ok()?;
+            let modified = meta
+                .modified()
+                .ok()?
+                .duration_since(std::time::UNIX_EPOCH)
+                .ok()?
+                .as_nanos();
+            Some(serde_json::json!([
+                f.file_name()?.to_string_lossy(),
+                meta.len(),
+                modified.to_string()
+            ]))
+        })
+        .collect::<Option<_>>()?;
+    Some(serde_json::json!({"files": files, "gtf": gtf.json()}))
+}
+
+/// The [`RecordCheck`] kept for this index and annotation, if any.
+pub fn cached_record_check(kind: Kind, path: &Path, gtf: &FileId) -> Option<RecordCheck> {
+    let key = record_check_key(kind, path, gtf)?;
+    let text = std::fs::read_to_string(record_check_path(path)).ok()?;
+    let kept: serde_json::Value = serde_json::from_str(&text).ok()?;
+    if kept.get("key")? != &key {
+        return None;
+    }
+    Some(RecordCheck {
+        records: kept.get("records")?.as_u64()?,
+        wrong: kept.get("wrong")?.as_u64()?,
+        examples: kept
+            .get("examples")?
+            .as_array()?
+            .iter()
+            .filter_map(|e| e.as_str().map(String::from))
+            .collect(),
+    })
+}
+
+/// Keeps a [`RecordCheck`] next to the index; a directory that cannot be written is left
+/// alone (the check then runs again next time).
+pub fn keep_record_check(kind: Kind, path: &Path, gtf: &FileId, check: &RecordCheck) {
+    let Some(key) = record_check_key(kind, path, gtf) else {
+        return;
+    };
+    let text = serde_json::json!({
+        "key": key, "records": check.records, "wrong": check.wrong,
+        "examples": check.examples,
+    })
+    .to_string();
+    let target = record_check_path(path);
+    // Unique per process and per call: threads of one process may write it at once.
+    static WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let temporary = with_suffix(path, &format!(".upl.names.{}.{n}.tmp", std::process::id()));
+    if std::fs::write(&temporary, text).is_err() || std::fs::rename(&temporary, &target).is_err() {
+        let _ = std::fs::remove_file(&temporary);
+    }
+}
+
 /// What [`build`] did.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Built {

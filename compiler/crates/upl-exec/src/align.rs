@@ -18,7 +18,7 @@ use crate::select::Kept;
 use crate::table::{Cells, Later, Seq, Table, TextSource};
 use crate::{
     RunError, BACKEND_FAILED, EXPRESSION_TABLE, MISSING_INDEX, MISSING_PROGRAM,
-    NOTE_UNVERIFIED_INDEX, STALE_INDEX, STEP_FAILED,
+    NOTE_UNCHECKED_RECORDS, NOTE_UNVERIFIED_INDEX, RECORD_NAMES, STALE_INDEX, STEP_FAILED,
 };
 use serde_json::{json, Map, Value as Json};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -397,6 +397,49 @@ fn format_g(v: f64) -> String {
 
 /// 0.7.0 `format_gene_hits`: `ACTG1:0, POTEF:2`, fewest mismatches first, then by label;
 /// names only for local alignments.
+/// The message of `E0755`: a transcriptome index whose records do not name genes.
+fn misnamed(
+    reference: &Reference,
+    kind: Kind,
+    path: &Path,
+    check: &index::RecordCheck,
+    build_args: &str,
+) -> String {
+    let pointed = reference.pointed(kind).is_some();
+    format!(
+        "{} of {} records of the {} index {} are not named <gene_id>_<transcript_id> after the \
+         annotation {} (e.g. {}). mapped_genes reads the gene of each hit from its record name, \
+         so every transcript would count as a gene of its own and the off-target counts would \
+         be wrong; the index was probably built from a plain transcriptome FASTA. {}build it \
+         from the transcript.fa of the reference: `uprobe-upl reference build {build_args} \
+         --index {}`; for a transcriptome without a genome, register it with `uprobe-upl genome \
+         add NAME --transcriptome FASTA --records TABLE`, which writes that file",
+        check.wrong,
+        check.records,
+        if kind.native() {
+            "native"
+        } else {
+            kind.aligner()
+        },
+        path.display(),
+        reference
+            .gtf
+            .as_ref()
+            .map_or(String::new(), |g| g.display().to_string()),
+        check.examples.join(", "),
+        if pointed {
+            format!(
+                "Remove `{}_{}` from `indexes:` of the registry entry and ",
+                kind.aligner(),
+                kind.of()
+            )
+        } else {
+            "Delete it and ".to_string()
+        },
+        kind.word()
+    )
+}
+
 fn format_gene_hits(hits: &[(String, Option<u8>)], genes: &GeneTable) -> String {
     let mut labelled: Vec<(i32, String)> = hits
         .iter()
@@ -1059,6 +1102,36 @@ impl Context {
                     }
                 }
             }
+            // An index not built here from `transcript.fa` (no record next to it) may have been
+            // built from a plain transcriptome FASTA: every hit would count as a gene named
+            // after its transcript. Its record names must map to genes of the annotation.
+            if kind.of() == "transcript" && !verified {
+                match ctx.check_records(kind, &path, gtf_id.as_ref()) {
+                    Ok(None) => {}
+                    Ok(Some(check)) => {
+                        errors.push(error(
+                            RECORD_NAMES,
+                            format!(
+                                "measurement `{name}`: {}",
+                                misnamed(&ctx.reference, kind, &path, &check, &build_args)
+                            ),
+                        ));
+                        continue;
+                    }
+                    Err(why) => ctx.notes.push(Diagnostic::warning(
+                        NOTE_UNCHECKED_RECORDS,
+                        here.get(),
+                        format!(
+                            "the record names of the {} index {} are not checked ({why}); they \
+                             must be <gene_id>_<transcript_id> as in the transcript.fa that \
+                             `uprobe-upl reference build` writes, or `mapped_genes` counts \
+                             wrong genes",
+                            kind.aligner(),
+                            path.display()
+                        ),
+                    )),
+                }
+            }
             let version = if kind.native() {
                 upl_align::native::version()
             } else {
@@ -1273,6 +1346,40 @@ impl Context {
             bases[at..at + window.len()].copy_from_slice(window);
         }
         self.coverage = coverage;
+    }
+
+    /// The records of a transcriptome index that do not name a gene of the annotation:
+    /// `Ok(None)` when every record does (or there is no annotation to compare with), `Err`
+    /// when the names cannot be read. Kept next to the index (`<index>.upl.names.json`, keyed
+    /// by the sizes and times of its files and the annotation's identity) so that
+    /// `<aligner>-inspect` runs once per index.
+    fn check_records(
+        &mut self,
+        kind: Kind,
+        path: &Path,
+        gtf_id: Option<&FileId>,
+    ) -> Result<Option<index::RecordCheck>, String> {
+        if self.reference.gtf.is_none() {
+            return Ok(None);
+        }
+        let kept = gtf_id.and_then(|g| index::cached_record_check(kind, path, g));
+        let check = match kept {
+            Some(check) => check,
+            None => {
+                let names = match index::record_names(kind, path, &self.tools) {
+                    Ok(Some(names)) => names,
+                    Ok(None) => return Err(format!("{}-inspect is not installed", kind.aligner())),
+                    Err(e) => return Err(e.message),
+                };
+                let genes = self.genes().map_err(|e| e.message)?;
+                let check = index::RecordCheck::of(&names, |n| genes.maps_record(n));
+                if let Some(g) = gtf_id {
+                    index::keep_record_check(kind, path, g, &check);
+                }
+                check
+            }
+        };
+        Ok((check.wrong > 0).then_some(check))
     }
 
     fn genes(&mut self) -> Result<Rc<GeneTable>, RunError> {

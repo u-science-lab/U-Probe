@@ -103,6 +103,8 @@ declaration (an output file that cannot be written, the plugin cache).
 | `E0750` | program not installed | install it, set `UPL_TOOLS_DIR`, or `--backend native` for Bowtie 1 and Jellyfish |
 | `E0751` | index not built | run the printed `uprobe-upl reference build ...` command, or `run --build-missing` |
 | `E0752` | index built from other FASTA/GTF files | delete the index and build again |
+| `E0755` | transcriptome index (under `indexes:` or without its `.upl.json`) whose records are not `<gene_id>_<transcript_id>`: built from a plain transcriptome FASTA, so every transcript would count as a gene | remove it from `indexes:` and `reference build NAME --index bowtie` (or `native`); or `genome add NAME --transcriptome FASTA --records TABLE` (`references-setup.md` 5) |
+| `W0752` | the record names of such an index could not be checked (`bowtie-inspect` missing) | install it with the aligner |
 | `E0754` | expression table of a `sample` unusable (file, column, no gene of the annotation listed) | path relative to the protocol; `ids`, `value` are column names; right species and id type |
 | `W0741` | candidates dropped by `on_error: drop` of an external measurement | read the plugin's message; `on_error: fail` to stop instead |
 | `W0751` | `--backend native` or `auto`, and `cross_hybridization` (default `search: seeded`) runs on blastn: its filter is calibrated to blastn | none needed; `search: exhaustive` runs in process but finds more conflicts |
