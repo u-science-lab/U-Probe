@@ -237,6 +237,235 @@ fn thermodynamic_attributes_wash_and_dimer_limit() {
     assert!(m.output.is_none() && has(&m, "M0002"));
 }
 
+/// The off-target extension (`yaml-mapping.md`): the attributes `offtarget_dg`,
+/// `offtarget_load`, `specificity` and the step `offtarget_pool`.
+#[test]
+fn offtarget_attributes_and_offtarget_pool() {
+    let hyb = "hybridization: {temperature_c: 37, na_mM: 390, probe_nM: 2.6, formamide_pct: 10}";
+    let expression = "gene_expression: {table: quant.sf, level: transcript, transcript_column: Name, value_column: TPM, min_value: 1}";
+    let attributes = "attributes:\n  odg: {target: p.b, type: offtarget_dg, scope: genome, exclude: none, min_bound_pct: 5}\n  load: {target: target_region, type: offtarget_load, scope: transcriptome}\n  spec: {target: target_region, type: specificity, min_bound_pct: 0.5}";
+    let m = run(&[
+        ("hybridization", hyb),
+        ("wash", "wash: {temperature_c: 42, na_mM: 30, probe_nM: 2.6}"),
+        ("gene_expression", expression),
+        ("attributes", attributes),
+        (
+            "post_process",
+            "post_process:\n  filters:\n    spec: {condition: spec >= 0.8}\n  offtarget_pool: {attribute: load, max_probes: 1.5, min_value: 2}\n  sorts: {is_descending: [spec]}",
+        ),
+        (
+            "summary",
+            "summary: {report_name: rna_report, attributes: [odg, load, spec]}",
+        ),
+    ]);
+    assert_has(
+        &m,
+        &[
+            "experiment { hybridize probes at hyb wash at hyb_wash }",
+            "measure odg = offtarget_dg(p_b, scope: genome, exclude: none, min_bound: 5 %)",
+            "measure load = offtarget_load(rc(site), scope: transcriptome, expression: expressed)",
+            "measure spec = specificity(rc(site), expression: expressed, min_bound: 0.5 %)",
+            "require spec >= 0.8",
+            "offtarget_pool(load, max_probes: 1.5, min_value: 2, rank: [spec descending])",
+            "order(spec descending)",
+        ],
+    );
+    assert!(m.exact, "{}", m.render("test"));
+    assert_eq!(upl_syntax::format(upl(&m)).unwrap(), upl(&m));
+    let a = upl_check::analyze(upl(&m));
+    assert!(!a.has_errors(), "{:?}\n{}", a.diagnostics, upl(&m));
+    // The pool runs right after `pool_limit`, before `cross_hybridization` and `dimer_limit`.
+    let text = upl(&m);
+    assert!(text.find("offtarget_pool(").unwrap() < text.find("order(").unwrap());
+
+    // Without `gene_expression`: offtarget_load has no sample, the defaults are not written.
+    let m = run(&[
+        ("hybridization", hyb),
+        ("target_type", "target_type: rna"),
+        (
+            "attributes",
+            "attributes:\n  load: {target: p, type: offtarget_load, exclude: own_gene}",
+        ),
+        (
+            "post_process",
+            "post_process:\n  offtarget_pool: {attribute: load, enabled: true}",
+        ),
+        (
+            "summary",
+            "summary: {report_name: rna_report, attributes: [load]}",
+        ),
+    ]);
+    assert_has(
+        &m,
+        &[
+            "experiment { target rna hybridize probes at hyb }",
+            "measure load = offtarget_load(p)",
+            "offtarget_pool(load)",
+        ],
+    );
+    let a = upl_check::analyze(upl(&m));
+    assert!(!a.has_errors(), "{:?}", a.diagnostics);
+    // `enabled: false` drops the step.
+    let m = run(&[
+        ("hybridization", hyb),
+        (
+            "attributes",
+            "attributes:\n  load: {target: p, type: offtarget_load}",
+        ),
+        (
+            "post_process",
+            "post_process:\n  offtarget_pool: {attribute: load, enabled: false}",
+        ),
+        ("summary", ""),
+    ]);
+    assert!(!upl(&m).contains("offtarget_pool"), "{}", upl(&m));
+
+    // offtarget_load with `scope: genome` takes no sample (E0533): it is left out, with a note.
+    let m = run(&[
+        ("hybridization", hyb),
+        ("gene_expression", expression),
+        (
+            "attributes",
+            "attributes:\n  load: {target: p, type: offtarget_load, scope: genome}",
+        ),
+        ("post_process", ""),
+        ("summary", ""),
+    ]);
+    assert_has(&m, &["measure load = offtarget_load(p, scope: genome)"]);
+    assert!(has(&m, "M0017"));
+    assert!(!upl_check::analyze(upl(&m)).has_errors());
+}
+
+/// What the checker rejects of the off-target extension is a migration error with the line.
+#[test]
+fn offtarget_errors() {
+    let hyb = "hybridization: {temperature_c: 37, na_mM: 390, probe_nM: 2.6}";
+    let expression = "gene_expression: {table: quant.sf, level: transcript, transcript_column: Name, value_column: TPM, min_value: 1}";
+    let fails = |sections: &[(&str, &str)], what: &str| {
+        let mut all = vec![("hybridization", hyb), ("summary", "")];
+        all.extend_from_slice(sections);
+        let m = run(&all);
+        assert!(m.output.is_none(), "{}", m.render("test"));
+        let d = m
+            .diagnostics
+            .iter()
+            .find(|d| d.code == "M0002")
+            .unwrap_or_else(|| panic!("{}", m.render("test")));
+        assert!(d.message.contains(what), "{}", d.message);
+        assert!(d.line > 0);
+    };
+    // specificity needs an `expression:` sample, so `gene_expression`.
+    fails(
+        &[
+            (
+                "attributes",
+                "attributes:\n  spec: {target: p, type: specificity}",
+            ),
+            ("post_process", ""),
+        ],
+        "specificity needs the protocol's `gene_expression`",
+    );
+    // ... and so has no `scope: genome`, and no `exclude`.
+    fails(
+        &[
+            ("gene_expression", expression),
+            (
+                "attributes",
+                "attributes:\n  spec: {target: p, type: specificity, scope: genome}",
+            ),
+            ("post_process", ""),
+        ],
+        "no `scope: genome`",
+    );
+    fails(
+        &[
+            ("gene_expression", expression),
+            (
+                "attributes",
+                "attributes:\n  spec: {target: p, type: specificity, exclude: none}",
+            ),
+            ("post_process", ""),
+        ],
+        "`exclude` applies to offtarget_dg and offtarget_load only",
+    );
+    fails(
+        &[
+            (
+                "attributes",
+                "attributes:\n  o: {target: p, type: offtarget_dg, scope: exome}",
+            ),
+            ("post_process", ""),
+        ],
+        "scope must be transcriptome or genome",
+    );
+    fails(
+        &[
+            (
+                "attributes",
+                "attributes:\n  o: {target: p, type: offtarget_dg, min_bound_pct: 0}",
+            ),
+            ("post_process", ""),
+        ],
+        "min_bound_pct must be",
+    );
+    // offtarget_pool: an offtarget_load or specificity attribute; min_value needs a sample.
+    fails(
+        &[
+            (
+                "attributes",
+                "attributes:\n  o: {target: p, type: offtarget_dg}",
+            ),
+            (
+                "post_process",
+                "post_process:\n  offtarget_pool: {attribute: o}",
+            ),
+        ],
+        "not an offtarget_load or specificity attribute",
+    );
+    fails(
+        &[
+            (
+                "attributes",
+                "attributes:\n  load: {target: p, type: offtarget_load}",
+            ),
+            (
+                "post_process",
+                "post_process:\n  offtarget_pool: {attribute: load, min_value: 1}",
+            ),
+        ],
+        "has no sample",
+    );
+    fails(
+        &[
+            (
+                "attributes",
+                "attributes:\n  load: {target: p, type: offtarget_load}",
+            ),
+            (
+                "post_process",
+                "post_process:\n  offtarget_pool: {attribute: load, max_per_gene: 1}",
+            ),
+        ],
+        "unknown offtarget_pool option `max_per_gene`",
+    );
+    // Without `hybridization` there are no conditions to measure at.
+    let m = run(&[(
+        "attributes",
+        "attributes:\n  o: {target: p, type: offtarget_dg}",
+    )]);
+    assert!(m.output.is_none() && has(&m, "M0002"));
+    // The off-target options on another attribute are unknown options, as in 0.7.0.
+    let m = run(&[(
+        "attributes",
+        "attributes:\n  gc: {target: target_region, type: gc_content, scope: genome}",
+    )]);
+    assert!(
+        m.output.is_some() && has(&m, "M0003"),
+        "{}",
+        m.render("test")
+    );
+}
+
 #[test]
 fn hybridization_block_and_filter_units() {
     let m = run(&[

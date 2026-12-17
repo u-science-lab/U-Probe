@@ -156,11 +156,19 @@ length has no UPL form (section 2, row 23). The output column `index` is `probe_
 | `hairpin_dg` (UPL extension) | `hairpin_dg(s)` |
 | `bound_fraction` (UPL extension) | `bound_fraction(s)` |
 | `dimer_dg`, `with: OLIGO_OR_PART` (UPL extension) | `dimer_dg(s, with: NAME)` |
+| `offtarget_dg` (UPL extension) | `offtarget_dg(s)` |
+| `offtarget_load` (UPL extension) | `offtarget_load(s)`; with `gene_expression`: `expression: SAMPLE` (not with `scope: genome`, `E0533`: a note `M0017`) |
+| `specificity` (UPL extension) | `specificity(s, expression: SAMPLE)`; needs `gene_expression` and no `scope: genome` (else `M0002`: UPL requires the sample) |
+| `scope: transcriptome \| genome` (off-target attributes) | `scope: transcriptome \| genome`; absent: not written (genome for a DNA target, else transcriptome) |
+| `exclude: own_gene \| none` (`offtarget_dg`, `offtarget_load`) | `exclude: none`; `own_gene` is the default and is not written; on `specificity`: `M0002` |
+| `min_bound_pct: N` (off-target attributes) | `min_bound: N %`; same default 1 %; above 0, at most 100 |
+| `scope`, `exclude`, `min_bound_pct` on another attribute | - (unknown option, `M0003`) |
 
 The thermodynamic attributes (`thermo.md` 11) read the probe strand: a sense `target`
 (`target_region`, `target_parts.p`) is written `rc(...)`, the sequence the probe pairs as.
 Their `at:`, `target:` and `wash:` come from the `experiment` block that `migrate` writes when
-the protocol has any of them, `post_process.dimer_limit`, `wash` or `target_type`:
+the protocol has any of them (the off-target ones included), `post_process.dimer_limit`, `wash`
+or `target_type`:
 
 ```upl
 experiment {
@@ -203,7 +211,10 @@ experiment {
 `spacing`, `pool_limit`, `cross_hybridization`, `take_evenly`, `take_uniform`, `order`,
 `isoform_coverage`. With `off_target_pool` and `sorts` together it writes the sort keys as
 `rank:` of `pool_limit`, because 0.7.0 visits the pool in the order of the sort keys while the
-rows stay where they are (`rank_order`); the migration is exact.
+rows stay where they are (`rank_order`); the migration is exact. The extensions take fixed
+places in that order: `offtarget_pool` right after `pool_limit` (both prune the pool by its
+off-target genes or transcripts, ranked the same way: with `sorts` the keys are its `rank:`),
+`dimer_limit` right after `cross_hybridization`.
 
 | YAML | UPL |
 |---|---|
@@ -230,6 +241,11 @@ rows stay where they are (`rank_order`); the migration is exact.
 | `dimer_limit` (UPL extension; runs after `cross_hybridization`) | `dimer_limit(...)`; `at`, `wash` from `experiment` |
 | `dimer_limit.max_bound_pct: N` | `max_bound: N %`; same default 1 % |
 | `dimer_limit.strategy`, `oligos`, `allowed_interactions`, `enabled` | as for `cross_hybridization` |
+| `offtarget_pool` (UPL extension; not `off_target_pool`; runs after `pool_limit`) | `offtarget_pool(m, ...)`; with `sorts`: `rank: [key ascending, ...]` |
+| `offtarget_pool.attribute` | `m`: an `offtarget_load` or `specificity` attribute (else `M0002`) |
+| `offtarget_pool.max_probes: N` | `max_probes: N`; same default 2.0 |
+| `offtarget_pool.min_value: N` | `min_value: N`; the attribute must have `expression:` (`gene_expression`, transcriptome), else `M0002` (`E0534`) |
+| `offtarget_pool.enabled` | `false`: the step is dropped (`M0008`); other keys: `M0002` |
 | `equal_space.number_desired` | `take_evenly(N)` |
 | `equal_space.<target>.number_desired` | `take_evenly(N, per_target: {GAPDH: 30})` |
 | `homogeneity.number_desired`, `<target>.number_desired` | `take_uniform(N, per_target: {...}, ...)` |

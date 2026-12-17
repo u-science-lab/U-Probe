@@ -343,7 +343,8 @@ every site of the reference where a probe binds at least the occupancy floor `mi
 (theta_min, default 1 %). The recall finds them in two stages: exact seeds on the native
 FM-index (`native-index.md`), then the duplex search of section 4 on a window around each
 seed. Code: `upl-thermo/src/envelope.rs` (the bounds), `upl-index` `Index::exact_runs` (the
-seeds, the anchor search of `native-local.md` 3), `upl-exec/src/offtarget.rs` (the recall).
+seeds, the anchor search of `native-local.md` 3), `upl-exec/src/offtarget.rs` (the recall),
+`upl-exec/src/align/recall.rs` (the measurements and `offtarget_pool`).
 
 ### 12.1 Threshold
 
@@ -487,3 +488,198 @@ Index builds on the same machine (`upl-index-bench build -p 8`): mouse transcrip
 probes in repeats (thousands of seed diagonals, each a duplex search over a window of about
 n + 2g bases); every envelope at 1 % is truncated by the floor (12.4). The human genome is
 measured by `tools/thermo_recall.sbatch` (not run yet).
+
+In a protocol (12.8, 4 threads, laptop under load, load average 30-40): `offtarget_dg` on the
+6,481 candidates of five smFISH targets (20 nt, 37 C, 10 % formamide) took 85 s, on the 5,745
+of the MERFISH variant (30 nt, 30 % formamide) 308 s; `offtarget_load` and `specificity` on the
+same sequences reuse the recall (2-3 s each). `mapped_genes(end_to_end, mismatches: 2)` on the
+same candidates (native back end): 1.5 s and 0.6 s. The thermodynamic measures cost 50-500
+times the count, so they belong after the cheap filters (as the planner orders them).
+
+### 12.7 Recall on real sequences: brute force on the human transcriptome
+
+The completeness tests of 12.5 run on random references. On real sequences
+`recall-bench INDEX 40 30 11 -p 4 --floor 12 --brute 300` (human transcriptome GRCh38,
+Ensembl 113 cDNA + ncRNA, 410,909 records) draws 40 probes of 30 nt (reverse complements of
+random transcript windows, 35-65 % GC) and 300 random transcripts, and for every probe computes
+`best_duplex` over the whole forward strand of each sampled transcript and of every transcript
+the recall returned (66,000 and 34,000 transcript-probe pairs), RNA targets, 390 mM Na+,
+2.6 nM probe, theta_min 1 % (and 50 %, `--min-bound 0.5`). 160 s on 4 threads.
+
+**The claim of 12.2 holds on all of them.** For every pair whose most stable duplex is at or
+below dG* and has a run of at least 12 pairs, the recall's minimum on that transcript equals
+the brute-force energy; no recalled site is below it: 0 violations in 231,000 transcript-probe
+pairs (two conditions, two thresholds).
+
+**The floor loses most of the envelope.** Pairs at or below dG* whose duplex has no run of 12
+pairs are outside the floored envelope and are missed unless another window of the transcript
+holds the same duplex:
+
+| conditions, theta_min | random pairs in the envelope (of 12,000) | with a run >= 12 | missed | estimate per probe, whole transcriptome: missed / recalled transcripts |
+|---|---|---|---|---|
+| 37 C, 0 % formamide, 1 % (dG* -9.35) | 7,473 | 53 | 7,413 | 254,000 / 1,650 |
+| 37 C, 0 %, 50 % (dG* -12.18) | 3,148 | 51 | 3,091 | 106,000 / 1,480 |
+| 46 C, 30 %, 1 % (dG* -9.62) | 141 | 38 | 103 | 3,500 / 860 |
+| 46 C, 30 %, 50 % (dG* -12.54) | 51 | 28 | 23 | 790 / 590 |
+
+Longest runs of the in-envelope duplexes on random transcripts at 37 C, 1 %: mostly 4 to 9
+pairs (3: 43, 4: 754, 5: 1,818, 6: 1,864, 7: 1,449, 8: 868, 9: 398, 10: 166, 11: 60, >= 12: 53).
+Read plainly:
+
+- At 37 C without formamide the additive model puts 62 % of all transcripts within 1 %
+  occupancy of a random 30-mer (and 26 % within 50 %) through stretches of 4-9 pairs joined by
+  mismatches and loops, the shapes outside the measured parameter range (12.4). A
+  `min_bound` of 1 % at these conditions is not a useful line, with or without a floor: the
+  measures then report the sites of runs of 12 or more, and say so (`truncated`).
+- At stringent conditions (46 C, 30 % formamide) the envelope is small, and the floor still
+  misses about half of it (23 of 51 at 50 %); 708 of the 731 missed pairs at 50 % are on a
+  transcript the recall returned at another, weaker site.
+- The most stable missed duplexes (-42.4 kcal/mol at 37 C, -31.1 at 46 C / 30 %) all come
+  from one probe, the reverse complement of the Alu consensus (`TGGGAGGCCAAGGTGGGCAGATCATGAGGT`),
+  on diverged Alu copies in UTRs: mismatches about every 10 bases, longest run 11. That probe
+  already has thousands of recalled Alu sites, so its `offtarget_dg` is extreme either way; its
+  `offtarget_load` is underestimated.
+- A probe whose off-target partners differ from it by 3 or more spread mismatches (diverged
+  paralogs, repeats) is the case the floor misses; `mapped_genes(end_to_end, mismatches: 3)`
+  finds exactly these. A pigeonhole seed (with k mismatches a 30-mer has an exact run of
+  floor(30 / (k + 1)) bases; 1-mismatch seeds of 12) would cover them at a cost not measured.
+
+### 12.8 Thermodynamic and count-based filters on five genes
+
+All candidates of two published designs with both kinds of measures, human transcriptome as
+above registered with `genome add --transcriptome` (transcript table from Ensembl 113, MANE
+windows), sample HeLa S3 transcript TPM (Ensembl 113 salmon quantification, `min_value: 1`),
+GAPDH, ACTB, TP53, EEF1A1, KRT18 (four with many pseudogenes or paralogs, one without):
+
+- smFISH (`examples/smfish_stellaris.upl`): 20 nt, GC 40-60 %, Tm >= 37 C; 37 C, 390 mM Na+,
+  2.6 nM, 10 % formamide;
+- MERFISH (`examples/merfish.upl`): 30 nt, GC 43-63 %, Tm 66-76 C (`merfish_design`); 37 C,
+  390 mM, 2.6 nM, 30 % formamide.
+
+Count: `mapped_genes(site, method: end_to_end, mismatches: 2, strand: sense) <= 1` (the
+templates' rule), and with `expression: hela`. Thermodynamic: `offtarget_dg(binding)`,
+`specificity(binding, expression: hela)` at the same conditions, `min_bound` 1 %. Script and
+protocols: not in the repository (a one-off; `cmp/*.upl` and `compare.py` of the run).
+
+**No absolute thermodynamic threshold reproduces the count.** Almost every candidate has an
+off-target site above 1 % occupancy (`offtarget_dg == 0`: 4 of 6,481 smFISH, 24 of 5,745
+MERFISH candidates; medians -17.8 to -23.9 kcal/mol for 20-mers, -18.9 to -34.8 for 30-mers).
+In the two-state model with the probe in excess, -15 kcal/mol at 2.6 nM is already fully
+bound. So the comparison below ranks by `offtarget_dg` and keeps as many candidates as the
+count keeps (same size; the cut is in-sample, chosen per gene to match):
+
+| design | gene | candidates | `mapped_genes <= 1` | same-size `offtarget_dg` cut | kept by both | Jaccard |
+|---|---|---|---|---|---|---|
+| smFISH | GAPDH | 851 | 47 | -16.18 | 18 | 0.24 |
+| smFISH | ACTB | 943 | 72 | -15.39 | 32 | 0.29 |
+| smFISH | TP53 | 1,519 | 762 | -17.84 | 472 | 0.45 |
+| smFISH | EEF1A1 | 2,232 | 495 | -16.59 | 306 | 0.45 |
+| smFISH | KRT18 | 936 | 10 | -14.95 | 4 | 0.25 |
+| MERFISH | GAPDH | 751 | 106 | -27.21 | 80 | 0.61 |
+| MERFISH | ACTB | 842 | 147 | -24.86 | 111 | 0.61 |
+| MERFISH | TP53 | 1,404 | 1,284 | -27.20 | 1,267 | 0.97 |
+| MERFISH | EEF1A1 | 1,802 | 585 | -27.15 | 559 | 0.91 |
+| MERFISH | KRT18 | 946 | 63 | -26.27 | 50 | 0.66 |
+
+With expression (`mapped_genes(..., expression: hela) <= 1` against the same number of best
+`specificity`): Jaccard 0.08 / 0.41 / 0.66 / 0.07 / 0.20 (smFISH, genes in the order above),
+0.10 / 0.50 / 0.97 / 0.08 / 0.35 (MERFISH). `specificity` divides by the on-target load, so a
+highly expressed target (GAPDH 4,664 TPM, EEF1A1) tolerates off-target sites that the count
+rejects, and a weakly expressed one (TP53) passes almost nothing: `specificity >= 0.9` keeps
+508 GAPDH and 1,033 EEF1A1 smFISH candidates but 14 of TP53's 1,519.
+
+What the thermodynamic measures reject and the count keeps (`mapped_genes == 1`), the worst
+of each gene; perfect on-target duplex for comparison:
+
+- smFISH GAPDH `TAGGCCCCTCCCCTCTTCAA`: ZFYVE21 (ENST00000555501) `GGGAAGAGGGGAGGGGCCCC`
+  against the site `TTGAAGAGGGGAGGGGCCTA`, 16 perfect pairs and 2 mismatches at each end:
+  -27.83 kcal/mol, the designed site -29.33.
+- smFISH EEF1A1 `ACCAGCAGGTGGTGCTCAAG`: KANSL1, 16 perfect pairs and 3 end mismatches,
+  -22.65 against -24.03 on target; `specificity` 0.015.
+- smFISH TP53 `TTTGGCTGGGCCAGCAGAGA`: GEMIN4, 15 perfect pairs with mismatched ends, -22.83
+  against -24.74.
+- MERFISH GAPDH `CCGTTGACTCCGACCTTCACCTTCCCCATG`: pseudogene GAPDHP65 at -39.52, GAPDHP1 -35.38
+  (more than 2 mismatches or an indel: not an end-to-end hit).
+- MERFISH ACTB `AGCAGCCGTGGCCATCTCTTGCTCGAAGTC`: POTEE (actin-domain paralog) -32.62, ACTG1P19
+  -31.65.
+- MERFISH EEF1A1 `CAGCACTTTAGGAGGCCGAGGCGATCACCT` (an Alu sequence in the 3' UTR): hundreds of
+  Alu-bearing transcripts at -31 kcal/mol; `specificity` 0.003.
+
+What the count rejects and the thermodynamic measures keep: 2-substitution hits that are weak
+duplexes, typically AT-rich or with central mismatches, e.g. smFISH TP53
+`GGGATATAAAAAGGGAGAAG` (`mapped_genes` 3: LINC00299, SRSF1) has no site above 1 %
+(`offtarget_dg` 0); smFISH EEF1A1 `TCTTGAGCAATACACATTGC` (LINC02276) likewise; MERFISH GAPDH
+`ACTTTATTGATGGTACATGACAAGGTGCGG` (LINC01588, 2 substitutions) -16.9 kcal/mol, `specificity`
+0.999.
+
+So the two disagree mostly where they should: the count misses near-perfect sites with 3+
+mismatches, indels or partial overlap (paralogs, pseudogenes, Alu), and counts weak
+2-substitution sites. Where a gene has no close relatives (TP53 MERFISH: 0.97) they agree.
+Whether the thermodynamic choice gives better images is not measured here: no imaging data.
+
+### 12.9 Limitations and in-sample choices
+
+- **Two-state equilibrium.** theta is the equilibrium of one duplex with the probe in excess:
+  no kinetics, no competition between sites for the probe, no target structure or
+  accessibility, no partition function. Partial duplexes of 15-20 pairs come out fully bound
+  at nM probe; real washes and kinetics discriminate more. The absolute values of
+  `offtarget_load` and `specificity` are model quantities; rankings are what 12.8 compares.
+- **Parameters outside their data.** Off-target duplexes with several mismatches, tandem
+  mismatches next to bulges and RNA/DNA loops use stand-in parameters (flags in the lock).
+- **Seed floor.** Chosen as 12 for run time (12.6), not from recall: the floored envelope
+  misses most of the model's 1 % envelope at permissive conditions and about half at
+  stringent ones (12.7). `summary.json` counts truncated probes; no warning is issued.
+- **In-sample.** `SEED_FLOOR` 12 and `OFFTARGET_MAX_LOOP` 6 were chosen from the run times of
+  12.6 on the same mouse and human references; the same-size cuts of 12.8 are fitted per gene. The energy
+  parameters were not fitted on any of these data. The brute-force sample (40 probes x 300
+  transcripts) is small; `tools/thermo_recall.sbatch` repeats it at 200 x 2,000.
+- **One duplex per window, per transcript strand.** `.sites` and loads see one site per
+  window (12.3); the brute-force check is per transcript minimum, not per site.
+
+## 13. Off-target measurements: UPL and YAML
+
+```upl
+conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 2.6 nM, formamide: 10 %)
+experiment { hybridize probe at hyb }
+sample hela(file: "quant.tsv", ids: ["transcript_id"], value: "tpm", min_value: 1, level: transcripts)
+measure worst = offtarget_dg(binding)                         // kcal/mol; 0 when none
+measure load = offtarget_load(binding, expression: hela)      // summed bound fraction off target
+measure spec = specificity(binding, expression: hela)         // on / (on + off), 0-1
+require worst >= -15 kcal/mol or spec >= 95 %
+select {
+  offtarget_pool(load, max_probes: 2.0)    // summed theta per off-target transcript, kept units
+  take_evenly(48)
+}
+```
+
+Arguments (all optional but `expression` on `specificity`): `at`, `target`, `wash` as in
+section 11; `scope: transcriptome | genome` (default: genome for a DNA target, else the
+transcriptome; needs the native index of that scope); `exclude: own_gene | none`
+(`offtarget_dg`, `offtarget_load`); `expression: SAMPLE` (gene- or transcript-level; not with
+`scope: genome`, `E0533`); `min_bound` (default 1 %, the recall threshold, 12.1).
+`offtarget_pool(m, max_probes: 2.0, min_value:, rank:)`: `m` an `offtarget_load` or
+`specificity` measurement; visits the units as `pool_limit` and drops a unit that would raise
+the summed bound fraction of the kept units on an off-target transcript above `max_probes`;
+`min_value` ignores transcripts whose sample value is below it (needs `expression`, `E0534`).
+Report: `optimizer.offtarget_pool` in `summary.json`; recall statistics (`truncated`, seeds,
+sites) per measurement; one `thermo/recall` lock entry. Semantics of own and off-target sites
+and of the loads: `upl-exec/src/align/recall.rs` module documentation.
+
+YAML (`yaml-mapping.md`): attributes of `type: offtarget_dg | offtarget_load | specificity`
+with `scope`, `exclude`, `min_bound_pct`, the `experiment` from `hybridization` / `wash` /
+`target_type` as for the other thermodynamic attributes, `expression:` from `gene_expression`;
+`post_process.offtarget_pool: {attribute, max_probes, min_value, enabled}` (not 0.7.0's
+`off_target_pool`, which stays `pool_limit`):
+
+```yaml
+hybridization: {temperature_c: 37, na_mM: 390, probe_nM: 2.6, formamide_pct: 10}
+gene_expression: {table: quant.tsv, level: transcript, transcript_column: transcript_id, value_column: tpm, min_value: 1}
+attributes:
+  worst: {target: target_region, type: offtarget_dg}
+  load:  {target: target_region, type: offtarget_load, min_bound_pct: 1}
+  spec:  {target: target_region, type: specificity}
+post_process:
+  filters:
+    spec: {condition: spec >= 0.95}
+  offtarget_pool: {attribute: load, max_probes: 2.0}
+```

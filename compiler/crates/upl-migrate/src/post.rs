@@ -27,10 +27,14 @@ const ATTRIBUTE_KEYS: &[&str] = &[
     "window",
     "positions",
     "with",
+    "scope",
+    "exclude",
+    "min_bound_pct",
 ];
 const OPTIMIZER_STEPS: &[&str] = &[
     "cross_hybridization",
     "dimer_limit",
+    "offtarget_pool",
     "homogeneity",
     "isoform_coverage",
 ];
@@ -42,14 +46,26 @@ const DIMER_OPTIONS: &[&str] = &[
     "allowed_interactions",
     "enabled",
 ];
+/// Options of `post_process.offtarget_pool` (UPL extension).
+const OFFTARGET_POOL_OPTIONS: &[&str] = &["attribute", "max_probes", "min_value", "enabled"];
 /// The thermodynamic attribute types (UPL extension, `yaml-mapping.md` 1).
-pub(crate) const THERMO_ATTRIBUTES: &[&str] =
-    &["duplex_dg", "hairpin_dg", "bound_fraction", "dimer_dg"];
+pub(crate) const THERMO_ATTRIBUTES: &[&str] = &[
+    "duplex_dg",
+    "hairpin_dg",
+    "bound_fraction",
+    "dimer_dg",
+    "offtarget_dg",
+    "offtarget_load",
+    "specificity",
+];
+/// The thermodynamic off-target attribute types (UPL extension, `yaml-mapping.md` 1).
+const OFFTARGET_ATTRIBUTES: &[&str] = &["offtarget_dg", "offtarget_load", "specificity"];
 const STEP_ORDER: &[&str] = &[
     "filters",
     "avoid_otp",
     "remove_overlap",
     "off_target_pool",
+    "offtarget_pool",
     "cross_hybridization",
     "dimer_limit",
     "equal_space",
@@ -731,6 +747,27 @@ impl Mig<'_> {
                 );
                 continue;
             }
+            // The options of the off-target attributes (UPL extension): elsewhere 0.7.0
+            // ignores them as unknown options; `exclude` on specificity is an error.
+            for key in ["scope", "exclude", "min_bound_pct"] {
+                if attr.get(key).is_none() || OFFTARGET_ATTRIBUTES.contains(&kind.as_str()) {
+                    if key == "exclude" && kind == "specificity" && attr.get(key).is_some() {
+                        return self.fatal(
+                            "M0002",
+                            &format!("{path}.exclude"),
+                            attr.key_line(key),
+                            "`exclude` applies to offtarget_dg and offtarget_load only: specificity weighs the own sites against the off-target ones",
+                        );
+                    }
+                    continue;
+                }
+                self.warn(
+                    "M0003",
+                    &format!("{path}.{key}"),
+                    attr.key_line(key),
+                    format!("unknown option `{key}` is ignored by 0.7.0 (it applies to offtarget_dg, offtarget_load and specificity only)"),
+                );
+            }
             let target = attr.get("target").map(Node::key_text).unwrap_or_default();
             let Some((s, dep, sense)) = self.seq_ref(&target)? else {
                 return self.fatal("M0002", &format!("{path}.target"), line, format!("attribute target `{target}` is not target_region, a target part, a probe or a probe part"));
@@ -812,6 +849,18 @@ impl Mig<'_> {
                         MType::Float
                     } else {
                         MType::Energy
+                    }
+                }
+                "offtarget_dg" | "offtarget_load" | "specificity" => {
+                    // The probe strand, as for the other thermodynamic attributes.
+                    if sense {
+                        args[0] = format!("rc({s})");
+                    }
+                    args.extend(self.offtarget_args(attr, &path, &kind)?);
+                    if kind == "offtarget_dg" {
+                        MType::Energy
+                    } else {
+                        MType::Float
                     }
                 }
                 "rna_dna_dg37" => {
@@ -1121,6 +1170,84 @@ impl Mig<'_> {
         Ok(())
     }
 
+    /// `scope`, `exclude`, `min_bound_pct` of an off-target attribute and the sample of
+    /// `gene_expression`, as arguments of `offtarget_dg`, `offtarget_load`, `specificity`.
+    fn offtarget_args(&mut self, attr: &Node, path: &str, kind: &str) -> R<Vec<String>> {
+        let mut args = Vec::new();
+        let scope = attr
+            .get("scope")
+            .filter(|n| !n.is_null())
+            .map(Node::key_text);
+        if let Some(scope) = &scope {
+            if scope != "transcriptome" && scope != "genome" {
+                return self.fatal(
+                    "M0002",
+                    &format!("{path}.scope"),
+                    attr.key_line("scope"),
+                    "scope must be transcriptome or genome",
+                );
+            }
+            args.push(format!("scope: {scope}"));
+        }
+        let genome = scope.as_deref() == Some("genome");
+        if let Some(ex) = attr.get("exclude").filter(|n| !n.is_null()) {
+            let ex = ex.key_text();
+            if ex != "own_gene" && ex != "none" {
+                return self.fatal(
+                    "M0002",
+                    &format!("{path}.exclude"),
+                    attr.key_line("exclude"),
+                    "exclude must be own_gene or none",
+                );
+            }
+            // `own_gene` is the default: written only when it differs.
+            if ex == "none" {
+                args.push("exclude: none".into());
+            }
+        }
+        if kind != "offtarget_dg" {
+            match (&self.sample, genome) {
+                (Some(sample), false) => args.push(format!("expression: {sample}")),
+                (Some(_), true) if kind == "offtarget_load" => {
+                    self.note("M0017", path, attr.key_line("scope"), "`scope: genome` sums the genome sites unweighted: `gene_expression` is not written on this offtarget_load (`expression:` weighs transcripts only)");
+                }
+                (_, true) => {
+                    return self.fatal(
+                        "M0002",
+                        &format!("{path}.scope"),
+                        attr.key_line("scope"),
+                        "specificity weighs transcripts by `gene_expression` and has no `scope: genome`; use `scope: transcriptome` or an offtarget_load attribute",
+                    )
+                }
+                (None, false) if kind == "specificity" => {
+                    return self.fatal(
+                        "M0002",
+                        path,
+                        attr.key_line("type"),
+                        "specificity needs the protocol's `gene_expression`: UPL `specificity` requires an `expression:` sample; add `gene_expression` or use an offtarget_load attribute",
+                    )
+                }
+                (None, false) => {}
+            }
+        }
+        if let Some(v) = attr.get("min_bound_pct").filter(|n| !n.is_null()) {
+            match v.as_number() {
+                Some(x) if x > 0.0 && x <= 100.0 => {
+                    args.push(format!("min_bound: {} %", v.number_text()))
+                }
+                _ => {
+                    return self.fatal(
+                        "M0002",
+                        &format!("{path}.min_bound_pct"),
+                        attr.key_line("min_bound_pct"),
+                        "min_bound_pct must be a number above 0 and at most 100",
+                    )
+                }
+            }
+        }
+        Ok(args)
+    }
+
     /// Whether a filter, sort, optimizer option or the summary names this column.
     fn column_is_read(&self, name: &str) -> bool {
         fn mentions(node: &Node, name: &str) -> bool {
@@ -1249,7 +1376,7 @@ impl Mig<'_> {
         decl.text = format!("sample {name}({})", args.join(", "));
         self.sample = Some(name.clone());
         self.sample_decl = Some(decl);
-        self.note("M0017", p, line, format!("0.7.0 applies `gene_expression` to every mapped_genes attribute implicitly; UPL names the sample: `expression: {name}` is written on each"));
+        self.note("M0017", p, line, format!("0.7.0 applies `gene_expression` to every mapped_genes attribute implicitly; UPL names the sample: `expression: {name}` is written on each (and on each offtarget_load and specificity of the transcriptome)"));
         Ok(())
     }
 
@@ -1877,6 +2004,83 @@ impl Mig<'_> {
             self.steps.push(Decl::new(
                 path,
                 format!("pool_limit({}, max_per_gene: {limit}{rank})", ms.join(", ")),
+            ));
+        }
+        // offtarget_pool (UPL extension, `yaml-mapping.md` 1), ranked by the sort keys
+        if step_enabled(pp, "offtarget_pool") {
+            let op = pp.get("offtarget_pool").unwrap();
+            let path = format!("{p}.offtarget_pool");
+            let line = line_of("offtarget_pool");
+            for (key, k, _) in op.entries() {
+                if !OFFTARGET_POOL_OPTIONS.contains(&key.as_str()) {
+                    return self.fatal(
+                        "M0002",
+                        &format!("{path}.{key}"),
+                        k.line,
+                        format!("unknown offtarget_pool option `{key}`"),
+                    );
+                }
+            }
+            let name = op.get("attribute").map(Node::key_text).unwrap_or_default();
+            let m = match self.columns.get(&name).copied().flatten() {
+                Some(i)
+                    if ["offtarget_load", "specificity"]
+                        .contains(&self.measures[i].kind.as_str()) =>
+                {
+                    self.measures[i].upl.clone()
+                }
+                _ => {
+                    return self.fatal(
+                        "M0002",
+                        &format!("{path}.attribute"),
+                        line,
+                        format!(
+                            "offtarget_pool.attribute `{name}` is not an offtarget_load or specificity attribute"
+                        ),
+                    )
+                }
+            };
+            let mut args = vec![m.clone()];
+            for key in ["max_probes", "min_value"] {
+                let Some(v) = op.get(key).filter(|n| !n.is_null()) else {
+                    continue;
+                };
+                match v.as_number() {
+                    Some(x) if x >= 0.0 => args.push(format!("{key}: {}", v.number_text())),
+                    _ => {
+                        return self.fatal(
+                            "M0002",
+                            &format!("{path}.{key}"),
+                            op.key_line(key),
+                            format!("{key} must be a number >= 0"),
+                        )
+                    }
+                }
+            }
+            if op.get("min_value").is_some_and(|n| !n.is_null()) {
+                let sampled = self.measure_decls.iter().any(|d| {
+                    d.text.starts_with(&format!("measure {m} =")) && d.text.contains("expression: ")
+                });
+                if !sampled {
+                    return self.fatal(
+                        "M0002",
+                        &format!("{path}.min_value"),
+                        op.key_line("min_value"),
+                        format!("offtarget_pool.min_value compares the expression of off-target transcripts, but `{name}` has no sample: add `gene_expression` (with `scope: transcriptome`) or leave `min_value` out"),
+                    );
+                }
+            }
+            let rank = match &sorts {
+                Some(sorts) => self.sort_keys(sorts, true),
+                None => Vec::new(),
+            };
+            if !rank.is_empty() {
+                self.note("M0010", &path, line, "`offtarget_pool` ranks candidates by `sorts`, which runs later: the keys are written as `rank:` of `offtarget_pool`");
+                args.push(format!("rank: [{}]", rank.join(", ")));
+            }
+            self.steps.push(Decl::new(
+                path,
+                format!("offtarget_pool({})", args.join(", ")),
             ));
         }
         // cross_hybridization
