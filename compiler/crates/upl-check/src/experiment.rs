@@ -354,6 +354,29 @@ impl Checker<'_> {
                 ),
             );
         }
+        if builtins::OFFTARGET.contains(&name) && call.word("seed") == Some("one_mismatch") {
+            if let Some(floor) = call
+                .arg("seed_floor")
+                .filter(|a| !a.defaulted)
+                .and_then(|a| a.value.expr())
+                .filter(|e| {
+                    e.constant()
+                        .is_some_and(|v| v < builtins::ONE_MISMATCH_MIN_FLOOR)
+                })
+            {
+                self.error(
+                    codes::ONE_MISMATCH_SEED_SHORT,
+                    floor.span,
+                    format!(
+                        "`seed: one_mismatch` needs a `seed_floor` of at least 12 nt, not {}: \
+                         copies of shorter stretches with a substitution occur thousands of \
+                         times per seed in a transcriptome, and the recall would search most \
+                         of it for every probe",
+                        floor.text()
+                    ),
+                );
+            }
+        }
         if needs_target && call.word("target") == Some("rna") {
             if let Some(s) = call
                 .arg("s")

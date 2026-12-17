@@ -383,6 +383,14 @@ const STRAND: Ty = Ty::Enum(&["sense", "antisense", "both"]);
 /// `genome` for `target: dna`.
 pub const OFFTARGET_SCOPE: Ty = Ty::Enum(&["transcriptome", "genome"]);
 const MIN_BOUND: Param = def("min_bound", Ty::Float, "1 %").above(0.0, 1.0);
+/// The seeds of the off-target recall (`spec/thermo.md` 12.4): exact copies of `seed_floor`
+/// bases of the probe's reverse complement, or copies with at most one substitution.
+pub const OFFTARGET_SEED: Ty = Ty::Enum(&["exact", "one_mismatch"]);
+const SEED: Param = def("seed", OFFTARGET_SEED, "exact");
+/// The shortest seed of the off-target recall (`SEED_FLOOR` of `upl-exec`).
+const SEED_FLOOR: Param = def("seed_floor", LEN, "12 nt").within(10.0, 64.0);
+/// The shortest `seed_floor` with `seed: one_mismatch` (`E0535`).
+pub const ONE_MISMATCH_MIN_FLOOR: f64 = 12.0;
 /// How far `mapped_genes(method: local)` and `mapped_sites` search (`native-local.md` 6): every
 /// qualifying alignment the seeds reach, or within a budget per sequence.
 const LOCAL_SEARCH: Ty = Ty::Enum(&["exhaustive", "budgeted"]);
@@ -656,6 +664,8 @@ pub static BUILTINS: &[Sig] = &[
             opt("scope", OFFTARGET_SCOPE),
             def("exclude", Ty::Enum(&["own_gene", "none"]), "own_gene"),
             MIN_BOUND,
+            SEED,
+            SEED_FLOOR,
         ],
     ),
     sig(
@@ -671,6 +681,8 @@ pub static BUILTINS: &[Sig] = &[
             def("exclude", Ty::Enum(&["own_gene", "none"]), "own_gene"),
             opt("expression", Ty::Sample),
             MIN_BOUND,
+            SEED,
+            SEED_FLOOR,
         ],
     ),
     sig(
@@ -685,6 +697,8 @@ pub static BUILTINS: &[Sig] = &[
             opt("scope", OFFTARGET_SCOPE),
             named("expression", Ty::Sample),
             MIN_BOUND,
+            SEED,
+            SEED_FLOOR,
         ],
     ),
     sig("start", Kind::Measurement, Res::Qty(Dim::Length), &[S]),

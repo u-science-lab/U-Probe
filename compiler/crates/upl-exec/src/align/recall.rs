@@ -10,9 +10,10 @@
 //! - `dg_max = dg_threshold(hyb, min_bound, probe)`: the free energy at which a site with no
 //!   probe hairpin is bound to `min_bound`; a probe hairpin only lowers the bound fraction,
 //!   so no site bound at `min_bound` or more lies above it;
-//! - the envelope of `s` at `dg_max` and the recall with seeds of at least [`SEED_FLOOR`]
-//!   bases (both strands of the genome for `scope: genome`, the forward strands of the
-//!   transcripts otherwise);
+//! - the envelope of `s` at `dg_max` and the recall with seeds of at least `seed_floor`
+//!   bases (default [`SEED_FLOOR`]), exact (`seed: exact`, the default) or with at most one
+//!   substitution (`seed: one_mismatch`), on both strands of the genome for `scope: genome`,
+//!   the forward strands of the transcripts otherwise;
 //! - per site `theta = bound_fraction(dG_hyb, min(hairpin_hyb, 0), T_hyb, P_hyb)`, the probe's
 //!   DNA hairpin as competitor; with a wash, `min(theta, bound_fraction(dG_wash, ...))` at
 //!   the wash conditions;
@@ -44,7 +45,7 @@
 
 use super::{arg, word, Context, Expression, Used};
 use crate::eval;
-use crate::offtarget::{dg_threshold, recall as recall_sites, Work};
+use crate::offtarget::{dg_threshold, recall as recall_sites, Seeds, Work};
 use crate::select::Kept;
 use crate::table::{Cells, Seq, Table};
 use crate::thermo::{conditions, par_map, PROGRAM};
@@ -116,6 +117,7 @@ struct Params {
     at: Conditions,
     wash: Option<Conditions>,
     min_bound: f64,
+    seeds: Seeds,
 }
 
 fn params(m: &Measure, what: &str) -> Result<Params, RunError> {
@@ -132,13 +134,24 @@ fn params(m: &Measure, what: &str) -> Result<Params, RunError> {
     let min_bound = arg(&m.args, "min_bound")
         .and_then(Value::number)
         .unwrap_or(0.01);
+    let floor = arg(&m.args, "seed_floor")
+        .and_then(Value::number)
+        .map_or(SEED_FLOOR, |v| v as usize);
+    let seeds = match word(&m.args, "seed") {
+        Some("one_mismatch") => Seeds::one_mismatch(floor),
+        _ => Seeds::exact(floor),
+    };
     Ok(Params {
-        key: format!("{at:?}|{wash:?}|{target:?}|{genome}|{min_bound}"),
+        key: format!(
+            "{at:?}|{wash:?}|{target:?}|{genome}|{min_bound}|{}|{}",
+            seeds.floor, seeds.mismatches
+        ),
         genome,
         target,
         at,
         wash,
         min_bound,
+        seeds,
     })
 }
 
@@ -146,6 +159,7 @@ fn params(m: &Measure, what: &str) -> Result<Params, RunError> {
 #[derive(Debug, Clone, Default)]
 struct Stats {
     genome: bool,
+    seeds_used: Option<Seeds>,
     sequences: usize,
     seconds: f64,
     truncated: usize,
@@ -245,7 +259,11 @@ impl State {
                         "sequences": s.sequences,
                         "seconds": (s.seconds * 1000.0).round() / 1000.0,
                         "threads": self.threads,
-                        "seed_floor": SEED_FLOOR,
+                        "seed_floor": s.seeds_used.map_or(SEED_FLOOR, |x| x.floor),
+                        "seed": match s.seeds_used.map_or(0, |x| x.mismatches) {
+                            0 => "exact",
+                            _ => "one_mismatch",
+                        },
                         "truncated": s.truncated,
                         "seed_length": {
                             "min": seeds.first(), "median": median, "max": seeds.last(),
@@ -302,7 +320,7 @@ fn recall_one(index: &Index, hyb: &At, wash: Option<&At>, s: &[u8], p: &Params) 
     if let Some(w) = wash {
         engines.push(&w.duplex);
     }
-    let (sites, work) = recall_sites(index, &engines, s, &envelope, p.genome, SEED_FLOOR);
+    let (sites, work) = recall_sites(index, &engines, s, &envelope, p.genome, p.seeds);
     let fold = |a: &At| a.hairpin.hairpin(s).map_or(0.0, |h| h.energy.dg.min(0.0));
     let hp_hyb = fold(hyb);
     let hp_wash = wash.map(fold);
@@ -624,6 +642,7 @@ impl Context {
         self.recall.threads = self.threads;
         let stats = self.recall.stats.entry(name).or_default();
         stats.genome = p.genome;
+        stats.seeds_used = Some(p.seeds);
         for r in found.values() {
             stats.sequences += 1;
             stats.truncated += usize::from(r.work.truncated);

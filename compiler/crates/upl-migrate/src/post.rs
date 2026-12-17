@@ -30,6 +30,8 @@ const ATTRIBUTE_KEYS: &[&str] = &[
     "scope",
     "exclude",
     "min_bound_pct",
+    "seed",
+    "seed_floor",
 ];
 const OPTIMIZER_STEPS: &[&str] = &[
     "cross_hybridization",
@@ -749,7 +751,7 @@ impl Mig<'_> {
             }
             // The options of the off-target attributes (UPL extension): elsewhere 0.7.0
             // ignores them as unknown options; `exclude` on specificity is an error.
-            for key in ["scope", "exclude", "min_bound_pct"] {
+            for key in ["scope", "exclude", "min_bound_pct", "seed", "seed_floor"] {
                 if attr.get(key).is_none() || OFFTARGET_ATTRIBUTES.contains(&kind.as_str()) {
                     if key == "exclude" && kind == "specificity" && attr.get(key).is_some() {
                         return self.fatal(
@@ -1170,7 +1172,7 @@ impl Mig<'_> {
         Ok(())
     }
 
-    /// `scope`, `exclude`, `min_bound_pct` of an off-target attribute and the sample of
+    /// `scope`, `exclude`, `min_bound_pct`, `seed`, `seed_floor` of an off-target attribute and the sample of
     /// `gene_expression`, as arguments of `offtarget_dg`, `offtarget_load`, `specificity`.
     fn offtarget_args(&mut self, attr: &Node, path: &str, kind: &str) -> R<Vec<String>> {
         let mut args = Vec::new();
@@ -1241,6 +1243,51 @@ impl Mig<'_> {
                         &format!("{path}.min_bound_pct"),
                         attr.key_line("min_bound_pct"),
                         "min_bound_pct must be a number above 0 and at most 100",
+                    )
+                }
+            }
+        }
+        let seed = attr
+            .get("seed")
+            .filter(|n| !n.is_null())
+            .map(Node::key_text);
+        if let Some(seed) = &seed {
+            if seed != "exact" && seed != "one_mismatch" {
+                return self.fatal(
+                    "M0002",
+                    &format!("{path}.seed"),
+                    attr.key_line("seed"),
+                    "seed must be exact or one_mismatch",
+                );
+            }
+            // `exact` is the default: written only when it differs.
+            if seed == "one_mismatch" {
+                args.push("seed: one_mismatch".into());
+            }
+        }
+        if let Some(v) = attr.get("seed_floor").filter(|n| !n.is_null()) {
+            let least = if seed.as_deref() == Some("one_mismatch") {
+                12.0
+            } else {
+                10.0
+            };
+            match v.as_number() {
+                Some(x) if x.fract() == 0.0 && (least..=64.0).contains(&x) => {
+                    args.push(format!("seed_floor: {} nt", v.number_text()))
+                }
+                _ => {
+                    return self.fatal(
+                        "M0002",
+                        &format!("{path}.seed_floor"),
+                        attr.key_line("seed_floor"),
+                        format!(
+                            "seed_floor must be a whole number of bases from {least} to 64{}",
+                            if least > 10.0 {
+                                " with seed: one_mismatch (E0535)"
+                            } else {
+                                ""
+                            }
+                        ),
                     )
                 }
             }

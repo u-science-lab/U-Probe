@@ -447,6 +447,15 @@ const CASES: &[Case] = &[
         "hela",
     ),
     c(
+        "E0535",
+        &[(
+            "",
+            "measure ol = offtarget_load(left_binding, at: hyb, target: rna, seed: one_mismatch, \
+             seed_floor: 10 nt)",
+        )],
+        "10 nt",
+    ),
+    c(
         "E0534",
         &[
             ("", "measure ol = offtarget_load(left_binding, at: hyb, target: rna)"),

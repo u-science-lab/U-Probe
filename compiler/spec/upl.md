@@ -376,9 +376,9 @@ may be called only in a `measure` declaration. A parameter is required unless it
 | `hairpin_dg(s, at:)` (`hairpin_dg`) | `energy` <= 0 | most stable hairpin of `s` as DNA at `at` (salt, temperature; formamide not modelled); 0 when none is stable. No `target:` (`E0532`) |
 | `bound_fraction(s, at:, target:, wash:)` (`bound_fraction`) | `float` 0-1 | two-state fraction of perfect targets bound by probe `s` at `at` and its `probe` concentration, the probe's own hairpin competing (`thermo.md` 11); with `wash` (opt.): the smaller of the fractions at `at` and at `wash` |
 | `dimer_dg(s, with:, at:)` (`dimer_dg`) | `energy` <= 0 | most stable duplex of `s` with itself, or with the oligo or part `with` (opt.) of the same unit, DNA/DNA at `at`; 0 when none |
-| `offtarget_dg(s, at:, target:, wash:, scope:, exclude:, min_bound:)` | `energy` <= 0 | lowest free energy of the off-target sites bound at `min_bound` or more (`thermo.md` 12); 0 when none |
-| `offtarget_load(s, at:, target:, wash:, scope:, exclude:, expression:, min_bound:)` | `float` >= 0 | summed bound fraction of the off-target sites, weighted by `expression` (`thermo.md` 12) |
-| `specificity(s, at:, target:, wash:, scope:, expression:, min_bound:)` | `float` 0-1 | on-target load over on- plus off-target load (`thermo.md` 12) |
+| `offtarget_dg(s, at:, target:, wash:, scope:, exclude:, min_bound:, seed:, seed_floor:)` | `energy` <= 0 | lowest free energy of the off-target sites bound at `min_bound` or more (`thermo.md` 12); 0 when none |
+| `offtarget_load(s, at:, target:, wash:, scope:, exclude:, expression:, min_bound:, seed:, seed_floor:)` | `float` >= 0 | summed bound fraction of the off-target sites, weighted by `expression` (`thermo.md` 12) |
+| `specificity(s, at:, target:, wash:, scope:, expression:, min_bound:, seed:, seed_floor:)` | `float` 0-1 | on-target load over on- plus off-target load (`thermo.md` 12) |
 
 Conditions fields read by `tm`: `primer3`: sodium, magnesium, dntp, probe, formamide;
 `multi_padlock_design`: sodium, magnesium, probe, formamide; `merfish_design`: sodium, probe;
@@ -564,6 +564,8 @@ parameter is required, or optional in the sense that leaving it out switches a f
 | `dimer_limit` | `allow` | `[]` | (no 0.7.0 step) |
 | `offtarget_dg`, `offtarget_load` | `exclude` | `own_gene` | (no 0.7.0 attribute) |
 | `offtarget_dg`, `offtarget_load`, `specificity` | `min_bound` | `1 %` | (no 0.7.0 attribute) |
+| `offtarget_dg`, `offtarget_load`, `specificity` | `seed` | `exact` | (no 0.7.0 attribute) |
+| `offtarget_dg`, `offtarget_load`, `specificity` | `seed_floor` | `12 nt` | (no 0.7.0 attribute) |
 | `offtarget_pool` | `max_probes` | `2.0` | (no 0.7.0 step) |
 | `take_uniform` | `normalize` | `minmax` | same |
 | `take_uniform` | `iterations` | `1000` | same |

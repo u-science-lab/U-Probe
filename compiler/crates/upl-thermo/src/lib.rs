@@ -33,7 +33,7 @@ pub mod validation;
 pub use conditions::{bound_fraction, free_magnesium, tm, tm_probe_excess, Conditions};
 pub use dp::Duplex;
 pub use energy::{Alignment, Energy, Flags, Term, TermKind};
-pub use envelope::Envelope;
+pub use envelope::{Envelope, SeedShape};
 pub use hairpin::Hairpin;
 pub use model::{
     Bulge1, DnaSet, Engine, FormamideModel, HybridMismatches, HybridSet, Model, SaltModel, Spec,

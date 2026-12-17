@@ -243,7 +243,7 @@ fn thermodynamic_attributes_wash_and_dimer_limit() {
 fn offtarget_attributes_and_offtarget_pool() {
     let hyb = "hybridization: {temperature_c: 37, na_mM: 390, probe_nM: 2.6, formamide_pct: 10}";
     let expression = "gene_expression: {table: quant.sf, level: transcript, transcript_column: Name, value_column: TPM, min_value: 1}";
-    let attributes = "attributes:\n  odg: {target: p.b, type: offtarget_dg, scope: genome, exclude: none, min_bound_pct: 5}\n  load: {target: target_region, type: offtarget_load, scope: transcriptome}\n  spec: {target: target_region, type: specificity, min_bound_pct: 0.5}";
+    let attributes = "attributes:\n  odg: {target: p.b, type: offtarget_dg, scope: genome, exclude: none, min_bound_pct: 5}\n  load: {target: target_region, type: offtarget_load, scope: transcriptome, seed: one_mismatch, seed_floor: 14}\n  spec: {target: target_region, type: specificity, min_bound_pct: 0.5}";
     let m = run(&[
         ("hybridization", hyb),
         ("wash", "wash: {temperature_c: 42, na_mM: 30, probe_nM: 2.6}"),
@@ -263,7 +263,7 @@ fn offtarget_attributes_and_offtarget_pool() {
         &[
             "experiment { hybridize probes at hyb wash at hyb_wash }",
             "measure odg = offtarget_dg(p_b, scope: genome, exclude: none, min_bound: 5 %)",
-            "measure load = offtarget_load(rc(site), scope: transcriptome, expression: expressed)",
+            "measure load = offtarget_load(rc(site), scope: transcriptome, expression: expressed, seed: one_mismatch, seed_floor: 14 nt)",
             "measure spec = specificity(rc(site), expression: expressed, min_bound: 0.5 %)",
             "require spec >= 0.8",
             "offtarget_pool(load, max_probes: 1.5, min_value: 2, rank: [spec descending])",
@@ -407,6 +407,26 @@ fn offtarget_errors() {
             ("post_process", ""),
         ],
         "min_bound_pct must be",
+    );
+    fails(
+        &[
+            (
+                "attributes",
+                "attributes:\n  o: {target: p, type: offtarget_dg, seed: one_mismatch, seed_floor: 10}",
+            ),
+            ("post_process", ""),
+        ],
+        "seed_floor must be a whole number of bases from 12",
+    );
+    fails(
+        &[
+            (
+                "attributes",
+                "attributes:\n  o: {target: p, type: offtarget_dg, seed: fuzzy}",
+            ),
+            ("post_process", ""),
+        ],
+        "seed must be exact or one_mismatch",
     );
     // offtarget_pool: an offtarget_load or specificity attribute; min_value needs a sample.
     fails(

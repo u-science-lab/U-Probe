@@ -5,11 +5,16 @@
 //! the engine has, every window) whenever that duplex is in the envelope, and reports no site
 //! below it. Seeds of every length the envelope produces are exercised.
 //!
+//! The same with a floor of 10 bases: exact seeds find every duplex in the envelope with a run
+//! of 10 pairs; one-mismatch seeds every duplex with a one-mismatch window of 10 positions
+//! (a run, or two runs joined by a single mismatch, `r1 + 1 + r2 >= 10`; `thermo.md` 12.4),
+//! and without a floor, when the envelope's window is at least 8, every duplex in it.
+//!
 //! `UPL_RECALL_CASES` sets the number of references (default 6).
 
 use std::collections::BTreeMap;
-use upl_exec::offtarget::{dg_threshold, recall};
-use upl_thermo::{Conditions, Model, Spec};
+use upl_exec::offtarget::{dg_threshold, recall, Seeds};
+use upl_thermo::{Conditions, Model, SeedShape, Spec};
 
 struct Rng(u64);
 impl Rng {
@@ -84,21 +89,6 @@ fn scratch(name: &str) -> std::path::PathBuf {
 
 const FLOOR: usize = 10;
 
-/// The longest run of Watson-Crick columns of a duplex's alignment.
-fn longest_run(d: &upl_thermo::Duplex) -> usize {
-    let (t, b) = (&d.alignment.top, &d.alignment.bottom);
-    let (mut run, mut best) = (0, 0);
-    for c in 0..t.len() {
-        if t[c] < 4 && b[c] < 4 && t[c] + b[c] == 3 {
-            run += 1;
-            best = best.max(run);
-        } else {
-            run = 0;
-        }
-    }
-    best
-}
-
 #[test]
 fn recall_equals_brute_force() {
     let cases: u64 = std::env::var("UPL_RECALL_CASES")
@@ -109,6 +99,9 @@ fn recall_equals_brute_force() {
     let mut rng = Rng(2026);
     let (mut compared, mut in_envelope, mut sites_total) = (0usize, 0usize, 0usize);
     let mut floor_checked = 0usize;
+    // One-mismatch seeds: duplexes with a window of FLOOR checked, those of them without a
+    // run of FLOOR, and whole envelopes checked without a floor.
+    let (mut mm_checked, mut mm_beyond_exact, mut mm_unfloored) = (0usize, 0usize, 0usize);
     let mut seeds: BTreeMap<usize, usize> = BTreeMap::new();
     for case in 0..cases {
         let probes: Vec<Vec<u8>> = (0..4)
@@ -192,10 +185,28 @@ fn recall_equals_brute_force() {
                         if let Some(s) = env.seed {
                             *seeds.entry(s).or_default() += 1;
                         }
-                        let (sites, _) = recall(&index, &[&eng], probe, &env, both, 0);
+                        let (sites, _) =
+                            recall(&index, &[&eng], probe, &env, both, Seeds::exact(0));
                         // With a floor of 10 bases: complete for duplexes with such a run.
-                        let (floored, work) = recall(&index, &[&eng], probe, &env, both, FLOOR);
+                        let (floored, work) =
+                            recall(&index, &[&eng], probe, &env, both, Seeds::exact(FLOOR));
                         assert_eq!(work.truncated, env.seed.is_some_and(|s| s < FLOOR));
+                        // One-mismatch seeds of 10: complete for duplexes with such a window.
+                        let (mm, work) = recall(
+                            &index,
+                            &[&eng],
+                            probe,
+                            &env,
+                            both,
+                            Seeds::one_mismatch(FLOOR),
+                        );
+                        assert_eq!(work.truncated, env.window.is_some_and(|w| w < FLOOR));
+                        assert!(env.window >= env.seed);
+                        // Without a floor (the window's own length), when it is long enough
+                        // for the seeds not to cover the whole small reference.
+                        let mm_free = env.window.filter(|&w| w >= 8).map(|_| {
+                            recall(&index, &[&eng], probe, &env, both, Seeds::one_mismatch(0)).0
+                        });
                         sites_total += sites.len();
                         for (r, seq) in records.iter().enumerate() {
                             for forward in [true, false] {
@@ -205,13 +216,40 @@ fn recall_equals_brute_force() {
                                 let target = if forward { seq.clone() } else { revcomp(seq) };
                                 let best = eng.best_duplex(&target, probe).unwrap();
                                 let brute = best.as_ref().map_or(f64::INFINITY, |d| d.energy.dg);
-                                let run = best.as_ref().map_or(0, longest_run);
-                                let with_floor = floored
-                                    .iter()
-                                    .filter(|s| s.record == r as u32 && s.forward == forward)
-                                    .map(|s| s.dg[0])
-                                    .fold(f64::INFINITY, f64::min);
-                                if brute <= dg_max && run >= FLOOR {
+                                let shape = best.as_ref().map(SeedShape::of).unwrap_or_default();
+                                let run = shape.run;
+                                let lowest = |sites: &[upl_exec::offtarget::Site]| {
+                                    sites
+                                        .iter()
+                                        .filter(|s| s.record == r as u32 && s.forward == forward)
+                                        .map(|s| s.dg[0])
+                                        .fold(f64::INFINITY, f64::min)
+                                };
+                                let with_floor = lowest(&floored);
+                                let with_mm = lowest(&mm);
+                                if brute <= dg_max + 1e-9 && shape.mismatch >= FLOOR {
+                                    mm_checked += 1;
+                                    mm_beyond_exact += usize::from(run < FLOOR);
+                                    assert!(
+                                        (with_mm - brute).abs() < 1e-9,
+                                        "one-mismatch seeds, case {case} record {r} forward \
+                                         {forward} probe {} {shape:?}: recall {with_mm}, brute \
+                                         force {brute}",
+                                        String::from_utf8_lossy(probe)
+                                    );
+                                } else {
+                                    assert!(with_mm >= brute - 1e-9);
+                                }
+                                if let Some(free) = &mm_free {
+                                    let got = lowest(free);
+                                    if brute <= dg_max + 1e-9 {
+                                        mm_unfloored += 1;
+                                        assert!((got - brute).abs() < 1e-9, "{env:?} {shape:?}");
+                                    } else {
+                                        assert_eq!(got, f64::INFINITY);
+                                    }
+                                }
+                                if brute <= dg_max + 1e-9 && run >= FLOOR {
                                     floor_checked += 1;
                                     assert!((with_floor - brute).abs() < 1e-9);
                                 } else {
@@ -223,7 +261,7 @@ fn recall_equals_brute_force() {
                                     .map(|s| s.dg[0])
                                     .fold(f64::INFINITY, f64::min);
                                 compared += 1;
-                                if brute <= dg_max {
+                                if brute <= dg_max + 1e-9 {
                                     in_envelope += 1;
                                     assert!(
                                         (found - brute).abs() < 1e-9,
@@ -233,7 +271,14 @@ fn recall_equals_brute_force() {
                                         String::from_utf8_lossy(probe)
                                     );
                                 } else {
-                                    assert_eq!(found, f64::INFINITY, "a site above the threshold");
+                                    assert_eq!(
+                                        found,
+                                        f64::INFINITY,
+                                        "a site above the threshold: case {case} record {r} \
+                                         forward {forward} probe {} dg_max {dg_max}, brute force \
+                                         {brute}",
+                                        String::from_utf8_lossy(probe)
+                                    );
                                 }
                             }
                         }
@@ -245,8 +290,13 @@ fn recall_equals_brute_force() {
     eprintln!(
         "recall: {compared} record strands compared, {in_envelope} with a duplex in the \
          envelope, {sites_total} sites; seed lengths {seeds:?}; with a floor of {FLOOR}: \
-         {floor_checked} duplexes with such a run found"
+         {floor_checked} duplexes with such a run found; one-mismatch seeds of {FLOOR}: \
+         {mm_checked} duplexes with such a window found ({mm_beyond_exact} without a run of \
+         {FLOOR}), {mm_unfloored} without a floor"
     );
+    assert!(mm_checked > floor_checked, "{mm_checked} {floor_checked}");
+    assert!(mm_beyond_exact > 20, "{mm_beyond_exact}");
+    assert!(mm_unfloored > 50, "{mm_unfloored}");
     assert!(floor_checked > 200, "{floor_checked}");
     assert!(in_envelope > 500, "{in_envelope}");
     std::fs::remove_dir_all(&dir).ok();

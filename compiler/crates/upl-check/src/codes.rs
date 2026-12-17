@@ -113,6 +113,7 @@ codes! {
     TARGET_TYPE_NOT_APPLICABLE = "E0532", "`target:` on a measurement of DNA strands only";
     OFFTARGET_GENOME_EXPRESSION = "E0533", "`expression:` on an off-target measurement with `scope: genome`";
     OFFTARGET_POOL_NO_SAMPLE = "E0534", "`offtarget_pool(min_value:)` on a measurement without `expression:`";
+    ONE_MISMATCH_SEED_SHORT = "E0535", "`seed: one_mismatch` with a `seed_floor` below 12 nt";
 
     // E0700-E0719: extern declarations and external calls (E0720-E0739: binding, below).
     DUPLICATE_PLUGIN = "E0700", "plugin declared twice";
