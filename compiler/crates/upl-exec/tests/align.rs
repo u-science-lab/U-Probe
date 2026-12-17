@@ -1394,6 +1394,106 @@ fn indexes_are_checked_and_recorded() {
     assert_eq!(run.lock["backends"][0]["index_verified"], false);
 }
 
+/// A transcriptome index built from a plain transcriptome FASTA (records named by transcript
+/// id only) and written under `indexes:` by hand is refused (`E0755`), Bowtie and native
+/// alike: `mapped_genes` would count every transcript as a gene. The result of the check is
+/// kept next to the index; an index of the reference's own `transcript.fa` passes.
+#[test]
+fn a_transcriptome_index_of_a_plain_fasta_is_refused() {
+    let Some(setup) = setup() else { return };
+    let tools = Tools::from_env();
+    let (Some(build), Some(_)) = (tools.find("bowtie-build"), tools.find("bowtie-inspect")) else {
+        announce("skipped: bowtie-build / bowtie-inspect not found");
+        return;
+    };
+    let upl = migrate("two_attrs").output.unwrap();
+    let dir = setup.dir.join("plain");
+    std::fs::create_dir_all(&dir).unwrap();
+    let genes = upl_align::gtf::GeneTable::read(&root().join("refs/offt/offt.gtf")).unwrap();
+    let own = std::fs::read_to_string(setup.dir.join("idx/transcript.fa")).unwrap();
+    let plain: String = own
+        .lines()
+        .map(|l| match l.strip_prefix('>') {
+            Some(record) => format!(">{}\n", genes.transcript_id(record)),
+            None => format!("{l}\n"),
+        })
+        .collect();
+    assert_ne!(plain, own);
+    let fasta = dir.join("plain.fa");
+    std::fs::write(&fasta, plain).unwrap();
+    let prefix = dir.join("plain");
+    let status = std::process::Command::new(build)
+        .arg("-q")
+        .arg(&fasta)
+        .arg(&prefix)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let native = dir.join("plain.fmi");
+    upl_index::build(&fasta, &native, &upl_index::BuildOptions::default()).unwrap();
+
+    let registry = |key: &str, path: &Path| -> Setup {
+        let text = std::fs::read_to_string(&setup.genomes).unwrap().replacen(
+            "  jellyfish: true\n",
+            &format!(
+                "  jellyfish: true\n  indexes:\n    {key}: {}\n",
+                path.display()
+            ),
+            1,
+        );
+        let genomes = dir.join(format!("{key}.yaml"));
+        std::fs::write(&genomes, text).unwrap();
+        Setup {
+            genomes,
+            dir: dir.clone(),
+            build_missing: false,
+        }
+    };
+    let refused = |setup: &Setup, what: &str| {
+        let error = run_upl(setup, &upl, true, 1).err().unwrap();
+        for part in [
+            "E0755",
+            "records of the",
+            what,
+            "are not named <gene_id>_<transcript_id>",
+            "from `indexes:`",
+            "uprobe-upl reference build offt",
+            "--transcriptome FASTA --records TABLE",
+        ] {
+            assert!(error.contains(part), "{part}: {error}");
+        }
+    };
+
+    strict::BACKEND.with(|b| b.set(upl_align::Backend::External));
+    let bowtie = registry("bowtie_transcript", &prefix);
+    refused(&bowtie, "bowtie index");
+    let kept = index::record_check_path(&prefix);
+    assert!(kept.exists(), "the check is kept next to the index");
+    // The kept result answers the next run (bowtie-inspect does not run again).
+    refused(&bowtie, "bowtie index");
+
+    strict::BACKEND.with(|b| b.set(upl_align::Backend::Native));
+    refused(&registry("upl_transcript", &native), "native index");
+
+    // A copy of the reference's own index without its record (as U-Probe 0.7.0 leaves it):
+    // checked, used, no note.
+    strict::BACKEND.with(|b| b.set(upl_align::Backend::External));
+    let built = setup.dir.join("idx/bowtie_transcript/offt");
+    let copy = dir.join("own");
+    for file in index::files(Kind::BowtieTranscript, &built).unwrap() {
+        let name = file.file_name().unwrap().to_string_lossy().into_owned();
+        std::fs::copy(&file, dir.join(name.replacen("offt", "own", 1))).unwrap();
+    }
+    let run = run_upl(&registry("bowtie_transcript", &copy), &upl, true, 1).unwrap();
+    assert!(
+        run.notes.iter().all(|n| !n.starts_with("W0752")),
+        "{:?}",
+        run.notes
+    );
+    assert_eq!(run.lock["backends"][0]["index_verified"], false);
+    assert!(index::record_check_path(&copy).exists());
+}
+
 /// Protocols whose `uprobe` table is not the table of U-Probe: (name, a text the difference
 /// or the error contains). `compiler/spec/yaml.md` explains each.
 const STRICT_EXPECTED: &[(&str, &str)] = &[];

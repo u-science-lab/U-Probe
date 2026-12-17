@@ -101,10 +101,13 @@ table cannot be inline: register it (section 2), then use the files it wrote, or
 
 - Why not the plain transcriptome index: `mapped_genes` reads each hit's gene from the record
   name `<gene_id>_<transcript_id>`. `genome add --existing-index bowtie_transcript=...` refuses an
-  index whose names do not have that form (it says how many records are wrong). Written into
-  `indexes:` by hand, it is used with only `warning[W0750]` and every hit counts as a gene named
-  after its transcript, including the target's own isoforms: wrong off-target counts. Never rename
-  records inside an index file; build the index instead (seconds to minutes).
+  index whose names do not have that form (it says how many records are wrong), and so does a
+  run: written into `indexes:` by hand (or left in `bowtie_transcript/` without its
+  `.upl.json`), it stops with `error[E0755]` (the native `upl_transcript` index too). The check
+  runs once per index (`bowtie-inspect -n`; the result is kept in `<index>.upl.names.json`).
+  Remove the entry from `indexes:` and `reference build` the index, or register a transcriptome
+  with `genome add --transcriptome ... --records ...`. Never rename records inside an index file;
+  build the index instead (seconds to minutes).
 - Build what the protocol searches (after writing it), for the back end you will run with:
 
 ```bash
@@ -149,4 +152,5 @@ uprobe-upl check protocol.upl                   # then run with the same -g and 
 
 `E0600`: no registry found (pass `-g`). `E0601`: name not in the registry. `E0603`: gene not
 in the annotation (the name column of the table, case-sensitive). `E0751`: index not built.
-`W0750`: an index not built by `reference build` is used as it is (check its record names, above).
+`W0750`: an index not built by `reference build` is used as it is. `E0755`: a transcriptome index
+whose record names are not `<gene_id>_<transcript_id>` (built from a plain FASTA; section 5).

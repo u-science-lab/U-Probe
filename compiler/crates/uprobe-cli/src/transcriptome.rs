@@ -652,27 +652,20 @@ fn index_exists(aligner: &str, kind: &str, prefix: &Path) -> Option<bool> {
 
 /// Record names of a Bowtie or Bowtie2 index (`<aligner>-inspect -n`), each up to its first
 /// whitespace; `None` when the inspect program is not installed.
+/// The same reading as a run's check of an index not built by U-Probe (`E0755`).
 fn index_record_names(aligner: &str, prefix: &str) -> Result<Option<Vec<String>>, String> {
-    let program = format!("{aligner}-inspect");
-    let Some(tool) = upl_align::tools::Tools::from_env().find(&program) else {
-        return Ok(None);
+    use upl_align::index::Kind;
+    let kind = if aligner == "bowtie2" {
+        Kind::Bowtie2Transcript
+    } else {
+        Kind::BowtieTranscript
     };
-    let out = std::process::Command::new(&tool)
-        .args(["-n", prefix])
-        .output()
-        .map_err(|e| format!("{program} -n {prefix} failed: {e}"))?;
-    if !out.status.success() {
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        let short: String = stderr.trim().chars().take(300).collect();
-        return Err(format!("{program} -n {prefix} failed: {short}"));
-    }
-    Ok(Some(
-        String::from_utf8_lossy(&out.stdout)
-            .lines()
-            .filter(|l| !l.trim().is_empty())
-            .filter_map(|l| l.split_whitespace().next().map(String::from))
-            .collect(),
-    ))
+    upl_align::index::record_names(
+        kind,
+        Path::new(prefix),
+        &upl_align::tools::Tools::from_env(),
+    )
+    .map_err(|e| e.message)
 }
 
 /// An `--existing-index` must exist, and a Bowtie / Bowtie2 transcriptome one must name its

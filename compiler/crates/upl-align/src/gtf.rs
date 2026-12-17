@@ -249,6 +249,12 @@ impl GeneTable {
         }
     }
 
+    /// Whether a record name maps to a gene of the annotation (the GTF pairs it with one, or
+    /// it starts with a known gene id followed by `_`).
+    pub fn maps_record(&self, record: &str) -> bool {
+        self.record_gene.contains_key(record) || self.names.contains_key(self.gene_of(record))
+    }
+
     /// The transcript id of a `transcript.fa` record.
     pub fn transcript_id(&self, record: &str) -> String {
         let key = self.gene_of(record);

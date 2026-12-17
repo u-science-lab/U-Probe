@@ -83,7 +83,13 @@ identical tables on indexes built by 0.7.0.
 Next to each index built here, `<index>.upl.json` records size and SHA-256 of the FASTA and
 GTF. At binding: record equal to the bound reference -> verified; record different -> `E0752`;
 no record (0.7.0 or hand-built) -> used, `index_verified: false` in the lock file, and `W0750`
-when the index is older than the reference files. The lock file lists program, version and
+when the index is older than the reference files. A transcriptome index without a record
+(Bowtie, Bowtie 2 or native) must also name its records after the annotation
+(`<gene_id>_<transcript_id>`, as `transcript.fa`): its names are read once (`bowtie-inspect
+-n`, `bowtie2-inspect -n`, the native header; the result kept in `<index>.upl.names.json`,
+keyed by the sizes and times of the index files and the GTF's identity), and an index with a
+record that names no gene (one built from a plain transcriptome FASTA) is `E0755`; when the
+inspect program is missing, `W0752` and the index is used. The lock file lists program, version and
 index identity per back end (`lock.md`).
 
 ## 4. Once per sequence, and determinism

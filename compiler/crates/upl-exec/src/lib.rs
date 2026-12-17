@@ -64,8 +64,14 @@ pub const STALE_INDEX: &str = "E0752";
 pub const BACKEND_FAILED: &str = "E0753";
 /// The expression table of a `sample` cannot be used.
 pub const EXPRESSION_TABLE: &str = "E0754";
+/// A transcriptome index not built by this program names its records otherwise than
+/// `<gene_id>_<transcript_id>` after the annotation (built from a plain transcriptome FASTA).
+pub const RECORD_NAMES: &str = "E0755";
 /// An index without a record of the files it was built from is older than them.
 pub const NOTE_UNVERIFIED_INDEX: &str = "W0750";
+/// The record names of a transcriptome index not built by this program could not be checked
+/// (`bowtie-inspect` / `bowtie2-inspect` missing or failing).
+pub const NOTE_UNCHECKED_RECORDS: &str = "W0752";
 /// `--backend native` or `auto`, and `cross_hybridization(search: seeded)` (the default) runs
 /// on blastn (`spec/cross-hybridization.md` 5). Until native-local it was also given for
 /// Bowtie 2 local alignment, which now has an in-process back end.
@@ -106,8 +112,16 @@ pub const CODES: &[(&str, &str)] = &[
         "the expression table of a sample cannot be used",
     ),
     (
+        RECORD_NAMES,
+        "the records of a transcriptome index do not name genes of the annotation",
+    ),
+    (
         NOTE_UNVERIFIED_INDEX,
         "an index of unknown origin is older than the reference",
+    ),
+    (
+        NOTE_UNCHECKED_RECORDS,
+        "the record names of a transcriptome index could not be checked",
     ),
     (
         NOTE_EXTERNAL_ONLY,
