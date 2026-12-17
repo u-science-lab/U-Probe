@@ -33,6 +33,10 @@ FMI=$(find $W/index -path '*upl_genome/*.fmi' | head -1)
 BT2=$(find $W/index -path '*bowtie2_genome/*.1.bt2' | head -1); BT2=${BT2%.1.bt2}
 echo "native $FMI; bowtie2 $BT2"; ls -la $FMI ${BT2}.1.bt2 || exit 1
 O=$W/out/local; mkdir -p $O
+echo "== the genome index again in an 8 GB budget (suffixes sorted in parts): same bytes?"
+# (The bench records no FASTA checksum in the header: the sections after it are compared.)
+/usr/bin/time -f "native:genome build --memory 8G: %e s wall, %U s user, %M KB max" $X build $W/ref/hg38.fa $O/parts.fmi -p 8 --memory 8G 2>&1 | tail -2
+cmp -i 384 $O/parts.fmi $FMI && echo "parts build: sections byte-identical"; rm -f $O/parts.fmi
 echo "== 2,000 probes of 30-120 nt sampled from the genome"
 $X sample $FMI 2000 30 120 7 $O/reads.fa $O/reads.fq
 /usr/bin/time -f "bowtie2 -p 8: %e s wall, %M KB max" bowtie2 -x $BT2 -U $O/reads.fq --no-hd -k 100 --very-sensitive-local -p 8 > $O/bt2.sam 2> $O/bt2.err

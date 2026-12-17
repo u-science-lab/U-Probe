@@ -11,3 +11,6 @@ license.workspace = true
 libsais-sys = { version = "0.2", default-features = false }
 # Memory-mapped index and FASTA files (MIT OR Apache-2.0).
 memmap2 = "0.9"
+# The memory of the machine, for the default memory budget of a build (MIT OR Apache-2.0;
+# already a dependency of memmap2).
+libc = "0.2"

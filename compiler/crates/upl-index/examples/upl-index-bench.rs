@@ -1,7 +1,7 @@
 //! Timing and comparison tool for the in-process back ends (`spec/native-index.md`, 7).
 //!
 //! ```text
-//! upl-index-bench build  FASTA INDEX [-p THREADS] [--sa-rate N]
+//! upl-index-bench build  FASTA INDEX [-p THREADS] [--sa-rate N] [--memory 8G]
 //! upl-index-bench search INDEX READS.fa -v N [-p THREADS] [--hits FILE]
 //! upl-index-bench kmer   FASTA K QUERIES.fa [-p THREADS] [--stranded] [--counts FILE]
 //! upl-index-bench sample INDEX COUNT MIN MAX SEED READS.fa [READS.fq]
@@ -49,6 +49,8 @@ fn main() {
                 sa_rate: flag("--sa-rate")
                     .map_or(upl_index::DEFAULT_SA_RATE, |v| v.parse().unwrap()),
                 threads,
+                memory: flag("--memory")
+                    .map(|v| upl_index::parse_memory(&v).unwrap_or_else(|e| panic!("{e}"))),
                 ..upl_index::BuildOptions::default()
             };
             let report = upl_index::build(Path::new(&args[1]), Path::new(&args[2]), &options)

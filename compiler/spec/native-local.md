@@ -218,7 +218,9 @@ run of `A` locates 1.1 million seed occurrences for 4 loci: 1 s).
 
 Native index builds: transcriptome 38 s, 3.7 GB peak, 716 MB file; mouse genome 302 s
 (64-bit suffix array path), 25.3 GB peak, 3.1 GB file. The peak is the 64-bit suffix array
-of libsais (8 bytes per base) beside the text (1 byte per base); a smaller one needs a suffix
-array built in parts (for instance by first bases, each part sorted alone in 32-bit offsets)
-or the transform merged from transforms of parts, not done. The cluster check:
-`tools/real_genome_local.sbatch`.
+of libsais (8 bytes per base) beside the text (1 byte per base). With a memory budget
+below that (`reference build --memory 8G`, or a machine with less than twice that memory)
+the suffixes are sorted in parts instead (`native-index.md` section 3, *Construction*): the
+same file, byte for byte, in 7.8 GB on the mouse genome and 8.0 GB on hg38 (section 7 of
+`native-index.md`). The cluster check: `tools/real_genome_local.sbatch` (it also builds
+the hg38 index in 8 GB and compares it).
