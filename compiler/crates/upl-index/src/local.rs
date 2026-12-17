@@ -1221,6 +1221,30 @@ impl Index {
         }
     }
 
+    /// Every diagonal on which `query` (5'->3', `ACGT`; `U` reads as `T`, other letters break
+    /// a run) agrees with the forward strand of one record on an exact run of at least `s`
+    /// bases within one fragment: (record, diagonal), the diagonal being the record offset
+    /// of query base 0 (negative when the run starts before the query does). Sorted and
+    /// distinct. Found on the FM-index from the query's `s`-base windows, as the anchors of
+    /// the local search (`native-local.md` 3); the thermodynamic recall seeds with it.
+    pub fn exact_runs(&self, query: &[u8], s: usize) -> Vec<(u32, i64)> {
+        let pattern: Vec<u8> = query
+            .iter()
+            .map(|b| match b.to_ascii_uppercase() {
+                b'A' => 0,
+                b'C' => 1,
+                b'G' => 2,
+                b'T' | b'U' => 3,
+                _ => N,
+            })
+            .collect();
+        let mut out = Vec::new();
+        self.run_anchors(&pattern, s, &mut out);
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+
     /// The text positions of `rows` (sorted, distinct): [`Index::locate`], with a shortcut
     /// for reads of repeats. A row is walked to the left (`LF`) until a sampled row, or
     /// until it reaches another of `rows` (after the first step: any of them, found by a

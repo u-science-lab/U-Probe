@@ -48,6 +48,11 @@ impl Native {
     pub fn info(&self) -> &upl_index::Info {
         self.index.info()
     }
+
+    /// The index itself (the thermodynamic recall reads it directly).
+    pub fn index(&self) -> &upl_index::Index {
+        &self.index
+    }
 }
 
 impl Searcher for Native {

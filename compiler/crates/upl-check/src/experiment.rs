@@ -209,6 +209,25 @@ impl Checker<'_> {
             // conditions with `at:` measures there, and adds a wash only with `wash:`.
             "wash" if !given("at") => e?.wash.as_ref().map(|(at, _)| at.clone()),
             "target" => self.target_type().map(str::to_string),
+            // The off-target measurements search the transcripts for an RNA target and the
+            // genome for a DNA one (`spec/thermo.md` 12).
+            "scope" => {
+                let written = args.args.iter().find_map(|a| {
+                    let named = a.name.as_ref().is_some_and(|n| n.name == "target");
+                    match &a.value.kind {
+                        ast::ValueKind::Expr(ast::Expr {
+                            kind: ast::ExprKind::Name(w),
+                            ..
+                        }) if named => Some(w.as_str()),
+                        _ => None,
+                    }
+                });
+                match written.or_else(|| self.target_type())? {
+                    "rna" => Some("transcriptome".into()),
+                    "dna" => Some("genome".into()),
+                    _ => None,
+                }
+            }
             "oligos" => {
                 let (subject, ..) = e?.hybridize.as_ref()?;
                 if subject == "probes" {
@@ -269,7 +288,9 @@ impl Checker<'_> {
                 ),
             );
         }
-        if matches!(name, "duplex_dg" | "bound_fraction") && call.arg("target").is_none() {
+        let needs_target =
+            matches!(name, "duplex_dg" | "bound_fraction") || builtins::OFFTARGET.contains(&name);
+        if needs_target && call.arg("target").is_none() {
             let source = self.site.as_ref().map_or("", |s| s.source);
             self.error(
                 codes::TARGET_TYPE_UNKNOWN,
@@ -319,7 +340,21 @@ impl Checker<'_> {
                 }
             }
         }
-        if matches!(name, "duplex_dg" | "bound_fraction") && call.word("target") == Some("rna") {
+        if builtins::OFFTARGET.contains(&name)
+            && call.word("scope") == Some("genome")
+            && call.arg("expression").is_some()
+        {
+            let span = call.arg("expression").map_or(name_span, |a| a.value.span);
+            self.error(
+                codes::OFFTARGET_GENOME_EXPRESSION,
+                span,
+                format!(
+                    "`{name}` with `scope: genome` takes no `expression:`: genome sites are not \
+                     transcripts that a sample weighs; use `scope: transcriptome`"
+                ),
+            );
+        }
+        if needs_target && call.word("target") == Some("rna") {
             if let Some(s) = call
                 .arg("s")
                 .and_then(|a| a.value.expr())

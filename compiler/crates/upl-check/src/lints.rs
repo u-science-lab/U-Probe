@@ -248,13 +248,14 @@ fn range_of(p: &Protocol, call: &hir::Call, depth: usize) -> Option<Range> {
         }
         "mapped_sites" => range(0.0, 100.0, true, "a count between 0 and 100"),
         "fold" => range(0.0, f64::INFINITY, true, "an energy of 0 kcal/mol or more"),
-        "hairpin_dg" | "dimer_dg" => range(
+        "hairpin_dg" | "dimer_dg" | "offtarget_dg" => range(
             f64::NEG_INFINITY,
             0.0,
             true,
             "a free energy of 0 kcal/mol or less",
         ),
-        "bound_fraction" => Range {
+        "offtarget_load" => range(0.0, f64::INFINITY, true, "a load of 0 or more"),
+        "bound_fraction" | "specificity" => Range {
             fraction: true,
             ..range(0.0, 1.0, true, "a fraction between 0 and 1")
         },

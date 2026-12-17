@@ -142,6 +142,8 @@ pub enum MeasureOf {
     Numeric,
     /// Declared with this function.
     Function(&'static str),
+    /// Declared with one of these functions.
+    Functions(&'static [&'static str]),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -215,6 +217,9 @@ impl Ty {
             Ty::Measure(MeasureOf::Any) => "the name of a measurement".into(),
             Ty::Measure(MeasureOf::Numeric) => "the name of a numeric measurement".into(),
             Ty::Measure(MeasureOf::Function(f)) => format!("the name of a `{f}` measurement"),
+            Ty::Measure(MeasureOf::Functions(fs)) => {
+                format!("the name of a `{}` measurement", fs.join("` or `"))
+            }
             Ty::SeqName => "the name of an oligo or part".into(),
             Ty::SortKey => "a sort key `name ascending` or `name descending`".into(),
             Ty::PartSpec => "a part specification `name LENGTH`".into(),
@@ -374,6 +379,10 @@ const END_MOD: Ty = Ty::Either(
     &Ty::Call(&["fluorophore"]),
 );
 const STRAND: Ty = Ty::Enum(&["sense", "antisense", "both"]);
+/// Where the off-target measurements look; absent: `transcriptome` for `target: rna`,
+/// `genome` for `target: dna`.
+pub const OFFTARGET_SCOPE: Ty = Ty::Enum(&["transcriptome", "genome"]);
+const MIN_BOUND: Param = def("min_bound", Ty::Float, "1 %").above(0.0, 1.0);
 /// The strand the probes bind (`spec/thermo.md` 11.2).
 pub const TARGET_TYPE: Ty = Ty::Enum(&["rna", "dna"]);
 const S: Param = pos("s", Ty::Seq);
@@ -624,6 +633,51 @@ pub static BUILTINS: &[Sig] = &[
         Res::Qty(Dim::Energy),
         &[S, opt("with", Ty::SeqName), opt("at", Ty::Conditions)],
     ),
+    // Thermodynamic off-target measurements (`spec/thermo.md` 12): every site of the
+    // transcriptome or genome bound at or above `min_bound`, found with the native index.
+    sig(
+        "offtarget_dg",
+        Kind::Measurement,
+        Res::Qty(Dim::Energy),
+        &[
+            S,
+            opt("at", Ty::Conditions),
+            opt("target", TARGET_TYPE),
+            opt("wash", Ty::Conditions),
+            opt("scope", OFFTARGET_SCOPE),
+            def("exclude", Ty::Enum(&["own_gene", "none"]), "own_gene"),
+            MIN_BOUND,
+        ],
+    ),
+    sig(
+        "offtarget_load",
+        Kind::Measurement,
+        Res::Float,
+        &[
+            S,
+            opt("at", Ty::Conditions),
+            opt("target", TARGET_TYPE),
+            opt("wash", Ty::Conditions),
+            opt("scope", OFFTARGET_SCOPE),
+            def("exclude", Ty::Enum(&["own_gene", "none"]), "own_gene"),
+            opt("expression", Ty::Sample),
+            MIN_BOUND,
+        ],
+    ),
+    sig(
+        "specificity",
+        Kind::Measurement,
+        Res::Float,
+        &[
+            S,
+            opt("at", Ty::Conditions),
+            opt("target", TARGET_TYPE),
+            opt("wash", Ty::Conditions),
+            opt("scope", OFFTARGET_SCOPE),
+            named("expression", Ty::Sample),
+            MIN_BOUND,
+        ],
+    ),
     sig("start", Kind::Measurement, Res::Qty(Dim::Length), &[S]),
     sig("end", Kind::Measurement, Res::Qty(Dim::Length), &[S]),
     // Section 10: select steps.
@@ -707,6 +761,20 @@ pub static BUILTINS: &[Sig] = &[
                 Ty::List(&Ty::Call(&["within_unit", "across_pool"])),
                 "[]",
             ),
+        ],
+    ),
+    sig(
+        "offtarget_pool",
+        Kind::Step,
+        Res::None,
+        &[
+            pos(
+                "m",
+                Ty::Measure(MeasureOf::Functions(&["offtarget_load", "specificity"])),
+            ),
+            def("max_probes", Ty::Float, "2.0").within(0.0, INF),
+            opt("min_value", Ty::Float).within(0.0, INF),
+            opt("rank", Ty::List(&Ty::SortKey)),
         ],
     ),
     sig("within_unit", Kind::Helper, Res::None, PAIR),
@@ -801,6 +869,10 @@ pub const NEEDS_REFERENCE: &[&str] = &[
     "kmer_count",
     "avoid_clusters",
     "isoform_coverage",
+    "offtarget_dg",
+    "offtarget_load",
+    "specificity",
+    "offtarget_pool",
 ];
 
 /// The cost class of a built-in measurement or step.
@@ -812,7 +884,11 @@ pub fn cost(name: &str) -> Cost {
         | "kmer_count"
         | "avoid_clusters"
         | "cross_hybridization"
-        | "dimer_limit" => Cost::Heavy,
+        | "dimer_limit"
+        | "offtarget_dg"
+        | "offtarget_load"
+        | "specificity"
+        | "offtarget_pool" => Cost::Heavy,
         _ => Cost::Cheap,
     }
 }
@@ -894,13 +970,19 @@ pub const THERMO: &[&str] = &[
     "bound_fraction",
     "dimer_dg",
     "dimer_limit",
+    "offtarget_dg",
+    "offtarget_load",
+    "specificity",
 ];
+
+/// The thermodynamic off-target measurements (`spec/thermo.md` 12).
+pub const OFFTARGET: &[&str] = &["offtarget_dg", "offtarget_load", "specificity"];
 
 /// Conditions fields each thermodynamic function reads: all of the model's (Na+, Mg2+,
 /// dNTP, formamide, temperature) and, for an occupancy, the probe concentration.
 pub fn thermo_reads(function: &str) -> &'static [&'static str] {
     match function {
-        "bound_fraction" | "dimer_limit" => &[
+        "bound_fraction" | "dimer_limit" | "offtarget_dg" | "offtarget_load" | "specificity" => &[
             "temperature",
             "sodium",
             "magnesium",

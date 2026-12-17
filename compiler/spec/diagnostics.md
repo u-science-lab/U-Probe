@@ -39,7 +39,7 @@ every span carries `start`, `end` and the line and column of both ends (`from`, 
 | `W0001`-`W0099` | warnings | `upl-check` |
 | `W0100`-`W0199` | notes of the plan passes (`plan.md`) | `upl-plan` |
 | `E0520`-`E0527`, `W0012`, `W0104` | `relax` (`upl.md` 16) | `upl-check`, `upl-plan` |
-| `E0530`-`E0532`, `W0017`, `W0018` | `experiment` block and thermodynamic measurements (`upl.md` 18, `thermo.md` 11) | `upl-check` |
+| `E0530`-`E0534`, `W0017`, `W0018` | `experiment` block and thermodynamic measurements (`upl.md` 18, `thermo.md` 11, 12) | `upl-check` |
 | `E0518`, `E0519` | sample files (`upl.md` 13, check 35): need the directory of the protocol file | `upl-front` (constants in `upl-check`) |
 | `E0760`-`E0769`, `W0760`-`W0769` | lock verification (`lock.md`) | `uprobe-upl run --locked`, `lock` |
 | `E0770`-`E0779`, `W0770`-`W0779` | plugin result cache (`extern.md` 7) | `upl-exec`, `uprobe-upl cache` |
@@ -256,6 +256,8 @@ of zero elements.
 | `E0530` | `experiment` line repeated, or `wash` without `hybridize` (`upl.md` 18). Span: the line | `wash` needs `hybridize NAME at CONDITIONS` in the same `experiment`: a site counts as bound when it is bound at the hybridisation and still at the wash | one `target`, `hybridize`, `wash` each; label: the first |
 | `E0531` | thermodynamic measurement without a target type: `duplex_dg` or `bound_fraction` with no `target:`, no `target` in `experiment` and a `literal()` source. Span: the function name | `duplex_dg` needs `target: rna` or `target: dna`: the site source `literal` does not say which strand the probes bind | `target: rna` in the call or `target rna` in `experiment` |
 | `E0532` | `target:` on `hairpin_dg` or `dimer_dg`, which score DNA strands only. Span: the argument | `hairpin_dg` takes no `target:`: a hairpin is one DNA strand folded on itself, always scored with the DNA/DNA parameters | remove the argument |
+| `E0533` | `expression:` on an off-target measurement with `scope: genome`. Span: the argument | `offtarget_load` with `scope: genome` takes no `expression:`: genome sites are not transcripts that a sample weighs; use `scope: transcriptome` | remove `expression:` or use `scope: transcriptome` |
+| `E0534` | `offtarget_pool(min_value:)` on a measurement without `expression:`. Span: the value | `min_value:` compares the expression of off-target transcripts, but `load` has no `expression:` sample; add one to `load` or leave `min_value:` out | add `expression:` to the measurement |
 
 ### Plugins (`E0700`-`E0719`)
 
@@ -479,14 +481,14 @@ behaviours that UPL does not reproduce") that the code covers.
 | `M0007` | note | an attribute `hybridization:` override, merged over the protocol block, is written as a second `conditions` holding the fields its measurements read | 5 |
 | `M0008` | note | a step that 0.7.0 does not run is dropped: an empty stub, blank options, `enabled: false`, `avoid_otp` without a `mapped_sites` attribute, an entry for a name that is not a target | 6 |
 | `M0009` | note | `avoid_otp` in an RNA protocol is dropped, as 0.7.0 drops it | 7 |
-| `M0010` | note | the YAML lists the steps in another order than the fixed 0.7.0 order, or `off_target_pool` is ranked by `sorts`: `select` lists the steps in the order 0.7.0 runs them, with the sort keys as `rank:` of `pool_limit` | 8, 9 |
+| `M0010` | note | the YAML lists the steps in another order than the fixed 0.7.0 order, or `off_target_pool` (or the extension `offtarget_pool`) is ranked by `sorts`: `select` lists the steps in the order 0.7.0 runs them, with the sort keys as `rank:` of `pool_limit` (`offtarget_pool`) | 8, 9 |
 | `M0011` | warning | a sort key or summary attribute names a column that does not exist: U-Probe skips it silently, the other sort keys keep their own direction; it is left out. Also a filter comparison on `target_start` / `target_end` when every target is a literal sequence, which U-Probe leaves out with a warning. A filter on any other column that does not exist stops U-Probe: `M0002` | 1, 10 |
 | `M0012` | error | an expression fails at run time in 0.7.0, which then builds an empty probe: a missing `encoding` key or row, a list index out of range, a remainder by zero | 11 |
 | `M0013` | note / error | an `encoding` value that a typed table cannot hold (a label, a mapping, values of different types or list lengths, a key that some target lacks): dropped with a note when no expression reads it, an error when one does | 12 |
 | `M0014` | warning | a filter, sort key or `cross_hybridization` sequence depends on `probe_index`: 0.7.0 reads it under extraction-order numbering, UPL cannot read it before selection; it is left out. YAML input with the `uprobe` profile: a filter, sequence filter or sort key is kept and applied to provisional values as in 0.7.0, and the warning says so (`yaml.md` 5); only a `cross_hybridization` sequence is still left out | 13 |
 | `M0015` | note | `source: exon` is written `cds` (the same windows in 0.7.0) | 14 |
 | `M0016` | note | an option that 0.7.0 ignores for this source is dropped (`transcripts` with `source: genome`, `masked` with gene targets, the source of a protocol whose targets are all literal sequences) | 15 |
-| `M0017` | note | `gene_expression` applies to every `mapped_genes` implicitly; `expression: SAMPLE` is written on each | 16 |
+| `M0017` | note | `gene_expression` applies to every `mapped_genes` implicitly; `expression: SAMPLE` is written on each (and on each `offtarget_load` and `specificity` of the transcriptome). Also: an `offtarget_load` with `scope: genome` gets no `expression:` | 16 |
 | `M0018` | note | the automatic `tm_diff` column: declared as `spread(...)` when the protocol reads it, otherwise not written (UPL adds no column unasked) | 17 |
 | `M0019` | note | `rna_dna_dg37` on the sense target with `sequence: probe` is kept as 0.7.0 computes it (the other strand's value) | 19 |
 | `M0020` | note | back-end and run settings are dropped: `threads`, `size` (and `locus_only` on an attribute other than `kmer_count`, where 0.7.0 ignores it; on `kmer_count` it becomes `scope: locus`); `aligner` survives only as the search method | 20 |

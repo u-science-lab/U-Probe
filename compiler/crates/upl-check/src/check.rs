@@ -1534,6 +1534,34 @@ impl<'a> Checker<'a> {
                     }
                 }
             }
+            "offtarget_pool" => {
+                // `min_value:` weighs transcripts by the sample of the measurement.
+                let measured = call
+                    .arg("m")
+                    .and_then(|m| match m.value.expr().map(|e| &e.kind) {
+                        Some(hir::ExprKind::Ref {
+                            decl: DeclRef::Measure(i),
+                            name,
+                        }) => Some((*i, name.clone())),
+                        _ => None,
+                    });
+                if let (Some(min), Some((i, name))) = (call.arg("min_value"), measured) {
+                    let sampled = self
+                        .ensure_measure(i, min.value.span)
+                        .map(|m| m.call.arg("expression").is_some());
+                    if sampled == Some(false) {
+                        self.error(
+                            codes::OFFTARGET_POOL_NO_SAMPLE,
+                            min.value.span,
+                            format!(
+                                "`min_value:` compares the expression of off-target transcripts, \
+                                 but `{name}` has no `expression:` sample; add one to `{name}` \
+                                 or leave `min_value:` out"
+                            ),
+                        );
+                    }
+                }
+            }
             "cross_hybridization" | "dimer_limit" => {
                 if call.name == "dimer_limit" {
                     self.thermo_rules(&call, c.name.span);
