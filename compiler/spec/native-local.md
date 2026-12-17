@@ -51,17 +51,28 @@ preceded by the read base before the window, section 3).
 - When `n(s) <= 4k` (`s` the seed length of section 3), the first `k` loci of the search,
   in the order above, are reported.
 - Else (a read of repeats) the read is first searched with longer seeds: for the budgets
-  `b = 4k * 8^i`, `i = 0, 1, ...`, while `b < n(s)`, the seed length `m_i` is the shortest
-  `m > s` with `n(m) <= b` (the read length when none). The searches with seeds of `m_i`
+  `b_i = 4k * 8^i`, `i = 0, 1, 2`, while `b_i < n(s)`, the seed length `m_i` is the shortest
+  `m > s` with `n(m) <= b_i` (the read length when none). The searches with seeds of `m_i`
   bases (same scoring, bands of section 3 around their anchors, greedy loci and order;
   without the one-mismatch anchors) are run in turn, longest seed first; the first that
   finds at least `k` loci gives its first `k`. When none does, the first `k` of the full
-  search are reported.
+  search are reported if `n(s) <= b_2 = 4k * 64` (25,600 for `k = 100`); above, the loci of
+  the search with seeds of `m_2` bases (fewer than `k`).
 
 The capped result is deterministic and independent of the thread count. Its loci are
 qualifying alignments scored as above, each overlapped (same record and strand) by a locus of
 the uncapped search with a score at least its own: the bands of a longer seed are bands of
-the full search. They are not always the `k` best of the uncapped search: certifying those
+the full search. A read that reports fewer than `k` loci reports every locus of the uncapped
+search when `n(s) <= b_2`; above, only those the search with seeds of `m_2` bases reaches
+(copies sharing an exact run of `m_2` bases with the read, and what their bands hold). The
+last budget bounds the work of a read: the full search of a read of repeats below the cap
+was most of the time of a capped search on a genome (a read with a 17-base run of `A`, or a
+SINE, locates `10^5` to `10^6` seed occurrences for 4 to 33 loci), and the searches with
+`m_2` reach nearly all of those loci (mouse genome, 5,000 reads of 30 to 120 bases, against
+the rule without the last budget: 36 reads change, 6 of them from `k` loci to fewer; 543 of
+134,472 loci are not reported; of the 123,649 Bowtie 2 alignments, 10 lose the native locus
+that overlapped them with a score at least theirs and 95 gain one). The capped loci are not
+always the `k` best of the uncapped search: certifying those
 for a read of `10^5` copies means aligning every copy, which was 95% of the time of a capped
 search on a genome. An exact top `k` with early stopping was tried first: every alignment of
 score at least `S` holds an exact run that grows as `S` nears the perfect score (counting the
@@ -147,6 +158,31 @@ the cap, so a read of a repeat does not trace its thousands of copies.
 - With several threads, reads are taken in decreasing order of their seed occurrences (in
   windows that do not overlap), so that a read of repeats does not end the run alone.
 - An anchor whose read span lies inside one fragment needs no check of its run.
+- *Locate* walks `LF` from each occurrence to a sampled suffix-array row (16 rows apart:
+  about 8 steps, each a cache and TLB miss). A walk stops early on a row that is itself
+  being located: its position plus the steps taken is the answer (after the first step any
+  such row is found by a merge, the rows of one base before stepping to increasing rows;
+  after later steps, rows of the windows of at least 32 occurrences). In a run of `A` of the
+  text every occurrence of a window of `A` is one step from the next, so the run is walked
+  once (a read with a 17-base run of `A` on the mouse genome: 1.2 million rows located, a
+  quarter of them walked). The walks are interleaved 32 at a time and the memory of each
+  next step is prefetched; the text the bands read is prefetched when the diagonals are
+  known, and decoded 32 bases per word.
+- The bound runs in whole lanes of 16 with the mismatch cost of each reference column taken
+  from a table (no branch on `N` in the lanes), and the trace of a locus is computed only
+  over the rows up to its last cell and the columns up to its end (the cells after it do not
+  change it).
+- With a cap, the seeds of `s` bases are counted first (windows of `s + 1` bases); the
+  occurrences of every longer seed only for a read above `4k`.
+
+Where the time goes (mouse genome, 500 reads of 30 to 120 bases, cap 100, one thread, 2.9 s):
+the bound 47% (735,000 bands, 1 to 3 µs each: `L` rows of `2G + 1` cells, about one cycle per
+cell), locate 12%, scoring 13%, tracing 10%, counting seed occurrences 5%, reading the text
+4%. The search is exhaustive, so its work grows with the copies a read's seeds reach: 63%
+of the bands come from reads whose copies are diverged repeats rejected by the bound, and a
+read at the cap bounds every copy its seeds reach to pick the `k` best (37% of the bands
+qualify, for 14,250 loci reported). Bowtie 2 bounds its work per read instead (`-D 20 -R 3`)
+and spends about 0.8 ms of CPU per read here; the native search about 5 ms.
 ## 4. Differences from Bowtie 2
 
 - **More hits.** Bowtie 2 gives up on reads and seeds (effort limits, `-D 20 -R 3`, random
@@ -178,8 +214,8 @@ the cap, so a read of a repeat does not trace its thousands of copies.
 | the banded programme equals full Smith-Waterman (Gotoh, written independently) | same | 400 random cases |
 | the fast score equals the traced one | same | 3,000 random cases |
 | clips, gaps and `N` score as Bowtie 2 (10S32M8S 64, 60M with an `N` 117, 30M2D30M 109) | same | |
-| indexed search equals a scan of the text with the same seeds (three option sets: 16/13, 12/10, 20 without one-mismatch anchors); reads of at most 31 bases without `N` on gapless references equal whole-record Smith-Waterman with the greedy loci | `upl-index/tests/bowtie2.rs` | default 30 references: 4,500 searches |
-| thread count does not change results; a cap of 1, 3, 10 keeps the loci of its definition (section 2: the seed occurrences counted on the text, the searches with longer seeds run uncapped) and each capped locus is overlapped by an uncapped one of at least its score (references with tandem and inverted repeats, `N`, three strand options) | same | 4 references, 480 reads, 1,440 capped searches; 268 above the cap, 33 from a longer seed |
+| indexed search equals a scan of the text with the same seeds (three option sets: 16/13, 12/10, 20 without one-mismatch anchors; half the references with runs of `A` and `CA`, whose seeds locate by linked walks); reads of at most 31 bases without `N` on gapless references equal whole-record Smith-Waterman with the greedy loci | `upl-index/tests/bowtie2.rs` | default 30 references: 4,500 searches |
+| thread count does not change results; a cap of 1, 3, 10 keeps the loci of its definition (section 2: the seed occurrences counted on the text, the searches with longer seeds run uncapped, the last budget) and each capped locus is overlapped by an uncapped one of at least its score (references with tandem and inverted repeats, runs of `A`, `N`, three strand options) | same | 4 references, 480 reads, 1,440 capped searches; 290 above the cap, 46 from a longer seed, 32 from the last one (seeds above the last budget) |
 | the bound of a band is at least its score (8 and 16 bits, `N`, gaps, windows) | `upl-index/src/local.rs` unit tests | 6,000 random bands |
 | every Bowtie 2 alignment (`--very-sensitive-local -k 100`, three strand options) is overlapped by a native locus on the same record and strand with a score at least its own; random references and reads with planted mismatches, indels, `N`, flanks that force clips | same | `UPL_INDEX_CASES=60` (release): 10,800 searches, 34,398 Bowtie 2 alignments, all found, 14,370 with the same score; 1,004 native loci overlap no Bowtie 2 alignment (668 reads); 368 reads Bowtie 2 leaves unaligned are aligned |
 | the back end behind the `Searcher` trait: Bowtie 2's local alignments among the native ones on the off-target reference (reads below both caps) | `upl-align/tests/native.rs` | 1,502 queries, three strand options |
@@ -201,20 +237,24 @@ compared that differ from the golden tables of U-Probe 0.7.0, which ran bowtie2)
 | fold_double_hyb_rca | 1,023 of 2,328 | most | an off-target filter on the arm removes other candidates, so other probes are chosen |
 
 At scale (`upl-index-bench sample` / `local --compare`, by hand, 2026-12-16, Apple M-series
-laptop shared with other jobs, load average 15 to 40; bowtie2 2.5.5 `-p 8`, native `-p 8`).
-Before: the search of the parent commit (exact first 100 loci, no bound); after: this one.
-Bowtie 2 was timed earlier the same day.
+laptop shared with other jobs, load average 11 to 40; bowtie2 2.5.5 `-p 8`, native `-p 8`;
+the two native binaries run alternately, Bowtie 2 between them, wall time and user CPU).
+Before: the parent commit; after: this one. Bowtie 2 indexes built from the same reference
+(`upl-index-bench fasta`).
 
-| Reference | Reads (30-120 nt) | Bowtie 2 | Native, cap 100, before | after | Native, no cap | Bowtie 2 alignments found (uncapped) |
-|---|---|---|---|---|---|---|
-| human transcriptome GRCh38 (Ensembl 113 cDNA + ncRNA, 597 Mb) | 2,000 | 6.0 s | 2.2-2.7 s | 0.6 s | 8.5 s, 675,778 loci | 40,119 of 40,119 (39,914 same score) |
-| mouse genome GRCm39 (2.65 Gb) | 500 | 0.6 s | 11.3-12.1 s (85 s CPU) | 1.4 s (5.8 s CPU) | 29 s before, 26 s after, 3,023,151 loci (identical) | 13,377 of 13,377 (12,984 same score) |
+| Reference | Reads (30-120 nt) | Bowtie 2 | Native, cap 100, before | after | Native, no cap, before / after |
+|---|---|---|---|---|---|
+| human transcriptome GRCh38 (Ensembl 113 cDNA + ncRNA, 597 Mb) | 2,000 | 0.74-0.95 s (1.0-1.25 s CPU) | 0.64-0.78 s (4.8-4.9 s CPU) | 0.57-0.63 s (4.4-4.75 s CPU) | |
+| mouse genome GRCm39 (2.65 Gb) | 500 | 0.47-0.52 s (0.35-0.39 s CPU + 0.33 s sys, mostly loading the index) | 1.43-1.99 s (5.7-6.1 s CPU) | 0.34-0.37 s (2.3-2.65 s CPU) | 20.6 s / 15.1 s (158 / 113 s CPU), 3,023,151 loci, identical |
+| mouse genome GRCm39 | 5,000 | 0.94-1.03 s (4.15 s CPU) | 11.7 s (92 s CPU) | 2.96-3.21 s (23-25 s CPU) | |
 
-With the cap, the loci of the reads below the budget are those of before (mouse: 432 of
-500; transcriptome: 1,940 of 2,000, every read below the cap); the others are the loci of
-section 2 (mouse: 68 of the 127 reads at the cap; transcriptome: 60 of 168). On the mouse
-genome the time left goes mostly to reads of repeats below the cap (a read with a 17-base
-run of `A` locates 1.1 million seed occurrences for 4 loci: 1 s).
+Uncapped, every Bowtie 2 alignment is found (mouse: 13,377 of 13,377; transcriptome: 40,119
+of 40,119). With the cap the results equal the parent's except the reads of section 2's last
+budget: mouse 500 reads, 1 read (33 loci to 32); transcriptome, 1 read (20 to 17); mouse
+5,000 reads, 36 reads (above). On the mouse genome the native search is faster in wall time
+for a few hundred reads only because Bowtie 2 loads its index each run; in CPU it spends 5 to
+7 times Bowtie 2's (section 3, where the time goes), so it is not faster than Bowtie 2 on a
+genome at equal threads for larger read sets.
 
 Native index builds: transcriptome 38 s, 3.7 GB peak, 716 MB file; mouse genome 302 s
 (64-bit suffix array path), 25.3 GB peak, 3.1 GB file. The peak is the 64-bit suffix array

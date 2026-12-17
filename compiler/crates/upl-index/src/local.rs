@@ -28,10 +28,12 @@
 //! `N` is matched exactly in the FM-index. An occurrence preceded by the read base before the
 //! window is skipped: it extends an occurrence of the previous window on the same diagonal,
 //! which is located instead (so an exact repeat costs one locate per copy, not one per
-//! window). The diagonals located are checked for an exact run of `s` inside one fragment and
-//! become anchors; the 1-mismatch placements come from the mismatch search. Anchors of a
-//! record within `2G + 1` diagonals form one band, aligned by banded Smith-Waterman with
-//! affine gaps (Gotoh) against the reference read from the index, gaps of the FASTA as `N`.
+//! window; and an occurrence one step of `LF` from another one located takes its position
+//! from it, so a run of `A` is walked once). The diagonals located are checked for an exact
+//! run of `s` inside one fragment and become anchors; the 1-mismatch placements come from the
+//! mismatch search. Anchors of a record within `2G + 1` diagonals form one band, aligned by
+//! banded Smith-Waterman with affine gaps (Gotoh) against the reference read from the index,
+//! gaps of the FASTA as `N`.
 //! The loci of all bands are taken lazily in one queue ([`LocalOptions::max_loci`] stops it):
 //! a band is queued under a cheap upper bound of its score ([`band_bound`]), scored when it
 //! comes first, and traced when it comes first again.
@@ -44,9 +46,12 @@
 //! [`CAPPED_OCCURRENCES`]` * k` times (a read of repeats) is first searched with longer
 //! seeds, the shortest whose occurrences fit a budget that grows by [`CAPPED_GROWTH`]; the
 //! first of those searches that finds `k` loci gives its first `k`, else the full search
-//! does. Below the budget the cap keeps the first `k` loci of the full search.
+//! does, unless the seeds occur more than the last budget ([`CAPPED_ROUNDS`] growths): then
+//! the search with the longest seed within it does. Below the first budget the cap keeps the
+//! first `k` loci of the full search.
 
 use crate::file::Index;
+use crate::fm::Fm;
 use crate::search::{encode, Strands, N};
 use crate::Error;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -71,8 +76,48 @@ pub const COMPLETE_FROM: usize = 13;
 pub const CAPPED_OCCURRENCES: u64 = 4;
 /// The factor between the budgets of occurrences of the searches of a read with a cap.
 pub const CAPPED_GROWTH: u64 = 8;
+/// With a cap of `k` loci, the full search runs only for a read whose seeds occur at most
+/// `CAPPED_OCCURRENCES * k * CAPPED_GROWTH^CAPPED_ROUNDS` times (25,600 for `k = 100`);
+/// above, the search with the longest seed within that budget stands for it.
+pub const CAPPED_ROUNDS: u32 = 2;
 
 const NEG: i32 = i32::MIN / 4;
+
+/// Asks the processor to load the memory of `p` into the cache (a hint: no effect on the
+/// result, and no fault whatever the address).
+#[inline(always)]
+pub(crate) fn prefetch<T>(p: *const T) {
+    #[cfg(target_arch = "x86_64")]
+    // SAFETY: a prefetch does not access memory architecturally and never faults.
+    unsafe {
+        std::arch::x86_64::_mm_prefetch(p.cast::<i8>(), std::arch::x86_64::_MM_HINT_T0)
+    }
+    #[cfg(target_arch = "aarch64")]
+    // SAFETY: as above (`prfm` is a hint).
+    unsafe {
+        std::arch::asm!("prfm pldl1keep, [{0}]", in(reg) p, options(nostack, preserves_flags, readonly))
+    }
+    #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+    let _ = p;
+}
+
+/// Prefetches what the next step of a walk from `row` reads: its rank block, or its sample.
+#[inline(always)]
+fn touch(fm: &Fm, samples: &[u32], rate: u64, row: u64) {
+    if row.is_multiple_of(rate) {
+        prefetch(samples.as_ptr().wrapping_add((row / rate) as usize));
+    } else {
+        prefetch(
+            fm.blocks
+                .as_ptr()
+                .wrapping_add((row / crate::fm::BLOCK_ROWS) as usize * crate::fm::BLOCK_WORDS),
+        );
+    }
+}
+
+/// The occurrences of a window from which [`Index::locate_linked`] looks for links.
+const LINKED_ROWS: u64 = 32;
+
 /// The lowest score of a qualifying alignment of a read of `length` bases: Bowtie 2's
 /// `--score-min G,20,8` truncated to an integer (checked against the program: at 26 bases
 /// a score of 46 qualifies, 20 + 8 ln 26 = 46.06).
@@ -529,6 +574,17 @@ pub(crate) fn band_bound(
 /// The lanes of a row of [`chain_bound`].
 const LANES: usize = 16;
 
+/// `0, 1, ..., LANES - 1`.
+const LANE_INDEX: [u8; LANES] = {
+    let mut index = [0u8; LANES];
+    let mut u = 0;
+    while u < LANES {
+        index[u] = u as u8;
+        u += 1;
+    }
+    index
+};
+
 /// The longest read [`band_bound`] computes in 8 bits: values up to `2L + 8` fit.
 const BYTE_ROWS: usize = 120;
 
@@ -585,6 +641,8 @@ pub(crate) struct Chains<T> {
     chain: Vec<T>,
     previous: Vec<T>,
     current: Vec<T>,
+    /// Per reference column, what a mismatch with it costs: `MISMATCH`, `AMBIGUOUS` at `N`.
+    penalty: Vec<T>,
 }
 
 /// [`band_bound`] in lanes of `T`. `D` is kept for the row before (`previous`) and written
@@ -614,7 +672,17 @@ fn chain_bound<T: Lane>(
         chain,
         previous,
         current,
+        penalty,
     } = buffers;
+    // The columns the rows read: `[w_lo, w_hi)` and the lanes past it.
+    let base = (w_lo - c.c0) as usize;
+    let span = ((w_hi - w_lo) as usize + PAD).min(c.reference.len() - base);
+    penalty.clear();
+    penalty.extend(
+        c.reference[base..base + span]
+            .iter()
+            .map(|&b| T::of(if b == N { AMBIGUOUS } else { MISMATCH })),
+    );
     chain.clear();
     chain.resize(width + PAD, zero);
     for v in [&mut *previous, &mut *current] {
@@ -631,53 +699,61 @@ fn chain_bound<T: Lane>(
         let (first, last) = (first as usize, last as usize);
         let n = last - first + 1;
         let at = (i as i64 + c.lo + first as i64 - c.c0) as usize;
-        // A cell: +2 for a match, -6 for a mismatch, -1 with an `N`.
-        let (gain, loss, other) = if a == N {
-            (T::of(0), T::of(AMBIGUOUS), T::of(AMBIGUOUS))
-        } else {
-            (T::of(MATCH), T::of(0), T::of(MISMATCH))
-        };
-        let ambiguous = T::of(AMBIGUOUS);
         let far = best.down(three).max(zero);
-        // Whole lanes, past `last` by at least two cells: those score 0 (stored, below
-        // everything) and carry `D` over unchanged; the buffers and the reference are
-        // padded for them.
+        // Whole lanes: the cells past `last` hold values of no cell; the two after it are
+        // then set to score 0 (stored, below everything) and to carry `D` over unchanged,
+        // and the others are never read. The buffers and the reference are padded for them.
         let m = (n + 2).div_ceil(LANES) * LANES;
         let reference = &c.reference[at..at + m];
+        let penalty = &penalty[at - base..at - base + m];
         let d = &previous[first..first + m + 4];
-        let (d0, d1, d2, d3, d4) = (
-            &d[..m],
-            &d[1..m + 1],
-            &d[2..m + 2],
-            &d[3..m + 3],
-            &d[4..m + 4],
-        );
         let out = &mut current[first + 2..first + m + 2];
         let cells = &mut chain[first..first + m];
-        let mut row_max = [T::default(); LANES];
-        for l in (0..m).step_by(LANES) {
-            let lanes = l..l + LANES;
-            let chunk = |x: &[T]| -> [T; LANES] { x[lanes.clone()].try_into().expect("lanes") };
-            let (d0, d1, d2, d3, d4) = (chunk(d0), chunk(d1), chunk(d2), chunk(d3), chunk(d4));
-            let bases: &[u8; LANES] = reference[lanes.clone()].try_into().expect("lanes");
-            let cells: &mut [T; LANES] = (&mut cells[lanes.clone()]).try_into().expect("lanes");
-            let out: &mut [T; LANES] = (&mut out[lanes.clone()]).try_into().expect("lanes");
-            let live = n.saturating_sub(l);
-            for u in 0..LANES {
-                let near = d1[u].max(d3[u]).down(one);
-                let wide = d0[u].max(d4[u]).down(two);
-                let v = cells[u].max(near.max(wide).max(far));
-                let b = bases[u];
-                let plus = v.up(gain).down(loss);
-                let minus = v.down(if b == N { ambiguous } else { other });
-                let x = if b == a { plus } else { minus };
-                let x = if u < live { x } else { T::default() };
-                cells[u] = x;
-                out[u] = d2[u].max(x);
-                row_max[u] = row_max[u].max(x);
+        // A cell: +2 for a match, -6 for a mismatch, -1 with an `N`.
+        let (gain, ambiguous) = (T::of(MATCH), T::of(AMBIGUOUS));
+        // Lanes at `n` and above score 0, so that their `D` is carried over.
+        let mut lanes = [T::default(); LANES];
+        for chunk in 0..m / LANES {
+            let l = chunk * LANES;
+            let w: &[T; LANES + 4] = d[l..l + LANES + 4].try_into().expect("lanes");
+            let bases: &[u8; LANES] = reference[l..l + LANES].try_into().expect("lanes");
+            let cost: &[T; LANES] = penalty[l..l + LANES].try_into().expect("lanes");
+            let cell: &mut [T; LANES] = (&mut cells[l..l + LANES]).try_into().expect("lanes");
+            let put: &mut [T; LANES] = (&mut out[l..l + LANES]).try_into().expect("lanes");
+            let live = n.saturating_sub(l).min(LANES) as u8;
+            if a == N {
+                for u in 0..LANES {
+                    let near = w[u + 1].max(w[u + 3]).down(one);
+                    let wide = w[u].max(w[u + 4]).down(two);
+                    let x = cell[u].max(near.max(wide).max(far)).down(ambiguous);
+                    let x = if LANE_INDEX[u] < live {
+                        x
+                    } else {
+                        T::default()
+                    };
+                    cell[u] = x;
+                    put[u] = w[u + 2].max(x);
+                    lanes[u] = lanes[u].max(x);
+                }
+            } else {
+                for u in 0..LANES {
+                    let near = w[u + 1].max(w[u + 3]).down(one);
+                    let wide = w[u].max(w[u + 4]).down(two);
+                    let v = cell[u].max(near.max(wide).max(far));
+                    let (plus, minus) = (v.up(gain), v.down(cost[u]));
+                    let x = if bases[u] == a { plus } else { minus };
+                    let x = if LANE_INDEX[u] < live {
+                        x
+                    } else {
+                        T::default()
+                    };
+                    cell[u] = x;
+                    put[u] = w[u + 2].max(x);
+                    lanes[u] = lanes[u].max(x);
+                }
             }
         }
-        let row_max = row_max.into_iter().max().unwrap_or_default();
+        let row_max = lanes.into_iter().max().unwrap_or_default();
         std::mem::swap(previous, current);
         best = best.max(row_max);
     }
@@ -824,7 +900,7 @@ pub(crate) fn loci(
         }
     }
     while out.len() < cap {
-        let Some(Reverse((_, at))) = queue.pop() else {
+        let Some(Reverse((key, at))) = queue.pop() else {
             break;
         };
         let (group, component, lo, hi, seen) = {
@@ -862,7 +938,8 @@ pub(crate) fn loci(
         let read = patterns[usize::from(!g.forward)];
         let c = &g.components[component];
         if !segments[at].scored {
-            if let Some((score, i, k)) = band_score(read, c, lo, hi, scratch) {
+            let r = band_score(read, c, lo, hi, scratch);
+            if let Some((score, i, k)) = r {
                 if score >= min {
                     let end = i as i64 + c.lo + k as i64 + 1;
                     let key = (Reverse(score), g.record, !g.forward, end, i + 1);
@@ -872,7 +949,10 @@ pub(crate) fn loci(
             }
             continue;
         }
-        let aln = best_in(read, &g.components[component], lo, hi, scratch)
+        // The best cell is known (the key): the rows below it and the columns after it do
+        // not change its trace.
+        let (end, read_end) = (key.3, key.4);
+        let aln = best_in(&read[..read_end], c, lo, end, scratch)
             .expect("a queued segment has an alignment");
         let (a, b) = (aln.start, aln.end);
         taken[group].push((a, b));
@@ -1049,6 +1129,8 @@ impl Index {
         let primary = fm.primary;
         // Rows to locate, with the first read base of their window.
         let mut todo: Vec<(u64, usize)> = Vec::new();
+        // The intervals of the windows with many occurrences (see `locate_linked`).
+        let mut todo_intervals: Vec<(u64, u64)> = Vec::new();
         for j in 0..=length - s {
             let window = &pattern[j..j + s];
             if window.contains(&N) {
@@ -1078,17 +1160,29 @@ impl Index {
                     todo.push((row, j));
                 }
             }
+            if size >= LINKED_ROWS {
+                todo_intervals.push((lo, lo + size));
+            }
         }
-        let mut positions: Vec<u64> = todo.iter().map(|t| t.0).collect();
-        self.locate_many(&fm, &mut positions);
+        todo.sort_unstable();
+        let mut rows_wanted: Vec<u64> = todo.iter().map(|t| t.0).collect();
+        rows_wanted.dedup();
+        let positions = self.locate_linked(&fm, &rows_wanted, &todo_intervals);
         // The text diagonal of each occurrence, once.
-        let mut diagonals: Vec<i64> = positions
-            .iter()
-            .zip(&todo)
-            .map(|(p, (_, j))| *p as i64 - *j as i64)
-            .collect();
+        let mut diagonals: Vec<i64> = Vec::with_capacity(todo.len());
+        let mut u = 0usize;
+        for (row, j) in &todo {
+            while rows_wanted[u] != *row {
+                u += 1;
+            }
+            diagonals.push(positions[u] as i64 - *j as i64);
+        }
         diagonals.sort_unstable();
         diagonals.dedup();
+        // The bands read the text around each diagonal: start loading it.
+        for d in &diagonals {
+            self.prefetch_text(d.max(&0).unsigned_abs());
+        }
         let count = self.fragment_count();
         let bases = self.info().bases as i64;
         // The fragment of `from`: the diagonals ascend, so it only moves forward.
@@ -1125,6 +1219,150 @@ impl Index {
                 f += 1;
             }
         }
+    }
+
+    /// The text positions of `rows` (sorted, distinct): [`Index::locate`], with a shortcut
+    /// for reads of repeats. A row is walked to the left (`LF`) until a sampled row, or
+    /// until it reaches another of `rows` (after the first step: any of them, found by a
+    /// merge; after later steps: one in `intervals`, the rows of the windows with at least
+    /// [`LINKED_ROWS`] occurrences), whose position plus the steps taken is its own. In a
+    /// run of `A` of the text, each occurrence of a window of `A` is one step from the next,
+    /// so the run is walked once, not once per occurrence. The positions are those of
+    /// [`Index::locate`]: a link goes to a smaller position, so the links end. The walks are
+    /// interleaved, and the memory of each next step prefetched, so that their memory
+    /// accesses overlap.
+    pub(crate) fn locate_linked(
+        &self,
+        fm: &Fm,
+        rows: &[u64],
+        intervals: &[(u64, u64)],
+    ) -> Vec<u64> {
+        const LANES: usize = 32;
+        const UNKNOWN: u64 = u64::MAX;
+        let rate = u64::from(self.info().sa_rate);
+        let samples = self.samples();
+        let mut intervals: Vec<(u64, u64)> = intervals.to_vec();
+        intervals.sort_unstable();
+        intervals.dedup();
+        // Per interval, the slice of `rows` inside it.
+        let slices: Vec<(u64, u64, usize, usize)> = intervals
+            .iter()
+            .map(|&(lo, hi)| {
+                let a = rows.partition_point(|r| *r < lo);
+                let b = rows.partition_point(|r| *r < hi);
+                (lo, hi, a, b)
+            })
+            .filter(|s| s.2 < s.3)
+            .collect();
+        let (low, high) = (
+            slices.first().map_or(u64::MAX, |s| s.0),
+            slices.last().map_or(0, |s| s.1),
+        );
+        // The index in `rows` of a row of an interval, if it is one of them.
+        let member = |row: u64| -> Option<usize> {
+            if row < low || row >= high {
+                return None;
+            }
+            let k = slices.partition_point(|s| s.1 <= row);
+            let &(lo, _, a, b) = slices.get(k)?;
+            if row < lo {
+                return None;
+            }
+            let at = a + rows[a..b].partition_point(|r| *r < row);
+            (at < b && rows[at] == row).then_some(at)
+        };
+        let mut positions = vec![UNKNOWN; rows.len()];
+        // Per row whose walk ended on another of `rows`: (that row, the steps taken).
+        let mut links: Vec<(usize, u64)> = Vec::new();
+        // The first step of every row, in order: the rows preceded by one base step to rows
+        // in increasing order, so those that land on `rows` are found by a merge.
+        let mut by_base: [Vec<(u64, usize)>; 4] = Default::default();
+        for (i, &row) in rows.iter().enumerate() {
+            if row.is_multiple_of(rate) {
+                positions[i] = u64::from(samples[(row / rate) as usize]);
+            } else if let Some(prior) = fm.step(row) {
+                by_base[fm.symbol(row)].push((prior, i));
+            } else {
+                positions[i] = 0;
+            }
+        }
+        // Walks still to do: (row, steps, index).
+        let mut walks: Vec<(u64, u64, usize)> = Vec::new();
+        for list in &by_base {
+            let mut u = 0usize;
+            for &(prior, i) in list {
+                while u < rows.len() && rows[u] < prior {
+                    u += 1;
+                }
+                if u < rows.len() && rows[u] == prior {
+                    if links.is_empty() {
+                        links = vec![(usize::MAX, 0); rows.len()];
+                    }
+                    links[i] = (u, 1);
+                } else {
+                    walks.push((prior, 1, i));
+                }
+            }
+        }
+        let mut lane_row = [0u64; LANES];
+        let mut lane_steps = [0u64; LANES];
+        let mut lane_index = [0usize; LANES];
+        let mut active = [false; LANES];
+        let (mut next, mut busy) = (0usize, 0usize);
+        loop {
+            for l in 0..LANES {
+                if !active[l] && next < walks.len() {
+                    (lane_row[l], lane_steps[l], lane_index[l]) = walks[next];
+                    touch(fm, samples, rate, lane_row[l]);
+                    active[l] = true;
+                    next += 1;
+                    busy += 1;
+                }
+            }
+            if busy == 0 {
+                break;
+            }
+            for l in 0..LANES {
+                if !active[l] {
+                    continue;
+                }
+                let row = lane_row[l];
+                let i = lane_index[l];
+                if row.is_multiple_of(rate) {
+                    positions[i] = u64::from(samples[(row / rate) as usize]) + lane_steps[l];
+                } else if let Some(prior) = fm.step(row) {
+                    lane_row[l] = prior;
+                    lane_steps[l] += 1;
+                    let Some(k) = member(prior) else {
+                        touch(fm, samples, rate, prior);
+                        continue;
+                    };
+                    if links.is_empty() {
+                        links = vec![(usize::MAX, 0); rows.len()];
+                    }
+                    links[i] = (k, lane_steps[l]);
+                } else {
+                    positions[i] = lane_steps[l];
+                }
+                active[l] = false;
+                busy -= 1;
+            }
+        }
+        // Follow the links to a located row and fill the path back.
+        let mut path: Vec<usize> = Vec::new();
+        for start in 0..links.len() {
+            let mut at = start;
+            while positions[at] == UNKNOWN {
+                path.push(at);
+                at = links[at].0;
+            }
+            let mut position = positions[at];
+            while let Some(p) = path.pop() {
+                position += links[p].1;
+                positions[p] = position;
+            }
+        }
+        positions
     }
 
     /// The longest exact run of `pattern` on a diagonal within one fragment.
@@ -1214,7 +1452,9 @@ impl Index {
         // A read of repeats with a cap: first the search with the longer seed (spec, "The
         // cap"); its loci when there are enough.
         if how == Anchors::Index && cap < usize::MAX {
-            for seed in self.capped_seeds(patterns, strands, s, cap) {
+            let (seeds, beyond) = self.capped_seeds(patterns, strands, s, cap);
+            let mut last = None;
+            for seed in seeds {
                 let groups = self.groups(
                     patterns,
                     strands,
@@ -1228,6 +1468,10 @@ impl Index {
                 if found.len() >= cap {
                     return hits(&groups, found);
                 }
+                last = Some((groups, found));
+            }
+            if beyond {
+                return last.map_or_else(Vec::new, |(groups, found)| hits(&groups, found));
             }
         }
         let one_mismatch = if how == Anchors::Index && options.one_mismatch && length >= 2 {
@@ -1324,7 +1568,8 @@ impl Index {
                     if hi + length as i64 <= from {
                         continue;
                     }
-                    let mut reference = Vec::new();
+                    let mut reference =
+                        Vec::with_capacity((hi + length as i64 - from) as usize + PAD);
                     let to = if how == Anchors::Index {
                         self.window(
                             record,
@@ -1364,16 +1609,27 @@ impl Index {
         strands: Strands,
         s: usize,
         cap: usize,
-    ) -> Vec<usize> {
+    ) -> (Vec<usize>, bool) {
         let length = patterns[0].len();
         let mut occurrences = vec![0u64; length + 2];
+        // First the seeds of `s` bases alone: most reads stop there.
         for (pattern, forward) in [(patterns[0], true), (patterns[1], false)] {
             if strands.wants(forward) {
-                self.seed_occurrences(pattern, s, &mut occurrences);
+                self.seed_occurrences(pattern, s, s + 1, &mut occurrences);
+            }
+        }
+        if occurrences[s] <= CAPPED_OCCURRENCES.saturating_mul(cap as u64) {
+            return (Vec::new(), false);
+        }
+        occurrences.fill(0);
+        for (pattern, forward) in [(patterns[0], true), (patterns[1], false)] {
+            if strands.wants(forward) {
+                self.seed_occurrences(pattern, s, length, &mut occurrences);
             }
         }
         let mut seeds: Vec<usize> = Vec::new();
         let mut budget = CAPPED_OCCURRENCES.saturating_mul(cap as u64);
+        let mut round = 0u32;
         while budget < occurrences[s] {
             let k = (s..=length)
                 .find(|k| occurrences[*k] <= budget)
@@ -1381,24 +1637,33 @@ impl Index {
             if seeds.last() != Some(&k) {
                 seeds.push(k);
             }
+            if round == CAPPED_ROUNDS {
+                return (seeds, true);
+            }
+            round += 1;
             budget = budget.saturating_mul(CAPPED_GROWTH);
         }
-        seeds
+        (seeds, false)
     }
 
     /// Adds to `out[k]`, for every seed length `k >= s`, the number of occurrences
     /// [`Index::run_anchors`] locates for `pattern` with seeds of `k` bases: per window, the
     /// occurrences not preceded by the read base before it.
-    fn seed_occurrences(&self, pattern: &[u8], s: usize, out: &mut [u64]) {
+    fn seed_occurrences(&self, pattern: &[u8], s: usize, longest: usize, out: &mut [u64]) {
         let fm = self.forward();
         let rows = self.info().bases + 1;
         let mut sizes: Vec<u64> = Vec::with_capacity(pattern.len() + 2);
-        for end in 1..=pattern.len() {
-            // Sizes of the windows ending at `end`, by length.
+        for end in s..=pattern.len() {
+            // Sizes of the windows ending at `end`, by length up to `longest`.
             sizes.clear();
             sizes.push(rows);
             let (mut lo, mut size) = (0u64, rows);
+            let mut whole = true;
             for &c in pattern[..end].iter().rev() {
+                if sizes.len() > longest {
+                    whole = false;
+                    break;
+                }
                 if c == N {
                     break;
                 }
@@ -1411,8 +1676,10 @@ impl Index {
                 }
                 sizes.push(size);
             }
-            sizes.push(0);
-            for k in s..sizes.len() - 1 {
+            if whole {
+                sizes.push(0);
+            }
+            for k in s..sizes.len().saturating_sub(1) {
                 out[k] += sizes[k] - sizes[k + 1];
             }
         }
