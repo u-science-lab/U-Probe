@@ -1,0 +1,15 @@
+{
+ "exit_code": 0,
+ "args": [
+  "--threads",
+  "1",
+  "--raw"
+ ],
+ "files": [
+  "mixed_case_TIME.xlsx",
+  "mixed_case_TIME_probes.tsv",
+  "mixed_case_TIME_raw.xlsx",
+  "mixed_case_report_TIME.html",
+  "summary.json"
+ ]
+}

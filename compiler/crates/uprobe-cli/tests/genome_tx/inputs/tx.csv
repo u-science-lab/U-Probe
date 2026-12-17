@@ -1,0 +1,5 @@
+Transcript,Gene,Ensembl_Gene_ID,Tags,mane,canonical,CDS_Start_In_Transcript,CDS_End_In_Transcript
+ENST00000000001,GENEA,ENSG_A1,"basic,CCDS",yes,TRUE,10,99
+"ENST00000000002.1",GENEA,ENSG_A1,"basic|""quoted""",,,,
+ENST00000000003,GENEB,,,,canonical,x,
+ENST00000000005,GENEC,ENSGC,,MANE Plus Clinical,ensembl_canonical,1,30

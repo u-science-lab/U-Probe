@@ -71,8 +71,30 @@ impl Fm<'_> {
         if row == self.primary {
             return None;
         }
-        let c = self.symbol(row);
-        Some(self.first[c] + self.occ(row)[c])
+        // The rank of the row's own symbol only: one population count per word.
+        let at = (row / BLOCK_ROWS) as usize * BLOCK_WORDS;
+        let rows = (row % BLOCK_ROWS) as usize;
+        let block = &self.blocks[at..at + BLOCK_WORDS];
+        let c = ((block[2 + rows / 32] >> (2 * (rows % 32))) & 3) as usize;
+        // Every 2-bit symbol of `pattern` is `c`; a symbol equal to `c` XORs to 0.
+        let pattern = LOW * c as u64;
+        let equal = |word: u64| {
+            let x = word ^ pattern;
+            !(x | (x >> 1)) & LOW
+        };
+        let full = rows / 32;
+        let mut count = 0u32;
+        for word in &block[2..2 + full] {
+            count += equal(*word).count_ones();
+        }
+        let part = rows % 32;
+        if part > 0 {
+            count += (equal(block[2 + full]) & ((1u64 << (2 * part)) - 1)).count_ones();
+        }
+        let counter = (block[c / 2] >> (32 * (c % 2))) & 0xffff_ffff;
+        // The row of `$` is stored as `A` and is not counted.
+        let dollar = u64::from(c == 0 && row > self.primary);
+        Some(self.first[c] + counter + u64::from(count) - dollar)
     }
 }
 

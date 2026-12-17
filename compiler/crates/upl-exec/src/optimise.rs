@@ -39,6 +39,8 @@ fn step_error(message: impl Into<String>) -> RunError {
 pub(crate) struct Conflicts {
     /// The row of each unit.
     pub unit_rows: Vec<usize>,
+    /// The unit of every row of the table.
+    pub unit_of: Vec<usize>,
     /// Pairs of units `(a, b)`, `a <= b` (`a == b`: a unit that pairs with itself).
     pub edges: BTreeSet<(usize, usize)>,
     /// The number of alignments inside an allowed interaction.
@@ -398,6 +400,7 @@ impl Programs {
             matches!(arg(&step.args, "strategy"), Some(Value::Word(w)) if w == "by_larger_region");
         let Conflicts {
             unit_rows,
+            unit_of,
             edges,
             allowed,
         } = conflicts;
@@ -483,6 +486,7 @@ impl Programs {
         Kept {
             rows: keep.into_iter().map(|u| unit_rows[u]).collect(),
             sites: None,
+            units: Some(unit_of),
         }
     }
 
@@ -576,6 +580,7 @@ impl Programs {
         // Units, the spans of every requested name in them, and where each text occurs.
         let mut unit_ids: HashMap<(usize, Vec<&[u8]>), usize> = HashMap::new();
         let mut unit_rows: Vec<usize> = Vec::new();
+        let mut unit_of: Vec<usize> = Vec::with_capacity(table.rows());
         let mut spans: Vec<HashMap<ColumnId, Vec<(usize, usize)>>> = Vec::new();
         let mut texts: Vec<Vec<u8>> = Vec::new();
         let mut text_ids: HashMap<Vec<u8>, usize> = HashMap::new();
@@ -586,7 +591,9 @@ impl Programs {
                 unit_columns.iter().map(|c| seq_of(*c, row)).collect(),
             );
             let next = unit_rows.len();
-            if *unit_ids.entry(key).or_insert(next) != next {
+            let unit = *unit_ids.entry(key).or_insert(next);
+            unit_of.push(unit);
+            if unit != next {
                 continue;
             }
             unit_rows.push(row);
@@ -707,6 +714,7 @@ impl Programs {
 
         Ok(Conflicts {
             unit_rows,
+            unit_of,
             edges,
             allowed: allowed.len(),
         })

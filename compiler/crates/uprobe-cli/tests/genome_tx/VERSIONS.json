@@ -1,0 +1,12 @@
+{
+  "python": "3.11.17",
+  "uprobe": "0.7.0",
+  "uprobe_commit": "1c0e89c6488bc913084fba005b46a9fa7f2b208e",
+  "uprobe_ref": "main, 0.7.0 with #57 and #58",
+  "pandas": "3.0.6",
+  "pyyaml": "6.0.3",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "seed": 20261216,
+  "cases": 8,
+  "command": "uprobe genome add ARGS -g genomes.yaml (ARGS in CASE/args.json)"
+}

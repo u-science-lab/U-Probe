@@ -15,11 +15,13 @@
 mod common;
 
 use common::{reverse_complement, Rng, Style};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
-use upl_index::local::{seed_length, LocalOptions};
+use upl_index::local::{
+    guaranteed_run, seed_length, LocalOptions, CAPPED_GROWTH, CAPPED_OCCURRENCES, CAPPED_ROUNDS,
+};
 use upl_index::{BuildOptions, Index, LocalHit, Strands};
 
 fn cases() -> u64 {
@@ -132,6 +134,18 @@ fn local_search_equals_the_scan() {
     let (mut searches, mut hits, mut complete) = (0usize, 0usize, 0usize);
     for case in 0..cases() {
         let mut records = reference(&mut rng);
+        if case % 2 == 1 {
+            // Runs of `A` and of `CA`: seeds of many occurrences, a step of `LF` apart (the
+            // linked walks of the search's locate).
+            let mut seq = Vec::new();
+            for k in 0..40 {
+                let n = rng.range(10, 40);
+                seq.extend(rng.bases(n));
+                let n = rng.range(16, 40);
+                seq.extend((0..n).map(|t| if k % 2 == 0 { b'A' } else { b"CA"[t % 2] }));
+            }
+            records.push(("runs".to_string(), seq));
+        }
         let gapless = case % 3 == 0;
         if gapless {
             for (_, s) in &mut records {
@@ -195,14 +209,136 @@ fn local_search_equals_the_scan() {
     );
 }
 
-/// The loci do not depend on the thread count, and a cap keeps the first loci of the
-/// uncapped list.
+/// The text of an index (the bases of the records, concatenated) with its 13-mers: the
+/// shortest seed.
+struct Text {
+    bases: Vec<u8>,
+    kmers: HashMap<Vec<u8>, Vec<usize>>,
+}
+
+const SHORTEST_SEED: usize = 13;
+
+impl Text {
+    fn new(records: &[(String, Vec<u8>)]) -> Text {
+        let bases: Vec<u8> = records
+            .iter()
+            .flat_map(|(_, seq)| seq.iter())
+            .map(u8::to_ascii_uppercase)
+            .filter(|b| b"ACGT".contains(b))
+            .collect();
+        let mut kmers: HashMap<Vec<u8>, Vec<usize>> = HashMap::new();
+        for p in 0..bases.len().saturating_sub(SHORTEST_SEED - 1) {
+            kmers
+                .entry(bases[p..p + SHORTEST_SEED].to_vec())
+                .or_default()
+                .push(p);
+        }
+        Text { bases, kmers }
+    }
+
+    /// Adds to `out[k]` the occurrences the search locates for the seeds of `k` bases of
+    /// `read` (one strand), every `k >= 13`: per window of `k` bases without `N`, its
+    /// occurrences not preceded by the read base before the window.
+    fn located(&self, read: &[u8], out: &mut [u64]) {
+        let text = &self.bases;
+        for j in 0..read.len().saturating_sub(SHORTEST_SEED - 1) {
+            let Some(at) = self.kmers.get(&read[j..j + SHORTEST_SEED]) else {
+                continue;
+            };
+            for &p in at {
+                if j > 0 && p > 0 && read[j - 1] != b'N' && text[p - 1] == read[j - 1] {
+                    continue;
+                }
+                let run = read[j..]
+                    .iter()
+                    .zip(&text[p..])
+                    .take_while(|(a, b)| a == b)
+                    .count();
+                if run >= SHORTEST_SEED {
+                    for slot in &mut out[SHORTEST_SEED..=run] {
+                        *slot += 1;
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The loci of a read with a cap, as `spec/native-local.md` 2 defines them ("The cap"),
+/// from searches without a cap: when the seeds of the read occur more than
+/// `CAPPED_OCCURRENCES * cap` times, the first search with a longer seed (`k`, the shortest
+/// whose seeds occur at most `CAPPED_OCCURRENCES * cap * CAPPED_GROWTH^i` times, `i` up to
+/// `CAPPED_ROUNDS`) that finds `cap` loci gives the first `cap` of them; else the search
+/// itself when its seeds occur at most `CAPPED_OCCURRENCES * cap *
+/// CAPPED_GROWTH^CAPPED_ROUNDS` times, and above the last search with a longer seed.
+fn capped_loci(
+    index: &Index,
+    text: &Text,
+    read: &[u8],
+    strands: Strands,
+    cap: usize,
+    all: &[LocalHit],
+) -> (Vec<LocalHit>, bool) {
+    let upper: Vec<u8> = read.to_ascii_uppercase();
+    let length = upper.len();
+    let s = seed_length(length, &LocalOptions::default());
+    let mut table = vec![0u64; length + 1];
+    if strands != Strands::Reverse {
+        text.located(&upper, &mut table);
+    }
+    if strands != Strands::Forward {
+        text.located(&reverse_complement(&upper), &mut table);
+    }
+    let occurrences = |k: usize| table[k];
+    let mut budget = CAPPED_OCCURRENCES * cap as u64;
+    let full = if s <= length && guaranteed_run(length).is_some() {
+        occurrences(s)
+    } else {
+        0
+    };
+    let mut tried = Vec::new();
+    let mut last = Vec::new();
+    let mut round = 0;
+    while budget < full {
+        let k = (s..=length)
+            .find(|k| occurrences(*k) <= budget)
+            .unwrap_or(length);
+        if !tried.contains(&k) {
+            tried.push(k);
+            let options = LocalOptions {
+                seed_floor: k,
+                complete_from: k,
+                one_mismatch: false,
+                max_loci: None,
+            };
+            let found = index
+                .local_search_with(&[read], strands, 1, &options)
+                .unwrap()
+                .remove(0);
+            if found.len() >= cap {
+                return (found[..cap].to_vec(), false);
+            }
+            last = found;
+        }
+        if round == CAPPED_ROUNDS {
+            return (last, true);
+        }
+        round += 1;
+        budget *= CAPPED_GROWTH;
+    }
+    (all[..all.len().min(cap)].to_vec(), false)
+}
+
+/// The loci do not depend on the thread count, and a cap keeps the loci its definition
+/// gives: the first loci of the uncapped list for a read whose seeds occur at most
+/// `CAPPED_OCCURRENCES * cap` times, else those of searches with longer seeds.
 #[test]
 fn local_search_does_not_depend_on_threads_and_caps_keep_the_first_loci() {
     let dir = common::scratch("local-threads");
     let mut rng = Rng(77);
-    let mut capped_reads = 0;
-    for _ in 0..4 {
+    let (mut capped_reads, mut longer_seeds, mut reads_checked) = (0, 0, 0);
+    let mut beyond = 0;
+    for case in 0..4 {
         // Repeats: a unit copied many times with a few changes, so that reads have many loci.
         let unit_length = rng.range(60, 140);
         let unit = rng.bases(unit_length);
@@ -213,7 +349,7 @@ fn local_search_does_not_depend_on_threads_and_caps_keep_the_first_loci() {
                 let mut copy = unit.clone();
                 for _ in 0..rng.range(0, 8) {
                     let at = rng.range(0, copy.len() - 1);
-                    copy[at] = rng.pick(b"ACGT");
+                    copy[at] = rng.pick(b"ACGTN");
                 }
                 if rng.chance(50) {
                     copy = reverse_complement(&copy);
@@ -224,17 +360,23 @@ fn local_search_does_not_depend_on_threads_and_caps_keep_the_first_loci() {
             }
             records.push((format!("repeat{r}"), seq));
         }
+        // Runs of `A` between random bases: a read over one has many seed occurrences and
+        // few loci, so that the last search with a longer seed stands for the full one.
+        let mut seq = Vec::new();
+        for _ in 0..rng.range(200, 300) {
+            let n = rng.range(20, 60);
+            seq.extend(rng.bases(n));
+            seq.extend(std::iter::repeat_n(b'A', rng.range(16, 30)));
+        }
+        records.push(("runs".to_string(), seq));
         let (_, index) = build(&mut rng, &dir, &records);
+        let text = Text::new(&records);
         let reads = reads(&mut rng, &records, 120, 130);
         let queries: Vec<&[u8]> = reads.iter().map(|r| &r[..]).collect();
-        let one = index.local_search(&queries, Strands::Both, 1).unwrap();
+        let strands = STRANDS[case % 3];
+        let one = index.local_search(&queries, strands, 1).unwrap();
         for threads in [2, 5] {
-            assert_eq!(
-                one,
-                index
-                    .local_search(&queries, Strands::Both, threads)
-                    .unwrap()
-            );
+            assert_eq!(one, index.local_search(&queries, strands, threads).unwrap());
         }
         for cap in [1, 3, 10] {
             let options = LocalOptions {
@@ -242,15 +384,47 @@ fn local_search_does_not_depend_on_threads_and_caps_keep_the_first_loci() {
                 ..LocalOptions::default()
             };
             let capped = index
-                .local_search_with(&queries, Strands::Both, 3, &options)
+                .local_search_with(&queries, strands, 3, &options)
                 .unwrap();
-            for (all, first) in one.iter().zip(&capped) {
-                assert_eq!(&all[..all.len().min(cap)], &first[..]);
+            assert_eq!(
+                capped,
+                index
+                    .local_search_with(&queries, strands, 1, &options)
+                    .unwrap()
+            );
+            for ((read, all), first) in reads.iter().zip(&one).zip(&capped) {
+                let (want, last) = capped_loci(&index, &text, read, strands, cap, all);
+                assert_eq!(
+                    &want,
+                    first,
+                    "case {case}, cap {cap}, read {}",
+                    String::from_utf8_lossy(read)
+                );
                 capped_reads += usize::from(all.len() > cap);
+                longer_seeds += usize::from(first[..] != all[..all.len().min(cap)]);
+                beyond += usize::from(last);
+                reads_checked += 1;
+                // Every locus kept is a qualifying alignment the search reports without a
+                // cap, or one of a search with a longer seed: its score is that of a locus
+                // of the uncapped list overlapping it or less.
+                for h in first {
+                    assert!(all.iter().any(|a| a.record == h.record
+                        && a.forward == h.forward
+                        && a.start < h.end
+                        && h.start < a.end
+                        && a.score >= h.score));
+                }
             }
         }
     }
+    let _ = writeln!(
+        std::io::stderr(),
+        "caps: {reads_checked} capped searches, {capped_reads} above the cap, {longer_seeds} \
+         from a longer seed, {beyond} \
+         from the last one (seeds above the last budget)"
+    );
     assert!(capped_reads > 50, "{capped_reads}");
+    assert!(beyond > 10, "{beyond}");
 }
 
 /// One alignment of Bowtie 2: (record name, forward, start, end, score).

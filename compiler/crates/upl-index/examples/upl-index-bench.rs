@@ -1,11 +1,12 @@
 //! Timing and comparison tool for the in-process back ends (`spec/native-index.md`, 7).
 //!
 //! ```text
-//! upl-index-bench build  FASTA INDEX [-p THREADS] [--sa-rate N]
+//! upl-index-bench build  FASTA INDEX [-p THREADS] [--sa-rate N] [--memory 8G]
 //! upl-index-bench search INDEX READS.fa -v N [-p THREADS] [--hits FILE]
 //! upl-index-bench kmer   FASTA K QUERIES.fa [-p THREADS] [--stranded] [--counts FILE]
 //! upl-index-bench sample INDEX COUNT MIN MAX SEED READS.fa [READS.fq]
 //! upl-index-bench local  INDEX READS.fa [-p THREADS] [--cap N] [--hits FILE] [--compare SAM]
+//! upl-index-bench fasta  INDEX OUT.fa
 //! ```
 //!
 //! `sample` draws reads of MIN to MAX bases from the reference (without `N`), the record
@@ -16,6 +17,10 @@
 //! the order of the search; `--compare` reads the SAM of `bowtie2 -x IDX -U READS.fq --no-hd
 //! -k 100 --very-sensitive-local` and checks that every Bowtie 2 alignment has a native
 //! locus on the same record and strand, overlapping, with a score at least as high.
+//!
+//! `fasta` writes the reference as the index holds it (gaps as `N`, without the gaps before
+//! the first and after the last base of a record), for building a Bowtie 2 index of the same
+//! text.
 //!
 //! `search --hits` writes one line per hit, `READ STRAND RECORD OFFSET MISMATCHES` (tabs;
 //! `READ` is the 0-based number of the read), sorted: the columns of
@@ -49,6 +54,8 @@ fn main() {
                 sa_rate: flag("--sa-rate")
                     .map_or(upl_index::DEFAULT_SA_RATE, |v| v.parse().unwrap()),
                 threads,
+                memory: flag("--memory")
+                    .map(|v| upl_index::parse_memory(&v).unwrap_or_else(|e| panic!("{e}"))),
                 ..upl_index::BuildOptions::default()
             };
             let report = upl_index::build(Path::new(&args[1]), Path::new(&args[2]), &options)
@@ -214,8 +221,26 @@ fn main() {
                 compare(&index, &reads, &hits, &path);
             }
         }
+        Some("fasta") => {
+            let index =
+                upl_index::Index::open(Path::new(&args[1])).unwrap_or_else(|e| panic!("{e}"));
+            let mut out = std::io::BufWriter::new(std::fs::File::create(&args[2]).unwrap());
+            for r in 0..index.info().records as u32 {
+                writeln!(out, ">{}", index.record_name(r)).unwrap();
+                let length = index.record_length(r);
+                let mut from = 0;
+                while from < length {
+                    let to = (from + 60).min(length);
+                    out.write_all(&index.sequence(r, from, to)).unwrap();
+                    out.write_all(b"\n").unwrap();
+                    from = to;
+                }
+            }
+        }
         _ => {
-            eprintln!("usage: upl-index-bench build|search|kmer|sample|local ... (see the source)")
+            eprintln!(
+                "usage: upl-index-bench build|search|kmer|sample|local|fasta ... (see the source)"
+            )
         }
     }
 }

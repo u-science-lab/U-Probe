@@ -23,6 +23,7 @@
 #[cfg(target_endian = "big")]
 compile_error!("upl-index reads its index files as mapped and supports little-endian targets only");
 
+mod blockwise;
 mod build;
 mod file;
 mod fm;
@@ -30,7 +31,7 @@ pub mod kmer;
 pub mod local;
 mod search;
 
-pub use build::{build, BuildOptions, BuildReport};
+pub use build::{build, default_memory, parse_memory, BuildOptions, BuildReport};
 pub use file::{Index, Info};
 pub use local::{LocalHit, LocalOptions};
 pub use search::{Hit, Strands};

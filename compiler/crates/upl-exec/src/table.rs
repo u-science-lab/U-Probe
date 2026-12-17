@@ -166,6 +166,11 @@ pub struct Table {
     pub part_start: Vec<(ColumnId, Vec<i64>)>,
     /// Set by `spacing` / `take_evenly` on kept oligos when one of them has several sites.
     pub sites: Vec<Option<Sites>>,
+    /// The annotation was started by a step that keeps one row per unit
+    /// ([`crate::select::collapse_units`]): rows without sites have none (0.7.0 leaves their
+    /// `n_sites` / `oligo_sites` cells empty and writes the counts as floats) until
+    /// `take_evenly` or `spacing` names the site of every row.
+    pub sites_unfilled: bool,
     pub details: Vec<Detail>,
     /// Provenance columns of reference-backed windows, in output order (`upl.md` 11):
     /// `transcripts`, `segment`, `segment_start`, `segment_end`, `chrom`, `strand`,

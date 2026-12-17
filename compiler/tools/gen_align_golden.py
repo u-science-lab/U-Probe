@@ -590,6 +590,26 @@ def optimiser_cases():
          {'min_alignment_length': 7, 'perc_identity': 100,
           'allowed_interactions': [{'parts': ['padlock.bb', 'primer.bind'], 'scope': 'unit'}]}, probes=PAD_PROBES)
 
+    # Identical units at several sites of a target (the CAG repeat of STR1): cross_hybridization keeps
+    # each once and lists its sites (n_sites, oligo_sites as floats with empty cells), equal_space fills them.
+    xhyb('str_repeat', 'without remove_overlap: units of a tandem repeat occur at several sites', ['STR1', 'UNIQ1'],
+         extract(step=3), {}, before=None)
+    xhyb('str_repeat_equal_space', 'units of a tandem repeat, then equal_space', ['STR1'], extract(step=3),
+         {}, {'equal_space': {'number_desired': 280}}, before=None)
+    xhyb('all_transcripts', 'without remove_overlap, every transcript: windows several exon entries share',
+         ['ISO1', 'ISO2'], extract(transcripts='all', step=7), {}, before=None)
+    case('hom_str_repeat', 'homogeneity over the units of a tandem repeat', ['STR1'], extract(step=3), {},
+         {'homogeneity': {'number_desired': 320, 'properties': {'gc': 1.0}, 'random_seed': 3}})
+    # A negative location_interval on mRNA windows (target_start) and genome regions (sub_region).
+    case('ro_negative_mrna', 'remove_overlap, location_interval -6, mRNA windows', ['ISO1', 'UNIQ1'],
+         extract(step=3), {}, {'remove_overlap': {'location_interval': -6}})
+    case('ro_negative_all_transcripts', 'remove_overlap, location_interval -4, every transcript', ['ISO1', 'ISO2'],
+         extract(transcripts='all', step=5), {}, {'remove_overlap': {'location_interval': -4}})
+    case('ro_negative_genome', 'remove_overlap, location_interval -10, genome regions', ['chrA:2001-2400'],
+         extract('genome', 30, 3), {}, {'remove_overlap': {'location_interval': -10}})
+    case('ro_negative_repeat', 'remove_overlap, location_interval -9, a tandem repeat (multi-site oligos)', ['STR1'],
+         extract(step=2), {}, {'remove_overlap': {'location_interval': -9}})
+
     def iso(name, note, targets, extracts, settings=None, more=None, probes=None):
         case(f'iso_{name}', note, targets, extracts, {},
              {**overlap, **(more or {}), 'isoform_coverage': {'enabled': True, **(settings or {})}}, probes=probes)

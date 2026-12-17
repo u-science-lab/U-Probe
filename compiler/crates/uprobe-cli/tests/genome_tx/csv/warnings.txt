@@ -1,0 +1,2 @@
+1 of 5 FASTA records are not in the records table and are left out of the annotation and the off-target index (--unlisted include keeps them as genes of their own)
+2 gene ids contain '_', which the off-target search reads as the end of the gene id; written with '-' instead

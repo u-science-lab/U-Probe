@@ -1,0 +1,21 @@
+# Registered in <ROOT>/genomes.yaml; use `genome: tx` in your protocol.
+# 5 transcripts of 4 genes (1 FASTA records not in the table).
+tx:
+  description: Transcriptome tx.fa (5 transcripts, 4 genes; single-exon synthetic
+    annotation)
+  fasta: <ROOT>/genomes/tx/transcriptome.fa
+  gtf: <ROOT>/genomes/tx/annotation.gtf
+  out: <ROOT>/genomes/tx
+  align_index:
+  - bowtie
+  jellyfish: false
+  source:
+    provider: uprobe genome add
+    transcriptome: <ROOT>/in/tx.fa
+    records: <ROOT>/in/tx.tsv
+    transcripts: 5
+    genes: 4
+  index_dir: <ROOT>/idx
+  indexes:
+    bowtie_transcript: <ROOT>/missing/prefix
+    bowtie2_genome: <ROOT>/missing/genome

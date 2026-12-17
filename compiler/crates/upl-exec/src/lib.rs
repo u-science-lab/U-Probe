@@ -289,6 +289,19 @@ pub struct Outcome {
     /// Wall-clock seconds of the run by phase and schedule step (`timings.json`,
     /// `compiler/spec/summary.md`). Not reproducible: never part of the summary or the lock.
     pub timings: serde_json::Value,
+    /// Raw runs (`Options::raw`): per filter condition, whether each candidate would pass it
+    /// (the HTML report's filter diagnostics). Empty otherwise.
+    pub filter_checks: Vec<FilterCheck>,
+}
+
+/// What one filter condition of a raw run would keep.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FilterCheck {
+    /// The `require` declarations the condition comes from: text and span.
+    pub requires: Vec<(String, Span)>,
+    /// Per candidate `(target, candidate number)` of the table when the filter was reached:
+    /// whether it passes.
+    pub keeps: Vec<((usize, i64), bool)>,
 }
 
 impl Outcome {
@@ -515,6 +528,11 @@ struct Run<'a> {
     relax: Option<relax::State>,
     /// `summary.json` `relax`, once the levels have run.
     relax_report: Option<serde_json::Value>,
+    /// `summary.json` `optimizer` entries of the steps that need no program (`homogeneity`
+    /// of `take_uniform`).
+    select_reports: serde_json::Map<String, serde_json::Value>,
+    /// Raw runs: what each filter would keep (`Outcome::filter_checks`).
+    filter_checks: Vec<FilterCheck>,
 }
 
 impl Run<'_> {
@@ -801,7 +819,33 @@ impl Run<'_> {
                         state.after(&mut self.table, m.out, held);
                     }
                 }
-                Action::Filter(_) | Action::Select(_) if self.options.raw => {
+                Action::Filter(f) if self.options.raw => {
+                    // Not applied; what it would keep is recorded for the report's
+                    // filter diagnostics, one condition at a time where the plan has them.
+                    self.doing = "skipped (raw table)".into();
+                    let items: Vec<(&upl_plan::Cond, Vec<&upl_plan::Require>)> = match &f.cond {
+                        upl_plan::Cond::And(items) if items.len() == f.requires.len() => items
+                            .iter()
+                            .zip(f.requires.iter().map(|r| vec![r]))
+                            .collect(),
+                        cond => vec![(cond, f.requires.iter().collect())],
+                    };
+                    for (cond, requires) in items {
+                        let keeps = (0..self.table.rows())
+                            .map(|row| {
+                                (
+                                    (self.table.target[row], self.table.candidate[row]),
+                                    eval::holds(plan, &self.table, cond, row),
+                                )
+                            })
+                            .collect();
+                        self.filter_checks.push(FilterCheck {
+                            requires: requires.iter().map(|r| (r.text.clone(), r.span)).collect(),
+                            keeps,
+                        });
+                    }
+                }
+                Action::Select(_) if self.options.raw => {
                     self.doing = "skipped (raw table)".into();
                 }
                 Action::Filter(f) => {
@@ -837,6 +881,7 @@ impl Run<'_> {
                         Some(select::Kept {
                             rows: external::step(plan, &self.table, s, &mut self.plugins)?,
                             sites: None,
+                            units: None,
                         })
                     } else {
                         match s.function.as_str() {
@@ -848,7 +893,14 @@ impl Run<'_> {
                                 select::merge_transcripts(plan, &mut self.table, true);
                                 Some(select::take_evenly(plan, &self.table, s)?)
                             }
-                            "take_uniform" => Some(select::take_uniform(plan, &self.table, s)?),
+                            "take_uniform" => {
+                                let (kept, report) = select::take_uniform(plan, &self.table, s)?;
+                                self.select_reports.insert(
+                                    "homogeneity".into(),
+                                    serde_json::Value::Object(report),
+                                );
+                                Some(kept)
+                            }
                             "take_best" => Some(select::take_best(plan, &self.table, s, None)?),
                             "order" => Some(select::order(&self.table, s)?),
                             "pool_limit" => Some(align::pool_limit(plan, &self.table, s)?),
@@ -908,7 +960,15 @@ impl Run<'_> {
                             }
                         }
                     };
-                    if let Some(kept) = kept {
+                    if let Some(mut kept) = kept {
+                        if let Some(units) = kept.units.take() {
+                            let annotated = self.table.sites.iter().any(Option::is_some);
+                            kept.sites =
+                                select::collapse_units(plan, &mut self.table, &units, &kept.rows);
+                            if kept.sites.is_some() && !annotated {
+                                self.table.sites_unfilled = true;
+                            }
+                        }
                         self.table.take(&kept.rows);
                         if let Some(cells) = added {
                             for (column, cells) in s.adds.iter().zip(cells) {
@@ -917,11 +977,18 @@ impl Run<'_> {
                         }
                         if let Some(sites) = kept.sites {
                             self.table.sites = sites;
+                            // `spacing` and `take_evenly` name the site of every kept row.
+                            if matches!(s.function.as_str(), "spacing" | "take_evenly") {
+                                self.table.sites_unfilled = false;
+                            }
                         }
                         // 0.7.0 `oligo_sites.settle`: the annotation exists only while a
                         // kept oligo has several sites.
                         if !self.table.sites.iter().flatten().any(|s| s.len() > 1) {
                             self.table.sites.iter_mut().for_each(|s| *s = None);
+                        }
+                        if self.table.sites.iter().all(Option::is_none) {
+                            self.table.sites_unfilled = false;
                         }
                         if !self.relaxing() {
                             self.record(&s.function, Vec::new(), true, before);
@@ -1186,6 +1253,8 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
         timings: Vec::new(),
         relax: None,
         relax_report: None,
+        select_reports: serde_json::Map::new(),
+        filter_checks: Vec::new(),
     };
     let walk_started = Instant::now();
     let mut bind_diagnostics = Vec::new();
@@ -1216,6 +1285,8 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
         programs,
         timings,
         relax_report,
+        select_reports,
+        filter_checks,
         ..
     } = run;
     let walk_seconds = walk_started.elapsed().as_secs_f64();
@@ -1243,6 +1314,7 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
         table,
         lock: output::lock(plan, &bound, &identities),
         timings: serde_json::Value::Null,
+        filter_checks,
     };
     let file = outcome.tsv_name();
     let (status, summary) = output::summary(
@@ -1312,6 +1384,14 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
                 });
             }
             summary["optimizer"] = serde_json::Value::Object(programs.reports.clone());
+        }
+    }
+    if !select_reports.is_empty() && error_free {
+        if !summary["optimizer"].is_object() {
+            summary["optimizer"] = serde_json::json!({});
+        }
+        if let Some(optimizer) = summary["optimizer"].as_object_mut() {
+            optimizer.extend(select_reports);
         }
     }
     if let Some(report) = align

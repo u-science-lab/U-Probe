@@ -2255,8 +2255,7 @@ impl Auditor<'_> {
                 }
                 let mut found = Vec::new();
                 for (t, mut list) in by_target {
-                    let gap = select::number_for(plan, eval::arg(&s.args, "gap"), t).unwrap_or(0.0)
-                        as i64;
+                    let gap = select::spacing_gap(plan, s, t);
                     list.sort_by_key(|r| (start[*r], end[*r]));
                     for (k, &b) in list.iter().enumerate() {
                         for &a in &list[..k] {
@@ -2606,6 +2605,7 @@ impl Auditor<'_> {
 /// (`spacing(gap: 3 nt)`, `take_evenly(count: 12)`); the protocol excerpt shows the rest.
 fn step_text(plan: &Plan, s: &Step) -> String {
     let key = match s.function.as_str() {
+        "spacing" if eval::arg(&s.args, "overlap").is_some() => "overlap",
         "spacing" => "gap",
         "take_evenly" | "take_uniform" | "take_best" => "count",
         "pool_limit" => "max_per_gene",

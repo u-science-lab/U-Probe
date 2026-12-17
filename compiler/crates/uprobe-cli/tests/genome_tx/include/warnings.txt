@@ -1,0 +1,4 @@
+1 transcripts of the records table are not in the FASTA
+3 gene ids contain '_', which the off-target search reads as the end of the gene id; written with '-' instead
+indexes.bowtie_transcript: no complete bowtie index found at the prefix missing/prefix; runs that search it will fail until it exists
+indexes.bowtie2_genome: no complete bowtie2 index found at the prefix missing/genome; runs that search it will fail until it exists

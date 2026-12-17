@@ -202,7 +202,7 @@ impl Index {
         unsafe { std::slice::from_raw_parts(bytes.as_ptr().cast::<u64>(), bytes.len() / 8) }
     }
 
-    fn samples(&self) -> &[u32] {
+    pub(crate) fn samples(&self) -> &[u32] {
         let bytes = self.bytes(SAMPLES);
         // SAFETY: as in `words`, for u32.
         unsafe { std::slice::from_raw_parts(bytes.as_ptr().cast::<u32>(), bytes.len() / 4) }
@@ -246,37 +246,6 @@ impl Index {
             steps += 1;
         }
         u64::from(self.samples()[(row / rate) as usize]) + steps
-    }
-
-    /// [`Index::locate`] for many rows at once, in place: the walks of several rows are
-    /// interleaved so that their memory accesses overlap.
-    pub(crate) fn locate_many(&self, forward: &Fm, rows: &mut [u64]) {
-        const LANES: usize = 16;
-        let rate = u64::from(self.info.sa_rate);
-        let samples = self.samples();
-        for chunk in rows.chunks_mut(LANES) {
-            let mut steps = [0u64; LANES];
-            let mut done = [false; LANES];
-            let mut left = chunk.len();
-            while left > 0 {
-                for (n, row) in chunk.iter_mut().enumerate() {
-                    if done[n] {
-                        continue;
-                    }
-                    if row.is_multiple_of(rate) {
-                        *row = u64::from(samples[(*row / rate) as usize]) + steps[n];
-                    } else if let Some(next) = forward.step(*row) {
-                        *row = next;
-                        steps[n] += 1;
-                        continue;
-                    } else {
-                        *row = steps[n];
-                    }
-                    done[n] = true;
-                    left -= 1;
-                }
-            }
-        }
     }
 
     /// The record and the offset in it of `length` bases at a text position; `None` when
@@ -365,6 +334,29 @@ impl Index {
         ((text[(position / 32) as usize] >> (2 * (position % 32))) & 3) as u8
     }
 
+    /// Prefetches the bases of the text around a position ([`crate::local::prefetch`]).
+    #[inline]
+    pub(crate) fn prefetch_text(&self, position: u64) {
+        let text = self.words(TEXT);
+        crate::local::prefetch(text.as_ptr().wrapping_add((position / 32) as usize));
+    }
+
+    /// The bases at text positions `[position, position + out.len())`, as codes 0-3.
+    pub(crate) fn decode(&self, position: u64, out: &mut [u8]) {
+        let text = self.words(TEXT);
+        let mut p = position;
+        let mut done = 0usize;
+        while done < out.len() {
+            let word = text[(p / 32) as usize] >> (2 * (p % 32));
+            let take = ((32 - p % 32) as usize).min(out.len() - done);
+            for (k, o) in out[done..done + take].iter_mut().enumerate() {
+                *o = ((word >> (2 * k)) & 3) as u8;
+            }
+            done += take;
+            p += take as u64;
+        }
+    }
+
     /// The offset after the last base of a record (0 for a record without a base).
     pub fn record_length(&self, record: u32) -> u64 {
         let next = self.first_fragment(record + 1);
@@ -391,11 +383,7 @@ impl Index {
         out.clear();
         let mut f = self.first_fragment(record);
         // The end of the record's bases.
-        let count = self.fragment_count();
-        let mut last = f;
-        while last < count && self.fragment(last).2 == record {
-            last += 1;
-        }
+        let last = self.first_fragment(record + 1);
         if last == f {
             return from;
         }
@@ -424,9 +412,10 @@ impl Index {
             }
             let a = offset.max(from);
             let b = (offset + length).min(to);
-            for o in a..b {
-                out[(o - from) as usize] = self.base(start + (o - offset));
-            }
+            self.decode(
+                start + (a - offset),
+                &mut out[(a - from) as usize..(b - from) as usize],
+            );
             f += 1;
         }
         to

@@ -1,0 +1,10 @@
+# transcript table exported for the test
+# second comment line
+transcript_id	gene_name	gene_id	tag	MANE_Select	Ensembl_Canonical	cds_start	cds_end
+ENST00000000001	GENEA	ENSG_A1	basic,CCDS	MANE Select	1	10	99
+ENST00000000002.1	GENEA	ENSG_A1	basic|readthrough	 	0		
+ENST00000000003	GENEB		  	no	yes	5	500
+
+ENST00000000005.3	"GENE C"	ENSGC	"basic;TAG X"	true		1.0	30
+ENST00000000005.3	ignored	ENSGX	extra
+ENST00000000009	GENED	ENSGD					

@@ -112,6 +112,7 @@ B6–B20, and prints a patent notice for HCR and SABER; no dye spectra in v1. Th
 
 ## Not yet ported from U-Probe 0.7.0
 
-XLSX/HTML report, `--raw`, `n_sites` / `oligo_sites`, negative `location_interval`,
-`optimizer.homogeneity` in the summary (`generate-barcodes` moves to section 5; genome
-commands to section 1).
+Nothing (`generate-barcodes` moves to section 5; genome commands to section 1). Ported:
+the XLSX workbooks and the HTML report (`uprobe-upl report` for `generate-report`), `--raw`,
+`optimizer.homogeneity` (`spec/yaml.md` 3b), `n_sites` / `oligo_sites`, negative
+`location_interval` (`spacing(overlap:)`), `genome add --transcriptome`.

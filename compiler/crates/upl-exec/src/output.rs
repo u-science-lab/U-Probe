@@ -22,6 +22,8 @@ pub fn tsv(plan: &Plan, table: &Table, emit: &Emit) -> String {
         Detail(&'a crate::table::Detail),
         Provenance(&'a crate::table::Cells),
         Relaxed,
+        NSites,
+        Sites,
     }
     let mut names: Vec<String> = vec!["target".into(), "site".into()];
     let mut sources = vec![Source::Target, Source::Column(x.site)];
@@ -55,13 +57,40 @@ pub fn tsv(plan: &Plan, table: &Table, emit: &Emit) -> String {
             sources.push(Source::Detail(d));
         }
     }
+    // A kept unit that binds several sites of its target (`spacing`, `take_evenly`,
+    // `take_uniform`, `cross_hybridization`, `dimer_limit` keep it once): `n_sites` and
+    // `sites` (`start-end;...` along the target) on every row, the row's own site otherwise.
+    let multi_site = table.sites.len() == table.rows() && table.sites.iter().any(Option::is_some);
+    let own_site = |row: usize| -> (i64, i64) {
+        let at = |c: usize| match table.col(c) {
+            Some(crate::table::Cells::Int(v)) => v[row].unwrap_or(0),
+            _ => 0,
+        };
+        (at(x.start), at(x.end))
+    };
+    let sites_of = |row: usize| -> Vec<(i64, i64)> {
+        match table.sites[row].as_ref().filter(|s| !s.is_empty()) {
+            Some(s) => s.to_vec(),
+            None => vec![own_site(row)],
+        }
+    };
     let cell = |source: &Source, row: usize| match source {
         Source::Target => plan.targets[table.target[row]].name.clone(),
         Source::Column(id) => table.col(*id).map_or(String::new(), |c| c.text(row)),
         Source::Detail(d) => d.cells[row].replace(['\t', '\r', '\n'], " "),
         Source::Provenance(cells) => cells.text(row),
         Source::Relaxed => table.relaxed.get(row).copied().unwrap_or(0).to_string(),
+        Source::NSites => sites_of(row).len().to_string(),
+        Source::Sites => sites_of(row)
+            .iter()
+            .map(|(s, e)| format!("{s}-{e}"))
+            .collect::<Vec<_>>()
+            .join(";"),
     };
+    if multi_site {
+        names.extend(["n_sites".into(), "sites".into()]);
+        sources.extend([Source::NSites, Source::Sites]);
+    }
     let mut out = names.join("\t");
     out.push('\n');
     for row in 0..table.rows() {

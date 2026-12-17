@@ -8,7 +8,7 @@
   "platform": "macOS-27.2.1-arm64-arm-64bit",
   "machine": "arm64",
   "seed": 20261215,
-  "cases": 148,
+  "cases": 156,
   "tools": {
     "bowtie": "/Users/weizexu/.local/share/mamba/envs/upl-ref-tools/bin/bowtie-align-s version 1.3.1",
     "bowtie-build": "bowtie-build version 1.3.1",
@@ -18,5 +18,24 @@
     "RNAfold": "RNAfold 2.8.0",
     "blastn": "blastn: 2.17.0+"
   },
-  "command": "uprobe run -p align_corpus/NAME.yaml -g TMP/genomes.yaml -o TMP/out/NAME --threads 1"
+  "command": "uprobe run -p align_corpus/NAME.yaml -g TMP/genomes.yaml -o TMP/out/NAME --threads 1",
+  "added_later": {
+    "note": "cases generated after the run above, in this environment; the same environment reproduced the earlier golden files of their groups byte for byte (--check)",
+    "python": "3.11.17",
+    "uprobe": "0.7.0",
+    "uprobe_commit": "1c0e89c6488bc913084fba005b46a9fa7f2b208e",
+    "pandas": "3.0.6",
+    "numpy": "1.26.4",
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "cases": [
+      "hom_str_repeat",
+      "ro_negative_all_transcripts",
+      "ro_negative_genome",
+      "ro_negative_mrna",
+      "ro_negative_repeat",
+      "xhyb_all_transcripts",
+      "xhyb_str_repeat",
+      "xhyb_str_repeat_equal_space"
+    ]
+  }
 }

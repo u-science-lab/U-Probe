@@ -2492,7 +2492,11 @@ pub fn pool_limit(plan: &Plan, table: &Table, step: &Step) -> Result<Kept, RunEr
         }
     }
     rows.sort_unstable();
-    Ok(Kept { rows, sites: None })
+    Ok(Kept {
+        rows,
+        sites: None,
+        units: None,
+    })
 }
 
 /// The order a pool step visits the units in: by the `rank:` keys (a stable sort, each key in
@@ -2732,6 +2736,7 @@ pub fn avoid_clusters(plan: &Plan, table: &Table, step: &Step) -> Result<Cluster
         kept: Kept {
             rows: kept,
             sites: None,
+            units: None,
         },
     })
 }

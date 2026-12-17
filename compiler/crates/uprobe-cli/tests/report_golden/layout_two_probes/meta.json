@@ -1,0 +1,15 @@
+{
+ "exit_code": 0,
+ "args": [
+  "--threads",
+  "1",
+  "--raw"
+ ],
+ "files": [
+  "layout_two_probes_TIME.xlsx",
+  "layout_two_probes_TIME_probes.tsv",
+  "layout_two_probes_TIME_raw.xlsx",
+  "layout_two_probes_report_TIME.html",
+  "summary.json"
+ ]
+}

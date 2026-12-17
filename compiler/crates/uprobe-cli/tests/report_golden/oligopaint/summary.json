@@ -1,0 +1,122 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "oligopaint",
+  "status": "ok",
+  "message": "19 probes designed for all 1 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-16T15:18:51-08:00",
+  "finished_at": "2026-12-16T15:18:53-08:00",
+  "duration_seconds": 1.285,
+  "inputs": {
+    "genome": "offt",
+    "extract_source": "genome",
+    "transcripts": null,
+    "target_length": [
+      35,
+      41
+    ],
+    "step": 1,
+    "requested_targets": [
+      "chrA:18301-19300"
+    ],
+    "valid_targets": [
+      "chrA:18301-19300"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 42,
+      "na_mM": 390,
+      "formamide_pct": 50,
+      "dntp_mM": 0
+    },
+    "hybridization_conditions": {
+      "homology_tm": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 25.0,
+        "formamide_pct": 50.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 1,
+    "valid_targets": 1,
+    "candidate_windows": 6741,
+    "probes_constructed": 6741,
+    "final_probes": 19,
+    "targets_with_probes": 1
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 6741,
+      "after": 2261,
+      "removed": 4480
+    },
+    {
+      "stage": "Remove overlap",
+      "before": 2261,
+      "after": 19,
+      "removed": 2242
+    },
+    {
+      "stage": "Sort",
+      "before": 19,
+      "after": 19,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "chrA:18301-19300": {
+      "candidate_windows": 6741,
+      "probes_constructed": 6741,
+      "after_stage": {
+        "Filters": 2261,
+        "Remove overlap": 19,
+        "Sort": 19
+      },
+      "final": 19,
+      "requested_probes": null,
+      "top_removal_stage": "Filters",
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "homology_gc": {
+      "count": 19,
+      "min": 0.4103,
+      "median": 0.4857,
+      "max": 0.6
+    },
+    "homology_tm": {
+      "count": 19,
+      "min": 42.0,
+      "median": 42.86,
+      "max": 46.97
+    },
+    "homology_kmer_count": {
+      "count": 19,
+      "min": 1.0,
+      "median": 1.0,
+      "max": 4.0
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "oligopaint_20261216_151852.xlsx",
+    "raw_xlsx": "oligopaint_20261216_151852_raw.xlsx",
+    "tsv": "oligopaint_20261216_151852_probes.tsv",
+    "raw_tsv": null,
+    "html": "oligopaint_report_20261216_151853.html",
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

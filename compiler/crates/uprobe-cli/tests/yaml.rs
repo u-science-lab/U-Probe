@@ -259,7 +259,8 @@ fn run_takes_the_flags_of_uprobe_run_and_writes_its_table() {
     let golden =
         std::fs::read_to_string(here().join("../upl-exec/tests/golden/edge_mixed_case/probes.tsv"))
             .unwrap();
-    // `uprobe run -p ... -o ... --raw --continue-invalid -t N --json`, unchanged.
+    // `uprobe run -p ... -o ... --raw --continue-invalid -t N --json`, unchanged; with
+    // `--no-report` the raw table is a TSV instead of a workbook (`tests/report.rs`).
     let ran = run_in(
         &dir,
         &[
@@ -273,9 +274,11 @@ fn run_takes_the_flags_of_uprobe_run_and_writes_its_table() {
             "-t",
             "2",
             "--json",
+            "--no-report",
         ],
     );
     assert_eq!(ran.code, 0, "{}", ran.stderr);
+    assert!(!dir.join("out/edge_mixed_case.xlsx").exists());
     // `--raw`: the candidates before post-processing, as U-Probe writes them.
     assert_eq!(
         std::fs::read_to_string(dir.join("out/edge_mixed_case_raw.tsv")).unwrap(),
@@ -337,6 +340,15 @@ fn run_takes_the_flags_of_uprobe_run_and_writes_its_table() {
         .strip_prefix("edge_mixed_case_")
         .and_then(|n| n.strip_suffix("_probes.tsv"))
         .unwrap();
+    // The workbook carries the same stamp; no report, as `summary.report_name` is empty.
+    assert!(dir
+        .join(format!("stamped/edge_mixed_case_{stamp}.xlsx"))
+        .is_file());
+    assert!(!std::fs::read_dir(dir.join("stamped")).unwrap().any(|e| e
+        .unwrap()
+        .file_name()
+        .to_string_lossy()
+        .ends_with(".html")));
     assert!(
         stamp.len() == 15
             && stamp.as_bytes()[8] == b'_'

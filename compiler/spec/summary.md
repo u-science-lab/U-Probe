@@ -60,6 +60,7 @@ the three the executor adds):
 | one per `part` | in declaration order |
 | one per measurement that is read or reported | in declaration order; a measurement nothing reads has no column in an optimised plan (`plan.md` 8.1) |
 | `<measure>.<key>` | detail columns returned by an external measurement, after their measurement, in order of first appearance |
+| `n_sites`, `sites` | last, only when a kept unit binds several sites of its target (`upl.md` 11, "Multi-site units"): the number of distinct sites and `start-end;...` along the target; a unit with one site: `1` and its own site |
 
 Number format, chosen so that reading a cell back gives the same value:
 
@@ -76,8 +77,10 @@ test can also compare text; it compares numerically with a bound of 1e-6.
 
 Columns of the 0.7.0 table that UPL does not write: `probe_id`, `sub_region`,
 `transcript_names`, `n_trans`, `exon_name` (extraction bookkeeping), `layout_id`,
-`target_parts.<p>.length/.start/.end`, `n_sites`, `oligo_sites`, and the automatic `tm_diff`
+`target_parts.<p>.length/.start/.end`, and the automatic `tm_diff`
 (declare `spread`). Renamed: `target_region` -> `site`, `target_parts.<p>` -> `site.<p>`,
+`oligo_sites` -> `sites` (0.7.0 leaves the cells of rows a unit step did not merge empty and
+writes the count as a float until `equal_space` fills them; UPL always fills them),
 `probe_index` (from 0) -> `index` (from 1), `<probe>.<part>` -> the part's UPL name (`M0031`).
 
 ## 3. `summary.json`
@@ -120,8 +123,9 @@ optimised; everything else, and the table, is the same for both.
 `upl` profile, `inputs.hybridization*`, `flags.raw_file` and the `html`, `xlsx` and raw
 entries of `output_files`. The `uprobe` profile (YAML input) has `inputs.hybridization` and
 `inputs.hybridization_conditions` as 0.7.0 writes them, the 0.7.0 warning
-`provisional_probe_index_values`, `output_files.raw_tsv` and `flags.raw_file` for `--raw`,
-and `null` for the files it does not write (`yaml.md` 3).
+`provisional_probe_index_values`, `output_files` naming the workbooks, the report and the
+raw files as 0.7.0 (`null` for a file not written), `flags.raw_file`, and the `excel_limits`
+warning (`yaml.md` 3b).
 
 ## 4. What is checked against U-Probe
 
@@ -199,7 +203,13 @@ every candidate.
 `fold` runs through RNAfold (in process with `--backend native|auto`, `native-fold.md`) and
 `cross_hybridization` through blastn (`align.md` 7);
 `summary.json` gains `optimizer.cross_hybridization` and `optimizer.isoform_coverage` (the
-0.7.0 objects) and `inputs.isoform_coverage`. Not written: `optimizer.homogeneity`.
+0.7.0 objects) and `inputs.isoform_coverage`. `take_uniform` writes `optimizer.homogeneity`,
+0.7.0's object per target: `input_units`, `requested_units`, `output_units`, `shortfall`,
+`normalization`, `properties`, `weights` (normalised), `loss`, `input_attribute_statistics` and
+`attribute_statistics` (`mean`, `std`, `variance`, `min`, `max`; population statistics),
+attributes under their UPL names, under the YAML names in the `uprobe` profile. The loss of a
+single property sums pairwise as NumPy does. Compared within 1e-9 for the 16 literal
+protocols with homogeneity (`tests/differential.rs`) and the 6 of `tests/align.rs`.
 
 The differential test `crates/upl-exec/tests/align.rs` runs the 146 protocols of
 `tests/align_corpus/` against `uprobe run` (U-Probe main, `tools/gen_align_golden.py`): 146

@@ -104,7 +104,7 @@ const CASES: &[Case] = &[
     c("E0200", &[("gc(site.left)", "gc(amp.readouts)")], "amp.readouts"),
     c("E0200", &[("rc(site.left)", "rc(site.left[3])")], "site.left[3]"),
     c("E0201", &[(", strand: sense", "")], "mapped_genes"),
-    c("E0201", &[("spacing(2 nt)", "spacing()")], "spacing"),
+    c("E0512", &[("spacing(2 nt)", "spacing()")], "spacing"),
     c("E0201", &[("min_value: 1", "level: genes")], "hela"),
     c("E0202", &[("spacing(2 nt)", "spacing(2 nt, 3 nt)")], "3 nt"),
     f("E0203", &[("tm_left >= 37 C", "tm_left >= 37")], "37", " C"),
@@ -259,6 +259,10 @@ const CASES: &[Case] = &[
     ),
     c("E0403", &[("amp.init + \"AA\"", "amp.init[amp.n .. 1] + \"AA\"")], "amp.n .. 1"),
     c("E0512", &[("take_evenly(20)", "avoid_clusters([], on_target: {})")], "[]"),
+    // `spacing` takes a gap or an overlap: neither, or both, is an error.
+    c("E0512", &[("take_evenly(20)", "spacing(prefer: gc_left)")], "spacing"),
+    c("E0512", &[("take_evenly(20)", "spacing(2 nt, overlap: 3 nt)")], "3 nt"),
+    c("E0207", &[("take_evenly(20)", "spacing(overlap: -3 nt)")], "-3 nt"),
     c("E0507", &[("take_evenly(20)", "avoid_clusters([sites, genes], on_target: {})")], "genes"),
     // Extern declarations.
     c("E0700", &[("", "extern lab { measure f(s: seq) -> float } extern lab { measure g(s: seq) -> float }")], "lab"),

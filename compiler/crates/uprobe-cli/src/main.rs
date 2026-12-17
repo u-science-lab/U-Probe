@@ -12,6 +12,8 @@ mod cache;
 mod genome;
 mod lock;
 mod plugin;
+mod report;
+mod transcriptome;
 
 use clap::{Parser, Subcommand};
 use std::io::Write;
@@ -115,9 +117,18 @@ enum Command {
         /// of the reproducible `<name>_probes.tsv`
         #[arg(long)]
         python_names: bool,
-        /// Accepted for `uprobe run` compatibility; the unfiltered raw table is not written
+        /// Also write the candidates before post-processing (`uprobe run --raw`):
+        /// `<name>_raw.xlsx` and `<name>_raw.tsv` (`uprobe` profile; costs a second pass)
         #[arg(long)]
         raw: bool,
+        /// Also write the workbook `<name>.xlsx` and the HTML report `<name>_report.html`
+        /// (on by default for a YAML protocol with the `uprobe` profile, as `uprobe run`;
+        /// the report costs a second pass over the candidates)
+        #[arg(long, conflicts_with = "no_report")]
+        report: bool,
+        /// Write neither the workbooks nor the HTML report
+        #[arg(long)]
+        no_report: bool,
         #[command(flatten)]
         front: FrontArgs,
         /// Skip targets that are not in the reference instead of stopping
@@ -181,6 +192,22 @@ enum Command {
     /// what fails, where, by how much, with a suggestion (exit 0 no error, 1 errors found,
     /// 2 usage error or the audit could not run; `spec/audit.md`)
     Audit(audit::AuditArgs),
+    /// The HTML design report of a result table, as `uprobe generate-report` writes it
+    /// (`spec/report.md`): `<name>_report.html` in the output directory
+    Report {
+        /// The protocol (YAML or UPL) the table was designed with
+        #[arg(short, long)]
+        protocol: PathBuf,
+        /// The result table: a `*_probes.tsv` (or a `.csv`)
+        #[arg(long)]
+        probes: PathBuf,
+        /// Output directory [default: ./results]
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// Name the report `<name>_report_<YYYYmmdd_HHMMSS>.html` as `uprobe` does
+        #[arg(long)]
+        python_names: bool,
+    },
     /// Translate a U-Probe 0.7.0 protocol YAML into UPL; the migration report goes to standard
     /// error (exit 0 when translated, exactly or with warnings; 1 when it could not be)
     Migrate {
@@ -233,6 +260,13 @@ enum Command {
         /// `build`: threads of the index builders
         #[arg(short, long, default_value_t = 1)]
         threads: usize,
+        /// `build`: the memory the native index builder may take (e.g. `8G`, `512M`). Above
+        /// what the fast in-memory build needs (about 6 bytes per base up to 2.1 Gb, 10
+        /// above: 31 GB for hg38), the suffixes are sorted in parts within it: the same
+        /// index, in more time (use --threads) [default: $UPL_INDEX_MEMORY, or half of the
+        /// machine's memory]
+        #[arg(long, value_parser = upl_align::index::parse_memory)]
+        memory: Option<u64>,
         /// `build`: the back end the indexes are for: with `native` or `auto` the in-process
         /// indexes replace those of Bowtie 1 and Bowtie 2 (`native` for the transcriptome,
         /// `native:genome` for the genome), and k-mer counts need none
@@ -658,6 +692,7 @@ pub(crate) fn reference_build(
     index: &[String],
     protocol: Option<&Path>,
     threads: usize,
+    memory: Option<u64>,
     backend: upl_align::Backend,
 ) -> Result<ExitCode, ExitCode> {
     use upl_align::index::{self, Kind};
@@ -719,7 +754,8 @@ pub(crate) fn reference_build(
         reference.root().display()
     );
     for kind in kinds {
-        let built = index::build(&reference, kind, &tools, threads).map_err(|e| fail(e.message))?;
+        let built = index::build_with_memory(&reference, kind, &tools, threads, memory)
+            .map_err(|e| fail(e.message))?;
         if let Some(t) = built.transcripts {
             println!(
                 "  transcript.fa: {} record(s), {} bases{}",
@@ -764,6 +800,8 @@ struct RunArgs<'a> {
     profile: Option<&'a str>,
     python_names: bool,
     raw: bool,
+    report: bool,
+    no_report: bool,
     front: &'a FrontArgs,
     locked: bool,
     lock: Option<&'a Path>,
@@ -859,8 +897,32 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
         }
     };
     eprint!("{}", source.render(&source.later(&outcome.notes)));
-    // `--raw`: the candidates before post-processing, from a second pass over the plan.
-    let raw_table = if args.raw && source.profile == upl_front::Profile::Uprobe {
+    let stamp = args.python_names.then(time_stamp);
+    let name = outcome.table_name(stamp.as_deref());
+    let table = match source.profile {
+        upl_front::Profile::Upl => outcome.tsv.clone(),
+        // A UPL file has no 0.7.0 column list: its columns keep their UPL names next to
+        // the columns `uprobe run` always writes (`spec/yaml.md` 3a).
+        upl_front::Profile::Uprobe if !yaml => upl_exec::uprobe::table_upl(&plan, &outcome, false),
+        upl_front::Profile::Uprobe => {
+            upl_exec::uprobe::table(&plan, &outcome, &source.uprobe_spec())
+        }
+    };
+    // The workbooks and the HTML report (`spec/report.md`). 0.7.0 writes them once the run
+    // reached post-processing; with no passing candidate it saves the raw table unasked.
+    let wanted = report::wanted(&source, args.report, args.no_report);
+    let reached = matches!(
+        outcome.status,
+        upl_exec::Status::Ok | upl_exec::Status::Partial | upl_exec::Status::NoProbes
+    );
+    let uprobe_profile = source.profile == upl_front::Profile::Uprobe;
+    let unasked_raw = wanted.xlsx
+        && uprobe_profile
+        && table.is_none()
+        && outcome.summary["flags"]["no_filtered_probes"] == serde_json::json!(true);
+    // The raw table: the candidates before post-processing, from a second pass over the
+    // plan (also for the report, which shows them).
+    let raw_run = if (args.raw && uprobe_profile) || (reached && (wanted.html || unasked_raw)) {
         let raw_options = upl_exec::Options {
             raw: true,
             log: None,
@@ -872,25 +934,15 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
             ..source.uprobe_spec()
         };
         upl_exec::run(&plan, &raw_options).ok().and_then(|raw| {
-            if yaml {
-                upl_exec::uprobe::table(&plan, &raw, &spec)
-            } else {
-                upl_exec::uprobe::table_upl(&plan, &raw, true)
-            }
+            let text = match source.profile {
+                upl_front::Profile::Upl => raw.tsv.clone(),
+                upl_front::Profile::Uprobe if yaml => upl_exec::uprobe::table(&plan, &raw, &spec),
+                upl_front::Profile::Uprobe => upl_exec::uprobe::table_upl(&plan, &raw, true),
+            };
+            text.map(|text| (raw, text))
         })
     } else {
         None
-    };
-    let stamp = args.python_names.then(time_stamp);
-    let name = outcome.table_name(stamp.as_deref());
-    let table = match source.profile {
-        upl_front::Profile::Upl => outcome.tsv.clone(),
-        // A UPL file has no 0.7.0 column list: its columns keep their UPL names next to
-        // the columns `uprobe run` always writes (`spec/yaml.md` 3a).
-        upl_front::Profile::Uprobe if !yaml => upl_exec::uprobe::table_upl(&plan, &outcome, false),
-        upl_front::Profile::Uprobe => {
-            upl_exec::uprobe::table(&plan, &outcome, &source.uprobe_spec())
-        }
     };
     let mut outcome = outcome;
     outcome.lock["source"] = source_record;
@@ -905,39 +957,161 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
         if table.is_some() {
             files.insert("tsv".into(), serde_json::json!(name));
         }
-        if source.profile == upl_front::Profile::Uprobe {
-            // The files of `uprobe run` this compiler does not write (spec/yaml.md 3).
-            for absent in ["xlsx", "html", "raw_tsv", "raw_xlsx"] {
-                files.insert(absent.into(), serde_json::Value::Null);
+        if uprobe_profile {
+            for key in ["xlsx", "html", "raw_tsv", "raw_xlsx"] {
+                files.insert(key.into(), serde_json::Value::Null);
             }
         }
     }
-    if source.profile == upl_front::Profile::Uprobe {
+    if uprobe_profile {
         source.python_summary(&mut outcome.summary, table.is_some());
         if let Some(flags) = outcome.summary["flags"].as_object_mut() {
             flags.insert("raw_file".into(), serde_json::Value::Null);
         }
     }
-    // As `uprobe run` names it; 0.7.0 writes `_raw.xlsx` and this TSV only for a table too
-    // long for Excel, the compiler always the TSV (`spec/yaml.md` 3).
-    let raw_name = name.replace("_probes.tsv", "_raw.tsv");
-    if let Some(raw) = &raw_table {
-        if let Some(files) = outcome.summary["output_files"].as_object_mut() {
-            files.insert("raw_tsv".into(), serde_json::json!(raw_name));
+    // The directory, for the workbooks and the report (else `write_table` makes it).
+    if raw_run.is_some() || (wanted.xlsx && table.is_some()) {
+        std::fs::create_dir_all(&output).map_err(|e| {
+            eprintln!(
+                "error[{}]: cannot write {}: {e}",
+                upl_exec::OUTPUT,
+                output.display()
+            );
+            ExitCode::from(1)
+        })?;
+    }
+    let set_file = |summary: &mut serde_json::Value, key: &str, value: &str| {
+        if let Some(files) = summary["output_files"].as_object_mut() {
+            files.insert(key.into(), serde_json::json!(value));
         }
-        if table.is_none() {
-            if let Some(flags) = outcome.summary["flags"].as_object_mut() {
-                flags.insert("raw_file".into(), serde_json::json!(raw_name));
+    };
+    let fail = |e: String| {
+        eprintln!("error: {e}");
+        ExitCode::from(1)
+    };
+    // As `uprobe run` names them (the time stamp only with --python-names).
+    let raw_name = name.replace("_probes.tsv", "_raw.tsv");
+    let xlsx_name = name.replace("_probes.tsv", ".xlsx");
+    let raw_xlsx_name = name.replace("_probes.tsv", "_raw.xlsx");
+    let protocol_json = report::protocol_json(&source, Some(&plan));
+    let mut excel_limits = Vec::new();
+    let mut raw_files: Vec<String> = Vec::new();
+    let mut raw_frame = None;
+    if let Some((_, raw)) = &raw_run {
+        let frame = upl_report::Frame::from_tsv(raw, report::hint(&source));
+        let workbook = if wanted.xlsx && (args.raw || unasked_raw) {
+            let written = report::write_workbook(
+                &frame,
+                &protocol_json,
+                &output.join(&raw_xlsx_name),
+                &raw_name,
+            )
+            .map_err(fail)?;
+            excel_limits.extend(report::excel_limit(
+                "raw",
+                frame.len(),
+                &written,
+                &raw_xlsx_name,
+                &raw_name,
+            ));
+            Some(written)
+        } else {
+            None
+        };
+        // The TSV, as 0.7.0: when the workbook could not hold every row or value; also for
+        // --raw with --no-report, where it stands in for the workbook.
+        let with_tsv = (args.raw && uprobe_profile && !wanted.xlsx)
+            || matches!(
+                workbook,
+                Some(report::Workbook::TooLong | report::Workbook::Truncated(..))
+            );
+        if with_tsv {
+            let path = output.join(&raw_name);
+            std::fs::write(&path, raw)
+                .map_err(|e| fail(format!("cannot write {}: {e}", path.display())))?;
+            eprintln!("wrote {}", path.display());
+            set_file(&mut outcome.summary, "raw_tsv", &raw_name);
+            raw_files.push(raw_name.clone());
+        }
+        if let Some(report::Workbook::Written(path) | report::Workbook::Truncated(path, _)) =
+            &workbook
+        {
+            eprintln!("wrote {}", path.display());
+            set_file(&mut outcome.summary, "raw_xlsx", &raw_xlsx_name);
+            raw_files.push(raw_xlsx_name.clone());
+        }
+        if table.is_none() && uprobe_profile {
+            // 0.7.0 `raw_file`: the raw workbook, else the raw TSV.
+            let file = if raw_files.contains(&raw_xlsx_name) {
+                Some(&raw_xlsx_name)
+            } else if raw_files.contains(&raw_name) {
+                Some(&raw_name)
+            } else {
+                None
+            };
+            if let (Some(file), Some(flags)) = (file, outcome.summary["flags"].as_object_mut()) {
+                flags.insert("raw_file".into(), serde_json::json!(file));
             }
         }
-        let path = output.join(&raw_name);
-        std::fs::create_dir_all(&output)
-            .and_then(|()| std::fs::write(&path, raw))
-            .map_err(|e| {
-                eprintln!("error: cannot write {}: {e}", path.display());
-                ExitCode::from(1)
-            })?;
-        eprintln!("wrote {}", path.display());
+        raw_frame = Some(frame);
+    }
+    let final_frame = table
+        .as_deref()
+        .map(|t| upl_report::Frame::from_tsv(t, report::hint(&source)));
+    if let (true, Some(frame)) = (wanted.xlsx, &final_frame) {
+        let path = output.join(&xlsx_name);
+        let written = report::write_workbook(frame, &protocol_json, &path, &name).map_err(fail)?;
+        excel_limits.extend(report::excel_limit(
+            "final",
+            frame.len(),
+            &written,
+            &xlsx_name,
+            &name,
+        ));
+        if let report::Workbook::Written(path) | report::Workbook::Truncated(path, _) = &written {
+            eprintln!("wrote {}", path.display());
+            set_file(&mut outcome.summary, "xlsx", &xlsx_name);
+        }
+    } else {
+        let _ = std::fs::remove_file(output.join(&xlsx_name));
+    }
+    if wanted.html && reached {
+        let empty = raw_frame.as_ref().map(upl_report::Frame::header_only);
+        if let Some(frame) = final_frame.as_ref().or(empty.as_ref()) {
+            let (diagnostics, filter_count, configured) =
+                report::diagnostics(&source, &protocol_json, raw_run.as_ref().map(|r| &r.0));
+            let optimizer = upl_report::J::from_serde(&outcome.summary["optimizer"]);
+            let data = upl_report::report_data(&upl_report::Input {
+                protocol: &protocol_json,
+                table: frame,
+                raw: raw_frame.as_ref(),
+                diagnostics,
+                filter_count,
+                filters_configured: configured,
+                stages: report::stages(&outcome.summary),
+                optimizer: optimizer.is_obj().then_some(&optimizer),
+                generated: report::generated(),
+                csv_filename: Some(xlsx_name.clone()),
+                raw_files: raw_files.clone(),
+            })
+            .map_err(fail)?;
+            let stem = outcome.tsv_name();
+            let stem = stem.trim_end_matches("_probes.tsv");
+            let html_name = match &stamp {
+                Some(t) => format!("{stem}_report_{t}.html"),
+                None => format!("{stem}_report.html"),
+            };
+            let path = output.join(&html_name);
+            std::fs::write(&path, upl_report::page(&data))
+                .map_err(|e| fail(format!("cannot write {}: {e}", path.display())))?;
+            eprintln!("wrote {}", path.display());
+            set_file(&mut outcome.summary, "html", &html_name);
+        }
+    }
+    if !excel_limits.is_empty() {
+        if let Some(warnings) = outcome.summary["warnings"].as_array_mut() {
+            warnings.push(report::excel_warning(excel_limits));
+        }
     }
     let written = outcome
         .write_table(&output, table.as_deref(), &name)
@@ -1080,6 +1254,8 @@ fn main() -> ExitCode {
             profile,
             python_names,
             raw,
+            report,
+            no_report,
             front,
             genomes,
             continue_invalid,
@@ -1106,6 +1282,8 @@ fn main() -> ExitCode {
                 profile: profile.as_deref(),
                 python_names: *python_names,
                 raw: *raw,
+                report: *report,
+                no_report: *no_report,
                 front,
                 threads: *threads,
                 timings: *timings,
@@ -1128,6 +1306,7 @@ fn main() -> ExitCode {
             index,
             protocol,
             threads,
+            memory,
             backend,
         } => {
             let files = RefFiles {
@@ -1158,6 +1337,7 @@ fn main() -> ExitCode {
                             index,
                             protocol.as_deref(),
                             *threads,
+                            *memory,
                             upl_align::Backend::parse(backend).expect("clap: one of the three"),
                         )
                     } else {
@@ -1167,6 +1347,18 @@ fn main() -> ExitCode {
             }
         }
         Command::Audit(args) => audit::run(args),
+        Command::Report {
+            protocol,
+            probes,
+            output,
+            python_names,
+        } => report::command(
+            protocol,
+            probes,
+            output.as_deref(),
+            *python_names,
+            time_stamp,
+        ),
         Command::Genome { command } => genome::run(command),
         Command::Migrate {
             protocol,

@@ -110,10 +110,9 @@ Published readout probes: Moffitt 2016 Table S1 (16 x 20 nt, RS0015 ... RS0548);
   With up to 20-nt overlap, RNAs down to ~1.2 kb carry 92 (Wang 2018), ~500 nt carry 48 (Xia 2019
   PNAS). Xia 2019 PNAS kept 48 non-overlapping probes for the 9,050 genes >= 1,440 nt and overlapped
   only the other 1,000; these read at a median 68 % of the FPKM-normalized copy number of the rest.
-  In UPL, `spacing` takes a gap of at least 0 nt (a negative gap is error E0207), so kept windows
-  overlap only without a `spacing` step: `step: 10 nt` in `windows(...)` and no `spacing` step give
-  windows that overlap by 20 nt (a start every 10 nt) for every target of the protocol: run short genes
-  in a second protocol with these and `take_evenly(48)`, the rest with `spacing(0 nt)`.
+  In UPL, `spacing(overlap: 20 nt)` lets kept 30-mers share up to 20 nt (U-Probe's
+  `location_interval: -20`); it applies to every target of the protocol, so run short genes in a
+  second protocol with it and `take_evenly(48)`, the rest with `spacing(0 nt)`.
 - Overlap is the exception: use the published non-overlap rule (`spacing(0 nt)`) and allow overlap
   only for a transcript too short to carry the requested probes without it, as Xia 2019 did for genes
   < 1,440 nt (Wang 2018 overlapped up to 20 nt for every RNA). Report the departure and keep the

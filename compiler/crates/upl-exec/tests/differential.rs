@@ -270,6 +270,62 @@ fn compare_cells(name: &str, golden: &[&str], ours: &[&str], shift: i64, r: &mut
     }
 }
 
+/// A U-Probe column name as the UPL protocol names it.
+fn upl_name(name: &str, renamed: &BTreeMap<String, String>) -> String {
+    renamed
+        .get(name)
+        .cloned()
+        .unwrap_or_else(|| name.replace(['.', ':'], "_"))
+}
+
+/// The `optimizer.homogeneity` report of U-Probe with the attribute names of the UPL
+/// protocol: the items of `properties`, the keys of `weights` and of the statistics.
+fn rename_attributes(
+    v: &serde_json::Value,
+    renamed: &BTreeMap<String, String>,
+) -> serde_json::Value {
+    use serde_json::Value;
+    let mut v = v.clone();
+    for target in v.as_object_mut().into_iter().flat_map(|o| o.values_mut()) {
+        if let Some(Value::Array(items)) = target.get_mut("properties") {
+            for item in items {
+                if let Some(name) = item.as_str() {
+                    *item = Value::String(upl_name(name, renamed));
+                }
+            }
+        }
+        for key in [
+            "weights",
+            "input_attribute_statistics",
+            "attribute_statistics",
+        ] {
+            if let Some(Value::Object(map)) = target.get_mut(key) {
+                *map = std::mem::take(map)
+                    .into_iter()
+                    .map(|(k, x)| (upl_name(&k, renamed), x))
+                    .collect();
+            }
+        }
+    }
+    v
+}
+
+/// JSON equality with numbers within 1e-9 (relative).
+fn close(a: &serde_json::Value, b: &serde_json::Value) -> bool {
+    use serde_json::Value::*;
+    match (a, b) {
+        (Number(x), Number(y)) => {
+            let (x, y) = (x.as_f64().unwrap(), y.as_f64().unwrap());
+            (x - y).abs() <= 1e-9 * x.abs().max(y.abs()).max(1.0)
+        }
+        (Array(x), Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(p, q)| close(p, q)),
+        (Object(x), Object(y)) => {
+            x.len() == y.len() && x.iter().all(|(k, v)| y.get(k).is_some_and(|w| close(v, w)))
+        }
+        _ => a == b,
+    }
+}
+
 fn compare(golden_dir: &Path, upl: &str, renamed: &BTreeMap<String, String>, run: &Run) -> Report {
     let mut r = Report::default();
     let meta: serde_json::Value =
@@ -374,6 +430,14 @@ fn compare(golden_dir: &Path, upl: &str, renamed: &BTreeMap<String, String>, run
     if gs != os {
         r.differences
             .push(format!("summary stages: U-Probe {gs:?}, UPL {os:?}"));
+    }
+    // `optimizer.homogeneity`, its attributes under their UPL names.
+    let g = rename_attributes(&golden_summary["optimizer"]["homogeneity"], renamed);
+    let o = &run.summary["optimizer"]["homogeneity"];
+    if !close(&g, o) {
+        r.differences.push(format!(
+            "summary optimizer.homogeneity: U-Probe {g}, UPL {o}"
+        ));
     }
     for name in &golden.header {
         let g = golden.column(name).unwrap();

@@ -788,7 +788,14 @@ impl Context {
             "seconds": (started.elapsed().as_secs_f64() * 1000.0).round() / 1000.0,
         });
         self.recall.report = Some(report);
-        Ok((Kept { rows, sites: None }, refused))
+        Ok((
+            Kept {
+                rows,
+                sites: None,
+                units: None,
+            },
+            refused,
+        ))
     }
 
     /// `offtarget_pool` as a select step: the kept rows, in table order.

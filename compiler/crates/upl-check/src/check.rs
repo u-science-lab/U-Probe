@@ -1449,6 +1449,21 @@ impl<'a> Checker<'a> {
                     }
                 }
             }
+            "spacing" => match (call.arg("gap"), call.arg("overlap")) {
+                (None, None) => self.error(
+                    codes::STEP_ARGUMENTS,
+                    c.name.span,
+                    "`spacing` needs a gap (`spacing(3 nt)`) or the overlap it allows \
+                     (`spacing(overlap: 5 nt)`)",
+                ),
+                (Some(_), Some(o)) => self.error(
+                    codes::STEP_ARGUMENTS,
+                    o.value.span,
+                    "`spacing` takes a gap or an overlap, not both: a gap of `g` nt keeps \
+                     windows `g` nt apart, an overlap of `o` nt lets them share up to `o` nt",
+                ),
+                _ => {}
+            },
             "isoform_coverage" => {
                 if !last {
                     self.error(

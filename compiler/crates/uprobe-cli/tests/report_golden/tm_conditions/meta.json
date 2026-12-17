@@ -1,0 +1,13 @@
+{
+ "exit_code": 0,
+ "args": [
+  "--threads",
+  "1"
+ ],
+ "files": [
+  "summary.json",
+  "tm_conditions_TIME.xlsx",
+  "tm_conditions_TIME_probes.tsv",
+  "tm_conditions_report_TIME.html"
+ ]
+}

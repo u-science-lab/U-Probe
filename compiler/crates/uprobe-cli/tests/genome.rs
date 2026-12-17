@@ -531,21 +531,26 @@ fn add_writes_an_entry_and_keeps_the_rest_of_the_registry() {
             .contains("mm39\n  fasta: /data/mm39.fa (MISSING)"),
         "{listed:?}"
     );
-    // The transcriptome form of 0.7.0 is refused with a pointer.
-    let tx = s.run(
+    // The two forms do not mix, and --transcriptome needs --records.
+    for args in [
         &[
-            "genome",
-            "add",
-            "tx",
+            "--fasta",
+            &fasta,
             "--transcriptome",
             &fasta,
             "--records",
             &gtf,
-        ],
-        &[],
-    );
-    assert_eq!(tx.code, 2, "{tx:?}");
-    assert!(tx.stderr.contains("uprobe genome add"), "{tx:?}");
+        ][..],
+        &["--transcriptome", &fasta],
+        &["--fasta", &fasta, "--out", "elsewhere"],
+        &["--fasta", &fasta, "--unlisted", "include"],
+        &["--transcriptome", &fasta, "--records", &gtf, "--gtf", &gtf],
+    ] {
+        let mut all = vec!["genome", "add", "tx"];
+        all.extend_from_slice(args);
+        let refused = s.run(&all, &[]);
+        assert_eq!(refused.code, 2, "{args:?}: {refused:?}");
+    }
     let empty = s.run(&["genome", "list"], &[("UPL_GENOMES", "none.yaml")]);
     assert_eq!(empty.code, 1, "{empty:?}");
 }
@@ -634,4 +639,335 @@ fn an_inline_reference_runs_without_a_registry() {
     );
     assert_eq!(shown.code, 0, "{shown:?}");
     assert!(shown.stdout.contains("gene name(s)"), "{shown:?}");
+}
+
+// ---------------------------------------------------------------------------------------------
+// genome add --transcriptome, against what `uprobe genome add` of U-Probe wrote
+// (tests/genome_tx/, compiler/tools/gen_transcriptome_golden.py)
+
+fn tx_golden() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/genome_tx")
+}
+
+fn read_text(path: &Path) -> String {
+    std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+/// The golden arguments of a case (after `genome add`) and U-Probe's exit code.
+fn tx_args(case: &str) -> (Vec<String>, i32) {
+    let args: serde_json::Value =
+        serde_json::from_str(&read_text(&tx_golden().join(case).join("args.json"))).unwrap();
+    let list = args["args"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a.as_str().unwrap().to_string())
+        .collect();
+    (list, args["exit_code"].as_i64().unwrap() as i32)
+}
+
+/// `work/in/` with the inputs of the goldens, and a `bowtie-build` stand-in on PATH so that
+/// the default `align_index` is [bowtie2, bowtie] as when the goldens were made. Returns PATH.
+fn tx_setup(s: &Scratch) -> String {
+    let inputs = tx_golden().join("inputs");
+    let target = s.work().join("in");
+    std::fs::create_dir_all(&target).unwrap();
+    for entry in std::fs::read_dir(&inputs).unwrap() {
+        let entry = entry.unwrap();
+        std::fs::copy(entry.path(), target.join(entry.file_name())).unwrap();
+    }
+    let bin = s.root.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::write(bin.join("bowtie-build"), "#!/bin/sh\nexit 0\n").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(
+            bin.join("bowtie-build"),
+            std::fs::Permissions::from_mode(0o755),
+        )
+        .unwrap();
+    }
+    let path = std::env::var("PATH").unwrap_or_default();
+    format!("{}:{path}", bin.display())
+}
+
+/// `text` with the (canonical) work directory written as U-Probe's goldens write it.
+fn tx_norm(s: &Scratch, text: &str) -> String {
+    let root = std::fs::canonicalize(s.work()).unwrap();
+    text.replace(&root.display().to_string(), "<ROOT>")
+}
+
+fn json_of(node: &upl_migrate::yaml::Node) -> serde_json::Value {
+    use upl_migrate::yaml::Val;
+    match &node.val {
+        Val::Null => serde_json::Value::Null,
+        Val::Bool(b) => serde_json::json!(b),
+        Val::Int(i) => serde_json::json!(i),
+        Val::Float(f) => serde_json::json!(f),
+        Val::Str(s) => serde_json::json!(s),
+        Val::Seq(items) => serde_json::Value::Array(items.iter().map(json_of).collect()),
+        Val::Map(items) => serde_json::Value::Object(
+            items
+                .iter()
+                .map(|(k, v)| (k.key_text(), json_of(v)))
+                .collect(),
+        ),
+    }
+}
+
+/// YAML as PyYAML's safe_load reads it, and the key order of each entry.
+fn yaml_of(text: &str) -> (serde_json::Value, Vec<Vec<String>>) {
+    let node = upl_migrate::yaml::parse(text).unwrap_or_else(|e| panic!("{e:?}\n{text}"));
+    let orders = node
+        .entries()
+        .iter()
+        .map(|(_, _, v)| v.entries().into_iter().map(|(k, _, _)| k).collect())
+        .collect();
+    (json_of(&node), orders)
+}
+
+/// Runs `genome add ARGS -g genomes.yaml` of a golden case and checks it against U-Probe's.
+fn tx_case(case: &str) {
+    let s = Scratch::new(&format!("tx-{case}"));
+    let path = tx_setup(&s);
+    let (args, code) = tx_args(case);
+    let golden = tx_golden().join(case);
+    let mut all: Vec<&str> = vec!["genome", "add"];
+    all.extend(args.iter().map(String::as_str));
+    all.extend(["-g", "genomes.yaml"]);
+    let ran = s.run(&all, &[("PATH", &path)]);
+    assert_eq!(ran.code, code, "{case}: {ran:?}");
+    let stderr = tx_norm(&s, &ran.stderr);
+    let name = args[0].as_str();
+    let out = s.work().join(if args.iter().any(|a| a == "-o") {
+        "refs"
+    } else {
+        "genomes"
+    });
+    let directory = out.join(name);
+    let index_root = if args.iter().any(|a| a == "--index-dir") {
+        s.work().join("idx")
+    } else {
+        directory.clone()
+    };
+    // The annotation and transcript.fa, byte for byte.
+    for (ours, file) in [
+        (directory.join("annotation.gtf"), "annotation.gtf"),
+        (index_root.join("transcript.fa"), "transcript.fa"),
+    ] {
+        let expected = golden.join(file);
+        if expected.exists() {
+            assert_eq!(
+                read_text(&ours),
+                read_text(&expected),
+                "{case}: {file} differs from U-Probe's"
+            );
+        } else {
+            assert!(!ours.exists(), "{case}: {} was written", ours.display());
+        }
+        assert!(
+            !PathBuf::from(format!("{}.tmp", ours.display())).exists(),
+            "{case}: a temporary file is left"
+        );
+    }
+    // The registry entry: the values and the key order of U-Probe's (the text is laid out by
+    // the compiler's writer, not by PyYAML).
+    let registry = s.work().join("genomes.yaml");
+    if golden.join("genomes.yaml").exists() {
+        let ours = tx_norm(&s, &read_text(&registry));
+        assert_eq!(
+            yaml_of(&ours),
+            yaml_of(&read_text(&golden.join("genomes.yaml"))),
+            "{case}: registry\n{ours}"
+        );
+        let link = directory.join("transcriptome.fa");
+        assert!(link.is_symlink(), "{case}");
+        assert_eq!(
+            std::fs::canonicalize(&link).unwrap(),
+            std::fs::canonicalize(s.work().join("in/tx.fa")).unwrap()
+        );
+    } else {
+        assert!(!registry.exists(), "{case}: the registry was written");
+    }
+    // Standard output: the first line in the compiler's words, the counts, the entry.
+    let expected = read_text(&golden.join("stdout.txt"));
+    let ours = tx_norm(&s, &ran.stdout);
+    if expected.is_empty() {
+        assert_eq!(ours, "", "{case}");
+    } else {
+        let (e_lines, o_lines): (Vec<&str>, Vec<&str>) =
+            (expected.lines().collect(), ours.lines().collect());
+        let first = if e_lines[0].starts_with("# Dry run") {
+            e_lines[0].to_string()
+        } else {
+            format!("# Registered in genomes.yaml; use `reference {name}` in your protocol.")
+        };
+        assert_eq!(o_lines[0], first, "{case}: {ours}");
+        assert_eq!(o_lines[1], e_lines[1], "{case}: {ours}");
+        assert_eq!(
+            yaml_of(&o_lines[2..].join("\n")),
+            yaml_of(&e_lines[2..].join("\n")),
+            "{case}: {ours}"
+        );
+    }
+    for (file, word) in [("warnings.txt", "warning"), ("error.txt", "error")] {
+        let path = golden.join(file);
+        if path.exists() {
+            for line in read_text(&path).lines() {
+                assert!(
+                    stderr.contains(&format!("{word}: {line}")),
+                    "{case}: no `{word}: {line}` in\n{stderr}"
+                );
+            }
+        }
+    }
+    let expected =
+        std::fs::read_to_string(golden.join("warnings.txt")).map_or(0, |t| t.lines().count());
+    assert_eq!(
+        stderr.matches("warning: ").count(),
+        expected,
+        "{case}: {stderr}"
+    );
+}
+
+#[test]
+fn transcriptome_add_matches_u_probe() {
+    for case in ["tsv", "csv", "include", "dry_run", "duplicate", "unmatched"] {
+        tx_case(case);
+    }
+}
+
+/// U-Probe checks the record names of an existing Bowtie index with bowtie-inspect.
+#[test]
+fn transcriptome_add_checks_an_existing_index() {
+    let tools = upl_align::tools::Tools::from_env();
+    let (Some(build), Some(_)) = (tools.find("bowtie-build"), tools.find("bowtie-inspect")) else {
+        eprintln!("skipped: bowtie-build / bowtie-inspect not found (UPL_TOOLS_DIR, PATH)");
+        return;
+    };
+    let s = Scratch::new("tx-existing");
+    let path = tx_setup(&s);
+    std::fs::create_dir_all(s.work().join("bt")).unwrap();
+    let built = Command::new(build)
+        .args(["-q", "in/tx.fa", "bt/tx"])
+        .current_dir(s.work())
+        .output()
+        .unwrap();
+    assert!(built.status.success(), "{built:?}");
+    let (args, code) = tx_args("existing_wrong");
+    let mut all: Vec<&str> = vec!["genome", "add"];
+    all.extend(args.iter().map(String::as_str));
+    all.extend(["-g", "genomes.yaml"]);
+    let ran = s.run(&all, &[("PATH", &path)]);
+    assert_eq!(ran.code, code, "{ran:?}");
+    let error = read_text(&tx_golden().join("existing_wrong/error.txt"));
+    assert!(
+        tx_norm(&s, &ran.stderr).contains(&format!("error: {}", error.trim_end())),
+        "{ran:?}"
+    );
+    assert!(!s.work().join("genomes.yaml").exists());
+    assert!(!s.work().join("genomes/tx/annotation.gtf").exists());
+    assert!(!s.work().join("genomes/tx/annotation.gtf.tmp").exists());
+}
+
+/// A gzipped table reads as the plain one.
+#[test]
+fn transcriptome_add_reads_a_gzipped_table() {
+    let s = Scratch::new("tx-gz");
+    let path = tx_setup(&s);
+    let table = std::fs::read(s.work().join("in/tx.tsv")).unwrap();
+    std::fs::write(s.work().join("in/tx.tsv.gz"), gzip(&table)).unwrap();
+    let ran = s.run(
+        &[
+            "genome",
+            "add",
+            "tx",
+            "--transcriptome",
+            "in/tx.fa",
+            "--records",
+            "in/tx.tsv.gz",
+            "-g",
+            "genomes.yaml",
+        ],
+        &[("PATH", &path)],
+    );
+    assert_eq!(ran.code, 0, "{ran:?}");
+    for file in ["annotation.gtf", "transcript.fa"] {
+        assert_eq!(
+            read_text(&s.work().join("genomes/tx").join(file)),
+            read_text(&tx_golden().join("tsv").join(file)),
+            "{file}"
+        );
+    }
+    assert!(read_text(&s.work().join("genomes.yaml")).contains("/in/tx.tsv.gz\n"));
+}
+
+/// The registered transcriptome serves `reference build` (which regenerates transcript.fa
+/// from annotation.gtf and transcriptome.fa with the same bytes) and a `source: mRNA` run that
+/// gives U-Probe's probes; a new `genome add` with other sequences removes the indexes built
+/// from the old ones.
+#[test]
+fn a_registered_transcriptome_builds_and_runs() {
+    let s = Scratch::new("tx-run");
+    let path = tx_setup(&s);
+    let (args, _) = tx_args("run");
+    let mut all: Vec<&str> = vec!["genome", "add"];
+    all.extend(args.iter().map(String::as_str));
+    all.extend(["-g", "genomes.yaml"]);
+    let env = [("PATH", path.as_str())];
+    let added = s.run(&all, &env);
+    assert_eq!(added.code, 0, "{added:?}");
+    let dir = s.work().join("genomes/tx");
+    let golden = tx_golden().join("run");
+    std::fs::remove_file(dir.join("transcript.fa")).unwrap();
+    let built = s.run(
+        &[
+            "reference",
+            "build",
+            "tx",
+            "-g",
+            "genomes.yaml",
+            "--index",
+            "native,native:genome",
+        ],
+        &env,
+    );
+    assert_eq!(built.code, 0, "{built:?}");
+    assert_eq!(
+        read_text(&dir.join("transcript.fa")),
+        read_text(&golden.join("transcript.fa")),
+        "reference build regenerates transcript.fa as genome add writes it"
+    );
+    assert!(dir.join("upl_transcript").is_dir() && dir.join("upl_genome").is_dir());
+    let ran = s.run(
+        &["run", "in/protocol.yaml", "-g", "genomes.yaml", "-o", "out"],
+        &env,
+    );
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert_eq!(
+        read_text(&s.work().join("out/tx_run_probes.tsv")),
+        read_text(&golden.join("probes.tsv")),
+        "{ran:?}"
+    );
+
+    // The same sequences again: the indexes stay.
+    let again = s.run(&all, &env);
+    assert_eq!(again.code, 0, "{again:?}");
+    assert!(!again.stderr.contains("removed the indexes"), "{again:?}");
+    assert!(dir.join("upl_transcript").is_dir());
+    // One more transcript: the transcriptome indexes go, the genome ones (same FASTA) stay.
+    all.extend(["--unlisted", "include"]);
+    let changed = s.run(&all, &env);
+    assert_eq!(changed.code, 0, "{changed:?}");
+    assert!(
+        changed.stderr.contains(
+            "removed the indexes built from the previous ones (upl_transcript); runs rebuild \
+             those they need"
+        ),
+        "{changed:?}"
+    );
+    assert!(!dir.join("upl_transcript").exists());
+    assert!(dir.join("upl_genome").is_dir());
+    assert!(read_text(&s.work().join("genomes.yaml")).contains("    transcripts: 5\n"));
 }

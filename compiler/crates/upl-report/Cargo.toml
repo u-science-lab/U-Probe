@@ -1,0 +1,14 @@
+[package]
+name = "upl-report"
+description = "Reports of the U-Probe compiler: the XLSX workbooks and the self-contained HTML design report of `uprobe run` (U-Probe 0.7.0)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+upl-exec = { path = "../upl-exec" }
+upl-migrate = { path = "../upl-migrate" }
+serde_json.workspace = true
+# The workbook: a pure-Rust writer (zip with deflate, no C library).
+rust_xlsxwriter = "0.106"
+
