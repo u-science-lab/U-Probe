@@ -6,7 +6,10 @@ outcome of heuristics (seeds of 20 bases at an interval, re-seeding, extension l
 pseudo-random choice among seed hits), so no other program can give its output. The native
 back end does not try to: it answers an exactly defined search with Bowtie 2's scoring,
 exhaustive and deterministic, whose hits contain Bowtie 2's (section 4). This file defines
-it, proves what it finds, and lists where it differs from Bowtie 2. Nothing of Bowtie 2's
+it, proves what it finds, and lists where it differs from Bowtie 2. `search: budgeted`
+(section 6) is an opt-in that bounds the work per read instead, as Bowtie 2 does: it is as
+fast as Bowtie 2 or faster and gives up completeness, but stays deterministic and reports
+real alignments only. Nothing of Bowtie 2's
 source was read or translated; its behaviour was taken from its manual and from black-box
 runs of bowtie2 2.5.5.
 
@@ -174,6 +177,12 @@ the cap, so a read of a repeat does not trace its thousands of copies.
   change it).
 - With a cap, the seeds of `s` bases are counted first (windows of `s + 1` bases); the
   occurrences of every longer seed only for a read above `4k`.
+- A locus is traced only over the diagonals within `floor((2e - S - 5) / 3)` of its end
+  cell's diagonal (`e` its read end, `S` its score: an alignment ending there with score `S`
+  has at most that many gap bases), in 16-bit lanes with the traceback bits written without
+  branches; the fragment of a located occurrence is found by binary search; `K0(L)` is a
+  table. These change no result (the loci of the 5,000 mouse reads and 2,000 transcriptome
+  reads of section 6 are identical byte for byte) and save 10 to 40% of the CPU time.
 
 Where the time goes (mouse genome, 500 reads of 30 to 120 bases, cap 100, one thread, 2.9 s):
 the bound 47% (735,000 bands, 1 to 3 µs each: `L` rows of `2G + 1` cells, about one cycle per
@@ -182,7 +191,8 @@ cell), locate 12%, scoring 13%, tracing 10%, counting seed occurrences 5%, readi
 of the bands come from reads whose copies are diverged repeats rejected by the bound, and a
 read at the cap bounds every copy its seeds reach to pick the `k` best (37% of the bands
 qualify, for 14,250 loci reported). Bowtie 2 bounds its work per read instead (`-D 20 -R 3`)
-and spends about 0.8 ms of CPU per read here; the native search about 5 ms.
+and spends about 0.8 ms of CPU per read here; the native search about 5 ms (4 ms after the
+exact savings above); `search: budgeted` (section 6) about 0.7 ms.
 ## 4. Differences from Bowtie 2
 
 - **More hits.** Bowtie 2 gives up on reads and seeds (effort limits, `-D 20 -R 3`, random
@@ -264,3 +274,122 @@ the suffixes are sorted in parts instead (`native-index.md` section 3, *Construc
 same file, byte for byte, in 7.8 GB on the mouse genome and 8.0 GB on hg38 (section 7 of
 `native-index.md`). The cluster check: `tools/real_genome_local.sbatch` (it also builds
 the hg38 index in 8 GB and compares it).
+
+## 6. Budgeted search (`search: budgeted`)
+
+`mapped_genes(method: local, search: budgeted)` and `mapped_sites(s, search: budgeted)`
+(default `search: exhaustive`, the search of sections 2 and 3) run a search whose work per
+read is bounded, as Bowtie 2's is. It is meant for screening many candidates on a genome,
+where the exhaustive search spends 5 times Bowtie 2's CPU time; the checker notes every use
+(`W0019`), and `search: budgeted` with `method: end_to_end` is `E0528` (that search is always
+complete). Bowtie 2 (`--backend external`, or `auto` without a native index) runs the same
+command either way. The YAML front end has no key for it (as for `cross_hybridization`'s
+`search`): a YAML protocol always searches exhaustively. In Rust:
+`LocalOptions { search: LocalSearch::BUDGETED, .. }`; the bench takes `--budgeted` or
+`--budget PER_SEED,LONGEST,SAMPLED[,INTERVAL]`.
+
+**Definition.** Scoring, the minimum score `T(L)`, the seed length `s(L)` and the loci and
+their order are those of sections 1 to 3. For a read of `L` bases, on each strand searched:
+
+1. *Seeds.* At every read offset `p` that is a multiple of `i = 4` (`BUDGET_INTERVAL`), the
+   seed is the shortest window `[p, e)` of `s` to 32 bases (`BUDGET_LONGEST`) without `N`
+   that occurs at most 128 times in the text (`BUDGET_PER_SEED`). Every occurrence of every
+   seed is an anchor (an occurrence preceded by the `i` read bases before the window, when
+   offset `p - i` has a seed, is skipped: that seed ends no later, so it covers the occurrence
+   on the same diagonal). An offset whose window of `s` bases occurs more than 128 times is
+   *frequent*; its longest window that does (at most 32 bases) is kept.
+2. *Bands.* For each anchor (record, diagonal `d`), `u` is the best score of an ungapped
+   local alignment of the read on `d`; the anchor's band is `[d - w, d + w]` with
+   `w = max(0, floor((2L - max(u, T) - 5) / 3))`, the most gap bases of an alignment scoring
+   at least `max(u, T)` (at most section 3's `G`). Touching bands of one record and strand are
+   merged, keeping the highest `u`.
+3. *Choice.* The bands are taken by `u`, highest first (then record, strand, diagonal). A
+   band with `u >= T` is traced at once (its best alignment qualifies); one with `u < T` is
+   bounded and, if the bound reaches `T`, scored. The choice stops when `k` bands qualify
+   (the cap, 100 in U-Probe) or after 20 bands in a row that do not (`BUDGET_FAILURES`, the
+   analogue of Bowtie 2's `-D`).
+4. *Repeats.* When fewer than `k` bands qualified and the read has frequent offsets, up to
+   200 occurrences (`BUDGET_SAMPLED`) of the frequent windows are added as anchors: longest
+   window first, then forward strand, offset; per window its suffix-array rows in order,
+   skipping those of its seed and those preceded by the read base before the window, at most
+   800 rows examined in all. Step 3 runs again over all bands (bands already scored are not
+   scored twice).
+5. *Loci.* The greedy loci of section 2 over the bands that qualified, first `k` in the
+   order of section 2.
+
+**What it guarantees.**
+
+- *Real alignments.* Every locus is a qualifying alignment (score at least `T(L)`, scored as
+  in section 1, its CIGAR exact), and is overlapped on the same record and strand by a locus
+  of the exhaustive search with a score at least its own: every anchor is an exact run of at
+  least `s` bases, so an anchor of the exhaustive search, and each band lies within that
+  anchor's exhaustive band.
+- *Deterministic.* Every choice above is fixed by the read and the index (no random
+  choice, no dependence on time or on other reads); the result does not depend on the thread
+  count or on the other reads of the run.
+- *Found.* Let `A` be a qualifying alignment that holds, on one diagonal `d`, an exact copy
+  of a seed, and is either ungapped or scores at least `u(d)`, the best ungapped score on
+  `d`. `A` lies in its anchor's band (`w(d)` bounds the gap bases of a score `>= u(d)`), and the search reports a
+  locus overlapping `A` with a score at least `score(A)` whenever its band is scored, which
+  is certain when the choice does not stop at the cap (fewer than `k` bands qualify) and
+  `u(d) >= T`: those bands come first and each qualifies. So below the cap every ungapped
+  qualifying alignment through a seed is found; in particular a read that matches the
+  reference end to end, when its first `min(32, L)` bases occur at most 128 times. A gapped
+  `A` with `u(d) < T` is found only if the choice has not stopped on 20 failures before its
+  band. An alignment holds a seed when it holds an exact run covering `[p, e*(p))`, the
+  seed at a multiple `p` of 4: an exact run of at least `m + 3` bases suffices when its
+  windows of `m` bases (`s <= m <= 32`) occur at most 128 times.
+- *Not guaranteed.* Alignments without such a run (diverged copies, reads of 22 to 31 bases
+  whose qualifying alignments have runs of 13 to 18 bases, which the exhaustive search finds
+  by section 3), copies of repeats beyond the 200 occurrences sampled, gapped alignments
+  after 20 failed bands, and which `k` loci a read of more than `k` reports.
+
+**Choice of the budgets** (mouse genome, 5,000 reads of 30 to 120 bases, cap 100, `-p 8`,
+user CPU; recall: the Bowtie 2 alignments of the reads where Bowtie 2 reports fewer than
+100, overlapped by a native locus). Seeds at every offset (`i = 1`): 3.7 s, 90.6%; `i = 2`:
+3.2 s, 90.5%; `i = 3`: 2.9 s, 90.4%; `i = 4`: 2.7 s, 89.9% (per seed 64) or 90.3% (128, the
+default) or 90.0% (256); `i = 6`: 2.5 s. 32 seed occurrences: 87.2%. Without the sampled
+repeats, reads at the cap fall from 1,113 to about 710. The time hardly depends on the other
+budgets: what is left is mostly locating the seeds, tracing the loci reported and the
+planning of the seeds.
+
+**Measurements** (2026-12-16, about 21:00 Pacific; Apple M-series laptop shared with other
+jobs, load average 11 to 12; bowtie2 2.5.5 `--very-sensitive-local -k 100 -p 8`, native
+`-p 8`, cap 100; the three run alternately, three rounds; wall time, user CPU, system CPU.
+Both include loading the index):
+
+| Reference, reads | Bowtie 2 | Native exhaustive | Native budgeted |
+|---|---|---|---|
+| mouse genome GRCm39, 5,000 reads | 1.05-1.10 s (3.99-4.20 s CPU + 0.43-0.53 s sys) | 2.61-2.77 s (19.9-21.1 s CPU) | 0.50-0.53 s (3.45-3.63 s CPU + 0.22-0.24 s sys) |
+| human transcriptome, 2,000 reads | 0.82-0.84 s (1.10-1.13 s CPU) | 0.32 s (2.22-2.29 s CPU) | 0.12-0.13 s (0.72-0.78 s CPU) |
+| mouse genome, 500 reads, no cap | | 11.9 s (86.6 s CPU) | 0.17 s (0.98 s CPU) |
+| transcriptome, 2,000 reads, no cap | | 4.27 s (29.0 s CPU) | 0.21 s (1.45 s CPU) |
+
+Recall (same runs; an alignment counts as found when a native locus of the same read, record
+and strand overlaps it; all found ones also had a locus of at least their score but 2 to 75
+of the mouse ones). "Below the cap": reads for which the reference reports fewer than 100,
+where the cap does not choose among the alignments.
+
+| | Mouse, 5,000 reads, cap 100 | Transcriptome, 2,000 reads, cap 100 |
+|---|---|---|
+| Bowtie 2 alignments below its cap, found by budgeted | 14,318 of 15,849 (90.3%) | 25,293 of 25,538 (99.0%) |
+| the same, found by exhaustive | 14,481 (91.4%) | 25,391 (99.4%) |
+| all Bowtie 2 alignments, found by budgeted / exhaustive | 54,221 / 51,290 of 123,649 (43.9% / 41.5%) | 33,875 / 33,875 of 41,738 (81.2%) |
+| exhaustive loci below the cap found by budgeted | 12,843 of 15,729 (81.7%) | 25,246 of 25,552 (98.8%) |
+| reads with as many loci as exhaustive (min with 100) | 4,613 of 5,000 | 1,942 of 2,000 |
+| reads at 100 loci: exhaustive, budgeted | 1,182, 1,113 | 179, 163 |
+| reads Bowtie 2 aligns without a budgeted locus | 0 | 0 |
+
+Without the cap (budgeted then stops on 20 failed bands only): mouse 500 reads, 8,562 of
+Bowtie 2's 13,377 alignments found (64.0%; below Bowtie 2's cap 1,313 of 1,377, 95.4%;
+exhaustive: all); transcriptome, 38,724 of 41,738 (92.8%; exhaustive: all). Above the cap the
+fraction of all Bowtie 2 alignments mostly measures which 100 of a repeat's copies each
+search picks, for both native searches.
+
+Evidence: `upl-index/tests/budgeted.rs` (4 random references with a unit copied 150 to 400
+times with changes, 150 reads each, three strand options, no cap and caps 100 and 3): the same
+loci with 1, 3 and 8 threads; every locus rescored from its CIGAR on the reference equals its
+score and reaches `T(L)`; every locus overlaps an exhaustive locus of at least its score; the
+134 exact end-to-end matches whose first 32 bases occur at most 128 times are all found;
+7,339 of 7,642 exhaustive loci (no cap) overlapped; 106 capped searches.
+`upl-check/tests/negative.rs`: `E0528`, `W0019`.

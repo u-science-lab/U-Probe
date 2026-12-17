@@ -547,6 +547,14 @@
           "positional": false,
           "type": "list of seq",
           "value": "[site.left, site.right]"
+        },
+        {
+          "defaulted": true,
+          "from": [],
+          "name": "search",
+          "positional": false,
+          "type": "enumeration",
+          "value": "exhaustive"
         }
       ],
       "from": [],

@@ -310,6 +310,14 @@
           "positional": false,
           "type": "copies(...)",
           "value": "copies(kmer: 30 nt, shared: 0.5)"
+        },
+        {
+          "defaulted": true,
+          "from": [],
+          "name": "search",
+          "positional": false,
+          "type": "enumeration",
+          "value": "exhaustive"
         }
       ],
       "from": [],

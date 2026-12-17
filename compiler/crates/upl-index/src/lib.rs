@@ -33,7 +33,7 @@ mod search;
 
 pub use build::{build, default_memory, parse_memory, BuildOptions, BuildReport};
 pub use file::{Index, Info};
-pub use local::{LocalHit, LocalOptions};
+pub use local::{LocalHit, LocalOptions, LocalSearch};
 pub use search::{Hit, Strands};
 
 use std::fmt;

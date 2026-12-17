@@ -107,6 +107,7 @@ codes! {
     RELAX_UNPROVEN = "E0525", "loosening cannot be proven";
     RELAX_STEP = "E0526", "select step that a level cannot relax";
     RELAX_SELECT = "E0527", "`relax` with a select step that cannot keep earlier units";
+    SEARCH_METHOD = "E0528", "`search: budgeted` on an end-to-end search";
     EXPERIMENT_ITEM = "E0530", "`experiment` line repeated, or `wash` without `hybridize`";
     TARGET_TYPE_UNKNOWN = "E0531", "thermodynamic measurement without a target type";
     TARGET_TYPE_NOT_APPLICABLE = "E0532", "`target:` on a measurement of DNA strands only";
@@ -142,6 +143,7 @@ codes! {
     INLINE_REFERENCE = "W0016", "inline reference: the protocol names its reference files";
     TARGET_TYPE_SOURCE = "W0017", "stated target type disagrees with the source";
     THERMO_ON_SENSE = "W0018", "thermodynamic measurement of a sense sequence on an RNA target";
+    BUDGETED_SEARCH = "W0019", "`search: budgeted` may miss sites";
 }
 
 /// Binding an `extern` block to an installed plugin (`uprobe-upl plugin check`, later `run`).

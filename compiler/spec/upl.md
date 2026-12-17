@@ -366,8 +366,8 @@ may be called only in a `measure` declaration. A parameter is required unless it
 | `fold(s, at:)` (`fold_score`) | `energy` >= 0 | minus the minimum free energy of `s` folded as RNA; reads `temperature`; 2 decimals |
 | `rna_dna_dg37(s)` | `energy` | RNA/DNA duplex energy at 37 C with `s` read as the DNA probe 5'->3'; for a sense sequence pass `rc(...)` |
 | `self_match(s)` | `float` | 4-mer pairs between `s` and its reverse complement |
-| `mapped_genes(s, method:, mismatches:, strand:, exempt:, binding:, max_gap:, expression:)` | `int` | see below |
-| `mapped_sites(s)` | `int`, 0-100 | genome sites of `s`, local alignment on both strands, at most 100 reported; detail `.sites` |
+| `mapped_genes(s, method:, mismatches:, strand:, exempt:, binding:, max_gap:, expression:, search:)` | `int` | see below |
+| `mapped_sites(s, search:)` | `int`, 0-100 | genome sites of `s`, local alignment on both strands, at most 100 reported; detail `.sites`; `search` as for `mapped_genes` |
 | `kmer_count(s, k:, strand:, scope:)` | `int` | highest genome count among the `k`-mers of `s` (0 if shorter than `k`); `k`: `length`; `strand`: `both` (canonical) \| `sense` \| `antisense`; `scope` (optional): `genome` (as when absent: the genome-wide index of the reference) \| `locus` (only the k-mers of the candidates are counted, in one pass over the FASTA per evaluation, in a temporary index; no index of the reference is needed). The counts are the same for both scopes |
 | `spread(m1, m2, ...)` (`difference`, `tm_diff`) | type of `m1` | max - min of two or more measurements of one type; with two, `\|m1 - m2\|` |
 | `matches(s, pattern)` (`sequence_pattern`) | `bool` | whether the base pattern `pattern` (below) occurs in `s` |
@@ -410,6 +410,7 @@ without them the branch may occur anywhere. Examples: `"A{5}|T{5}|C{5}|G{5}"` (a
 | `binding` (opt.) | list of 2 or more `seq` | units of several oligos: `s` must be `site`; each entry is a site part or a `+` of adjacent parts in order (`[site.arm5 + site.arm3, site.primer]`), no part twice. Each entry is searched on its own; a gene counts when every entry has a site on one of its transcripts. Needs `end_to_end`. |
 | `max_gap` (opt.) | `length` >= 0 nt | with `binding`: the sites must also lie on one strand, not overlapping, within this distance |
 | `expression` (opt.) | sample | off-target genes below the sample's thresholds are not counted; listed in `.unexpressed` |
+| `search` | `exhaustive` \| `budgeted` | local alignment only (`budgeted` with `end_to_end` is `E0528`). `exhaustive` (default): every qualifying alignment the seeds reach (`native-local.md` 3). `budgeted`: the in-process search bounds its work per sequence, like Bowtie 2, and may miss sites in repeats and alignments without a long exact run (`native-local.md` 6; note `W0019`); about 6 times faster on a genome. Bowtie 2 (`--backend external`) runs the same either way |
 
 Detail columns (output only, not usable in expressions): `.off_targets`, `.copies`,
 `.unexpressed`, `.hit_transcripts` (sample of level `transcripts`); `mapped_sites`: `.sites`.
@@ -550,6 +551,7 @@ parameter is required, or optional in the sense that leaving it out switches a f
 | `cross_hybridization` | `min_length` | `10 nt` | same |
 | `cross_hybridization` | `strategy` | `by_degree` | same |
 | `cross_hybridization` | `search` | `seeded` | same (0.7.0 has only blastn-short) |
+| `mapped_genes`, `mapped_sites` | `search` | `exhaustive` | 0.7.0 runs Bowtie 2 (budgeted by its own design) |
 | `cross_hybridization` | `allow` | `[]` | same |
 | `dimer_limit` | `max_bound` | `1 %` | (no 0.7.0 step) |
 | `dimer_limit` | `strategy` | `by_degree` | (no 0.7.0 step) |

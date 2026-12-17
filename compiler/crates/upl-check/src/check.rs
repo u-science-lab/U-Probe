@@ -445,6 +445,27 @@ impl<'a> Checker<'a> {
     /// Rules of one measurement call beyond its signature (checks 14, 19, 20 and warnings).
     fn measure_rules(&mut self, call: &hir::Call, name_span: Span) {
         let s = call.arg("s").and_then(|a| a.value.expr());
+        if matches!(call.name, "mapped_genes" | "mapped_sites")
+            && call.word("search") == Some("budgeted")
+        {
+            let span = call.arg("search").map_or(name_span, |a| a.value.span);
+            if call.name == "mapped_genes" && call.word("method") == Some("end_to_end") {
+                self.error(
+                    codes::SEARCH_METHOD,
+                    span,
+                    "`search: budgeted` applies to `method: local`; the end-to-end search always finds every site within the mismatches",
+                );
+            } else {
+                self.diags.push(Diagnostic::warning(
+                    codes::BUDGETED_SEARCH,
+                    span,
+                    format!(
+                        "`search: budgeted` bounds the work per sequence: sites in repeats and alignments without a long exact run may be missed, so `{}` can count fewer sites than there are",
+                        call.name
+                    ),
+                ));
+            }
+        }
         match call.name {
             "tm" | "fold" => {
                 let Some(at) = call.arg("at") else { return };

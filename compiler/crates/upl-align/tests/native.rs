@@ -123,7 +123,7 @@ fn native_back_ends_equal_the_programs() {
         let (mut alignments, mut found) = (0usize, 0usize);
         for strand in [Strand::Both, Strand::Sense, Strand::Antisense] {
             let params = |threads| Params {
-                mode: Mode::Local,
+                mode: Mode::Local { budgeted: false },
                 strand,
                 threads,
                 names: ReadNames::Sequence,

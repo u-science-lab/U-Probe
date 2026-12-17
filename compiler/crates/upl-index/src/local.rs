@@ -146,6 +146,17 @@ pub fn n_ceiling(length: usize) -> usize {
 /// so `M >= ceil((T + 8b - 2a) / 2)`, and `M + a <= L`. The minimum of `ceil(M / (b + 1))`
 /// over the feasible `(b, a)` is the bound.
 pub fn guaranteed_run(length: usize) -> Option<usize> {
+    // Quadratic in the length and asked for every read: kept for the usual lengths.
+    const KEPT: usize = 256;
+    static TABLE: std::sync::OnceLock<Vec<Option<usize>>> = std::sync::OnceLock::new();
+    if length < KEPT {
+        return TABLE.get_or_init(|| (0..KEPT).map(run_bound).collect())[length];
+    }
+    run_bound(length)
+}
+
+/// [`guaranteed_run`], computed.
+fn run_bound(length: usize) -> Option<usize> {
     let t = i64::from(min_score(length));
     let l = length as i64;
     if 2 * l < t {
@@ -177,6 +188,8 @@ pub struct LocalOptions {
     /// documentation, "The cap"). The search stops there, which is what makes reads of
     /// repeats cheap.
     pub max_loci: Option<usize>,
+    /// Exhaustive (the anchors above) or budgeted ([`LocalSearch::Budgeted`]).
+    pub search: LocalSearch,
 }
 
 impl Default for LocalOptions {
@@ -186,9 +199,52 @@ impl Default for LocalOptions {
             complete_from: COMPLETE_FROM,
             one_mismatch: true,
             max_loci: None,
+            search: LocalSearch::Exhaustive,
         }
     }
 }
+
+/// How many anchors a search takes (`spec/native-local.md`, section 6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LocalSearch {
+    /// Every anchor of section 3: every exact run of `s` bases, every whole-read placement
+    /// with one mismatch.
+    Exhaustive,
+    /// The effort per read is bounded. Per read offset `p` multiple of `interval`, the
+    /// *seed* is the shortest window `[p, e)` of at least `s` and at most `longest` bases
+    /// that occurs at most `per_seed` times; all its occurrences are anchors. When fewer than
+    /// the cap of bands qualify, offsets whose windows occur more often (repeats) add at most
+    /// `sampled` occurrences of their longest window that occurs more than `per_seed` times,
+    /// the longest windows first, the rows of the suffix array in order. Bands are scored by
+    /// their best ungapped alignment, high first, until the cap qualify or
+    /// [`BUDGET_FAILURES`] in a row do not. No whole-read placements with one mismatch. What
+    /// is certain to be found: the spec, section 6.
+    Budgeted {
+        per_seed: u64,
+        longest: usize,
+        sampled: u64,
+        interval: usize,
+    },
+}
+
+impl LocalSearch {
+    /// U-Probe's `search: budgeted`.
+    pub const BUDGETED: LocalSearch = LocalSearch::Budgeted {
+        per_seed: BUDGET_PER_SEED,
+        longest: BUDGET_LONGEST,
+        sampled: BUDGET_SAMPLED,
+        interval: BUDGET_INTERVAL,
+    };
+}
+
+/// `search: budgeted`: the most occurrences of a seed whose occurrences are all anchors.
+pub const BUDGET_PER_SEED: u64 = 128;
+/// `search: budgeted`: the longest seed.
+pub const BUDGET_LONGEST: usize = 32;
+/// `search: budgeted`: the most occurrences of windows of repeats taken per read.
+pub const BUDGET_SAMPLED: u64 = 200;
+/// `search: budgeted`: the read offsets of seeds are its multiples.
+pub const BUDGET_INTERVAL: usize = 4;
 
 /// The seed length `s` for a read of `length` bases: [`guaranteed_run`] when it lies in
 /// `complete_from .. seed_floor` (the result is then complete), else `seed_floor`.
@@ -250,6 +306,8 @@ pub(crate) struct Component {
     pub hi: i64,
     pub c0: i64,
     pub reference: Vec<u8>,
+    /// Bands of a budgeted search: the best ungapped score on one of its anchors' diagonals.
+    pub promise: i32,
 }
 
 /// The gaps after the reference of a [`Component`]: at least the lanes of [`chain_bound`]
@@ -264,12 +322,14 @@ impl Component {
             hi,
             c0,
             reference,
+            promise: 0,
         }
     }
 
-    /// The end of the reference columns.
+    /// The end of the reference columns (`c0` for a band of a budgeted search whose
+    /// reference was not read: it was not scored).
     pub(crate) fn end(&self) -> i64 {
-        self.c0 + (self.reference.len() - PAD) as i64
+        self.c0 + self.reference.len().saturating_sub(PAD) as i64
     }
 }
 
@@ -305,10 +365,12 @@ pub(crate) struct Scratch {
     f16_prev: Vec<i16>,
     h16_cur: Vec<i16>,
     f16_cur: Vec<i16>,
+    e16: Vec<i16>,
 }
 
 /// The best cell of `read` in a band, using reference columns `[w_lo, w_hi)` only:
-/// Smith-Waterman with affine gaps restricted to the diagonals `[c.lo, c.hi]`. Ties: the
+/// Smith-Waterman with affine gaps restricted to the diagonals `diagonals` (those of the band
+/// `[c.lo, c.hi]`, or some of them). Ties: the
 /// smallest reference column, then read row. Returns (score, row, band index); with
 /// `TRACE`, the trace of every cell is left in `scratch.trace`.
 fn band_dp<const TRACE: bool>(
@@ -316,10 +378,12 @@ fn band_dp<const TRACE: bool>(
     c: &Component,
     w_lo: i64,
     w_hi: i64,
+    diagonals: (i64, i64),
     scratch: &mut Scratch,
 ) -> Option<(i32, usize, usize)> {
+    let (lo, hi) = diagonals;
     let rows = read.len();
-    let width = (c.hi - c.lo + 1) as usize;
+    let width = (hi - lo + 1) as usize;
     let w_lo = w_lo.max(c.c0);
     let w_hi = w_hi.min(c.end());
     if rows == 0 || w_hi <= w_lo {
@@ -353,8 +417,8 @@ fn band_dp<const TRACE: bool>(
     // the latter is reused, and is cleared there first.
     let (mut previous, mut before) = ((1i64, 0i64), (1i64, 0i64));
     for (i, &a) in read.iter().enumerate() {
-        let first = (w_lo - i as i64 - c.lo).max(0);
-        let last = (w_hi - 1 - i as i64 - c.lo).min(width as i64 - 1);
+        let first = (w_lo - i as i64 - lo).max(0);
+        let last = (w_hi - 1 - i as i64 - lo).min(width as i64 - 1);
         if before.0 <= before.1 {
             h_cur[before.0 as usize..=before.1 as usize].fill(0);
             f_cur[before.0 as usize..=before.1 as usize].fill(NEG);
@@ -363,7 +427,7 @@ fn band_dp<const TRACE: bool>(
         if first <= last {
             let (first, last) = (first as usize, last as usize);
             let profile: [i32; 5] = std::array::from_fn(|b| substitution(a, b as u8));
-            let at = (i as i64 + c.lo + first as i64 - c.c0) as usize;
+            let at = (i as i64 + lo + first as i64 - c.c0) as usize;
             let reference = &c.reference[at..at + (last - first + 1)];
             let above = &h_prev[first..=last + 1];
             let f_above = &f_prev[first..=last + 1];
@@ -407,7 +471,7 @@ fn band_dp<const TRACE: bool>(
                 f_row[t] = f;
                 h_left = h;
                 if h >= best && h > 0 {
-                    let j = i as i64 + c.lo + (first + t) as i64;
+                    let j = i as i64 + lo + (first + t) as i64;
                     if h > best || j < best_j {
                         (best, best_i, best_k, best_j) = (h, i, first + t, j);
                     }
@@ -435,11 +499,26 @@ pub(crate) fn band_score(
     w_hi: i64,
     scratch: &mut Scratch,
 ) -> Option<(i32, usize, usize)> {
-    let rows = read.len();
-    if rows > FAST_ROWS {
-        return band_dp::<false>(read, c, w_lo, w_hi, scratch);
+    if read.len() > FAST_ROWS {
+        return band_dp::<false>(read, c, w_lo, w_hi, (c.lo, c.hi), scratch);
     }
-    let width = (c.hi - c.lo + 1) as usize;
+    band_fast::<false>(read, c, w_lo, w_hi, (c.lo, c.hi), scratch)
+}
+
+/// [`band_score`] over the diagonals `diagonals`; with `TRACE`, also the trace of
+/// [`band_dp`] (the same bits for every cell a trace can visit), from the values of a row
+/// once they are all known: `H`, `F` and `E`, the last kept from the running maximum.
+fn band_fast<const TRACE: bool>(
+    read: &[u8],
+    c: &Component,
+    w_lo: i64,
+    w_hi: i64,
+    diagonals: (i64, i64),
+    scratch: &mut Scratch,
+) -> Option<(i32, usize, usize)> {
+    let rows = read.len();
+    let (lo, hi) = diagonals;
+    let width = (hi - lo + 1) as usize;
     let w_lo = w_lo.max(c.c0);
     let w_hi = w_hi.min(c.end());
     if rows == 0 || w_hi <= w_lo {
@@ -451,8 +530,14 @@ pub(crate) fn band_score(
         f16_prev: f_prev,
         h16_cur: h_cur,
         f16_cur: f_cur,
+        e16: e_row,
+        trace,
         ..
     } = scratch;
+    if TRACE {
+        trace.clear();
+        trace.resize(rows * width, 0);
+    }
     for v in [&mut *h_prev, &mut *h_cur] {
         v.clear();
         v.resize(width + 1, 0);
@@ -467,8 +552,8 @@ pub(crate) fn band_score(
     let open = (GAP_OPEN + GAP_EXTEND) as i16;
     let extend = GAP_EXTEND as i16;
     for (i, &a) in read.iter().enumerate() {
-        let first = (w_lo - i as i64 - c.lo).max(0);
-        let last = (w_hi - 1 - i as i64 - c.lo).min(width as i64 - 1);
+        let first = (w_lo - i as i64 - lo).max(0);
+        let last = (w_hi - 1 - i as i64 - lo).min(width as i64 - 1);
         if before.0 <= before.1 {
             h_cur[before.0 as usize..=before.1 as usize].fill(0);
             f_cur[before.0 as usize..=before.1 as usize].fill(NEG16);
@@ -477,7 +562,7 @@ pub(crate) fn band_score(
         if first <= last {
             let (first, last) = (first as usize, last as usize);
             let n = last - first + 1;
-            let at = (i as i64 + c.lo + first as i64 - c.c0) as usize;
+            let at = (i as i64 + lo + first as i64 - c.c0) as usize;
             let reference = &c.reference[at..at + n];
             let (matched, other) = if a == N {
                 (-AMBIGUOUS as i16, -AMBIGUOUS as i16)
@@ -506,27 +591,68 @@ pub(crate) fn band_score(
                 h_row[t] = h;
                 row_max = row_max.max(h);
             }
+            if TRACE {
+                e_row.clear();
+                e_row.resize(n, NEG16);
+            }
             // The gap in the read, from the running maximum of H0(u) + 3u.
-            if row_max > open {
+            let gapped = row_max > open;
+            if gapped {
                 // e(t) = max over u < t of (H0(u) + 3u) - 3t - 5.
                 let mut running = i32::MIN / 2;
                 for (t, h) in h_row.iter_mut().enumerate() {
-                    let t = t as i32 * GAP_EXTEND;
-                    let e = running - t - GAP_OPEN;
+                    let u = t as i32 * GAP_EXTEND;
+                    let e = running - u - GAP_OPEN;
                     let h0 = i32::from(*h);
-                    running = running.max(h0 + t);
+                    running = running.max(h0 + u);
                     if e > h0 {
                         *h = e as i16;
                     }
+                    if TRACE {
+                        e_row[t] = e.max(i32::from(NEG16)) as i16;
+                    }
                 }
                 row_max = h_row.iter().copied().max().unwrap_or(0);
+            }
+            // The bits of `band_dp`, without branches. Without a cell above 8 (no `E` pass) no
+            // gap in the read reaches a positive score: `E` is below every `H`.
+            if TRACE {
+                let out = &mut trace[i * width + first..i * width + first + n];
+                for t in 0..n {
+                    let b = reference[t];
+                    let s = if b == a {
+                        matched
+                    } else if b == N {
+                        -AMBIGUOUS as i16
+                    } else {
+                        other
+                    };
+                    let (up_left, h) = (above[t], h_row[t]);
+                    let positive = u8::from(h > 0);
+                    let diag = u8::from(up_left + s == h);
+                    let gap = u8::from(e_row[t] == h);
+                    // A match column, else a gap in the read (FROM_E = FROM_F - 1), else one in
+                    // the reference.
+                    let from = diag * FROM_DIAG + (1 - diag) * (FROM_F - gap);
+                    let starts = diag * u8::from(up_left == 0) * STARTS;
+                    let f_extends =
+                        u8::from(f_above_next[t] - extend > above_next[t] - open) * F_EXTENDS;
+                    out[t] = (positive * (from | starts)) | f_extends;
+                }
+                // At the first cell of a row, as `band_dp`: E extends (both unset).
+                out[0] |= E_EXTENDS;
+                if gapped {
+                    for t in 1..n {
+                        out[t] |= u8::from(e_row[t - 1] - extend > h_row[t - 1] - open) * E_EXTENDS;
+                    }
+                }
             }
             if row_max > 0 && row_max >= best {
                 let t = h_row
                     .iter()
                     .position(|h| *h == row_max)
                     .expect("the maximum");
-                let j = i as i64 + c.lo + (first + t) as i64;
+                let j = i as i64 + lo + (first + t) as i64;
                 if row_max > best || j < best_j {
                     (best, best_i, best_k, best_j) = (row_max, i, first + t, j);
                 }
@@ -763,6 +889,7 @@ fn chain_bound<T: Lane>(
 /// The best alignment in a band (see [`band_dp`]): on the path, a match column before a gap
 /// in the read before a gap in the reference, a gap opened before one extended, and the
 /// shortest alignment (it starts after the last cell of score 0).
+#[cfg(test)]
 pub(crate) fn best_in(
     read: &[u8],
     c: &Component,
@@ -770,8 +897,25 @@ pub(crate) fn best_in(
     w_hi: i64,
     scratch: &mut Scratch,
 ) -> Option<Aln> {
-    let (best, best_i, best_k) = band_dp::<true>(read, c, w_lo, w_hi, scratch)?;
-    let width = (c.hi - c.lo + 1) as usize;
+    best_within(read, c, w_lo, w_hi, (c.lo, c.hi), scratch)
+}
+
+/// [`best_in`] over the diagonals `diagonals` of the band only.
+fn best_within(
+    read: &[u8],
+    c: &Component,
+    w_lo: i64,
+    w_hi: i64,
+    diagonals: (i64, i64),
+    scratch: &mut Scratch,
+) -> Option<Aln> {
+    let (best, best_i, best_k) = if read.len() > FAST_ROWS {
+        band_dp::<true>(read, c, w_lo, w_hi, diagonals, scratch)?
+    } else {
+        band_fast::<true>(read, c, w_lo, w_hi, diagonals, scratch)?
+    };
+    let lo = diagonals.0;
+    let width = (diagonals.1 - lo + 1) as usize;
     let trace = &scratch.trace;
     // Trace back: state 0 = H, 1 = E, 2 = F.
     let (mut i, mut k, mut state) = (best_i as i64, best_k as i64, 0u8);
@@ -815,8 +959,8 @@ pub(crate) fn best_in(
     ops.reverse();
     Some(Aln {
         score: best,
-        start: i + c.lo + k,
-        end: best_i as i64 + c.lo + best_k as i64 + 1,
+        start: i + lo + k,
+        end: best_i as i64 + lo + best_k as i64 + 1,
         read_start: i as usize,
         read_end: best_i + 1,
         ops,
@@ -853,6 +997,7 @@ pub(crate) fn loci(
     min: i32,
     cap: usize,
     scratch: &mut Scratch,
+    mut known: Option<Vec<Vec<Option<Known>>>>,
 ) -> Vec<(usize, Aln)> {
     use std::cmp::Reverse;
     use std::collections::BinaryHeap;
@@ -865,6 +1010,8 @@ pub(crate) fn loci(
         seen: usize,
         /// Queued with its score, not only with the bound of [`band_bound`].
         scored: bool,
+        /// Its best alignment, when known already (traced by [`select`]).
+        aln: Option<Aln>,
     }
     let mut segments: Vec<Segment> = Vec::new();
     let mut queue: BinaryHeap<Reverse<(Key, usize)>> = BinaryHeap::new();
@@ -895,8 +1042,24 @@ pub(crate) fn loci(
                 hi: c.end(),
                 seen: 0,
                 scored: false,
+                aln: None,
             };
-            add(&mut segments, &mut queue, scratch, s);
+            match &mut known {
+                None => add(&mut segments, &mut queue, scratch, s),
+                // Scored already ([`band_score`] of the whole band): queued with its key.
+                Some(known) => {
+                    if let Some((score, i, k, aln)) = known[n][m].take() {
+                        let end = i as i64 + c.lo + k as i64 + 1;
+                        let key = (Reverse(score), g.record, !g.forward, end, i + 1);
+                        queue.push(Reverse((key, segments.len())));
+                        segments.push(Segment {
+                            scored: true,
+                            aln,
+                            ..s
+                        });
+                    }
+                }
+            }
         }
     }
     while out.len() < cap {
@@ -927,6 +1090,7 @@ pub(crate) fn loci(
                         hi: a.min(hi),
                         seen: now,
                         scored: false,
+                        aln: None,
                     };
                     add(&mut segments, &mut queue, scratch, s);
                 }
@@ -950,10 +1114,23 @@ pub(crate) fn loci(
             continue;
         }
         // The best cell is known (the key): the rows below it and the columns after it do
-        // not change its trace.
+        // not change its trace. Nor do the diagonals more than `reach` from its own: an
+        // alignment of score `S` over at most `read_end` read bases has at most
+        // `(2 read_end - S - 5) / 3` bases of gap, so every optimal path to the cell, and
+        // every value the trace compares on it, lies within them.
         let (end, read_end) = (key.3, key.4);
-        let aln = best_in(&read[..read_end], c, lo, end, scratch)
-            .expect("a queued segment has an alignment");
+        let score = key.0 .0;
+        let reach = (2 * read_end as i64 - i64::from(score) - i64::from(GAP_OPEN))
+            .max(0)
+            .div_euclid(i64::from(GAP_EXTEND));
+        let diagonal = end - read_end as i64;
+        let diagonals = (c.lo.max(diagonal - reach), c.hi.min(diagonal + reach));
+        let aln = match segments[at].aln.take() {
+            Some(aln) => aln,
+            None => best_within(&read[..read_end], c, lo, end, diagonals, scratch)
+                .expect("a queued segment has an alignment"),
+        };
+        debug_assert_eq!((aln.score, aln.end), (score, end));
         let (a, b) = (aln.start, aln.end);
         taken[group].push((a, b));
         let now = taken[group].len();
@@ -966,6 +1143,7 @@ pub(crate) fn loci(
                     hi: y,
                     seen: now,
                     scored: false,
+                    aln: None,
                 };
                 add(&mut segments, &mut queue, scratch, s);
             }
@@ -974,6 +1152,96 @@ pub(crate) fn loci(
     }
     out
 }
+
+/// A band scored before [`loci`]: the result of [`band_score`], and its best alignment when
+/// it was traced instead (the same cell: [`best_within`] over the whole band).
+pub(crate) type Known = (i32, usize, usize, Option<Aln>);
+
+/// The bands a budgeted search scores (spec, section 6), per group and band: the result of
+/// [`band_score`] of the bands chosen that qualify, `None` for the others; and how many
+/// qualify. A band whose ungapped alignment qualifies is traced at once: it qualifies, and
+/// its alignment is the first locus [`loci`] would trace in it. The bands are taken by the
+/// best ungapped alignment on one of their anchors' diagonals (high first), then in the
+/// order of the groups and bands; a band is scored if
+/// that alignment qualifies or its bound does. The choice stops when `cap` bands qualify
+/// or after [`BUDGET_FAILURES`] bands in a row that do not: never before every band with a
+/// qualifying ungapped alignment on an anchor's diagonal (they come first and qualify)
+/// unless at the cap.
+fn select(
+    index: &Index,
+    patterns: [&[u8]; 2],
+    groups: &mut [Group],
+    min: i32,
+    cap: usize,
+    scratch: &mut Scratch,
+    memo: &mut Memo,
+) -> (Vec<Vec<Option<Known>>>, usize) {
+    use std::cmp::Reverse;
+    let mut order: Vec<(Reverse<i32>, usize, usize)> = Vec::new();
+    for (n, g) in groups.iter().enumerate() {
+        for (m, c) in g.components.iter().enumerate() {
+            order.push((Reverse(c.promise), n, m));
+        }
+    }
+    order.sort_unstable();
+    let mut known: Vec<Vec<Option<Known>>> = groups
+        .iter()
+        .map(|g| vec![None; g.components.len()])
+        .collect();
+    let (mut good, mut failures) = (0usize, 0u64);
+    for (Reverse(u), n, m) in order {
+        if good >= cap || failures >= BUDGET_FAILURES {
+            break;
+        }
+        let g = &mut groups[n];
+        let read = patterns[usize::from(!g.forward)];
+        let c = &mut g.components[m];
+        let key = (g.forward, g.record, c.lo, c.hi);
+        let remembered = memo.get(&key).cloned();
+        if remembered.as_ref().is_none_or(Option::is_some) && c.reference.is_empty() {
+            let to = c.hi + read.len() as i64;
+            let end = index.window(g.record, c.c0 as u64, to as u64, &mut c.reference);
+            if end as i64 <= c.c0 {
+                c.reference.clear();
+                memo.insert(key, None);
+                failures += 1;
+                continue;
+            }
+            c.reference.resize(c.reference.len() + PAD, N);
+        }
+        let c = &*c;
+        let scored = match remembered {
+            Some(r) => r,
+            None => {
+                let r = if u >= min {
+                    best_within(read, c, c.c0, c.end(), (c.lo, c.hi), scratch).map(|aln| {
+                        let (i, j) = (aln.read_end - 1, aln.end - 1);
+                        (aln.score, i, (j - i as i64 - c.lo) as usize, Some(aln))
+                    })
+                } else if band_bound(read, c, c.c0, c.end(), scratch) >= min {
+                    band_score(read, c, c.c0, c.end(), scratch).map(|(s, i, k)| (s, i, k, None))
+                } else {
+                    None
+                }
+                .filter(|r| r.0 >= min);
+                memo.insert(key, r.clone());
+                r
+            }
+        };
+        match scored {
+            Some(r) => {
+                known[n][m] = Some(r);
+                good += 1;
+                failures = 0;
+            }
+            None => failures += 1,
+        }
+    }
+    (known, good)
+}
+
+/// The bands [`select`] scored for a read: (forward, record, lo, hi) -> its result.
+type Memo = std::collections::HashMap<(bool, u32, i64, i64), Option<Known>>;
 
 /// Merges sorted, distinct diagonals into bands `[d - g, d + g]` (touching bands join).
 pub(crate) fn bands(diagonals: &[i64], g: i64) -> Vec<(i64, i64)> {
@@ -1164,10 +1432,33 @@ impl Index {
                 todo_intervals.push((lo, lo + size));
             }
         }
+        self.anchors_of_rows(pattern, s, todo, &todo_intervals, out, None);
+    }
+
+    /// The anchors of the occurrences `todo` (suffix-array row, read offset of the window
+    /// that occurs there): their diagonals, each kept on every fragment where the read holds
+    /// an exact run of `s` bases on it. `intervals` are passed to [`Index::locate_linked`].
+    /// With `promise`, also per anchor the best score of an ungapped alignment of the read on
+    /// its diagonal, when one fragment holds the read's span there (else `i32::MIN`).
+    fn anchors_of_rows(
+        &self,
+        pattern: &[u8],
+        s: usize,
+        mut todo: Vec<(u64, usize)>,
+        intervals: &[(u64, u64)],
+        out: &mut Vec<(u32, i64)>,
+        mut promise: Option<&mut Vec<i32>>,
+    ) {
+        if todo.is_empty() {
+            return;
+        }
+        let length = pattern.len();
+        let fm = self.forward();
+        let todo_intervals = intervals;
         todo.sort_unstable();
         let mut rows_wanted: Vec<u64> = todo.iter().map(|t| t.0).collect();
         rows_wanted.dedup();
-        let positions = self.locate_linked(&fm, &rows_wanted, &todo_intervals);
+        let positions = self.locate_linked(&fm, &rows_wanted, todo_intervals);
         // The text diagonal of each occurrence, once.
         let mut diagonals: Vec<i64> = Vec::with_capacity(todo.len());
         let mut u = 0usize;
@@ -1189,6 +1480,7 @@ impl Index {
         let mut at = diagonals
             .first()
             .map_or(0, |d| self.fragment_at(d.max(&0).unsigned_abs()));
+        let mut codes = vec![0u8; length];
         for d in diagonals {
             // Every fragment the read overlaps on this diagonal: the exact runs of `s` bases
             // in one fragment are the anchors.
@@ -1196,14 +1488,26 @@ impl Index {
             if from >= to {
                 continue;
             }
-            while at + 1 < count && self.fragment(at + 1).0 as i64 <= from {
-                at += 1;
+            // The last fragment starting at or before `from` (the diagonals of a read of a
+            // transcriptome lie far apart, past many fragments: a search, not a walk).
+            if at + 1 < count && self.fragment(at + 1).0 as i64 <= from {
+                at = self.fragment_at(from as u64);
             }
             let (start, len, record, offset) = self.fragment(at);
             if start as i64 <= from && to <= (start + len) as i64 {
                 // One fragment holds the read's span, so the window located (inside it)
                 // is an exact run of `s` bases there.
                 out.push((record, offset as i64 + d - start as i64));
+                if let Some(promise) = promise.as_deref_mut() {
+                    let codes = &mut codes[..(to - from) as usize];
+                    self.decode(from as u64, codes);
+                    let (mut run, mut best) = (0i32, 0i32);
+                    for (&a, &b) in pattern[(from - d) as usize..].iter().zip(codes.iter()) {
+                        run = (run + substitution(a, b)).max(0);
+                        best = best.max(run);
+                    }
+                    promise.push(best);
+                }
                 continue;
             }
             let mut f = at;
@@ -1215,6 +1519,9 @@ impl Index {
                 let diagonal = offset as i64 + d - start as i64;
                 if self.exact_run(pattern, (start, len, offset), diagonal) >= s {
                     out.push((record, diagonal));
+                    if let Some(promise) = promise.as_deref_mut() {
+                        promise.push(i32::MIN);
+                    }
                 }
                 f += 1;
             }
@@ -1449,6 +1756,10 @@ impl Index {
                 })
                 .collect()
         };
+        if let (Anchors::Index, LocalSearch::Budgeted { .. }) = (how, options.search) {
+            let (groups, found) = self.budgeted(patterns, strands, s, options, min, &mut scratch);
+            return hits(&groups, found);
+        }
         // A read of repeats with a cap: first the search with the longer seed (spec, "The
         // cap"); its loci when there are enough.
         if how == Anchors::Index && cap < usize::MAX {
@@ -1464,7 +1775,7 @@ impl Index {
                     &[],
                     &[],
                 );
-                let found = loci(patterns, &groups, min, cap, &mut scratch);
+                let found = loci(patterns, &groups, min, cap, &mut scratch, None);
                 if found.len() >= cap {
                     return hits(&groups, found);
                 }
@@ -1499,7 +1810,7 @@ impl Index {
             &one_mismatch,
             &records,
         );
-        let found = loci(patterns, &groups, min, cap, &mut scratch);
+        let found = loci(patterns, &groups, min, cap, &mut scratch, None);
         hits(&groups, found)
     }
 
@@ -1599,6 +1910,328 @@ impl Index {
         groups
     }
 
+    /// The loci of a read with [`LocalSearch::Budgeted`] (spec, section 6): the greedy loci of
+    /// the bands of the seeds; when they are fewer than the cap and some offsets of the read
+    /// are repeats, those of the bands of the seeds and of the occurrences sampled from the
+    /// repeats.
+    fn budgeted(
+        &self,
+        patterns: [&[u8]; 2],
+        strands: Strands,
+        s: usize,
+        options: &LocalOptions,
+        min: i32,
+        scratch: &mut Scratch,
+    ) -> (Vec<Group>, Vec<(usize, Aln)>) {
+        let LocalSearch::Budgeted {
+            per_seed,
+            longest,
+            sampled,
+            interval,
+        } = options.search
+        else {
+            unreachable!("a budgeted search")
+        };
+        let cap = options.max_loci.unwrap_or(usize::MAX);
+        let mut anchors: [Vec<(u32, i64)>; 2] = Default::default();
+        let mut promises: [Vec<i32>; 2] = Default::default();
+        let mut frequent: Vec<(usize, Frequent)> = Vec::new();
+        for (k, forward) in [(0, true), (1, false)] {
+            if !strands.wants(forward) {
+                continue;
+            }
+            let plan = self.budget_plan(patterns[k], s, per_seed, longest.max(s), interval);
+            self.anchors_of_rows(
+                patterns[k],
+                s,
+                plan.rows,
+                &plan.intervals,
+                &mut anchors[k],
+                Some(&mut promises[k]),
+            );
+            frequent.extend(plan.frequent.into_iter().map(|f| (k, f)));
+        }
+        let groups = |anchors: &[Vec<(u32, i64)>; 2], promises: &[Vec<i32>; 2]| {
+            self.budget_groups(patterns, anchors, promises, min)
+        };
+        let mut seeded = groups(&anchors, &promises);
+        let mut memo = Memo::new();
+        let (known, good) = select(self, patterns, &mut seeded, min, cap, scratch, &mut memo);
+        if good >= cap || frequent.is_empty() || sampled == 0 {
+            let found = loci(patterns, &seeded, min, cap, scratch, Some(known));
+            return (seeded, found);
+        }
+        // The repeats: the longest windows first, then the forward strand, the offset; per
+        // window its rows in order, but those of its seed (located above) and those preceded
+        // by the read base before the window (the window one base longer occurs there).
+        frequent.sort_by_key(|(k, f)| (std::cmp::Reverse(f.length), *k, f.p));
+        let fm = self.forward();
+        let mut rows: [Vec<(u64, usize)>; 2] = Default::default();
+        let (mut taken, mut examined) = (0u64, 0u64);
+        'windows: for (k, f) in &frequent {
+            let before = if f.p > 0 {
+                patterns[*k][f.p - 1] as usize
+            } else {
+                N as usize
+            };
+            for row in f.lo..f.lo + f.size {
+                if f.seed.0 <= row && row < f.seed.1 {
+                    continue;
+                }
+                if examined == BUDGET_EXAMINED * sampled {
+                    break 'windows;
+                }
+                examined += 1;
+                if row == fm.primary || fm.symbol(row) != before {
+                    rows[*k].push((row, f.p));
+                    taken += 1;
+                    if taken == sampled {
+                        break 'windows;
+                    }
+                }
+            }
+        }
+        if taken == 0 {
+            let found = loci(patterns, &seeded, min, cap, scratch, Some(known));
+            return (seeded, found);
+        }
+        for (k, rows) in rows.into_iter().enumerate() {
+            self.anchors_of_rows(
+                patterns[k],
+                s,
+                rows,
+                &[],
+                &mut anchors[k],
+                Some(&mut promises[k]),
+            );
+        }
+        let mut all = groups(&anchors, &promises);
+        let (known, _) = select(self, patterns, &mut all, min, cap, scratch, &mut memo);
+        let found = loci(patterns, &all, min, cap, scratch, Some(known));
+        (all, found)
+    }
+
+    /// The bands of a budgeted search (spec, section 6): per anchor `d` (record, diagonal),
+    /// `u` the best score of an ungapped local alignment of the read on it, and the band
+    /// `[d - w, d + w]` with `w` the most gap bases of an alignment of the read scoring at
+    /// least `max(u, min)` (at most [`band`]); the bands of a record and strand that touch
+    /// are merged, keeping the highest `u` ([`Component::promise`]).
+    fn budget_groups(
+        &self,
+        patterns: [&[u8]; 2],
+        anchors: &[Vec<(u32, i64)>; 2],
+        promises: &[Vec<i32>; 2],
+        min: i32,
+    ) -> Vec<Group> {
+        let length = patterns[0].len() as i64;
+        let reach = |score: i32| {
+            (2 * length - i64::from(score) - i64::from(GAP_OPEN)).max(0) / i64::from(GAP_EXTEND)
+        };
+        let mut groups: Vec<Group> = Vec::new();
+        let mut codes: Vec<u8> = Vec::new();
+        for (k, anchors) in anchors.iter().enumerate() {
+            let pattern = patterns[k];
+            let mut anchors: Vec<(u32, i64, i32)> = anchors
+                .iter()
+                .zip(&promises[k])
+                .map(|(a, u)| (a.0, a.1, *u))
+                .collect();
+            anchors.sort_unstable();
+            anchors.dedup_by_key(|a| (a.0, a.1));
+            for chunk in anchors.chunk_by(|a, b| a.0 == b.0) {
+                let record = chunk[0].0;
+                let mut spans: Vec<(i64, i64, i32)> = Vec::with_capacity(chunk.len());
+                for &(_, d, mut u) in chunk {
+                    if u == i32::MIN {
+                        // Across fragments: from the record, gaps as `N`.
+                        let from = d.max(0);
+                        let to = self.window(
+                            record,
+                            from as u64,
+                            (d + length).max(0) as u64,
+                            &mut codes,
+                        );
+                        let (mut run, mut best) = (0i32, 0i32);
+                        for (x, &b) in codes
+                            .iter()
+                            .enumerate()
+                            .take((to as i64 - from).max(0) as usize)
+                        {
+                            run = (run + substitution(pattern[(from - d) as usize + x], b)).max(0);
+                            best = best.max(run);
+                        }
+                        u = best;
+                    }
+                    let w = reach(u.max(min));
+                    spans.push((d - w, d + w, u));
+                }
+                spans.sort_unstable();
+                let mut merged: Vec<(i64, i64, i32)> = Vec::new();
+                for (lo, hi, u) in spans {
+                    match merged.last_mut() {
+                        Some(m) if lo <= m.1 + 1 => {
+                            m.1 = m.1.max(hi);
+                            m.2 = m.2.max(u);
+                        }
+                        _ => merged.push((lo, hi, u)),
+                    }
+                }
+                let mut components = Vec::with_capacity(merged.len());
+                for (lo, hi, u) in merged {
+                    let from = lo.max(0);
+                    if hi + length <= from {
+                        continue;
+                    }
+                    // The reference is read when the band is scored ([`Index::select`]).
+                    components.push(Component {
+                        lo,
+                        hi,
+                        c0: from,
+                        reference: Vec::new(),
+                        promise: u,
+                    });
+                }
+                groups.push(Group {
+                    record,
+                    forward: k == 0,
+                    components,
+                });
+            }
+        }
+        groups
+    }
+
+    /// The seeds of `pattern` for [`LocalSearch::Budgeted`]: per offset `p` multiple of
+    /// `interval`, the shortest window `[p, e)` of `s` to `longest` bases without `N` that
+    /// occurs at most `per_seed` times. Its rows are located but those preceded by the
+    /// `interval` read bases before the window when offset `p - interval` has a seed: that
+    /// seed is a prefix of `[p - interval, e)` (the end of the seeds never decreases with the
+    /// offset: a window that occurs at most `per_seed` times occurs at most as often one base
+    /// longer), so that occurrence is located from `p - interval` or, recursively, before, on
+    /// the same diagonal. The offsets whose window of `s` bases occurs more often are listed
+    /// with their longest window that does (`frequent`).
+    ///
+    /// The end of a seed is found by matching windows backwards: the end of the seed before
+    /// first (most offsets of a read of unique sequence stop there), then the longest window,
+    /// then by halving.
+    fn budget_plan(
+        &self,
+        pattern: &[u8],
+        s: usize,
+        per_seed: u64,
+        longest: usize,
+        interval: usize,
+    ) -> Plan {
+        let length = pattern.len();
+        let mut plan = Plan::default();
+        if s == 0 || s > length {
+            return plan;
+        }
+        let fm = self.forward();
+        let rows = self.info().bases + 1;
+        // The suffix-array interval (lo, size) of the window `[p, e)`.
+        let search = |p: usize, e: usize| -> (u64, u64) {
+            let (mut lo, mut size) = (0u64, rows);
+            for &c in pattern[p..e].iter().rev() {
+                let c = c as usize;
+                let (from, to) = (fm.occ(lo)[c], fm.occ(lo + size)[c]);
+                lo = fm.first[c] + from;
+                size = to - from;
+                if size == 0 {
+                    break;
+                }
+            }
+            (lo, size)
+        };
+        // The first `N` at or after each offset.
+        let mut clear = vec![length; length + 1];
+        for p in (0..length).rev() {
+            clear[p] = if pattern[p] == N { p } else { clear[p + 1] };
+        }
+        let interval = interval.max(1);
+        // The end of the seed of the offset before (0: it has none).
+        let mut floor = 0usize;
+        let mut previous_seeded = false;
+        for p in (0..=length - s).step_by(interval) {
+            let limit = (p + longest).min(clear[p]);
+            if p + s > limit {
+                // An `N` in the first `s` bases: no seed, and no window to sample.
+                floor = 0;
+                previous_seeded = false;
+                continue;
+            }
+            let first = floor.max(p + s).min(limit);
+            // The seed (lo, size, end), and the longest window tried that occurs too often.
+            let mut seed: Option<(u64, u64, usize)> = None;
+            let mut too_often: Option<(u64, u64, usize)> = None;
+            let r = search(p, first);
+            if r.1 <= per_seed {
+                seed = Some((r.0, r.1, first));
+            } else {
+                too_often = Some((r.0, r.1, first));
+                if first < limit {
+                    let r = search(p, limit);
+                    if r.1 > per_seed {
+                        too_often = Some((r.0, r.1, limit));
+                    } else {
+                        let (mut fails, mut works, mut best) = (first, limit, r);
+                        while works - fails > 1 {
+                            let mid = (fails + works) / 2;
+                            let r = search(p, mid);
+                            if r.1 <= per_seed {
+                                (works, best) = (mid, r);
+                            } else {
+                                fails = mid;
+                                too_often = Some((r.0, r.1, mid));
+                            }
+                        }
+                        seed = Some((best.0, best.1, works));
+                    }
+                }
+            }
+            if let Some((lo, size, end)) = seed {
+                // Skip the occurrences that the seed of `p - interval` reaches.
+                let skip = previous_seeded && p >= interval;
+                for row in lo..lo + size {
+                    if !(skip && preceded(&fm, row, &pattern[p - interval..p])) {
+                        plan.rows.push((row, p));
+                    }
+                }
+                if size >= LINKED_ROWS {
+                    plan.intervals.push((lo, lo + size));
+                }
+                floor = end;
+                previous_seeded = true;
+                if end > p + s {
+                    // A repeat: its longest window that occurs too often.
+                    let (lo, size) = match too_often {
+                        Some((lo, size, e)) if e + 1 == end => (lo, size),
+                        _ => search(p, end - 1),
+                    };
+                    plan.frequent.push(Frequent {
+                        p,
+                        length: end - 1 - p,
+                        lo,
+                        size,
+                        seed: (seed.map_or(0, |s| s.0), seed.map_or(0, |s| s.0 + s.1)),
+                    });
+                }
+            } else {
+                floor = 0;
+                previous_seeded = false;
+                let (lo, size, end) = too_often.expect("a window tried");
+                plan.frequent.push(Frequent {
+                    p,
+                    length: end - p,
+                    lo,
+                    size,
+                    seed: (0, 0),
+                });
+            }
+        }
+        plan
+    }
+
     /// The seed lengths of the searches of a read with a cap of `cap` loci tried before the
     /// full one (spec, "The cap"): for the budgets `b = CAPPED_OCCURRENCES * cap * 8^i`
     /// below the number of occurrences of the seeds of `s`, the shortest `k > s` whose seeds
@@ -1685,6 +2318,47 @@ impl Index {
         }
     }
 }
+
+/// The suffix of `row` is preceded in the text by `bases` (walked to the left by `LF`).
+fn preceded(fm: &Fm, row: u64, bases: &[u8]) -> bool {
+    let mut row = row;
+    for (x, &b) in bases.iter().rev().enumerate() {
+        if row == fm.primary || fm.symbol(row) != b as usize {
+            return false;
+        }
+        if x + 1 < bases.len() {
+            row = fm.step(row).expect("not the primary row");
+        }
+    }
+    true
+}
+
+/// The occurrences [`Index::budget_plan`] chooses for one strand of a read.
+#[derive(Default)]
+struct Plan {
+    /// Rows to locate, with the read offset of their window.
+    rows: Vec<(u64, usize)>,
+    /// The intervals of the seeds of at least [`LINKED_ROWS`] rows.
+    intervals: Vec<(u64, u64)>,
+    frequent: Vec<Frequent>,
+}
+
+/// An offset of a read whose window of `s` bases occurs more often than a seed may: its
+/// longest such window, `length` bases, and its rows `[lo, lo + size)`; `seed` holds the rows
+/// of its seed (inside them, located already), empty when it has none.
+struct Frequent {
+    p: usize,
+    length: usize,
+    lo: u64,
+    size: u64,
+    seed: (u64, u64),
+}
+
+/// `search: budgeted`: rows of repeats examined per occurrence sampled, at most.
+const BUDGET_EXAMINED: u64 = 4;
+
+/// `search: budgeted`: bands in a row that do not qualify after which no more are scored.
+pub const BUDGET_FAILURES: u64 = 20;
 
 /// Where the anchors come from.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1977,7 +2651,7 @@ mod tests {
             let w_lo = c0 + (next() % 10) as i64;
             let w_hi = w_lo + (next() % 120) as i64;
             let fast = band_score(&read, &c, w_lo, w_hi, &mut scratch);
-            let slow = band_dp::<true>(&read, &c, w_lo, w_hi, &mut scratch);
+            let slow = band_dp::<true>(&read, &c, w_lo, w_hi, (c.lo, c.hi), &mut scratch);
             assert_eq!(fast, slow, "case {case}");
             let bound = band_bound(&read, &c, w_lo, w_hi, &mut scratch);
             assert!(bound >= fast.map_or(0, |f| f.0), "case {case}");
@@ -2119,6 +2793,7 @@ mod tests {
             min_score(30),
             10,
             &mut Scratch::default(),
+            None,
         );
         let spans: Vec<(i64, i64, i32)> = found
             .iter()

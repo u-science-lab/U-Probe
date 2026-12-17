@@ -93,7 +93,9 @@ alignment suite is checked with both back ends). `--backend auto` uses whichever
 ready; `external` is the behaviour of `uprobe run`. `native` is the default. Bowtie 2 searches
 (`aligner: bowtie2`, `mapped_sites`) run as an exhaustive local alignment on the same index: it
 finds every site Bowtie 2 reports and those its heuristics miss, so these columns can differ
-from `uprobe run` (`spec/native-local.md`). A missing native index is built
+from `uprobe run` (`spec/native-local.md`). `search: budgeted` on `mapped_genes(method: local)`
+or `mapped_sites` bounds the work per sequence instead, as Bowtie 2 does: about 6 times faster
+on a genome, at or below Bowtie 2's CPU time, and it may miss sites (section 6 there). A missing native index is built
 during the run under the same rules as the others. Details, limits and timings:
 `spec/native-index.md`. With `--backend native` or `auto`, `fold_score` is computed in
 process too, equal to RNAfold 2.8.0 to the 0.01 kcal/mol (`spec/native-fold.md`).

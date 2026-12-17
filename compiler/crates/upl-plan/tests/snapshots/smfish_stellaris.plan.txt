@@ -6,7 +6,7 @@ candidates
   n3   build    smfish_probe_binding[20] = rc(site)
   n4   measure  probe_tm: temperature = tm(smfish_probe_binding, at: hyb, method: primer3)  [cheap; thermo; once per distinct (smfish_probe_binding); batch b1 of 1]
   n5   filter   probe_tm >= 37 C  [waits for probe_tm (n4)]
-  n6   measure  target_mapped_genes: int = mapped_genes(site, method: end_to_end, mismatches: 2, strand: sense, exempt: copies(kmer: 30 nt, shared: 0.5))  [align; transcriptome/end_to_end; reference; once per distinct (site); batch b2 of 1; details target_mapped_genes.off_targets, target_mapped_genes.copies]
+  n6   measure  target_mapped_genes: int = mapped_genes(site, method: end_to_end, mismatches: 2, strand: sense, exempt: copies(kmer: 30 nt, shared: 0.5), search: exhaustive)  [align; transcriptome/end_to_end; reference; once per distinct (site); batch b2 of 1; details target_mapped_genes.off_targets, target_mapped_genes.copies]
   n7   filter   target_mapped_genes <= 1  [waits for target_mapped_genes (n6)]
   n8   build    smfish_probe[20] = smfish_probe_binding
 select

@@ -58,8 +58,9 @@ impl Searcher for Native {
         &self.clock
     }
     /// End to end: the hits Bowtie 1 reports for the same queries and parameters, equal
-    /// `Hits`. Local: the exhaustive local search (`spec/native-local.md`), at most
-    /// [`LOCAL_CAP`] loci per query, the best first.
+    /// `Hits`. Local: the exhaustive local search (`spec/native-local.md`), or the budgeted
+    /// one (`Mode::Local { budgeted: true }`, section 6), at most [`LOCAL_CAP`] loci per
+    /// query, the best first.
     fn search(&self, index: &Path, queries: &[&[u8]], params: &Params) -> Result<Hits, AlignError> {
         if index != self.index.path() {
             return Err(AlignError::failed(format!(
@@ -73,8 +74,11 @@ impl Searcher for Native {
             Strand::Sense => upl_index::Strands::Forward,
             Strand::Antisense => upl_index::Strands::Reverse,
         };
-        let Mode::EndToEnd { mismatches } = params.mode else {
-            return self.local(queries, strands, params.threads.max(1));
+        let mismatches = match params.mode {
+            Mode::EndToEnd { mismatches } => mismatches,
+            Mode::Local { budgeted } => {
+                return self.local(queries, strands, params.threads.max(1), budgeted);
+            }
         };
         let started = Instant::now();
         let found = self
@@ -116,10 +120,16 @@ impl Native {
         queries: &[&[u8]],
         strands: upl_index::Strands,
         threads: usize,
+        budgeted: bool,
     ) -> Result<Hits, AlignError> {
         let started = Instant::now();
         let options = upl_index::LocalOptions {
             max_loci: Some(LOCAL_CAP),
+            search: if budgeted {
+                upl_index::LocalSearch::BUDGETED
+            } else {
+                upl_index::LocalSearch::Exhaustive
+            },
             ..upl_index::LocalOptions::default()
         };
         let found = self

@@ -67,8 +67,10 @@ pub enum Mode {
     /// Every end-to-end site within this many substitutions, no indels (Bowtie 1 `-v N -a`).
     EndToEnd { mismatches: u8 },
     /// Local alignment, at most 100 alignments per query (Bowtie 2 `-k 100
-    /// --very-sensitive-local`).
-    Local,
+    /// --very-sensitive-local`). `budgeted`: `search: budgeted`, the in-process search bounds
+    /// its work per query (`native-local.md` 6); Bowtie 2, budgeted by its own design, runs
+    /// the same either way.
+    Local { budgeted: bool },
 }
 
 /// How the reads given to Bowtie 2 are named. Bowtie 2 seeds its pseudo-random choices from
@@ -560,7 +562,7 @@ impl Searcher for Bowtie2 {
         &self.clock
     }
     fn search(&self, index: &Path, queries: &[&[u8]], params: &Params) -> Result<Hits, AlignError> {
-        if params.mode != Mode::Local {
+        if !matches!(params.mode, Mode::Local { .. }) {
             return Err(AlignError::failed(
                 "bowtie2 is used for local alignment only",
             ));

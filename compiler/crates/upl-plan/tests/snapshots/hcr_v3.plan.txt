@@ -12,7 +12,7 @@ candidates
   n4   build    probe_even_binding[25] = rc(site.right)
   n5   measure  even_tm: temperature = tm(probe_even_binding, at: hyb, method: primer3)  [cheap; thermo; once per distinct (probe_even_binding); batch b1 of 1]
   n6   filter   even_tm >= 37 C  [waits for even_tm (n5)]
-  n7   measure  target_mapped_genes: int = mapped_genes(site, method: end_to_end, mismatches: 2, strand: sense, binding: [site.left, site.right])  [align; transcriptome/end_to_end; reference; once per distinct (site, site.left, site.right); batch b2 of 1; details target_mapped_genes.off_targets]
+  n7   measure  target_mapped_genes: int = mapped_genes(site, method: end_to_end, mismatches: 2, strand: sense, binding: [site.left, site.right], search: exhaustive)  [align; transcriptome/end_to_end; reference; once per distinct (site, site.left, site.right); batch b2 of 1; details target_mapped_genes.off_targets]
   n8   filter   target_mapped_genes <= 1  [waits for target_mapped_genes (n7)]
   n9   measure  odd_gc: float = gc(probe_odd_binding)  [cheap; native; once per distinct (probe_odd_binding); batch b3 of 2]
   n10  measure  even_gc: float = gc(probe_even_binding)  [cheap; native; once per distinct (probe_even_binding); batch b3 of 2]
