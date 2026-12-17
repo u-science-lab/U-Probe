@@ -335,3 +335,155 @@ its own `at:`, which then measures under its own conditions only. The energies (
 the table above and, per measurement and step, the approximation flags its values carried
 (`lock.md` 1). `uprobe-upl audit` evaluates these measurements on given probes like any other
 (`audit.md`).
+
+## 12. Off-target recall
+
+The off-target measurements (`offtarget_dg`, `offtarget_load`, `specificity`; section 13) need
+every site of the reference where a probe binds at least the occupancy floor `min_bound`
+(theta_min, default 1 %). The recall finds them in two stages: exact seeds on the native
+FM-index (`native-index.md`), then the duplex search of section 4 on a window around each
+seed. Code: `upl-thermo/src/envelope.rs` (the bounds), `upl-index` `Index::exact_runs` (the
+seeds, the anchor search of `native-local.md` 3), `upl-exec/src/offtarget.rs` (the recall).
+
+### 12.1 Threshold
+
+With the probe in excess at `[P]` (the `probe` field of the conditions), a site with duplex
+free energy dG is bound to theta = K[P] / (1 + K[P]), K = exp(-dG / RT) (section 1), so
+theta >= theta_min exactly when dG <= dG* = -RT ln(theta_min / ((1 - theta_min) [P])).
+At 37 C and 2.6 nM: dG* = -9.35 kcal/mol for 1 %, -10.83 for 10 %. The probe hairpin only
+lowers theta (`bound_fraction` subtracts min(dG_hairpin, 0)), and a wash only removes sites
+(theta = min(theta_hyb, theta_wash)), so recalling at dG* of the hybridisation conditions
+misses no site that passes the floor; the measurements then keep the sites whose theta, with
+the hairpin and the wash, is at least theta_min.
+
+### 12.2 The envelope: a lower bound over all targets
+
+`best_duplex` (section 4) scores a chain of Watson-Crick pairs. Its terms are: the left end
+(dangles or terminal mismatch, initiation), a join between consecutive pairs (a stack when the
+pairs are adjacent on both strands; otherwise a single mismatch, a tandem G.T, a bulge of u
+bases or an internal loop of u1 x u2 bases, u1 + u2 <= `max_loop`), and the right end. Each
+term depends only on the bases of the two pairs it touches and on the unpaired bases next to
+them. A pair of the chain holds the complement of its probe base, so with the probe fixed the
+only free choices of a target are, per join, the number u1 of unpaired target bases and the
+unpaired target bases themselves, and the target bases outside each end.
+
+`Engine::run_bound(p, r, b)` is a dynamic programme over the probe positions alone: a chain
+ends at probe position j in a state (class of its left terminal pair for Banerjee 2020's
+initiation, length of its last run of stacks, number of joins that are not stacks), and every
+term is taken at its minimum over the free target choices (the most favourable mismatch partner,
+bulged base, terminal-mismatch bases and dangles, each loop length u1 <= `max_loop - u2`). For
+any target and any chain whose runs of consecutive pairs are at most r long and which has at
+most b non-stack joins, every term of the chain's energy is at least the term the programme
+used, so
+
+    dG(chain) >= run_bound(p, r, b)        (formamide term, a constant per duplex, added to both)
+
+Two loose ends make the bound valid but not tight: a target base shared by two terms (the one
+unpaired target base of a 1 x 2 loop) is minimised separately for each, and the 2 x 2 tandem
+G.T and internal-loop alternatives are both allowed where the engine picks one by the bases.
+
+**Seed length.** run_bound falls as r grows (more chains allowed). Let s be the least r with
+run_bound(p, r, b) <= dG*. A duplex at or below dG* has a run of at least s consecutive
+pairs: otherwise all its runs are at most s - 1 long and its energy is at least
+run_bound(p, s - 1, b) > dG*. A run of s consecutive pairs is an exact copy, in the target, of
+s consecutive bases of the probe's reverse complement.
+
+**Target gap.** A second programme with the number of unpaired target bases in the state gives
+the largest number g of unpaired target bases (summed over the loops) of a chain at or below
+dG*. A chain with a run at the probe diagonal d (target offset of the reverse complement's
+base 0) has all its pairs at target offsets within [d - g, d + n - 1 + g].
+
+**Recall.** For every diagonal on which the probe's reverse complement (forward strand of the
+record) or the probe itself (reverse strand, DNA targets only) has an exact run of s bases
+(`Index::exact_runs`), the most stable duplex of the window [d - g - 1, d + n + g + 1) is
+computed; while it touches an end of the window that the record continues past, the window is
+widened by g + 1 on that side. The kept sites are the distinct duplexes (record, strand, span)
+at or below dG*.
+
+**Claim.** Every duplex D of the probe with a stretch of the reference (any strand the target
+type allows) with dG(D) <= dG* (and, with b, at most b non-stack joins) is matched by a recalled
+site of the same record and strand with dG <= dG(D), and every recalled site's dG is the energy
+of a real duplex in its reference context. Proof: D has a run of s pairs, so its diagonal is
+found; D lies inside that diagonal's window with one base of context on each side (target
+gap), so the window's most stable duplex is at least as stable as D. A duplex that touches a
+window end is widened until it does not, or until the end is the record's (or an `N`, where the
+reference has no base), so its dangles are those of the reference. In particular the minimum
+over the recalled sites of a record and strand equals the minimum free energy of the probe with
+that whole record and strand whenever that minimum is at or below dG*.
+
+### 12.3 Limits
+
+- **Relative to the engine.** "Every site" means every duplex as `best_duplex` scores it: one
+  contiguous intermolecular helix, no intramolecular structure of probe or target, bulges and
+  internal loops of at most 6 unpaired bases (`max_loop` 6 for the recall; the measurements of
+  section 11 use 30). Longer loops, two-helix structures, target structure and accessibility
+  are not in the model, so not in the envelope.
+- **Nearby sites.** One duplex is reported per window: two non-overlapping duplexes closer than
+  about n + 2g bases count as the more stable one.
+- **Salt model.** The bound is proven for the SantaLucia salt term (per stack), which the
+  search ranks by. Under the Owczarzy option the reported energy is not the ranked one
+  (`Envelope::exact` is false); the recall measurements use the default (SantaLucia).
+- **Gaps.** An `N` in the reference ends a duplex and gives no dangle.
+- **Complementary strand.** For DNA targets both strands are searched as single strands;
+  competition from the complementary genomic strand (reannealing) is a later phase, so theta is
+  an upper bound.
+
+### 12.4 How large the envelope is: the seed floor
+
+The bound is short for real probes. With the energy model as it stands, runs of 2 to 4 pairs
+joined by the most favourable mismatches, bulges or terminal-mismatch loops already reach
+dG* = -9.35 kcal/mol. Proven seed lengths for 200 random 30-mers, RNA targets, 390 mM Na+,
+2.6 nM, theta_min 1 % (`cargo run --release -p upl-thermo --example envelope rna 30 [b]`):
+
+| conditions | all duplexes | at most 1 non-stack join | perfect stretches only |
+|---|---|---|---|
+| 37 C, no formamide | 2-3 nt | 3-6 nt | 5-9 nt |
+| 37 C, 10 % formamide | 2-3 | 4-6 | 6-10 |
+| 37 C, 30 % formamide | 2-4 | 4-8 | 7-15 |
+| 46 C, 30 % formamide | 2-6 | 5-11 | 9-21 |
+
+Exact seeds of 3 to 9 bases occur 10^3 to 10^7 times in a transcriptome: the recall would be a
+duplex search over the whole reference for every probe. (The stretches of 2-4 pairs with a
+mismatch every third base are far outside the duplexes the mismatch parameters were measured
+on; the bound reports what the additive model predicts.) The recall therefore seeds with
+`max(s, floor)`, floor = 12 bases (`SEED_FLOOR`), as the local search of `native-local.md` 3
+seeds with at least 16 bases. It is then:
+
+- complete (12.2) for every duplex in the envelope that contains a run of 12 consecutive
+  pairs, at every probe;
+- complete without condition for a probe whose proven seed s is at least 12;
+- marked `truncated` otherwise, counted per measurement in `summary.json`.
+
+At the default floor every random 30-mer above is truncated at 1 %: sites held only by runs of
+fewer than 12 pairs (short GC-rich stretches with mismatches) are not searched.
+
+### 12.5 Evidence
+
+| What | Where | Size |
+|---|---|---|
+| run_bound <= best_duplex energy, for the longest run and the non-stack joins of the best duplex; seed <= its run; target gap >= its unpaired target bases; four parameter choices (DNA, RNA/DNA Banerjee 2020 S3, Sugimoto 1995, max_loop 6 and 30), two conditions | `upl-thermo/src/envelope.rs` tests | 480 random probe/target pairs (planted sites with substitutions, insertions, deletions, flanks) |
+| the same for every target of 1-7 bases with three 6-base probes (max_loop 4) | same | 21,844 targets x 3 |
+| recall = brute force: per record and strand, the minimum over the recalled sites equals `best_duplex` over the whole record whenever that is <= dG*, and no site is below it; no floor (seeds of 2-18 bases) and floor 10 (equal when the brute-force duplex has a run of 10, else not below it) | `upl-exec/tests/offtarget_recall.rs` (`UPL_RECALL_CASES`) | default 6 references x 30-60 records, 4 probes each, RNA and DNA targets, 3 conditions, 3 thresholds: 30,780 record strands, 3,218 with a duplex in the envelope, 2,511 of them with a run of 10 |
+
+### 12.6 Performance
+
+`cargo run --release -p upl-exec --example recall-bench INDEX COUNT 30 SEED [-p T] [--floor N]`
+(Apple M-series laptop, release build; probes are reverse complements of random reference
+windows, 35-65 % GC; theta_min 1 %, 390 mM Na+, 2.6 nM; RNA targets, forward strands):
+
+| reference | targets | floor | conditions | per probe, 1 thread each: mean / median / p95 / max | wall, 8 threads | seed diagonals, sites per probe |
+|---|---|---|---|---|---|---|
+| mouse transcriptome GRCm39 (Ensembl 113 cDNA + ncRNA, 352 Mb) | RNA, forward | 12 | 37 C, 0 % | 156 / 38 / 130 / 6,003 ms (100 probes) | 2.0 s for 200 | 858-2,372; 829 |
+| same | same | 12 | 37 C, 30 % | 139 / 34 / 117 / 5,371 ms | 1.7 s for 200 | 588 |
+| human transcriptome GRCh38 (Ensembl 113 cDNA + ncRNA, 597 Mb) | RNA, forward | 12 | 37 C, 0 % | 102 / 61 / 425 / 1,233 ms (100 probes) | 3.5 s for 200 | 1,620; 1,580 |
+| same | same | 12 | 46 C, 30 % | 91 / 56 / 243 / 1,148 ms | 2.7 s for 200 | 714 |
+| same | same | 16 | 37 C, 0 % | 22 / 4 / 37 / 778 ms | 0.8 s for 200 | 218; 218 |
+| mouse genome GRCm39 (2.65 Gb) | DNA, both strands | 12 | 37 C, 0 % | 1,543 / 861 / 6,365 / 19,853 ms | 26 s for 100 | 19,532; 17,744 |
+| same | same | 12 | 46 C, 30 % | 1,279 / 743 / 5,172 / 16,695 ms | 21 s for 100 | 7,307 |
+| same | same | 16 | 37 C, 0 % | 240 / 8 / 2,088 / 6,164 ms | 6.3 s for 100 | 3,557; 2,949 |
+
+Index builds on the same machine (`upl-index-bench build -p 8`): mouse transcriptome 14.6 s
+(2.2 GB peak), human transcriptome 24.4 s, mouse genome 128 s (27 GB peak). The time goes to
+probes in repeats (thousands of seed diagonals, each a duplex search over a window of about
+n + 2g bases); every envelope at 1 % is truncated by the floor (12.4). The human genome is
+measured by `tools/thermo_recall.sbatch` (not run yet).
