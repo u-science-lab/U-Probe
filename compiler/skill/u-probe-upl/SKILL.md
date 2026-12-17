@@ -197,6 +197,12 @@ hand), or for probes the user brings, run `uprobe-upl audit PROBES -p protocol.u
 -o audit`: the same measurements and rules on the given oligos, with each failure's value, bound,
 margin and protocol line (`references/upl/audit.md`).
 
+To choose hybridisation conditions for a probe set (or to check the protocol's), run
+`uprobe-upl conditions PROBES -p protocol.upl -g genomes.yaml -o cond`: a grid of temperature,
+formamide, salt and probe concentration, on-target binding against off-target and dimer load,
+the conditions with the widest margin and where the declared ones fall. Model-based, thresholds
+uncalibrated: a range for a pilot experiment (`references/upl/conditions.md`).
+
 ### 9. Too few probes: change the selection, not the rules
 
 Report the shortfall of the run that keeps every hard rule (rule 10), per target with `top_removal_stage`
@@ -454,6 +460,7 @@ same form) or `spacing(G nt)`, and may only loosen. Only with the steps `spacing
 | `check` or `run` fails, too few probes, wrong strand, odd off-target counts | `references/upl/troubleshooting.md` |
 | You know protocol YAML, or were handed a `.yaml` protocol | `references/upl/from-yaml.md` |
 | Checking probes someone already has (a published, commercial or old set; a hand-edited table) | `references/upl/audit.md` |
+| Which temperature, formamide, salt or probe concentration to hybridise at; are the protocol's conditions stringent enough | `references/upl/conditions.md` |
 | Probe parts, orientation, split pairs, padlock arms | `references/concepts/probe-architecture.md` |
 | Cross-hybridization, property homogeneity, isoform coverage | `references/concepts/probe-set-optimization.md` |
 | Tm window, salt, formamide, GC, structure, homopolymers | `references/concepts/hybridization-and-tm.md` |

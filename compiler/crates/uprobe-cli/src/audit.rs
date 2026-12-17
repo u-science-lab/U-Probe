@@ -84,7 +84,7 @@ pub struct AuditArgs {
     pub cache_dir: Option<PathBuf>,
 }
 
-fn usage(message: impl std::fmt::Display) -> ExitCode {
+pub(crate) fn usage(message: impl std::fmt::Display) -> ExitCode {
     eprintln!("error: {message}");
     ExitCode::from(2)
 }
@@ -93,14 +93,14 @@ fn usage(message: impl std::fmt::Display) -> ExitCode {
 // Reading the probes
 
 /// A probe file before the protocol is known: records and, for a table, the columns.
-struct Input {
-    header: Vec<String>,
-    rows: Vec<Vec<String>>,
+pub(crate) struct Input {
+    pub(crate) header: Vec<String>,
+    pub(crate) rows: Vec<Vec<String>>,
     /// FASTA: `(name, sequence, target)`.
     fasta: Option<Vec<(String, String, Option<String>)>>,
 }
 
-fn read_input(path: &Path) -> Result<Input, ExitCode> {
+pub(crate) fn read_input(path: &Path) -> Result<Input, ExitCode> {
     let text = std::fs::read_to_string(path)
         .map_err(|e| usage(format!("cannot read {}: {e}", path.display())))?;
     let first = text.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
@@ -190,7 +190,7 @@ fn find_column(
 
 /// The probes of the input; `protocol_columns`: the names of the protocol's oligos (emitted
 /// first) and parts, which a table may carry.
-fn probes(
+pub(crate) fn probes(
     input: &Input,
     args: &AuditArgs,
     emitted: &[String],
@@ -411,38 +411,9 @@ pub fn run(args: &AuditArgs) -> Result<ExitCode, ExitCode> {
     if let (Some(found), Some(_)) = (&located, &plan.reference) {
         eprintln!("{}", found.note());
     }
-    let log = |line: &str| eprintln!("{line}");
-    let target_spans = source.target_spans();
-    let plugin_cache = crate::cache::for_run(args.cache_dir.as_deref(), false);
-    let work = args.output.clone().unwrap_or_else(std::env::temp_dir);
-    let options = upl_exec::Options {
-        registry: None,
-        batch_size: 0,
-        log: Some(&log),
-        genomes,
-        continue_invalid: true,
-        base_dir: args.protocol.as_deref().and_then(Path::parent),
-        gtf_cache: match &args.cache_dir {
-            Some(dir) => upl_ref::CacheMode::Dir(dir.clone()),
-            None => upl_ref::CacheMode::NextToGtf,
-        },
-        target_spans: &target_spans,
-        threads: args.threads,
-        tools_dir: None,
-        raw: false,
-        build_missing: args.build_missing,
-        work_dir: Some(&work),
-        plugin_cache: plugin_cache.as_deref(),
-        verify: None,
-        backend,
-    };
-    let report = match audit::audit(&plan, &options, &given, &settings) {
+    let report = match execute(args, &source, &plan, &given, &settings, genomes, backend) {
         Ok(r) => r,
-        Err(diagnostics) => {
-            eprint!("{}", source.render(&source.later(&diagnostics)));
-            eprintln!("error: the audit could not run");
-            return Ok(ExitCode::from(2));
-        }
+        Err(code) => return Ok(code),
     };
     if !report.notes.is_empty() {
         eprint!("{}", source.render(&source.later(&report.notes)));
@@ -490,6 +461,49 @@ pub fn run(args: &AuditArgs) -> Result<ExitCode, ExitCode> {
     let failing =
         report.count(Level::Error) > 0 || (args.strict && report.count(Level::Warning) > 0);
     Ok(ExitCode::from(u8::from(failing)))
+}
+
+/// Runs the audit of `given` against `plan` (the executor's options from `args`). `Err`: the
+/// audit could not run (diagnostics printed; exit 2).
+pub(crate) fn execute(
+    args: &AuditArgs,
+    source: &upl_front::Source,
+    plan: &upl_plan::Plan,
+    given: &[Probe],
+    settings: &Settings,
+    genomes: Option<&Path>,
+    backend: upl_align::Backend,
+) -> Result<Report, ExitCode> {
+    let log = |line: &str| eprintln!("{line}");
+    let target_spans = source.target_spans();
+    let plugin_cache = crate::cache::for_run(args.cache_dir.as_deref(), false);
+    let work = args.output.clone().unwrap_or_else(std::env::temp_dir);
+    let options = upl_exec::Options {
+        registry: None,
+        batch_size: 0,
+        log: Some(&log),
+        genomes,
+        continue_invalid: true,
+        base_dir: args.protocol.as_deref().and_then(Path::parent),
+        gtf_cache: match &args.cache_dir {
+            Some(dir) => upl_ref::CacheMode::Dir(dir.clone()),
+            None => upl_ref::CacheMode::NextToGtf,
+        },
+        target_spans: &target_spans,
+        threads: args.threads,
+        tools_dir: None,
+        raw: false,
+        build_missing: args.build_missing,
+        work_dir: Some(&work),
+        plugin_cache: plugin_cache.as_deref(),
+        verify: None,
+        backend,
+    };
+    audit::audit(plan, &options, given, settings).map_err(|diagnostics| {
+        eprint!("{}", source.render(&source.later(&diagnostics)));
+        eprintln!("error: the audit could not run");
+        ExitCode::from(2)
+    })
 }
 
 // ---------------------------------------------------------------------------------------------

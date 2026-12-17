@@ -115,7 +115,7 @@ pub fn par_map<K: Sync, T: Send>(
 
 /// One evaluated value with the flags of the energies behind it; NaN when the sequence has a
 /// letter outside `ACGT` (undefined: fails every requirement).
-type Scored = (f64, Flags);
+pub(crate) type Scored = (f64, Flags);
 
 impl Thermo {
     pub fn new(plan: &Plan, threads: usize) -> Thermo {
@@ -404,7 +404,7 @@ fn duplex(eng: &upl_thermo::Engine, s: &[u8]) -> Option<Scored> {
 }
 
 /// The DNA hairpin of `s`: 0 when nothing folds.
-fn hairpin(eng: &upl_thermo::Engine, s: &[u8]) -> Option<Scored> {
+pub(crate) fn hairpin(eng: &upl_thermo::Engine, s: &[u8]) -> Option<Scored> {
     let h = eng.hairpin(s).ok()?;
     Some((h.energy.dg.min(0.0), h.energy.flags))
 }
@@ -421,7 +421,7 @@ fn dimer(eng: &upl_thermo::Engine, s: &[u8], other: &[u8]) -> Option<Scored> {
 }
 
 /// theta of `s` on its perfect complement at `c`, with the DNA hairpin of `s` as competitor.
-fn occupancy(
+pub(crate) fn occupancy(
     eng: &upl_thermo::Engine,
     dna: &upl_thermo::Engine,
     s: &[u8],

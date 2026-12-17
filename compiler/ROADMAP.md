@@ -76,6 +76,16 @@ report on-target bound fraction against off-target and dimer load, and recommend
 conditions with the widest margin, with curves. Model-based; narrows the range for pilot
 experiments, does not replace them. Needs section 3.
 
+Status 2026-12-17: `uprobe-upl conditions` (`spec/conditions.md`). Reads a design table or any
+probe set as `audit` does (binding region from the table, the protocol, or the audit's
+placement); per grid point the executor's `bound_fraction`, `offtarget_load` and the pair
+energies of `dimer_limit`, the wash held fixed; one off-target recall per probe for the whole
+grid (per temperature and salt at the loosest threshold; `--exact-recall` per point);
+feasibility by four uncalibrated thresholds, margin = grid steps to the nearest infeasible point
+or the grid's edge; text, JSON, TSV and an HTML page of curves. Worked example on the human
+transcriptome (POLR2A smFISH and MERFISH, GAPDH). Open: calibration of the thresholds,
+expression weighting, copies, sweeping the wash (`spec/conditions.md` 9).
+
 ## 5. Encoding, amplification, imaging — *paper*
 
 Design in progress. Typed components with provenance (readouts, HCR v3 initiators and

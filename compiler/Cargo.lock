@@ -918,6 +918,7 @@ dependencies = [
  "upl-ref",
  "upl-report",
  "upl-syntax",
+ "upl-thermo",
  "ureq",
  "zip",
 ]

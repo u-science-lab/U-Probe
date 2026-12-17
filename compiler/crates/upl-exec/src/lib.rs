@@ -17,6 +17,7 @@
 pub mod align;
 pub mod audit;
 pub mod bind;
+pub mod conditions;
 pub mod eval;
 pub mod extcache;
 pub mod external;

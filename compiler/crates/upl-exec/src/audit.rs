@@ -219,6 +219,9 @@ pub struct ProbeResult {
     pub placement: Placement,
     /// Every measurement (and detail column) of the protocol: `(column, value)`.
     pub values: Vec<(String, serde_json::Value)>,
+    /// The built parts and oligos of the measured row: `(column, sequence)` (for
+    /// `uprobe-upl conditions`, which reads the binding region).
+    pub sequences: Vec<(String, String)>,
 }
 
 #[derive(Debug, Clone)]
@@ -579,7 +582,7 @@ fn from_site(plan: &Plan, exprs: &HashMap<ColumnId, &SeqExpr>, e: &SeqExpr) -> b
     }
 }
 
-fn build_exprs(plan: &Plan) -> HashMap<ColumnId, &SeqExpr> {
+pub(crate) fn build_exprs(plan: &Plan) -> HashMap<ColumnId, &SeqExpr> {
     let mut out = HashMap::new();
     for n in &plan.nodes {
         match &n.op {
@@ -645,7 +648,7 @@ fn candidate_columns(plan: &Plan) -> Vec<ColumnId> {
     out
 }
 
-fn extract_node(plan: &Plan) -> &Extract {
+pub(crate) fn extract_node(plan: &Plan) -> &Extract {
     match &plan.nodes[0].op {
         Op::Extract(x) => x,
         _ => unreachable!("a verified plan starts with extract"),
@@ -973,12 +976,29 @@ pub fn audit(
                         .collect()
                 })
                 .unwrap_or_default();
+            let sequences = rows
+                .get(&i)
+                .map(|row| {
+                    plan.columns
+                        .iter()
+                        .filter(|c| matches!(c.origin, Origin::Part | Origin::Oligo))
+                        .filter_map(|c| match table.col(c.id) {
+                            Some(Cells::Seq(cells)) => Some((
+                                c.name.clone(),
+                                String::from_utf8_lossy(&cells[*row]).into_owned(),
+                            )),
+                            _ => None,
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
             ProbeResult {
                 name: p.name.clone(),
                 sequence: String::from_utf8_lossy(&clean(&p.seq)).into_owned(),
                 targets: p.targets.clone(),
                 placement,
                 values,
+                sequences,
             }
         })
         .collect();
