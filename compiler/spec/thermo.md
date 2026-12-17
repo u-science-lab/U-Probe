@@ -343,7 +343,8 @@ every site of the reference where a probe binds at least the occupancy floor `mi
 (theta_min, default 1 %). The recall finds them in two stages: exact seeds on the native
 FM-index (`native-index.md`), then the duplex search of section 4 on a window around each
 seed. Code: `upl-thermo/src/envelope.rs` (the bounds), `upl-index` `Index::exact_runs` (the
-seeds, the anchor search of `native-local.md` 3), `upl-exec/src/offtarget.rs` (the recall),
+seeds, the anchor search of `native-local.md` 3), `Index::mismatch_runs` (one-mismatch seeds,
+12.4), `upl-exec/src/offtarget.rs` (the recall),
 `upl-exec/src/align/recall.rs` (the measurements and `offtarget_pool`).
 
 ### 12.1 Threshold
@@ -389,6 +390,22 @@ pairs: otherwise all its runs are at most s - 1 long and its energy is at least
 run_bound(p, s - 1, b) > dG*. A run of s consecutive pairs is an exact copy, in the target, of
 s consecutive bases of the probe's reverse complement.
 
+**One-mismatch window.** A one-mismatch window of a chain is a run of r consecutive pairs (r
+positions), or two runs of r1 and r2 pairs joined by a single mismatch, the join with exactly
+one unpaired base on each strand (r1 + 1 + r2 positions). On both strands its bases are
+consecutive, so the target holds a copy of that many bases of the probe's reverse complement
+that differs at no more than one position. `Engine::window_bound(p, w, b)` is the programme
+above with one more number in the state: when the last join is a single mismatch, the length
+of the run before it. It allows a stack only while the last run r and the run q before a
+single mismatch keep r <= w and q + 1 + r <= w, and a single mismatch only after a run of at
+most w - 2. Every chain whose one-mismatch windows are all at most w positions long is a chain
+of the programme, every term again at its minimum over the free target choices, so
+dG(chain) >= window_bound(p, w, b). Let s1 be the least w with window_bound(p, w, b) <= dG*
+(`Envelope::window`; s1 >= s, since a run is a window): **every duplex at or below dG* has a
+one-mismatch window of at least s1 positions**. Both runs of a window lie on one diagonal (a
+single mismatch moves neither strand), so the window's diagonal is that of a pair of the
+duplex, and the target-gap argument below holds for it unchanged.
+
 **Target gap.** A second programme with the number of unpaired target bases in the state gives
 the largest number g of unpaired target bases (summed over the loops) of a chain at or below
 dG*. A chain with a run at the probe diagonal d (target offset of the reverse complement's
@@ -396,7 +413,8 @@ base 0) has all its pairs at target offsets within [d - g, d + n - 1 + g].
 
 **Recall.** For every diagonal on which the probe's reverse complement (forward strand of the
 record) or the probe itself (reverse strand, DNA targets only) has an exact run of s bases
-(`Index::exact_runs`), the most stable duplex of the window [d - g - 1, d + n + g + 1) is
+(`Index::exact_runs`), or with one-mismatch seeds a stretch of s1 bases with at most one
+substitution (`Index::mismatch_runs`), the most stable duplex of the window [d - g - 1, d + n + g + 1) is
 computed; while it touches an end of the window that the record continues past, the window is
 widened by g + 1 on that side. The kept sites are the distinct duplexes (record, strand, span)
 at or below dG*.
@@ -404,8 +422,8 @@ at or below dG*.
 **Claim.** Every duplex D of the probe with a stretch of the reference (any strand the target
 type allows) with dG(D) <= dG* (and, with b, at most b non-stack joins) is matched by a recalled
 site of the same record and strand with dG <= dG(D), and every recalled site's dG is the energy
-of a real duplex in its reference context. Proof: D has a run of s pairs, so its diagonal is
-found; D lies inside that diagonal's window with one base of context on each side (target
+of a real duplex in its reference context. Proof: D has a run of s pairs (with one-mismatch
+seeds: a one-mismatch window of s1 positions), so its diagonal is found; D lies inside that diagonal's window with one base of context on each side (target
 gap), so the window's most stable duplex is at least as stable as D. A duplex that touches a
 window end is widened until it does not, or until the end is the record's (or an `N`, where the
 reference has no base), so its dangles are those of the reference. In particular the minimum
@@ -436,12 +454,12 @@ joined by the most favourable mismatches, bulges or terminal-mismatch loops alre
 dG* = -9.35 kcal/mol. Proven seed lengths for 200 random 30-mers, RNA targets, 390 mM Na+,
 2.6 nM, theta_min 1 % (`cargo run --release -p upl-thermo --example envelope rna 30 [b]`):
 
-| conditions | all duplexes | at most 1 non-stack join | perfect stretches only |
-|---|---|---|---|
-| 37 C, no formamide | 2-3 nt | 3-6 nt | 5-9 nt |
-| 37 C, 10 % formamide | 2-3 | 4-6 | 6-10 |
-| 37 C, 30 % formamide | 2-4 | 4-8 | 7-15 |
-| 46 C, 30 % formamide | 2-6 | 5-11 | 9-21 |
+| conditions | all duplexes | at most 1 non-stack join | perfect stretches only | one-mismatch window s1, all duplexes |
+|---|---|---|---|---|
+| 37 C, no formamide | 2-3 nt | 3-6 nt | 5-9 nt | 2-4 nt |
+| 37 C, 10 % formamide | 2-3 | 4-6 | 6-10 | 2-4 |
+| 37 C, 30 % formamide | 2-4 | 4-8 | 7-15 | 3-5 |
+| 46 C, 30 % formamide | 2-6 | 5-11 | 9-21 | 3-9 |
 
 Exact seeds of 3 to 9 bases occur 10^3 to 10^7 times in a transcriptome: the recall would be a
 duplex search over the whole reference for every probe. (The stretches of 2-4 pairs with a
@@ -458,13 +476,41 @@ seeds with at least 16 bases. It is then:
 At the default floor every random 30-mer above is truncated at 1 %: sites held only by runs of
 fewer than 12 pairs (short GC-rich stretches with mismatches) are not searched.
 
+**One-mismatch seeds** (`seed: one_mismatch`, 13). The recall then seeds with copies of
+`max(s1, floor)` bases of the probe's reverse complement with at most one substitution
+(`Index::mismatch_runs`: per window of the probe, a backward search on the FM-index that
+branches over the three other bases at each position until the substitution is spent; only
+the occurrences that start a stretch on their diagonal are located, as for exact seeds). With
+`floor = seed_floor` it is:
+
+- complete for **every duplex in the envelope that contains a one-mismatch window of
+  `seed_floor` positions**: a run of `seed_floor` consecutive pairs, or two runs joined by a
+  single mismatch with r1 + 1 + r2 >= `seed_floor` (12.2; a superset of the exact-seed
+  guarantee: a duplex with a run of 12 has such a window);
+- complete without condition for a probe whose s1 is at least `seed_floor`;
+- marked `truncated` otherwise.
+
+A window of 2L + 1 positions with one mismatch holds a run of L, so the one-mismatch seeds of
+L reach what exact seeds of 2L + 1 ... down to L reach and more: e.g. at `seed_floor: 16`
+every duplex with two runs of 8 and 7 pairs around one mismatch, which exact seeds of 12 miss.
+They do not reach duplexes whose mismatches are closer than every `seed_floor - 1` bases
+(two mismatches in every window), nor two runs joined by a bulge or a larger loop. One-bulge
+seeds (one indel) are not offered: on the human transcriptome they would add few of the pairs
+that one-mismatch seeds miss (12.7) at a cost at least that of one-mismatch seeds (an indel
+branches like a substitution, on both strands). `seed_floor` is 10 to 64 nt; with
+`seed: one_mismatch` at least 12 (`E0535`: one-mismatch copies of 10 or 11 bases occur
+thousands of times per window in a transcriptome).
+
 ### 12.5 Evidence
 
 | What | Where | Size |
 |---|---|---|
 | run_bound <= best_duplex energy, for the longest run and the non-stack joins of the best duplex; seed <= its run; target gap >= its unpaired target bases; four parameter choices (DNA, RNA/DNA Banerjee 2020 S3, Sugimoto 1995, max_loop 6 and 30), two conditions | `upl-thermo/src/envelope.rs` tests | 480 random probe/target pairs (planted sites with substitutions, insertions, deletions, flanks) |
 | the same for every target of 1-7 bases with three 6-base probes (max_loop 4) | same | 21,844 targets x 3 |
+| `window_bound` <= best_duplex energy for the longest one-mismatch window of the best duplex (and >= `run_bound` at the same length); window >= seed; the same exhaustively for every target of 1-7 bases | `upl-thermo/src/envelope.rs` tests | as the two rows above |
+| `Index::exact_runs` and `Index::mismatch_runs` (0 and 1 substitutions, seeds of 2-12) = a scan of every diagonal of every record | `upl-index/tests/seeds.rs` | 12 random references with gaps, repeats, mutated copies; 3,000 searches, 2.0 M one-mismatch diagonals |
 | recall = brute force: per record and strand, the minimum over the recalled sites equals `best_duplex` over the whole record whenever that is <= dG*, and no site is below it; no floor (seeds of 2-18 bases) and floor 10 (equal when the brute-force duplex has a run of 10, else not below it) | `upl-exec/tests/offtarget_recall.rs` (`UPL_RECALL_CASES`) | default 6 references x 30-60 records, 4 probes each, RNA and DNA targets, 3 conditions, 3 thresholds: 30,780 record strands, 3,218 with a duplex in the envelope, 2,511 of them with a run of 10 |
+| the same with one-mismatch seeds: floor 10 (equal when the brute-force duplex has a one-mismatch window of 10) and no floor (seeds of s1 >= 8: equal for every duplex in the envelope) | same | default: 2,682 duplexes with such a window (171 without a run of 10), 417 envelopes without a floor; `UPL_RECALL_CASES=30`: 14,444 (1,068), 2,204 |
 
 ### 12.6 Performance
 
@@ -541,8 +587,64 @@ Read plainly:
   `offtarget_load` is underestimated.
 - A probe whose off-target partners differ from it by 3 or more spread mismatches (diverged
   paralogs, repeats) is the case the floor misses; `mapped_genes(end_to_end, mismatches: 3)`
-  finds exactly these. A pigeonhole seed (with k mismatches a 30-mer has an exact run of
-  floor(30 / (k + 1)) bases; 1-mismatch seeds of 12) would cover them at a cost not measured.
+  finds exactly these. One-mismatch seeds (12.4) cover those with a mismatch-free stretch
+  on each side of one mismatch; measured below.
+
+**One-mismatch seeds** (12.4). `recall-bench INDEX 40 30 11 -p 4 --brute 1000 --conditions
+46:30,37:10 --min-bound 0.01,0.5 --seeds exact:12,mm:12,mm:14,mm:16` (laptop, the same human
+transcriptome, native index built locally from the Ensembl 113 FASTA in 27 s): 40 probes,
+1,000 random transcripts, the brute force computed once per transcript and probe and compared
+with all four seed modes (1.35 M transcript-probe pairs per mode, random and recalled; 17 min
+on 4 threads). **0 violations** in every mode, condition and threshold: every pair whose brute-
+force duplex is at or below dG* and has a run of 12 (exact) or a one-mismatch window of the
+floor (one-mismatch seeds) is recalled at that energy, and no recalled site is below it.
+
+Random pairs in the envelope that each mode's guarantee covers and that it misses, the
+estimate of missed transcript-probe pairs per probe over the whole transcriptome (random
+sample scaled to 410,909 transcripts), the most stable duplex missed (any pair), and the run
+time (separate run, `recall-bench INDEX 40 30 7 -p 4`, no brute force: mean per probe on one
+thread each, wall for 40 probes on 4 threads):
+
+| conditions, theta_min (random pairs in envelope) | seeds | covered | missed | missed per probe, estimate | most stable missed | ms per probe | wall, 40 probes |
+|---|---|---|---|---|---|---|---|
+| 46 C, 30 %, 1 % (500) | exact 12 | 101 | 391 | 4,017 | -31.09 | 103 | 1.4 s |
+| | one-mismatch 12 | 190 | 264 | 2,712 | -23.08 | 2,228 | 23.2 s |
+| | one-mismatch 14 | 116 | 353 | 3,626 | -26.09 | 233 | 3.2 s |
+| | one-mismatch 16 | 72 | 420 | 4,315 | -26.97 | 49 | 1.3 s |
+| 46 C, 30 %, 50 % (155) | exact 12 | 78 | 75 | 770 | -31.09 | 102 | 1.4 s |
+| | one-mismatch 12 | 115 | 34 | 349 | -23.08 | 2,196 | 22.8 s |
+| | one-mismatch 14 | 93 | 51 | 524 | -26.09 | 216 | 3.0 s |
+| | one-mismatch 16 | 70 | 81 | 832 | -26.97 | 45 | 1.2 s |
+| 37 C, 10 %, 1 % (15,396) | exact 12 | 143 | 15,234 | 156,000 | -40.70 | 146 | 2.0 s |
+| | one-mismatch 12 | 715 | 14,159 | 145,000 | -32.74 | 3,184 | 32.9 s |
+| | one-mismatch 14 | 193 | 15,126 | 155,000 | -34.73 | 306 | 4.1 s |
+| | one-mismatch 16 | 81 | 15,302 | 157,000 | -36.19 | 63 | 1.7 s |
+| 37 C, 10 %, 50 % (5,441) | exact 12 | 131 | 5,296 | 54,400 | -40.70 | 138 | 1.9 s |
+| | one-mismatch 12 | 478 | 4,680 | 48,100 | -32.74 | 2,940 | 30.4 s |
+| | one-mismatch 14 | 174 | 5,214 | 53,600 | -34.73 | 289 | 4.0 s |
+| | one-mismatch 16 | 80 | 5,348 | 54,900 | -36.19 | 56 | 1.5 s |
+
+("Covered" + "missed" is less than the envelope by the pairs found anyway, through a seed of
+another window.) The estimate for exact seeds at 46 C / 30 %, 1 % (4,017) is above the 3,100
+of the 200 x 2,000 cluster run: 40 probes, one of them the Alu probe of above.
+
+- One-mismatch seeds of 12 roughly halve what exact seeds of 12 miss at stringent conditions
+  (770 -> 349 per probe at 50 %) and remove the most stable misses: the diverged Alu copies
+  (-31.1 kcal/mol, run 11, one-mismatch window 20) are found; what is left at 46 C / 30 % are
+  duplexes with mismatches every 6-11 bases (windows 5-11), the strongest -23.1. The cost is
+  16-22 times the run time (2.2-3.2 s per probe; 20 times the seed diagonals: a 12-mer with
+  one substitution has 37 variants, each in about 36 copies in 597 Mb).
+- One-mismatch seeds of 14 cost about twice exact seeds of 12 and miss fewer (524 against 770
+  at 46 C / 30 %, 50 %; the strongest miss -26.1 against -31.1). Seeds of 16 are faster than
+  exact seeds of 12 and find the strong diverged repeats too (strongest miss -27.0), but miss
+  more weak sites with runs of 12-15 (832 against 770).
+- At 37 C / 10 % no seed mode helps: the envelope is dominated by duplexes whose longest
+  window is 5-9 positions (12.4), and every mode misses about 94-99 % of it.
+- **Single-base bulges.** Of the pairs one-mismatch seeds of 12 miss, those with a one-bulge
+  window of 12 (two runs of r1 + r2 >= 12 pairs around one unpaired base on one strand):
+  19 of 2,875 at 46 C / 30 %, 1 % (3 of 264 random), 0 of 378 at 50 %, 1,605 of 196,270 at
+  37 C / 10 %, 1 % (62 of 14,159 random). Under 1 %: one-indel seeds, which branch at least
+  as much as one-mismatch seeds, are not worth their cost.
 
 ### 12.8 Thermodynamic and count-based filters on five genes
 
@@ -629,6 +731,12 @@ Whether the thermodynamic choice gives better images is not measured here: no im
 - **Seed floor.** Chosen as 12 for run time (12.6), not from recall: the floored envelope
   misses most of the model's 1 % envelope at permissive conditions and about half at
   stringent ones (12.7). `summary.json` counts truncated probes; no warning is issued.
+  `seed: one_mismatch` (12.4) extends the guarantee from runs of `seed_floor` pairs to
+  one-mismatch windows of `seed_floor` positions; at 12 it halves the stringent-condition
+  misses for 16-22 times the run time, at 14 it misses about a third fewer than exact seeds of
+  12 for twice the time (12.7). The default stays `exact`, 12; the one-mismatch numbers are
+  from 40 probes x 1,000 transcripts on a laptop (`tools/thermo_recall.sbatch` repeats them
+  at 200 x 2,000).
 - **In-sample.** `SEED_FLOOR` 12 and `OFFTARGET_MAX_LOOP` 6 were chosen from the run times of
   12.6 on the same mouse and human references; the same-size cuts of 12.8 are fitted per gene. The energy
   parameters were not fitted on any of these data. The brute-force sample (40 probes x 300
@@ -656,17 +764,20 @@ Arguments (all optional but `expression` on `specificity`): `at`, `target`, `was
 section 11; `scope: transcriptome | genome` (default: genome for a DNA target, else the
 transcriptome; needs the native index of that scope); `exclude: own_gene | none`
 (`offtarget_dg`, `offtarget_load`); `expression: SAMPLE` (gene- or transcript-level; not with
-`scope: genome`, `E0533`); `min_bound` (default 1 %, the recall threshold, 12.1).
+`scope: genome`, `E0533`); `min_bound` (default 1 %, the recall threshold, 12.1);
+`seed: exact | one_mismatch` (default `exact`) and `seed_floor` (default 12 nt, 10-64 nt; at
+least 12 nt with `one_mismatch`, `E0535`): the recall's seeds and the duplexes it is complete
+for (12.4).
 `offtarget_pool(m, max_probes: 2.0, min_value:, rank:)`: `m` an `offtarget_load` or
 `specificity` measurement; visits the units as `pool_limit` and drops a unit that would raise
 the summed bound fraction of the kept units on an off-target transcript above `max_probes`;
 `min_value` ignores transcripts whose sample value is below it (needs `expression`, `E0534`).
-Report: `optimizer.offtarget_pool` in `summary.json`; recall statistics (`truncated`, seeds,
-sites) per measurement; one `thermo/recall` lock entry. Semantics of own and off-target sites
+Report: `optimizer.offtarget_pool` in `summary.json`; recall statistics (`seed`, `seed_floor`,
+`truncated`, seed lengths, sites) per measurement; one `thermo/recall` lock entry. Semantics of own and off-target sites
 and of the loads: `upl-exec/src/align/recall.rs` module documentation.
 
 YAML (`yaml-mapping.md`): attributes of `type: offtarget_dg | offtarget_load | specificity`
-with `scope`, `exclude`, `min_bound_pct`, the `experiment` from `hybridization` / `wash` /
+with `scope`, `exclude`, `min_bound_pct`, `seed`, `seed_floor` (bases), the `experiment` from `hybridization` / `wash` /
 `target_type` as for the other thermodynamic attributes, `expression:` from `gene_expression`;
 `post_process.offtarget_pool: {attribute, max_probes, min_value, enabled}` (not 0.7.0's
 `off_target_pool`, which stays `pool_limit`):
