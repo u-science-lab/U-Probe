@@ -1,0 +1,6 @@
+target/
+.ref-venv/
+.perf/
+
+# The repository ignores **/data; test fixtures of the compiler are kept.
+!crates/*/tests/data/

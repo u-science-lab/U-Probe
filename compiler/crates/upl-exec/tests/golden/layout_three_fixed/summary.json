@@ -1,0 +1,92 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "layout_three_fixed",
+  "status": "ok",
+  "message": "64 probes designed for all 1 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:53:29-08:00",
+  "finished_at": "2026-12-14T21:53:29-08:00",
+  "duration_seconds": 0.023,
+  "inputs": {
+    "genome": "ref",
+    "extract_source": "exon",
+    "transcripts": "all",
+    "target_length": 33,
+    "step": 4,
+    "requested_targets": [
+      "seq1"
+    ],
+    "valid_targets": [
+      "seq1"
+    ],
+    "invalid_targets": [],
+    "hybridization": null,
+    "hybridization_conditions": null,
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 1,
+    "valid_targets": 1,
+    "candidate_windows": 67,
+    "probes_constructed": 67,
+    "final_probes": 64,
+    "targets_with_probes": 1
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 67,
+      "after": 64,
+      "removed": 3
+    }
+  ],
+  "targets": {
+    "seq1": {
+      "candidate_windows": 67,
+      "probes_constructed": 67,
+      "after_stage": {
+        "Filters": 64
+      },
+      "final": 64,
+      "requested_probes": null,
+      "top_removal_stage": "Filters",
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "gc_a": {
+      "count": 64,
+      "min": 0.2667,
+      "median": 0.4667,
+      "max": 0.9333
+    },
+    "gc_skip": {
+      "count": 64,
+      "min": 0.0,
+      "median": 0.3333,
+      "max": 1.0
+    },
+    "gc_join": {
+      "count": 64,
+      "min": 0.2333,
+      "median": 0.5,
+      "max": 0.8667
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "layout_three_fixed_20261214_215329.xlsx",
+    "raw_xlsx": null,
+    "tsv": "layout_three_fixed_20261214_215329_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

@@ -1,0 +1,76 @@
+// seqFISH+ primary probes: a 28-nt target region with four 15-nt readout overhangs.
+// Translation of uprobe/templates/seqfish_plus.yaml (U-Probe 0.7.0).
+// Citations:
+//   Eng et al. 2019, Nature, doi:10.1038/s41586-019-1049-y
+//   Lohoff et al. 2022, Nature Biotechnology (seqFISH probe sequences), doi:10.1038/s41587-021-01006-2
+
+protocol seqfish_plus "seqFISH+ primary probes, 28-nt target region with four 15-nt readout overhangs (Eng et al. 2019)"
+
+reference hg38
+
+targets {
+  gene GAPDH with code GAPDH
+}
+
+// PLACEHOLDERS: the gene's four 15-nt readout probes, rounds I-IV in order.
+table code(readouts: seq[4]) {
+  GAPDH = [["NNNNNNNNNNNNNNN", "NNNNNNNNNNNNNNN", "NNNNNNNNNNNNNNN", "NNNNNNNNNNNNNNN"]]
+}
+
+// 2x SSC = 390 mM Na+; about 1 nM per probe.
+conditions hyb(
+  temperature: 37 C,
+  sodium: 390 mM,
+  probe: 1 nM from "Cai lab seqFISH+ protocol",
+  formamide: 40 %
+) from "Eng 2019, Methods"
+
+site = windows(
+  cds(transcripts: mane) from "Eng 2019, Methods; Eng 2017 (RNA SPOTs), Methods",
+  length: 28 nt from "Eng 2019, Methods"
+)
+
+part primary_probe_binding = rc(site)
+
+// Pool oligo: forward primer, overhangs and target region with 1-nt T spacers, then the reverse
+// complement of the T7 promoter. The rounds shift by one slot per probe (index, numbered along
+// the RNA): 12|34, 23|41, 34|12, 41|23. index starts at 1, so the first probe has round I in
+// slot 1 (0.7.0: readouts[(probe_index + c) % 4] with probe_index = index - 1).
+oligo primary_probe = "GTCTTATCATGTGCCTTTCCT"
+  + rc(cycle(code.readouts, index))
+  + "T"
+  + rc(cycle(code.readouts, index + 1))
+  + "T"
+  + primary_probe_binding
+  + "T"
+  + rc(cycle(code.readouts, index + 2))
+  + "T"
+  + rc(cycle(code.readouts, index + 3))
+  + "CCCTATAGTGAGTCGTATTA"
+  from "Lohoff 2022, Supplementary Table 1A" from "Eng 2019, Methods and Fig. 1a"
+
+measure target_gc = gc(site)
+measure binding_tm = tm(primary_probe_binding, at: hyb)
+measure target_mapped_genes = mapped_genes(
+  site,
+  method: end_to_end,
+  mismatches: 2,
+  strand: sense,
+  exempt: copies(kmer: 30 nt, shared: 0.5) from "U-Probe"
+)
+// Runs of 5 or more identical bases.
+measure homopolymers = matches(site, "A{5}|T{5}|C{5}|G{5}")
+
+require target_gc in 0.45 .. 0.65 from "Eng 2019, Methods"
+require not homopolymers from "Eng 2019, Methods"
+require target_mapped_genes <= 1 from "U-Probe approximation of Eng 2019"
+
+select {
+  spacing(2 nt) from "Eng 2017 (RNA SPOTs), doi:10.1038/nmeth.4500"
+  take_evenly(24) from "Eng 2019, Methods (24 primary probes per gene)"
+  order(target_mapped_genes ascending)
+}
+
+emit primary_probe
+
+summary(columns: [target_gc, binding_tm, target_mapped_genes], report: rna)

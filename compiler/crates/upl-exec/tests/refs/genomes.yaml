@@ -1,0 +1,14 @@
+# Reference registry of the differential tests (0.7.0 genomes.yaml format).
+# Paths are relative to this file; written by compiler/tools/gen_ref_golden.py.
+synth:
+  fasta: synth/synth.fa
+  gtf: synth/synth.gtf
+  align_index: []
+toy:
+  fasta: toy/toy_uprobe.fa
+  gtf: toy/toy_uprobe.gtf
+  align_index: []
+optimizer:
+  fasta: optimizer/reference.fa
+  gtf: optimizer/annotation.gtf
+  align_index: []

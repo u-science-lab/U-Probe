@@ -1,0 +1,33 @@
+[package]
+name = "uprobe-cli"
+description = "Command line of the U-Probe compiler (parse, fmt, check, explain, plan, migrate, plugin)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "uprobe-upl"
+path = "src/main.rs"
+
+[dependencies]
+upl-syntax = { path = "../upl-syntax" }
+upl-check = { path = "../upl-check" }
+upl-migrate = { path = "../upl-migrate" }
+upl-plugin = { path = "../upl-plugin" }
+upl-plan = { path = "../upl-plan" }
+upl-exec = { path = "../upl-exec" }
+upl-ref = { path = "../upl-ref" }
+upl-align = { path = "../upl-align" }
+upl-front = { path = "../upl-front" }
+upl-report = { path = "../upl-report" }
+clap.workspace = true
+serde_json.workspace = true
+# `genome fetch`: HTTPS with rustls and the `ring` provider (no OpenSSL, no aws-lc).
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+flate2 = "1"
+
+[dev-dependencies]
+flate2 = "1"
+# Reading the workbooks back in tests/report.rs (the version rust_xlsxwriter uses).
+zip = { version = "9", default-features = false, features = ["deflate"] }

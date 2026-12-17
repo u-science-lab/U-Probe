@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "invalid_stop",
+  "status": "error",
+  "message": "Run failed during validate_targets: 1 target(s) not found in the genome annotation: NOPE. Targets are matched against the GTF gene_name, case-sensitively (uprobe validate --check-targets suggests the closest names). Fix them, or pass --continue-invalid (Python API: continue_on_invalid_targets=True) to skip them and design the other targets.",
+  "stopped_at": "validate_targets",
+  "error": "InvalidTargetsError: 1 target(s) not found in the genome annotation: NOPE. Targets are matched against the GTF gene_name, case-sensitively (uprobe validate --check-targets suggests the closest names). Fix them, or pass --continue-invalid (Python API: continue_on_invalid_targets=True) to skip them and design the other targets.",
+  "started_at": "2026-12-14T21:53:05-08:00",
+  "finished_at": "2026-12-14T21:53:05-08:00",
+  "duration_seconds": 0.004,
+  "inputs": {
+    "genome": "synth",
+    "extract_source": "mRNA",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 6,
+    "requested_targets": [
+      "GPLUS",
+      "NOPE"
+    ],
+    "valid_targets": [
+      "GPLUS"
+    ],
+    "invalid_targets": [
+      "NOPE"
+    ],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 2.6,
+        "formamide_pct": 30.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 2,
+    "valid_targets": 1,
+    "candidate_windows": null,
+    "probes_constructed": null,
+    "final_probes": 0,
+    "targets_with_probes": 0
+  },
+  "stages": [],
+  "targets": {
+    "GPLUS": {
+      "candidate_windows": null,
+      "probes_constructed": null,
+      "after_stage": {},
+      "final": 0,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": null
+    }
+  },
+  "attributes": {},
+  "off_targets": null,
+  "output_files": {
+    "xlsx": null,
+    "raw_xlsx": null,
+    "tsv": null,
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": [
+    {
+      "code": "invalid_targets",
+      "targets": [
+        "NOPE"
+      ],
+      "message": "1 target(s) not found in the genome annotation and stopped the run; fix them or pass --continue-invalid to skip them."
+    }
+  ]
+}

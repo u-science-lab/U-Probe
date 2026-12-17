@@ -1,0 +1,176 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "mrna_all_range",
+  "status": "ok",
+  "message": "2702 probes designed for all 4 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:52:53-08:00",
+  "finished_at": "2026-12-14T21:52:53-08:00",
+  "duration_seconds": 0.232,
+  "inputs": {
+    "genome": "synth",
+    "extract_source": "mRNA",
+    "transcripts": "all",
+    "target_length": [
+      28,
+      32
+    ],
+    "step": 7,
+    "requested_targets": [
+      "GPLUS",
+      "GMINUS",
+      "GMULTI",
+      "GMM"
+    ],
+    "valid_targets": [
+      "GPLUS",
+      "GMINUS",
+      "GMULTI",
+      "GMM"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 2.6,
+        "formamide_pct": 30.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 4,
+    "valid_targets": 4,
+    "candidate_windows": 2702,
+    "probes_constructed": 2702,
+    "final_probes": 2702,
+    "targets_with_probes": 4
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 2702,
+      "after": 2702,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "GPLUS": {
+      "candidate_windows": 622,
+      "probes_constructed": 622,
+      "after_stage": {
+        "Filters": 622
+      },
+      "final": 622,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "GPLUS-201"
+        ]
+      }
+    },
+    "GMINUS": {
+      "candidate_windows": 490,
+      "probes_constructed": 490,
+      "after_stage": {
+        "Filters": 490
+      },
+      "final": 490,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "GMINUS-201"
+        ]
+      }
+    },
+    "GMULTI": {
+      "candidate_windows": 826,
+      "probes_constructed": 826,
+      "after_stage": {
+        "Filters": 826
+      },
+      "final": 826,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "ENSTS00000010.3",
+          "ENSTS00000011.1",
+          "ENSTS00000012.2"
+        ]
+      }
+    },
+    "GMM": {
+      "candidate_windows": 764,
+      "probes_constructed": 764,
+      "after_stage": {
+        "Filters": 764
+      },
+      "final": 764,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "GMM-201",
+          "GMM-202"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 2702,
+      "min": 0.25,
+      "median": 0.5,
+      "max": 0.7931
+    },
+    "tm": {
+      "count": 2702,
+      "min": 35.7479,
+      "median": 49.5212,
+      "max": 64.1807
+    },
+    "hp": {
+      "count": 2702,
+      "min": 2.0,
+      "median": 3.0,
+      "max": 6.0
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "mrna_all_range_20261214_215253.xlsx",
+    "raw_xlsx": null,
+    "tsv": "mrna_all_range_20261214_215253_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

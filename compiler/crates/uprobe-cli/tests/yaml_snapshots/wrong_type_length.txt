@@ -1,0 +1,10 @@
+exit 1
+--- stdout
+wrong_type_length.yaml: 1 error(s), 0 warning(s)
+--- stderr
+error[M0002]: extracts.target_region.length: length must be a positive integer or [min, max]
+  --> wrong_type_length.yaml:14:5
+    |
+ 14 |     length: thirty
+    |     ^^^^^^
+

@@ -1,0 +1,27 @@
+// Readout-tailed probes on two literal targets. The readout table, the hybridization
+// conditions and the spacer are not written here: they come from the library of the lab,
+// by name, so every protocol of the lab uses the same ones.
+protocol import_demo "Readout-tailed probes with the shared readouts and buffer of the lab"
+
+import readout, hyb, spacer from "lab/readouts.upl"
+
+targets {
+  sequence reporter_a = "ATGGCGTTCAGGCTAAGCTTGGACTCAGGATCCGATTACGGCTAAGCTTCGGATCCAAGG" with readout R1
+  sequence reporter_b = "TTGACCGTAGCATCGGATACCTGAAGCTTGCATGCCTGCAGGTCGACTCTAGAGGATCCC" with readout R2
+}
+
+site = windows(literal(), length: 25 nt)
+
+oligo probe = rc(site) + spacer + readout.arm
+
+measure target_gc = gc(site)
+measure probe_tm = tm(site, at: hyb)
+
+require target_gc in 0.40 .. 0.65
+require probe_tm >= 37 C
+
+select {
+  spacing(2 nt)
+}
+
+emit probe

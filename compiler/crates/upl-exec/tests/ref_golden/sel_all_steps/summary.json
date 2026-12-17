@@ -1,0 +1,212 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "sel_all_steps",
+  "status": "ok",
+  "message": "20 probes designed for all 4 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:53:07-08:00",
+  "finished_at": "2026-12-14T21:53:08-08:00",
+  "duration_seconds": 0.881,
+  "inputs": {
+    "genome": "synth",
+    "extract_source": "mRNA",
+    "transcripts": "all",
+    "target_length": [
+      28,
+      32
+    ],
+    "step": 2,
+    "requested_targets": [
+      "GPLUS",
+      "GMINUS",
+      "GMULTI",
+      "GMM"
+    ],
+    "valid_targets": [
+      "GPLUS",
+      "GMINUS",
+      "GMULTI",
+      "GMM"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 2.6,
+        "formamide_pct": 30.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 4,
+    "valid_targets": 4,
+    "candidate_windows": 9347,
+    "probes_constructed": 9347,
+    "final_probes": 20,
+    "targets_with_probes": 4
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 9347,
+      "after": 3320,
+      "removed": 6027
+    },
+    {
+      "stage": "Remove overlap",
+      "before": 3320,
+      "after": 84,
+      "removed": 3236
+    },
+    {
+      "stage": "Equal spacing",
+      "before": 84,
+      "after": 20,
+      "removed": 64
+    },
+    {
+      "stage": "Sort",
+      "before": 20,
+      "after": 20,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "GPLUS": {
+      "candidate_windows": 2162,
+      "probes_constructed": 2162,
+      "after_stage": {
+        "Filters": 682,
+        "Remove overlap": 20,
+        "Equal spacing": 5,
+        "Sort": 5
+      },
+      "final": 5,
+      "requested_probes": 5,
+      "top_removal_stage": "Filters",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "GPLUS-201"
+        ]
+      }
+    },
+    "GMINUS": {
+      "candidate_windows": 1691,
+      "probes_constructed": 1691,
+      "after_stage": {
+        "Filters": 561,
+        "Remove overlap": 16,
+        "Equal spacing": 5,
+        "Sort": 5
+      },
+      "final": 5,
+      "requested_probes": 5,
+      "top_removal_stage": "Filters",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "GMINUS-201"
+        ]
+      }
+    },
+    "GMULTI": {
+      "candidate_windows": 2849,
+      "probes_constructed": 2849,
+      "after_stage": {
+        "Filters": 1220,
+        "Remove overlap": 26,
+        "Equal spacing": 5,
+        "Sort": 5
+      },
+      "final": 5,
+      "requested_probes": 5,
+      "top_removal_stage": "Filters",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "ENSTS00000010.3",
+          "ENSTS00000011.1",
+          "ENSTS00000012.2"
+        ]
+      }
+    },
+    "GMM": {
+      "candidate_windows": 2645,
+      "probes_constructed": 2645,
+      "after_stage": {
+        "Filters": 857,
+        "Remove overlap": 22,
+        "Equal spacing": 5,
+        "Sort": 5
+      },
+      "final": 5,
+      "requested_probes": 5,
+      "top_removal_stage": "Filters",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "GMM-201",
+          "GMM-202"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 20,
+      "min": 0.4688,
+      "median": 0.5172,
+      "max": 0.6071
+    },
+    "tm": {
+      "count": 20,
+      "min": 50.0839,
+      "median": 50.6896,
+      "max": 54.5829
+    },
+    "hp": {
+      "count": 20,
+      "min": 2.0,
+      "median": 3.0,
+      "max": 4.0
+    },
+    "sm": {
+      "count": 20,
+      "min": 1.0,
+      "median": 3.0,
+      "max": 12.0
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "sel_all_steps_20261214_215308.xlsx",
+    "raw_xlsx": null,
+    "tsv": "sel_all_steps_20261214_215308_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

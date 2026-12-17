@@ -1,0 +1,462 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "perf_all_genes",
+  "status": "partial",
+  "message": "95 probes designed; 1 of 12 requested target(s) have no probes; 3 target(s) have fewer probes than requested.",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:53:12-08:00",
+  "finished_at": "2026-12-14T21:53:14-08:00",
+  "duration_seconds": 1.794,
+  "inputs": {
+    "genome": "synth",
+    "extract_source": "mRNA",
+    "transcripts": "all",
+    "target_length": [
+      28,
+      32
+    ],
+    "step": 1,
+    "requested_targets": [
+      "GPLUS",
+      "GMINUS",
+      "GMULTI",
+      "GMM",
+      "GMASK",
+      "GREPEAT",
+      "GSHORT",
+      "DUP",
+      "REFSEQ1",
+      "GEDGE",
+      "GNC",
+      "GCTG"
+    ],
+    "valid_targets": [
+      "GPLUS",
+      "GMINUS",
+      "GMULTI",
+      "GMM",
+      "GMASK",
+      "GREPEAT",
+      "GSHORT",
+      "DUP",
+      "REFSEQ1",
+      "GEDGE",
+      "GNC",
+      "GCTG"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 2.6,
+        "formamide_pct": 30.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 12,
+    "valid_targets": 12,
+    "candidate_windows": 34576,
+    "probes_constructed": 34576,
+    "final_probes": 95,
+    "targets_with_probes": 11
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 34576,
+      "after": 12321,
+      "removed": 22255
+    },
+    {
+      "stage": "Remove overlap",
+      "before": 12321,
+      "after": 164,
+      "removed": 12157
+    },
+    {
+      "stage": "Equal spacing",
+      "before": 164,
+      "after": 95,
+      "removed": 69
+    },
+    {
+      "stage": "Sort",
+      "before": 95,
+      "after": 95,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "GPLUS": {
+      "candidate_windows": 4315,
+      "probes_constructed": 4315,
+      "after_stage": {
+        "Filters": 1370,
+        "Remove overlap": 20,
+        "Equal spacing": 10,
+        "Sort": 10
+      },
+      "final": 10,
+      "requested_probes": 10,
+      "top_removal_stage": "Filters",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "GPLUS-201"
+        ]
+      }
+    },
+    "GMINUS": {
+      "candidate_windows": 3370,
+      "probes_constructed": 3370,
+      "after_stage": {
+        "Filters": 1112,
+        "Remove overlap": 16,
+        "Equal spacing": 10,
+        "Sort": 10
+      },
+      "final": 10,
+      "requested_probes": 10,
+      "top_removal_stage": "Filters",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "GMINUS-201"
+        ]
+      }
+    },
+    "GMULTI": {
+      "candidate_windows": 5680,
+      "probes_constructed": 5680,
+      "after_stage": {
+        "Filters": 2417,
+        "Remove overlap": 26,
+        "Equal spacing": 10,
+        "Sort": 10
+      },
+      "final": 10,
+      "requested_probes": 10,
+      "top_removal_stage": "Filters",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "ENSTS00000010.3",
+          "ENSTS00000011.1",
+          "ENSTS00000012.2"
+        ]
+      }
+    },
+    "GMM": {
+      "candidate_windows": 5275,
+      "probes_constructed": 5275,
+      "after_stage": {
+        "Filters": 1692,
+        "Remove overlap": 22,
+        "Equal spacing": 10,
+        "Sort": 10
+      },
+      "final": 10,
+      "requested_probes": 10,
+      "top_removal_stage": "Filters",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "GMM-201",
+          "GMM-202"
+        ]
+      }
+    },
+    "GMASK": {
+      "candidate_windows": 2960,
+      "probes_constructed": 2960,
+      "after_stage": {
+        "Filters": 1432,
+        "Remove overlap": 17,
+        "Equal spacing": 10,
+        "Sort": 10
+      },
+      "final": 10,
+      "requested_probes": 10,
+      "top_removal_stage": "Filters",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "GMASK-201"
+        ]
+      }
+    },
+    "GREPEAT": {
+      "candidate_windows": 910,
+      "probes_constructed": 910,
+      "after_stage": {
+        "Filters": 74,
+        "Remove overlap": 2,
+        "Equal spacing": 2,
+        "Sort": 2
+      },
+      "final": 2,
+      "requested_probes": 10,
+      "top_removal_stage": "Filters",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "GREPEAT-201"
+        ]
+      }
+    },
+    "GSHORT": {
+      "candidate_windows": 56,
+      "probes_constructed": 56,
+      "after_stage": {
+        "Filters": 0,
+        "Remove overlap": 0,
+        "Equal spacing": 0,
+        "Sort": 0
+      },
+      "final": 0,
+      "requested_probes": 10,
+      "top_removal_stage": "Filters",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "GSHORT-201"
+        ]
+      }
+    },
+    "DUP": {
+      "candidate_windows": 3170,
+      "probes_constructed": 3170,
+      "after_stage": {
+        "Filters": 1235,
+        "Remove overlap": 17,
+        "Equal spacing": 10,
+        "Sort": 10
+      },
+      "final": 10,
+      "requested_probes": 10,
+      "top_removal_stage": "Filters",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "DUPA-201",
+          "DUPB-201"
+        ]
+      }
+    },
+    "REFSEQ1": {
+      "candidate_windows": 1355,
+      "probes_constructed": 1355,
+      "after_stage": {
+        "Filters": 551,
+        "Remove overlap": 7,
+        "Equal spacing": 7,
+        "Sort": 7
+      },
+      "final": 7,
+      "requested_probes": 10,
+      "top_removal_stage": "Filters",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "NM_000001.1"
+        ]
+      }
+    },
+    "GEDGE": {
+      "candidate_windows": 1460,
+      "probes_constructed": 1460,
+      "after_stage": {
+        "Filters": 364,
+        "Remove overlap": 6,
+        "Equal spacing": 6,
+        "Sort": 6
+      },
+      "final": 6,
+      "requested_probes": 10,
+      "top_removal_stage": "Filters",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "GEDGE-201"
+        ]
+      }
+    },
+    "GNC": {
+      "candidate_windows": 2815,
+      "probes_constructed": 2815,
+      "after_stage": {
+        "Filters": 1049,
+        "Remove overlap": 15,
+        "Equal spacing": 10,
+        "Sort": 10
+      },
+      "final": 10,
+      "requested_probes": 10,
+      "top_removal_stage": "Filters",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "GNC-201",
+          "GNC-202"
+        ]
+      }
+    },
+    "GCTG": {
+      "candidate_windows": 3210,
+      "probes_constructed": 3210,
+      "after_stage": {
+        "Filters": 1025,
+        "Remove overlap": 16,
+        "Equal spacing": 10,
+        "Sort": 10
+      },
+      "final": 10,
+      "requested_probes": 10,
+      "top_removal_stage": "Filters",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "GCTG-201"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 95,
+      "min": 0.4375,
+      "median": 0.5,
+      "max": 0.6452
+    },
+    "tm": {
+      "count": 95,
+      "min": 50.0029,
+      "median": 50.5619,
+      "max": 59.9478
+    },
+    "hp": {
+      "count": 95,
+      "min": 2.0,
+      "median": 3.0,
+      "max": 4.0
+    },
+    "sm": {
+      "count": 95,
+      "min": 0.0,
+      "median": 4.0,
+      "max": 17.0
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "perf_all_genes_20261214_215314.xlsx",
+    "raw_xlsx": null,
+    "tsv": "perf_all_genes_20261214_215314_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": [
+    {
+      "code": "duplicate_gene_names",
+      "targets": [
+        "DUP"
+      ],
+      "loci": {
+        "DUP": [
+          "1:40001-40600(+) SYNG007A",
+          "2:20001-20500(-) SYNG007B"
+        ]
+      },
+      "message": "1 target(s) name several genes or loci of the GTF, which were extracted together as one target (targets are matched by gene_name)."
+    },
+    {
+      "code": "targets_without_probes",
+      "targets": [
+        "GSHORT"
+      ],
+      "eliminated_by": {
+        "GSHORT": "Filters"
+      },
+      "message": "1 target(s) have no final probes."
+    },
+    {
+      "code": "fewer_probes_than_requested",
+      "targets": [
+        "GREPEAT",
+        "REFSEQ1",
+        "GEDGE"
+      ],
+      "counts": {
+        "GREPEAT": {
+          "requested": 10,
+          "final": 2
+        },
+        "REFSEQ1": {
+          "requested": 10,
+          "final": 7
+        },
+        "GEDGE": {
+          "requested": 10,
+          "final": 6
+        }
+      },
+      "message": "3 target(s) have fewer probes than requested (post_process.equal_space.number_desired); all their passing probes were kept."
+    },
+    {
+      "code": "multi_site_oligos",
+      "count": 2,
+      "oligos": [
+        {
+          "target": "GREPEAT",
+          "sequence": "AACAGAAGCTGAGGCTGAGACGTTTCATCAGC",
+          "n_sites": 2,
+          "sites": [
+            "61-92",
+            "181-212"
+          ]
+        },
+        {
+          "target": "GREPEAT",
+          "sequence": "CACCCGCTCGACTAGCGTAACATATAGGAGA",
+          "n_sites": 2,
+          "sites": [
+            "1-31",
+            "121-151"
+          ]
+        }
+      ],
+      "message": "2 kept oligo(s) bind several sites of their target (internal repeats). Each is counted once and occupies all its sites for remove_overlap and equal_space; the n_sites and oligo_sites columns of the result table list them."
+    }
+  ]
+}

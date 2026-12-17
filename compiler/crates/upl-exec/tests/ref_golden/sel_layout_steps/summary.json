@@ -1,0 +1,190 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "sel_layout_steps",
+  "status": "ok",
+  "message": "16 probes designed for all 4 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:53:10-08:00",
+  "finished_at": "2026-12-14T21:53:11-08:00",
+  "duration_seconds": 1.001,
+  "inputs": {
+    "genome": "synth",
+    "extract_source": "mRNA",
+    "transcripts": "mane",
+    "target_length": [
+      36,
+      42
+    ],
+    "step": 5,
+    "requested_targets": [
+      "GPLUS",
+      "GMINUS",
+      "GMULTI",
+      "GMM"
+    ],
+    "valid_targets": [
+      "GPLUS",
+      "GMINUS",
+      "GMULTI",
+      "GMM"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": {
+      "tm_left": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 2.6,
+        "formamide_pct": 30.0
+      },
+      "tm_right": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 2.6,
+        "formamide_pct": 30.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 4,
+    "valid_targets": 4,
+    "candidate_windows": 16724,
+    "probes_constructed": 16724,
+    "final_probes": 16,
+    "targets_with_probes": 4
+  },
+  "stages": [
+    {
+      "stage": "Remove overlap",
+      "before": 16724,
+      "after": 79,
+      "removed": 16645
+    },
+    {
+      "stage": "Equal spacing",
+      "before": 79,
+      "after": 16,
+      "removed": 63
+    }
+  ],
+  "targets": {
+    "GPLUS": {
+      "candidate_windows": 4937,
+      "probes_constructed": 4937,
+      "after_stage": {
+        "Remove overlap": 23,
+        "Equal spacing": 4
+      },
+      "final": 4,
+      "requested_probes": 4,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": {
+        "selection": "mane",
+        "chosen_by": "MANE_Select",
+        "ids": [
+          "GPLUS-201"
+        ]
+      }
+    },
+    "GMINUS": {
+      "candidate_windows": 4073,
+      "probes_constructed": 4073,
+      "after_stage": {
+        "Remove overlap": 19,
+        "Equal spacing": 4
+      },
+      "final": 4,
+      "requested_probes": 4,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": {
+        "selection": "mane",
+        "chosen_by": "Ensembl_canonical",
+        "ids": [
+          "GMINUS-201"
+        ]
+      }
+    },
+    "GMULTI": {
+      "candidate_windows": 3587,
+      "probes_constructed": 3587,
+      "after_stage": {
+        "Remove overlap": 17,
+        "Equal spacing": 4
+      },
+      "final": 4,
+      "requested_probes": 4,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": {
+        "selection": "mane",
+        "chosen_by": "MANE_Select",
+        "ids": [
+          "ENSTS00000010.3"
+        ]
+      }
+    },
+    "GMM": {
+      "candidate_windows": 4127,
+      "probes_constructed": 4127,
+      "after_stage": {
+        "Remove overlap": 20,
+        "Equal spacing": 4
+      },
+      "final": 4,
+      "requested_probes": 4,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": {
+        "selection": "mane",
+        "chosen_by": "Ensembl_canonical",
+        "ids": [
+          "GMM-201"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 16,
+      "min": 0.3611,
+      "median": 0.4861,
+      "max": 0.6667
+    },
+    "tm_left": {
+      "count": 16,
+      "min": 23.9914,
+      "median": 34.1019,
+      "max": 43.1443
+    },
+    "tm_right": {
+      "count": 16,
+      "min": 18.2214,
+      "median": 33.5644,
+      "max": 40.9161
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "sel_layout_steps_20261214_215310.xlsx",
+    "raw_xlsx": null,
+    "tsv": "sel_layout_steps_20261214_215310_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

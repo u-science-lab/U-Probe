@@ -1,0 +1,160 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "genome_homogeneity",
+  "status": "ok",
+  "message": "5 probes designed for all 1 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:52:59-08:00",
+  "finished_at": "2026-12-14T21:52:59-08:00",
+  "duration_seconds": 0.016,
+  "inputs": {
+    "genome": "synth",
+    "extract_source": "genome",
+    "transcripts": null,
+    "target_length": 30,
+    "step": 4,
+    "requested_targets": [
+      "chr1:60001-60600"
+    ],
+    "valid_targets": [
+      "chr1:60001-60600"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 2.6,
+        "formamide_pct": 30.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 1,
+    "valid_targets": 1,
+    "candidate_windows": 143,
+    "probes_constructed": 143,
+    "final_probes": 5,
+    "targets_with_probes": 1
+  },
+  "stages": [
+    {
+      "stage": "Remove overlap",
+      "before": 143,
+      "after": 18,
+      "removed": 125
+    },
+    {
+      "stage": "Homogeneity",
+      "before": 18,
+      "after": 5,
+      "removed": 13
+    }
+  ],
+  "targets": {
+    "chr1:60001-60600": {
+      "candidate_windows": 143,
+      "probes_constructed": 143,
+      "after_stage": {
+        "Remove overlap": 18,
+        "Homogeneity": 5
+      },
+      "final": 5,
+      "requested_probes": 5,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 5,
+      "min": 0.5,
+      "median": 0.5,
+      "max": 0.5
+    },
+    "tm": {
+      "count": 5,
+      "min": 49.382,
+      "median": 50.4224,
+      "max": 50.7382
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "genome_homogeneity_20261214_215259.xlsx",
+    "raw_xlsx": null,
+    "tsv": "genome_homogeneity_20261214_215259_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": [],
+  "optimizer": {
+    "homogeneity": {
+      "chr1:60001-60600": {
+        "input_units": 18,
+        "requested_units": 5,
+        "output_units": 5,
+        "shortfall": 0,
+        "normalization": "minmax",
+        "properties": [
+          "tm",
+          "gc"
+        ],
+        "weights": {
+          "tm": 0.6666666666666666,
+          "gc": 0.3333333333333333
+        },
+        "loss": 0.00037369665868501416,
+        "input_attribute_statistics": {
+          "tm": {
+            "mean": 50.578611119480684,
+            "std": 4.803203467766451,
+            "variance": 23.070763552763662,
+            "min": 42.61431969491336,
+            "max": 63.021515897027854
+          },
+          "gc": {
+            "mean": 0.5166666666666667,
+            "std": 0.09378857231185629,
+            "variance": 0.008796296296296297,
+            "min": 0.3333333333333333,
+            "max": 0.7666666666666667
+          }
+        },
+        "attribute_statistics": {
+          "tm": {
+            "mean": 50.27352313340434,
+            "std": 0.4831573347085655,
+            "variance": 0.23344101008268478,
+            "min": 49.38195177373864,
+            "max": 50.73820943657142
+          },
+          "gc": {
+            "mean": 0.5,
+            "std": 0.0,
+            "variance": 0.0,
+            "min": 0.5,
+            "max": 0.5
+          }
+        }
+      }
+    }
+  }
+}

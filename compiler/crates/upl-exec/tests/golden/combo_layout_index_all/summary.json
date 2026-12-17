@@ -1,0 +1,163 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "combo_layout_index_all",
+  "status": "ok",
+  "message": "18 probes designed for all 3 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:53:41-08:00",
+  "finished_at": "2026-12-14T21:53:42-08:00",
+  "duration_seconds": 1.028,
+  "inputs": {
+    "genome": "ref",
+    "extract_source": "exon",
+    "transcripts": "all",
+    "target_length": [
+      36,
+      42
+    ],
+    "step": 3,
+    "requested_targets": [
+      "geneA",
+      "geneB",
+      "geneC"
+    ],
+    "valid_targets": [
+      "geneA",
+      "geneB",
+      "geneC"
+    ],
+    "invalid_targets": [],
+    "hybridization": null,
+    "hybridization_conditions": {
+      "tm_left": {
+        "na_mM": 50.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.6,
+        "probe_nM": 50.0,
+        "formamide_pct": 0.0
+      },
+      "tm_right": {
+        "na_mM": 50.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.6,
+        "probe_nM": 50.0,
+        "formamide_pct": 0.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 3,
+    "valid_targets": 3,
+    "candidate_windows": 12501,
+    "probes_constructed": 12501,
+    "final_probes": 18,
+    "targets_with_probes": 3
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 12501,
+      "after": 3246,
+      "removed": 9255
+    },
+    {
+      "stage": "Remove overlap",
+      "before": 3246,
+      "after": 26,
+      "removed": 3220
+    },
+    {
+      "stage": "Equal spacing",
+      "before": 26,
+      "after": 18,
+      "removed": 8
+    },
+    {
+      "stage": "Sort",
+      "before": 18,
+      "after": 18,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "geneA": {
+      "candidate_windows": 4167,
+      "probes_constructed": 4167,
+      "after_stage": {
+        "Filters": 601,
+        "Remove overlap": 7,
+        "Equal spacing": 6,
+        "Sort": 6
+      },
+      "final": 6,
+      "requested_probes": 6,
+      "top_removal_stage": "Filters",
+      "transcripts": null
+    },
+    "geneB": {
+      "candidate_windows": 4167,
+      "probes_constructed": 4167,
+      "after_stage": {
+        "Filters": 1380,
+        "Remove overlap": 10,
+        "Equal spacing": 6,
+        "Sort": 6
+      },
+      "final": 6,
+      "requested_probes": 6,
+      "top_removal_stage": "Filters",
+      "transcripts": null
+    },
+    "geneC": {
+      "candidate_windows": 4167,
+      "probes_constructed": 4167,
+      "after_stage": {
+        "Filters": 1265,
+        "Remove overlap": 9,
+        "Equal spacing": 6,
+        "Sort": 6
+      },
+      "final": 6,
+      "requested_probes": 6,
+      "top_removal_stage": "Filters",
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "tm_left": {
+      "count": 18,
+      "min": 41.8007,
+      "median": 49.4,
+      "max": 57.3312
+    },
+    "tm_right": {
+      "count": 18,
+      "min": 42.3277,
+      "median": 49.2372,
+      "max": 59.4297
+    },
+    "tm_gap": {
+      "count": 18,
+      "min": 0.0269,
+      "median": 0.378,
+      "max": 4.6584
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "combo_layout_index_all_20261214_215342.xlsx",
+    "raw_xlsx": null,
+    "tsv": "combo_layout_index_all_20261214_215342_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

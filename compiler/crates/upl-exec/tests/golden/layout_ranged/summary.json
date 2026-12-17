@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "layout_ranged",
+  "status": "ok",
+  "message": "407 probes designed for all 1 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:53:29-08:00",
+  "finished_at": "2026-12-14T21:53:29-08:00",
+  "duration_seconds": 0.128,
+  "inputs": {
+    "genome": "ref",
+    "extract_source": "exon",
+    "transcripts": "all",
+    "target_length": [
+      36,
+      42
+    ],
+    "step": 6,
+    "requested_targets": [
+      "seq1"
+    ],
+    "valid_targets": [
+      "seq1"
+    ],
+    "invalid_targets": [],
+    "hybridization": null,
+    "hybridization_conditions": {
+      "tm_left": {
+        "na_mM": 50.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.6,
+        "probe_nM": 50.0,
+        "formamide_pct": 0.0
+      },
+      "tm_right": {
+        "na_mM": 50.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.6,
+        "probe_nM": 50.0,
+        "formamide_pct": 0.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 1,
+    "valid_targets": 1,
+    "candidate_windows": 1189,
+    "probes_constructed": 1189,
+    "final_probes": 407,
+    "targets_with_probes": 1
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 1189,
+      "after": 407,
+      "removed": 782
+    }
+  ],
+  "targets": {
+    "seq1": {
+      "candidate_windows": 1189,
+      "probes_constructed": 1189,
+      "after_stage": {
+        "Filters": 407
+      },
+      "final": 407,
+      "requested_probes": null,
+      "top_removal_stage": "Filters",
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "tm_left": {
+      "count": 407,
+      "min": 37.935,
+      "median": 53.8161,
+      "max": 61.774
+    },
+    "tm_right": {
+      "count": 407,
+      "min": 39.0055,
+      "median": 53.562,
+      "max": 64.958
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "layout_ranged_20261214_215329.xlsx",
+    "raw_xlsx": null,
+    "tsv": "layout_ranged_20261214_215329_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

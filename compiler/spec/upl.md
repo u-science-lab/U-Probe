@@ -1,0 +1,1028 @@
+# UPL language specification (M0 draft)
+
+Status: draft for review. UPL (`*.upl`) is the source language of the U-Probe compiler
+(`compiler/DESIGN.md`, section 3). This document fixes the syntax and static semantics that the
+parser and checker (M1) are written against. It covers everything a U-Probe 0.7.0 protocol can
+express; `yaml-mapping.md` gives the key-by-key correspondence and `examples/` the nine bundled
+templates. Section 12 lists every default, section 14 records where this document departs from the
+strawman in DESIGN.md, section 15 defines measurements and selection steps implemented outside the
+compiler (plugins), section 16 relaxation for targets with too few probes (`relax`) and section 17
+points to `import` (`import.md`).
+
+## 1. Lexical structure
+
+Source is UTF-8. Outside string literals only ASCII is allowed (comments included). White space (space, tab, CR, LF)
+separates tokens and is otherwise insignificant: **the grammar is not line-sensitive**, so text may
+be re-wrapped freely.
+
+| Token | Rule |
+|---|---|
+| Comment | `//` to the end of the line. No block comments. |
+| `IDENT` | `[A-Za-z_][A-Za-z0-9_]*`, not a keyword. Case-sensitive. |
+| `INT` | `[0-9][0-9_]*` (`_` is a digit separator: `1_000_000`). No sign; `-` is an operator. |
+| `FLOAT` | `INT "." [0-9]+ [exp]` or `INT exp`, with `exp = ("e"\|"E") ["+"\|"-"] [0-9]+`. |
+| `QUANTITY` | `INT` or `FLOAT`, optional spaces or tabs (no line break), then a unit from the closed list below, longest match, not followed by an identifier character. One token. Canonical form: one space (`37 C`, `10 %`). |
+| `STRING` | `"` ... `"` on one line; escapes `\"` and `\\` only. |
+| Punctuation | `( ) [ ] { } , : = . .. + - < <= > >= == -> \|` (`->` and `\|` occur only in `extern` signatures) |
+
+Keywords (reserved): `protocol extern reference targets gene region sequence with table conditions
+sample site part oligo modify measure require select emit summary from and or not in
+ascending descending`.
+
+Units (closed list):
+
+| Unit | Dimension | Notes |
+|---|---|---|
+| `nt` | length | nucleotides; also base pairs and genomic distances |
+| `C` | temperature | degrees Celsius |
+| `M`, `mM`, `uM`, `nM` | concentration | converted to one scale for comparison |
+| `kcal/mol` | energy | |
+| `%` | none | `N %` is the float `N/100`; `40 %` and `0.40` are the same value |
+
+Unit words are not reserved: they are recognised only directly after a number, and as type names
+in a table header or an `extern` signature (`min_tm: C`, `-> kcal/mol`).
+
+Contextual words: `step`, `heavy` and `per_target` have a meaning only inside an `extern` block
+(section 15) and are ordinary identifiers everywhere, also inside the block (a parameter may be
+called `step`). `reference` is a keyword everywhere; inside an `extern` block it is the flag
+(parsing note 7). `relax`, `when`, `count` and `level` have a meaning only in a `relax`
+declaration (section 16), which is recognised by the two words `relax when` where a declaration
+starts; they stay ordinary identifiers (`measure count = ...` is legal).
+
+**Sequence literals** are `STRING` tokens used where a sequence is expected. Allowed letters:
+upper-case IUPAC DNA codes `ACGTRYSWKMBDHVN`. `U`, lower case, white space and synthesis notation
+(`/5Phos/`, `*`) are errors. All other strings (file paths, transcript ids, regular expressions,
+names, provenance) are uninterpreted text.
+
+`Name = IDENT | STRING` is used for things named by the outside world (genome, gene, table row):
+`GAPDH`, `"HLA-A"`, `"Nkx2-1"`.
+
+## 2. Grammar (EBNF)
+
+`{x}` zero or more, `[x]` optional, `|` alternative. Terminals are quoted or upper-case tokens.
+
+```ebnf
+File       = ( "protocol" | "library" ) IDENT [ STRING ] { Decl } .   (* library: import.md *)
+Decl       = Import | Extern | Reference | Targets | Table | Conditions | Sample | Experiment
+           | Site | Part | Oligo | Modify | Measure | Require | Select | Relax | Emit | Summary .
+
+Import     = "import" IDENT { "," IDENT } "from" STRING .         (* import.md *)
+Extern     = "extern" IDENT "{" { ExternSig } "}" .
+ExternSig  = "measure" IDENT "(" Params ")" "->" RetType { Flag }
+           | "step" IDENT "(" Params ")" { Flag } .
+Params     = [ Param { "," Param } ] .
+Param      = IDENT ":" PType [ "=" Default ] .
+PType      = "seq" | "int" | "float" | "bool" | UNIT | "conditions" | "measure"
+           | IDENT "|" IDENT { "|" IDENT } .          (* a closed set of two or more words *)
+RetType    = "int" | "float" | "bool" | UNIT .
+Default    = IDENT | [ "-" ] ( INT | FLOAT | QUANTITY ) .
+Flag       = "heavy" | "reference" | "per_target" .
+UNIT       = "nt" | "C" | "M" | "mM" | "uM" | "nM" | "kcal/mol" .
+
+Reference  = "reference" Name [ Args ] [ From ] .     (* Args: an inline reference *)
+Targets    = "targets" "{" Target { Target } "}" .
+Target     = ( "gene" Name | "region" STRING | "sequence" Name "=" STRING )
+             { "with" IDENT Name } [ From ] .
+Table      = "table" IDENT "(" Column { "," Column } ")" [ "shared" ] "{" Row { Row } "}" [ From ] .
+Column     = IDENT ":" ( "seq" | "int" | "float" | UNIT ) [ "[" INT "]" ] .
+Row        = Name "=" "[" Cell { "," Cell } "]" [ From ] .
+Cell       = STRING | [ "-" ] ( INT | FLOAT ) | "[" Cell { "," Cell } "]" .
+Conditions = "conditions" IDENT Args [ From ] .
+Sample     = "sample" IDENT Args [ From ] .
+Experiment = "experiment" "{" { ExpItem } "}" .        (* section 18; contextual words *)
+ExpItem    = "target" IDENT | "hybridize" IDENT "at" IDENT | "wash" "at" IDENT .
+Site       = "site" "=" Call [ From ] .
+Part       = "part" IDENT "=" Expr [ From ] .
+Oligo      = "oligo" IDENT "=" Expr [ From ] .
+Modify     = "modify" IDENT Args [ From ] .
+Measure    = "measure" IDENT "=" Call [ From ] .
+Require    = "require" Cond [ From ] .
+Select     = "select" "{" { Call [ From ] } "}" .
+Relax      = "relax" "when" "count" "<" Expr "{" Level { Level } "}" .
+Level      = "level" "{" { ( "require" Cond | Call ) [ From ] } "}" .
+Emit       = "emit" IDENT { "," IDENT } .
+Summary    = "summary" Args .
+
+From       = "from" STRING { "from" STRING } .
+
+Call       = [ IDENT "." ] IDENT Args .                (* optional plugin namespace *)
+Args       = "(" [ Arg { "," Arg } ] ")" .
+Arg        = [ IDENT ":" ] Value [ From ] .
+Value      = Expr [ ".." Expr ]                       (* expression or range *)
+           | IDENT QUANTITY [ ".." QUANTITY ]         (* part specification: name, length *)
+           | IDENT ( "ascending" | "descending" )     (* sort key *)
+           | "[" [ Value { "," Value } ] "]"          (* list *)
+           | "{" [ Name ":" Value { "," Name ":" Value } ] "}" .   (* map *)
+
+Expr       = Unary { "+" Unary } .
+Unary      = [ "-" ] Postfix .
+Postfix    = Primary { "." IDENT | "[" Expr [ ".." Expr ] "]" } .
+Primary    = IDENT | "site" | Call | STRING | INT | FLOAT | QUANTITY | "(" Expr ")" .
+
+Cond       = AndCond { "or" AndCond } .
+AndCond    = NotCond { "and" NotCond } .
+NotCond    = [ "not" ] Atom .
+Atom       = "(" Cond ")" | Expr [ CmpOp Expr | "in" Expr ".." Expr ] .
+CmpOp      = "<" | "<=" | ">" | ">=" | "==" .
+```
+
+Parsing notes (the grammar is LL(2) with these rules):
+
+1. A `Call` is an `IDENT` directly followed by `(`, or `IDENT . IDENT (` (a function of a plugin,
+   section 15); the second form is accepted wherever a call is, and is meaningful in `measure`
+   and `select`.
+2. In `Value`, an `IDENT` followed by `ascending`/`descending` is a sort key; an `IDENT`
+   followed by a `QUANTITY` is a part specification; otherwise the `IDENT` starts an `Expr`.
+3. In `Cond`, a `(` at the start of an `Atom` always opens a `Cond`.
+4. `{` after `:` or inside a list is a map; `{` after `targets`, a table header or `select` is a
+   block.
+5. Positional arguments come before named ones. No trailing commas.
+6. `File` may hold at most one each of `Reference`, `Targets`, `Experiment`, `Site`, `Select`,
+   `Relax`, `Emit`, `Summary`, and must hold `Reference`, `Targets`, `Site` and `Emit`.
+7. Inside `extern NAME { ... }` a signature starts with `measure IDENT (` or `step IDENT (`;
+   `step`, `heavy` and `per_target` are plain identifiers recognised by position. After a
+   signature the word `reference` is the flag: no declaration can stand inside the braces. The
+   one exception serves error recovery: `reference` followed by a string, or by an identifier
+   other than `step`, `heavy`, `per_target`, cannot continue a block, so it is read as the
+   `reference NAME` declaration and the block is reported as unclosed.
+
+Canonical form (`uprobe fmt`): declarations in the order of the `Decl` production, two-space
+indentation inside braces, one space around binary operators and after `,` and `:`, quantities
+with one space, numbers as written. The layout rules (line breaking, comments, `from`) are in
+`format.md`.
+
+## 3. Types
+
+| Type | Values | Notes |
+|---|---|---|
+| `seq` | nucleotide sequence, 5'->3' | carries a static length interval `[min, max]` nt; a table `seq` column has the interval over all rows of the table |
+| `int`, `float` | numbers | `int` converts to `float` implicitly; nothing else converts |
+| `length`, `temperature`, `concentration`, `energy` | quantities | a number with a dimension; comparing or mixing two dimensions, or a quantity with a bare number, is an error |
+| `bool` | | only from comparisons and bool measurements |
+| `string` | text | file paths, ids, patterns |
+| `T[n]`, list of `T` | | `[a, b]`; table columns declare the element count |
+| `range of T` | `a .. b`, both ends included | both ends have the same type; `a <= b` when both are literals |
+| `map of T` | `{name: value}` | keys are targets or measurements, as the parameter says |
+| `table` | rows of declared, typed columns | every row has every column; a column is `seq`, `int`, `float` or a unit (`min_tm: C`: plain numbers in that unit, read as a quantity), optionally a list `T[n]` |
+| `site` | the window on the target, with named parts | `site` is a `seq`; `site.<part>` is a `seq` |
+| `oligo` | a `seq` that is synthesised | may carry modifications |
+| `unit` | the oligos named by `emit`, one per candidate | selected, numbered and reported together |
+| `measurement` | a named column over candidates | scalar type as given by its function, plus detail columns |
+| `conditions`, `sample` | records | referenced by name |
+| enumeration | a bare word from a fixed list | e.g. `mane`, `sense`; decided by the parameter type |
+
+Rules for quantities: every length, position distance and k-mer size in nucleotides carries `nt`;
+counts (mismatches, probes, iterations) are `int`; fractions and percentages are `float`.
+
+## 4. Names and scope
+
+- One file is one protocol. There is one flat protocol namespace holding the names declared by
+  `table`, `conditions`, `sample`, `part`, `oligo` and `measure`, plus the keyword `site`
+  and the predefined name `index`. Declaring a name twice, or declaring `index`, is an error.
+- Declarations are order-free. References form a directed acyclic graph; a cycle is an error.
+- Built-in functions are a separate namespace, used only in call position, so
+  `measure gc = gc(site)` is legal. Keywords cannot be used as names, argument names or
+  enumeration words (hence `file:` and `genes`, not `table:` and `gene`). Enumeration words are looked up only where a parameter of
+  that enumeration type is expected. Argument names belong to the function called.
+- Plugins (`extern NAME`) are a namespace of their own, used only before the `.` of a call:
+  `NAME.function(...)`. A plugin may share its name with a protocol name or a built-in. The
+  functions of one plugin (measurements and steps together) are one namespace.
+- Targets and table rows are `Name`s in their own namespaces (targets; rows per table).
+- `site.<part>`: a part declared by `parts:` of `windows`. `<table>.<column>`: the cell of the
+  row that the current target binds with `with <table> <row>`.
+- `index` is the number of the unit within its target, counted along the target after `select`
+  has run: **1 for the first unit**, then 2, 3, ... (0.7.0 `probe_index` + 1).
+
+## 5. Protocol, reference, targets, tables
+
+Excerpt:
+
+```upl
+protocol hcr_v3 "HCR v3.0 split-initiator pairs"
+reference hg38
+
+targets {
+  gene GAPDH with amplifier B1
+  gene "HLA-A" with amplifier B2
+  region "chr19:10000001-10050000"
+  sequence reporter = "ACGTTGCAACGT"
+}
+
+table amplifier(init1: seq, spacer1: seq, readouts: seq[4]) {
+  B1 = ["GAGGAGGGCAGCAAACGG", "AA", ["ACGT", "CCGT", "GGTT", "TTAA"]]
+} from "Choi 2018, SI"
+```
+
+- `protocol NAME [description]`: the name prefixes the output files.
+- `reference`: a key of the reference registry (0.7.0 `genomes.yaml`). The registry is not part
+  of the language; which file it is is decided by the command line (`--genomes FILE`, else
+  `$UPL_GENOMES`, else `./genomes.yaml`, else the user's `~/.config/uprobe/genomes.yaml`;
+  `yaml.md` 4). For one-off use the reference can name its files instead, an **inline
+  reference**: `reference mm39(fasta: "mm39.fa", gtf: "mm39.gtf", index_dir: "idx")`. The
+  arguments are named strings: `fasta` (required), `gtf` (needed by `gene` targets and
+  transcriptome searches), `index_dir` (where the indexes are; default next to the FASTA, as
+  for a registry entry). Relative paths are relative to the directory of the protocol file.
+  `NAME` names the reference in the output (lock file, `summary.json`, messages). The checker
+  warns `W0016`: a protocol that names files runs only where they are; register them
+  (`uprobe-upl genome add`) for a protocol meant to be shared. An inline reference reads no
+  registry; its lock file has `reference.registry: null`. YAML has no counterpart (`genome:`
+  is always a registry key), so `migrate` never writes one. The declaration is **optional exactly when nothing reads a reference**: every
+  target is a `sequence`, the source is `literal()`, and no built-in measurement or step that
+  needs the reference (`mapped_genes`, `mapped_sites`, `kmer_count`, `avoid_clusters`,
+  `isoform_coverage`) and no external function with the flag `reference` is used. Otherwise a
+  missing `reference` is `E0517`, with one label per construct that needs it. A declared but
+  unused `reference` is allowed and is not bound.
+- `gene`: annotation gene name (not id), case-sensitive. `region`: `"chrom:start-end"`, 1-based,
+  both ends included, reference (+) strand. `sequence NAME = "..."`: a literal target, RNA sense;
+  when `NAME` is an annotation gene id, off-target counting treats that gene as the target.
+- `with TABLE ROW` binds one row of a table to the target; at most one row per table per target.
+  Several targets may bind the same row. When that row gives a `seq` column to an emitted oligo
+  (directly or through a `part`), the targets get the same sequence there, which is right for a
+  common amplifier and wrong for a barcode: the checker warns (`W0013`) unless the table says
+  that sharing is meant, with the word `shared` between the column list and the rows:
+  `table amplifier(init: seq) shared { B1 = [...] }`. `shared` is a word only at that place (it
+  is not reserved; a table, column or row may be called `shared`). Rows shared only for their
+  number columns (a count or threshold for several genes) are not reported. A row that no
+  target binds is reported as `W0014` (not for a table that no target binds or that nothing
+  reads, which has `W0003`, nor for rows that come from an imported library).
+- A table declares its columns with types; each row lists one cell per column, in order. A
+  column `seq[4]` holds a list of exactly four sequences. Number columns are `int`, `float` or a
+  unit: `table panel(count: int, min_tm: C, gap: nt)` holds plain numbers (`[24, 47.5, 2]`) and
+  `panel.min_tm` is a temperature. Number columns are **per-target parameters**; where they may
+  be read is stated in sections 7 and 10.
+
+## 6. Windows: the `site` declaration
+
+`site = windows(SOURCE, length: ..., step: ..., parts: [...])`
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| (first) | source | where windows come from, see below |
+| `length` | `length` or range of `length` | window length; with a range every length is produced at every start. Optional when `parts` is given and all part lengths are fixed (then the sum). |
+| `step` | `length`, >= 1 nt | distance between window starts. Default `1 nt`. |
+| `parts` | list of part specifications | optional; contiguous named parts, 5'->3', each `name LENGTH` or `name MIN .. MAX` (0 nt allowed). Every combination of part lengths that sums to a window length is one candidate. |
+
+Sources:
+
+| Source | Targets | Windows |
+|---|---|---|
+| `genome(masked: keep \| drop, mask: "file")` | `region` | the region, + strand. `drop` skips windows with a soft-masked or `N` base, and with a base in `mask` (BED, or FASTA of soft-masked loci); `mask` is optional and needs `drop`. `keep` (the default) reads masked bases as upper case. |
+| `mrna(transcripts: T)` | `gene` | exon features: 5' UTR + CDS + 3' UTR |
+| `cds(transcripts: T)` | `gene` | CDS features (exons for genes without CDS) |
+| `utr(transcripts: T)` | `gene` | UTR features; never spliced |
+| `literal()` | `sequence` | for protocols whose targets are all literal sequences |
+
+`T` (default `all`) is `all` (union of all transcripts on the merged exon model; windows do not cross splice
+junctions), `canonical` (tag `Ensembl_canonical`), `mane` (`MANE_Select`, else
+`Ensembl_canonical`; the fallback is recorded in the lock file), or a list of transcript id
+strings (version optional; each target needs exactly one). With one transcript per target, `mrna`
+and `cds` tile the spliced sequence. `sequence` targets are always tiled over their own sequence,
+whatever the source. `site` is the window in the target's sense orientation.
+
+## 7. Sequence expressions: `part` and `oligo`
+
+`part NAME = Expr` names a sequence; `oligo NAME = Expr` names a sequence that is synthesised.
+Both must have type `seq`. Operators and functions:
+
+| Form | Type | Meaning |
+|---|---|---|
+| `"ACGT"` | `seq` | literal |
+| `a + b` | `seq`, or `int` | concatenation; integer addition |
+| `-a` | `int`, `float`, quantity | negation |
+| `rc(s)` | `seq` | reverse complement (IUPAC-aware) |
+| `reverse(s)` | `seq` | reversed, not complemented (0.7.0 `[::-1]`) |
+| `s[a .. b]` | `seq` | bases `a` to `b`, **1-based, both included**; negative positions count from the 3' end (`s[-13 .. -1]` = last 13 nt). `a`, `b` are `int` literals (optionally negated) or `int` table columns (`s[1 .. panel.len]`, the value of the target's row). With a column, the static length is the range over **all rows** of the table, and every row has to give a valid slice (two columns of one table are taken from the same row). |
+| `list[i]` | element | element `i` of a table list column, **1-based**; `i` is a constant `int` expression in `1 .. n`. A `seq` has no `[i]`: one base is `s[i .. i]` |
+| `cycle(list, k)` | element | element `((k - 1) mod n) + 1` of a list of `n` elements, for any `int` `k` (also `k <= 0`): `cycle(l, 1)` is the first element, `cycle(l, n + 1)` the first again |
+| `site.p`, `t.c` | `seq` / column type | site part; table cell of the current target's row |
+| `index` | `int` | unit number within the target, section 4 |
+
+Unary `-` binds tighter than `+`. There are no other operators (no subtraction, multiplication
+or remainder), no conditionals and no user functions. Every position in UPL is 1-based: slices,
+list elements, `index`, `positions:`, `start`/`end`, regions.
+
+A `part` or `oligo` whose expression depends on `index` (directly or through another name) is
+*index-dependent*: it is built after selection. An index-dependent name must not be read by a
+`require`, by a select step, or by a measurement that one of them reads.
+
+Modifications are declared separately and never appear in sequences:
+
+```upl
+modify padlock(five_prime: phosphate, internal: [phosphorothioate(after: 3)])
+modify probe(three_prime: fluorophore("Quasar 670"))
+```
+
+| Parameter | Value |
+|---|---|
+| `five_prime`, `three_prime` | `phosphate`, `hydroxyl` or `fluorophore("dye name")` |
+| `internal` | list of `disulfide(after: N)` and `phosphorothioate(after: N)`; `N` (`int`) is the 1-based base after which the bond lies, `1 <= N < length` |
+
+`modify` names an `oligo` (not a `part`); one `modify` per oligo; one modification per site
+(each end once, each `after:` position once).
+
+## 8. Conditions and samples
+
+```upl
+conditions hyb(temperature: 37 C, sodium: 390 mM, magnesium: 0 mM, dntp: 0 mM,
+               probe: 2.6 nM, formamide: 10 %)
+sample hela(file: "quant.sf", level: transcripts, ids: ["Name"], value: "TPM",
+            min_value: 1, min_fraction_of_target: 0.05, absent: count)
+```
+
+`conditions` fields: `temperature` (`temperature`, 0-100 C), `sodium` (monovalent cations, > 0),
+`magnesium` (divalent, >= 0), `dntp` (>= 0), `probe` (per oligo, > 0), all `concentration`;
+`formamide` (`float`, 0-1, % v/v). `magnesium`, `dntp` and `formamide` default to zero;
+`temperature`, `sodium` and `probe` have **no default**: a measurement that reads one of them
+from conditions that do not declare it is an error (the fields each method reads are listed in
+section 9). A protocol may declare several conditions.
+
+`sample` fields: `file` (path; TSV, CSV, GCT, may be `.gz`), `ids` (list of id column names;
+exactly one for `transcripts`), `value` (column name), `min_value` (`float`): required; `level`
+(`genes` | `transcripts`: what the rows are; default `genes`), `absent` (`count` | `ignore`: whether
+an off-target gene missing from the table counts; default `count`); `min_fraction_of_target`
+(`float`, 0-1) optional. A sample affects only the `mapped_genes` measurements that name it in `expression:`.
+A relative `file` is relative to the directory of the protocol file. When a UPL protocol is read
+from a file, the table is looked at by every command, `check` included (section 13, check 35): a
+missing file is `E0518`; a header without the `ids` or `value` columns, or a value column that
+is not numeric, is `E0519`; both at the `file:` argument.
+
+## 9. Measurements
+
+`measure NAME = fn(args)` adds a column `NAME` over candidates (`fn` may be a function of a
+plugin, `plugin.fn`, section 15). The arguments of a measurement are constants of the protocol:
+a number read from a table column is not accepted (`E0412`). The first argument, `s`, is any
+`seq` expression (`site`, `site.left`, a part, an oligo, `rc(site)`). Each measurement function
+may be called only in a `measure` declaration. A parameter is required unless it is marked
+"opt." (leaving it out switches the feature off) or has a default (section 12).
+
+| Function (0.7.0 type) | Result | Parameters |
+|---|---|---|
+| `gc(s)` (`gc_content`) | `float` 0-1 | |
+| `length(s)` (`length`) | `length` | |
+| `base_fraction(s, bases:, positions:)` | `float` 0-1 | `bases`: non-empty string of distinct letters from `ACGT`; `positions` (opt.): range of `int`, 1-based from the 5' end, negative from the 3' end, clipped to the sequence |
+| `max_homopolymer(s, bases:, positions:)` | `int` | as above; `bases: "ACGT"` = any base |
+| `max_window_count(s, bases:, window:, positions:)` | `int` | `window`: `length` >= 1 nt |
+| `tm(s, at:, method:)` (`annealing_temperature`) | `temperature` | `at`: conditions; `method`: `primer3` \| `multi_padlock_design` \| `merfish_design` \| `oligominer` |
+| `fold(s, at:)` (`fold_score`) | `energy` >= 0 | minus the minimum free energy of `s` folded as RNA; reads `temperature`; 2 decimals |
+| `rna_dna_dg37(s)` | `energy` | RNA/DNA duplex energy at 37 C with `s` read as the DNA probe 5'->3'; for a sense sequence pass `rc(...)` |
+| `self_match(s)` | `float` | 4-mer pairs between `s` and its reverse complement |
+| `mapped_genes(s, method:, mismatches:, strand:, exempt:, binding:, max_gap:, expression:, search:)` | `int` | see below |
+| `mapped_sites(s, search:)` | `int`, 0-100 | genome sites of `s`, local alignment on both strands, at most 100 reported; detail `.sites`; `search` as for `mapped_genes` |
+| `kmer_count(s, k:, strand:, scope:)` | `int` | highest genome count among the `k`-mers of `s` (0 if shorter than `k`); `k`: `length`; `strand`: `both` (canonical) \| `sense` \| `antisense`; `scope` (optional): `genome` (as when absent: the genome-wide index of the reference) \| `locus` (only the k-mers of the candidates are counted, in one pass over the FASTA per evaluation, in a temporary index; no index of the reference is needed). The counts are the same for both scopes |
+| `spread(m1, m2, ...)` (`difference`, `tm_diff`) | type of `m1` | max - min of two or more measurements of one type; with two, `\|m1 - m2\|` |
+| `matches(s, pattern)` (`sequence_pattern`) | `bool` | whether the base pattern `pattern` (below) occurs in `s` |
+| `start(s)`, `end(s)` (`target_start`, `target_end`) | `length` | 1-based position of the first / last base of `site` or a site part along the target |
+| `duplex_dg(s, at:, target:)` (`duplex_dg`) | `energy` | nearest-neighbour free energy of `s` (the probe, 5'->3') paired with its perfect complement at `at`; `target`: `rna` (RNA/DNA hybrid) \| `dna`. Section 18 |
+| `hairpin_dg(s, at:)` (`hairpin_dg`) | `energy` <= 0 | most stable hairpin of `s` as DNA at `at` (salt, temperature; formamide not modelled); 0 when none is stable. No `target:` (`E0532`) |
+| `bound_fraction(s, at:, target:, wash:)` (`bound_fraction`) | `float` 0-1 | two-state fraction of perfect targets bound by probe `s` at `at` and its `probe` concentration, the probe's own hairpin competing (`thermo.md` 11); with `wash` (opt.): the smaller of the fractions at `at` and at `wash` |
+| `dimer_dg(s, with:, at:)` (`dimer_dg`) | `energy` <= 0 | most stable duplex of `s` with itself, or with the oligo or part `with` (opt.) of the same unit, DNA/DNA at `at`; 0 when none |
+| `offtarget_dg(s, at:, target:, wash:, scope:, exclude:, min_bound:)` | `energy` <= 0 | lowest free energy of the off-target sites bound at `min_bound` or more (`thermo.md` 12); 0 when none |
+| `offtarget_load(s, at:, target:, wash:, scope:, exclude:, expression:, min_bound:)` | `float` >= 0 | summed bound fraction of the off-target sites, weighted by `expression` (`thermo.md` 12) |
+| `specificity(s, at:, target:, wash:, scope:, expression:, min_bound:)` | `float` 0-1 | on-target load over on- plus off-target load (`thermo.md` 12) |
+
+Conditions fields read by `tm`: `primer3`: sodium, magnesium, dntp, probe, formamide;
+`multi_padlock_design`: sodium, magnesium, probe, formamide; `merfish_design`: sodium, probe;
+`oligominer`: sodium, probe, formamide. Declared fields that a method does not read are allowed.
+
+Base patterns (`matches`) are strings in a small language of their own, not regular expressions:
+
+```ebnf
+Pattern = Branch { "|" Branch } .
+Branch  = [ "^" ] Item { Item } [ "$" ] .
+Item    = ( BASE | "(" Group ")" ) [ Repeat ] .
+Group   = Items { "|" Items } .          Items = Item { Item } .
+Repeat  = "{" INT "}" | "{" INT "," "}" | "{" INT "," INT "}" .
+BASE    = one of A C G T R Y S W K M B D H V N .
+```
+
+A `BASE` matches one sequence base that is A, C, G or T and belongs to the code's set (`S` = G or
+C, `B` = not A, `N` = any of the four). A sequence base that is itself ambiguous (`N`, `R`, ...)
+matches nothing. `{n}` repeats the preceding base or group exactly `n` times, `{n,}` at least `n`
+(`n >= 0`), `{n,m}` between `n` and `m`. `^` and `$` tie a branch to the 5' and 3' end of `s`;
+without them the branch may occur anywhere. Examples: `"A{5}|T{5}|C{5}|G{5}"` (a run of five),
+`"^S{2}"` (starts with two G/C), `"CCAN{6}TGG"`, `"^N{1,}$"` (only definite bases, i.e. no `N`).
+
+`mapped_genes` counts the distinct genes with a site in the transcriptome, the target included.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `method` | `end_to_end` \| `local` | `end_to_end`: every site within `mismatches` substitutions, no indels, exhaustive (0.7.0 `aligner: bowtie`). `local`: local alignment heuristic, at most 100 hits (`bowtie2`). |
+| `mismatches` | `int` 0-3 | required with `end_to_end`, forbidden with `local` |
+| `strand` | `sense` \| `antisense` \| `both` | orientation of the sites counted, relative to `s` |
+| `exempt` (opt.) | `copies(kmer: length, shared: float)`, defaults `30 nt`, `0.5` | a gene with a transcript holding at least `shared` (0 < x <= 1) of the target's distinct `kmer`-mers (12-32 nt) is not counted unless it is protein-coding; listed in `.copies` |
+| `binding` (opt.) | list of 2 or more `seq` | units of several oligos: `s` must be `site`; each entry is a site part or a `+` of adjacent parts in order (`[site.arm5 + site.arm3, site.primer]`), no part twice. Each entry is searched on its own; a gene counts when every entry has a site on one of its transcripts. Needs `end_to_end`. |
+| `max_gap` (opt.) | `length` >= 0 nt | with `binding`: the sites must also lie on one strand, not overlapping, within this distance |
+| `expression` (opt.) | sample | off-target genes below the sample's thresholds are not counted; listed in `.unexpressed` |
+| `search` | `exhaustive` \| `budgeted` | local alignment only (`budgeted` with `end_to_end` is `E0528`). `exhaustive` (default): every qualifying alignment the seeds reach (`native-local.md` 3). `budgeted`: the in-process search bounds its work per sequence, like Bowtie 2, and may miss sites in repeats and alignments without a long exact run (`native-local.md` 6; note `W0019`); about 6 times faster on a genome. Bowtie 2 (`--backend external`) runs the same either way |
+
+Detail columns (output only, not usable in expressions): `.off_targets`, `.copies`,
+`.unexpressed`, `.hit_transcripts` (sample of level `transcripts`); `mapped_sites`: `.sites`.
+
+A measurement on an index-dependent sequence is itself index-dependent (section 7).
+
+## 10. Requirements and selection
+
+`require Cond` keeps a candidate only if `Cond` holds. All requirements are applied, as one
+conjunction, before `select`. In `Cond`, names are measurements (not index-dependent); both sides
+of a comparison have the same type; `x in a .. b` means `a <= x and x <= b`; a bare `Expr` atom
+must be `bool`. A candidate whose measurement is undefined fails every comparison on it.
+
+The checker knows the range of each built-in measurement and compares constant bounds with it
+(check 34):
+
+| Measurement | Range | Reported |
+|---|---|---|
+| `gc`, `base_fraction` | 0 .. 1 | `E0219`, `W0015` |
+| `max_homopolymer`, `max_window_count`, `mapped_genes`, `kmer_count` | 0 and above | `E0219`, `W0015` |
+| `mapped_sites` | 0 .. 100 | `E0219`, `W0015` |
+| `fold` | 0 kcal/mol and above | `E0219`, `W0015` |
+| `hairpin_dg`, `dimer_dg` | 0 kcal/mol and below | `E0219`, `W0015` |
+| `bound_fraction`, `specificity` | 0 .. 1 | `E0219`, `W0015` |
+| `offtarget_dg` | 0 kcal/mol and below | `E0219`, `W0015` |
+| `offtarget_load` | 0 and above | `E0219`, `W0015` |
+| `spread` | 0 and above; of fractions 0 .. 1 | `E0219`, `W0015` |
+| `length` | 1 nt and above | `E0219` only (`W0101`/`W0102` of the plan decide the rest from the static lengths) |
+| `tm` | -100 C .. 200 C (what is plausible) | `E0219` only |
+
+`require gc in 40 .. 60` is therefore an error: a fraction is never 40. A percentage is written
+with its unit or as a fraction, `gc in 40 % .. 60 %` or `gc in 0.40 .. 0.60` (`40 %` is the
+`float` 0.40, section 1). `rna_dna_dg37`, `duplex_dg`, `self_match`, `start`, `end` and external measurements
+have no known range.
+
+`select { ... }` runs its steps **top to bottom**, each per target unless stated; a step may
+appear more than once. Parameters are required unless marked opt. or given a default in section 12. Without `select`, every candidate that passes the requirements is emitted.
+After the last step, units are numbered (`index`, from 1) along each target, index-dependent parts and
+measurements are built, and the table is written in the order the last step left it.
+
+| Step (0.7.0 name) | Parameters | Effect |
+|---|---|---|
+| `avoid_clusters(m, on_target:, density:, upstream:, downstream:, overlap_target:)` (`avoid_otp`) | `m`: a `mapped_sites` measurement, or a non-empty list of them whose hits are pooled (`[sites_a, sites_b]`, one per oligo of the unit); `on_target`: map target -> list of region strings; `density`: `float`; `upstream`, `downstream`: `length`; `overlap_target`: `true`\|`false` (0.7.0 `avoid_target_overlap`) | For each target in the map, removes units whose off-target genome hits cluster with other units' hits (hits per nt within the search range >= `density`). Targets not in the map are untouched. Needs `genome` source. Adds `on_target`, `off_target`, `target_ratio`. |
+| `spacing(gap, overlap:, prefer:)` (`remove_overlap`) | `gap`: `length` >= 0 nt, or `overlap`: `length` >= 0 nt, exactly one of the two; `prefer` (opt.): numeric measurement, lowest wins | Visits candidates by start along the target and keeps one when it starts more than `gap` after the end of the last kept one (first fit from the 5' end); `overlap: o` is a gap of `-o`: a kept window may share up to `o` nt with the last kept one (0.7.0 negative `location_interval`). Among candidates of one start: lowest `prefer`, else the shortest. Identical sequences of a target are one oligo, kept once; it occupies all its sites (with `overlap`, as 0.7.0, each site is checked against the nearest kept site that starts before its end plus the gap). |
+| `pool_limit(m..., max_per_gene:, rank:)` (`off_target_pool`) | one or more `mapped_genes` measurements; `max_per_gene`: `int` >= 0; `rank` (optional): list of sort keys `[m ascending, n descending]` | Visits the units of each target from best to worst and drops a unit when one of its off-target genes is already hit by `max_per_gene` kept units. Best to worst is the order of `rank` (stable, each key in its own direction, undefined values last), or the current order without `rank`. The kept units stay in the order they had: `rank` decides who is kept, never where a row stands. |
+| `cross_hybridization(identity:, coverage:, min_length:, strategy:, search:, oligos:, allow:)` | `identity`, `coverage`: `float` 0-1; `min_length`: `length` >= 4 nt; `strategy`: `by_degree` \| `by_larger_region`; `search`: `seeded` (default; blastn-short as in U-Probe 0.7.0, so it runs blastn, under every back end) \| `exhaustive` (in process, every conflict of blastn and more, `cross-hybridization.md`); `oligos`: list of oligos or parts; `allow` : list of `within_unit(a, b)` / `across_pool(a, b)`, `a`, `b` oligos or parts | Whole set. Aligns the listed sequences against each other's reverse complements and removes units until no pair meets all three minima, except alignments lying inside an allowed pair of sequences. |
+| `dimer_limit(oligos:, at:, wash:, max_bound:, strategy:, allow:)` (no 0.7.0 name) | `oligos`: list of oligos or parts (default from `experiment`, section 18); `at`, `wash` (opt.): conditions (default from `experiment`); `max_bound`: `float` above 0, at most 1; `strategy`, `allow`: as `cross_hybridization` | Whole set. The thermodynamic successor of `cross_hybridization`: for every pair of listed sequences of the pool (a sequence with itself included) the most stable DNA/DNA duplex (`thermo.md` 4) at `at`; a pair conflicts when the bound fraction of that duplex at the `probe` concentration is at least `max_bound` (and, with `wash`, also at the wash). Removes units as `cross_hybridization`; same report, with the pairs evaluated and the time. |
+| `offtarget_pool(m, max_probes:, min_value:, rank:)` (no 0.7.0 name) | `m`: an `offtarget_load` or `specificity` measurement; `max_probes`: `float` >= 0; `min_value` (opt.): `float` >= 0, needs `expression` on `m`; `rank` (opt.): sort keys | Whole set. Visits the units as `pool_limit`; drops a unit when it would raise the summed bound fraction of the kept units on an off-target transcript above `max_probes` (`thermo.md` 12). |
+| `take_evenly(count, per_target:)` (`equal_space`) | `count` (opt.): `int` >= 1; `per_target` (opt.): map target -> `int`; at least one of the two | Keeps that many units at evenly spaced ranks along the target (first and last kept); fewer candidates: all kept, target status `partial`. A target with no number keeps all. |
+| `take_uniform(count, per_target:, by:, normalize:, iterations:, seed:)` (`homogeneity`) | `count`, `per_target` as above, both opt.; `by`: map measurement -> weight (`float` >= 0, one > 0); `normalize`: `minmax` \| `zscore` \| `none`; `iterations`: `int` >= 0; `seed`: `int` >= 0 | Keeps the units whose weighted measurements are least dispersed. |
+| `take_best(count, per_target:, by:)` (no 0.7.0 name) | `count`, `per_target` as for `take_evenly`, at least one of the two; `by`: one sort key (`by: m ascending`) or a non-empty list of them (`by: [m ascending, n descending]`), numeric measurements | Per target, keeps the `count` best units: best to worst is the order of the keys (each in its own direction, undefined values last); units equal on every key are ranked by their start along the target, then by their candidate number (extraction order), so the choice never depends on the order the table is in. The step only removes: the kept units stay in the order they had (`order` afterwards to sort them). Fewer candidates: all kept, target status `partial`. A target with no number keeps all. Identical oligos at several sites are separate units here: put `spacing` first, which keeps each once. |
+| `order(m ascending, n descending, ...)` (`sorts`) | one or more sort keys | Stable sort of the whole table by the keys, in order. |
+| `isoform_coverage(min_probes:)` | `int` >= 1 | Evaluation only: removes nothing. Reports, per target, the share of annotated isoforms bound by at least `min_probes` final units. Must be the last step; needs a `gene` source. |
+
+`true` and `false` are enumeration words of `bool` parameters, not expressions.
+
+**Per-target parameters.** An `int` or quantity column of a table may be written (a) as a slice
+position (section 7), (b) wherever a select step takes an `int`, `float` or quantity
+(`take_evenly(panel.count)`, `spacing(panel.gap)`), and (c) on the right-hand side of a
+comparison in `require`, the bounds of `in` included (`require tm >= panel.min_tm`). The value
+is that of the row the candidate's target binds; the table must be bound by every target
+(check 15). Types and units are checked as for a literal, and the stated bounds of a parameter
+are checked for every row. A number column is not accepted on the left of a comparison, as an
+argument of a measurement, `conditions`, `sample`, `modify` or `summary` (`E0412`), nor as an
+argument of `windows(...)` or its source in this version (`E0411`: windows are produced once,
+with the same lengths for every target). `int` columns may also be used in `int` arithmetic of
+a `part` or `oligo` (`cycle(code.readouts, code.offset + 1)`); a list index `list[i]` stays a
+constant.
+
+## 11. Output, summary and provenance
+
+`emit a, b` names the oligos that are synthesised. Together they are the unit: one row of
+`probes.tsv` holds one unit, with a column for every emitted oligo, every `part` and every
+`measure` (and its detail columns), plus the standard position columns. An `oligo` not named by
+`emit` is an error.
+
+`summary(columns: [...], stats: [...], report: rna | dna | none, embed_raw: true | false)`:
+`columns` are measurements summarised in `summary.json`; `stats` is a list from `count mean std
+min max median q25 q75 range`; `report` selects the HTML report; `embed_raw` embeds the raw
+candidate table. `summary` and each of its arguments are optional (defaults in section 12): without it, every
+numeric measurement is summarised and no HTML report is written.
+
+Provenance columns. For every unit the executor adds, after `start`, `end` and `index`, where
+the window comes from in the reference. `start` / `end` are always the position on the target
+model: the literal sequence, the region, the merged exon (or CDS) model of the gene in 5'->3'
+order, or the spliced transcript when one transcript is tiled.
+
+| Column | Sources | Content |
+|---|---|---|
+| `transcripts` | `mrna` `cds` `utr` | transcript ids the window lies on, sorted, joined by `;` |
+| `segment` | `mrna` `cds` `utr` | `chrom:start-end(strand)` of the annotation segment, GTF chromosome name; several joined by `;` in 5'->3' order on a spliced transcript |
+| `segment_start`, `segment_end` | `mrna` `cds` `utr` | 1-based inclusive position within `segment` |
+| `chrom`, `strand` | `genome` `mrna` `cds` `utr` | FASTA sequence name; `+` or `-` |
+| `genome_start`, `genome_end` | `genome` `mrna` `cds` `utr` | smallest and largest reference coordinate covered, 1-based inclusive |
+
+Multi-site units. `spacing`, `take_evenly`, `take_uniform`, `cross_hybridization` and
+`dimer_limit` keep a unit that occurs at several sites of its target once (identical windows
+of a tandem or internal repeat; for the last three: identical emitted oligos). When a kept unit
+binds several sites, the table ends with two more columns, as `avoid_clusters` adds its own:
+`n_sites` (`int`, the number of distinct sites) and `sites` (`start-end;...` along the target,
+sorted; a unit with one site lists its own). They are absent when no kept unit binds two
+sites; `summary.json` then has no `multi_site_oligos` warning either. The steps that keep one
+row per unit (`take_uniform`, `cross_hybridization`, `dimer_limit`) also list on that row the
+transcripts of all rows of the unit.
+
+`literal()` adds none; a literal target next to gene targets has empty cells. The number of
+transcripts is the number of ids in `transcripts`. The run also writes `<protocol>.lock.json`
+(`lock.md`).
+
+`from "<source>"` may follow a declaration, a target, a table row, an argument or a select step
+(grammar: `From`). It has no effect on the design. The compiler keeps every source with the
+value it is attached to in the plan (`uprobe explain`), the lock file and `summary.json`. Repeat
+`from` to give several sources. Text that explains rather than cites belongs in a comment.
+
+## 12. Defaults
+
+A default is a constant of this specification. It never depends on the machine, the reference,
+the source kind or another argument. `uprobe explain` shows every resolved default and
+`uprobe fmt --explicit` writes them into the file. These are all the defaults; every other
+parameter is required, or optional in the sense that leaving it out switches a feature off.
+
+| Where | Parameter | Default | 0.7.0 |
+|---|---|---|---|
+| `windows` | `step` | `1 nt` | same |
+| `mrna`, `cds`, `utr` | `transcripts` | `all` | same |
+| `genome` | `masked` | `keep` | same |
+| `conditions` | `magnesium` | `0 mM` | same |
+| `conditions` | `dntp` | `0 mM` | **0.6 mM** (legacy PCR value; all templates set 0) |
+| `conditions` | `formamide` | `0 %` | same |
+| `sample` | `level` | `genes` | same |
+| `sample` | `absent` | `count` | same |
+| `tm` | `method` | `primer3` | same |
+| `max_homopolymer` | `bases` | `"ACGT"` | same |
+| `copies` | `kmer`, `shared` | `30 nt`, `0.5` | same |
+| `kmer_count` | `k` | `35 nt` | same |
+| `kmer_count` | `strand` | `both` | same |
+| `avoid_clusters` | `density` | `0.0001` | same |
+| `avoid_clusters` | `upstream`, `downstream` | `1_000_000 nt` each | same |
+| `avoid_clusters` | `overlap_target` | `true` | same |
+| `cross_hybridization` | `identity`, `coverage` | `80 %`, `0 %` | same |
+| `cross_hybridization` | `min_length` | `10 nt` | same |
+| `cross_hybridization` | `strategy` | `by_degree` | same |
+| `cross_hybridization` | `search` | `seeded` | same (0.7.0 has only blastn-short) |
+| `mapped_genes`, `mapped_sites` | `search` | `exhaustive` | 0.7.0 runs Bowtie 2 (budgeted by its own design) |
+| `cross_hybridization` | `allow` | `[]` | same |
+| `dimer_limit` | `max_bound` | `1 %` | (no 0.7.0 step) |
+| `dimer_limit` | `strategy` | `by_degree` | (no 0.7.0 step) |
+| `dimer_limit` | `allow` | `[]` | (no 0.7.0 step) |
+| `offtarget_dg`, `offtarget_load` | `exclude` | `own_gene` | (no 0.7.0 attribute) |
+| `offtarget_dg`, `offtarget_load`, `specificity` | `min_bound` | `1 %` | (no 0.7.0 attribute) |
+| `offtarget_pool` | `max_probes` | `2.0` | (no 0.7.0 step) |
+| `take_uniform` | `normalize` | `minmax` | same |
+| `take_uniform` | `iterations` | `1000` | same |
+| `isoform_coverage` | `min_probes` | `1` | same |
+| `summary` | `columns` | every numeric measurement, in declaration order | generated list |
+| `summary` | `stats` | `[count, mean, std, min, max]` | same |
+| `summary` | `report` | `none` | `rna_report`/`dna_report` by source |
+| `summary` | `embed_raw` | `false` | same |
+
+Deliberately without a default, although 0.7.0 has one: `conditions` `temperature`, `sodium`,
+`probe` (0.7.0: 37 C, 50 mM, 50 nM, PCR values that are wrong for hybridization);
+`mapped_genes` `strand` (0.7.0 `both`, which counts sites the probe cannot bind) and
+`mismatches` (applies to one method only); `cross_hybridization` `oligos` (0.7.0: all probes,
+which depends on `emit`); `take_uniform` `seed` (0.7.0: unseeded); `take_best` `by` (no ranking is the obvious one);
+`spacing` gap; `sample`
+`ids` and `value` (0.7.0 reads them off the file).
+
+The `at:`, `target:` and `wash:` of the thermodynamic measurements and `dimer_limit`, and the
+`oligos:` of `dimer_limit`, are not defaults of this table: they come from the protocol's own
+`experiment` block or its source (section 18), are shown by `explain` as "from experiment"
+and are written out by `fmt --explicit`.
+
+## 13. Static checks
+
+All of these are reported by `uprobe check` with no reference data. Each has a stable code
+(`diagnostics.md`). The checker is `crates/upl-check`; `uprobe-upl explain` (`explain.md`)
+prints what it resolved.
+
+Syntax and names
+1. The file parses; required declarations (`protocol`, `targets`, `site`, `emit`; `reference`
+   when something reads it, check 31) are present, single ones are not repeated.
+2. Every name resolves in its namespace (protocol names, functions, parameters, enumeration
+   words, targets, table rows and columns, site parts); misses get a nearest-name suggestion.
+3. No duplicate declaration, parameter, target, table row, column or map key.
+4. The reference graph of `part`, `oligo` and `measure` has no cycle.
+5. Every `oligo` is emitted; every emitted name is an `oligo`; `modify` names an `oligo`.
+
+Types and units
+6. Every argument has the parameter's type; required parameters are present; positional
+   arguments precede named ones.
+7. Quantities have the expected dimension; no bare number where a quantity is expected and the
+   reverse; comparisons have equal types on both sides.
+8. Numeric literals are inside the stated bounds (`mismatches` 0-3, `kmer` 12-32 nt, fractions
+   0-1, `gap` >= 0, ...); literal ranges are not reversed.
+9. Table rows have one cell per column, of the column's type and element count.
+10. Sequence literals use the allowed alphabet.
+
+Sequences and lengths
+11. Part lengths can sum to a window length; `length` is given unless all parts are fixed.
+12. Slice bounds are non-zero `int` literals inside the minimum static length of the sliced
+    sequence; `a <= b` after resolving negative positions, for every possible length.
+13. A list index `list[i]` is a constant in `1 .. n`; an index that depends on `index` must use
+    `cycle`.
+14. `binding` entries are adjacent site parts in order, each part at most once, at least two.
+15. A table read by an expression is bound, with an existing row, by every target.
+16. `modify`: one modification per site; `after` is below the minimum static oligo length.
+17. `allow` pairs of `cross_hybridization` name oligos, or parts that are concatenation operands
+    of an emitted oligo (so that their span in the oligo is known).
+
+Consistency
+18. Target kind fits the source (`gene` with `mrna`/`cds`/`utr`, `region` with `genome`,
+    `literal()` only with `sequence` targets).
+19. The `at:` conditions of a measurement declare every field without a default (`temperature`,
+    `sodium`, `probe`) that its method reads.
+20. `mismatches` if and only if `method: end_to_end`; `binding` needs `end_to_end` and `site`;
+    `max_gap` needs `binding`; `mask` needs `masked: drop`.
+21. No index-dependent name is read by `require` or a select step.
+22. Select steps: `avoid_clusters` takes a `mapped_sites` measurement and a `genome` source;
+    `pool_limit` takes `mapped_genes` measurements; `prefer`, `by` and sort keys are numeric
+    measurements; map keys of `per_target` and `on_target` are declared targets;
+    `isoform_coverage` is last.
+23. Patterns of `matches` follow the pattern grammar; repeat bounds are not reversed.
+24. `index` appears only in a `part` or `oligo`; `start`/`end` take `site` or a site part;
+    `spread` takes two or more numeric measurements of one type.
+25. `spacing` has a gap or an overlap, not both (`E0512`);
+    `take_evenly`, `take_uniform` and `take_best` have a count, `per_target` or both; `by` of
+    `take_uniform` has a weight above 0, `by` of `take_best` at least one sort key; a sample of level `transcripts` has exactly one id column.
+26. A `region` is `"chrom:start-end"` with `1 <= start <= end`.
+
+Plugins and per-target parameters
+27. Every `extern` block is well formed: no plugin and no function declared twice; no parameter
+    twice, none named `on_error` in a measurement; a measurement has a `seq` parameter and no
+    `measure` parameter, a step no `seq` parameter; word sets hold distinct words; a default is a
+    constant of the parameter's type; flags are not repeated, `per_target` only on a step,
+    `heavy` only on a measurement.
+28. A call `plugin.fn(...)` names a declared plugin and one of its functions, a measurement in
+    `measure` and a step in `select`; its arguments are checked against the declared signature
+    exactly as those of a built-in (checks 6-8), including `on_error: fail | drop`.
+29. Conditions passed to an external function declare `temperature`, `sodium` and `probe` (the
+    whole record is sent). A function with the flag `reference` needs a `reference` declaration.
+30. Number columns of tables appear only where section 10 allows them; slices by a column are
+    valid for every row.
+
+Whether a declared plugin is installed and implements the declared signatures is known only at
+binding (`uprobe-upl plugin check`, `extern.md`).
+
+Warnings (not errors): an `extern` block none of whose functions is called; a `measure` that nothing reads and `summary` does not list (the default
+`columns` lists every numeric measurement, so this needs explicit `columns:` or a `bool`
+measurement); a `part`, `table` or `sample` that nothing reads (an unused `conditions` is not
+reported: it documents the experiment); a lower-is-better measurement (`fold`, `self_match`,
+`kmer_count`, `mapped_genes`) sorted `descending`; `pool_limit` together with `require m <= 1`
+on the same measurement (no effect); `mapped_genes` with `method: local` on a sequence whose
+maximum length is below 22 nt (never aligns); `mapped_genes` with `strand: both` or `antisense`
+on a sense sequence (`site`, a site part or a slice of one); a `sodium` outside 1 mM - 5 M or a
+`probe` outside 0.001 nM - 100 uM (the unit is probably wrong: `sodium: 390 nM`).
+
+31. `reference` is declared when a target is a `gene` or `region`, the source is not
+    `literal()`, or a measurement, step or external function needs the reference (`E0517`).
+32. `relax` (section 16): at least one and at most eight levels, none empty; the threshold is a
+    count; every requirement and step of a level replaces exactly one of the protocol and is
+    proven to loosen it; the protocol with each level applied passes all the checks above;
+    `select` holds only steps that keep earlier units (`E0520`-`E0527`, `W0012`).
+33. Table rows and targets (section 5): a row that gives a `seq` column to an emitted oligo
+    and is bound by more than one target is a warning (`W0013`) unless the table is declared
+    `shared`; a row of a bound table that no target binds is a warning (`W0014`).
+34. Requirements against the range of the measurement (section 10): a comparison of a
+    measurement with a constant, or `m in a .. b`, that no value of the measurement can satisfy
+    is an error (`E0219`); one that every value satisfies, or an `in` with one bound outside
+    the range, is a warning (`W0015`). Only conjunctions are judged (not the sides of `or`,
+    nor `not`), only the requirements of the protocol (not those of `relax` levels, which
+    check 32 compares with them), and only built-in measurements.
+35. Sample files (section 8), when the protocol is a UPL file read from disk: the file exists
+    (`E0518`), has the `ids` and `value` columns and a numeric value column (`E0519`). This
+    check is made by the front end that reads the file (`upl-front`), which knows its
+    directory, not by `upl-check` on the text alone; protocol text without a path, a YAML
+    protocol and a sample of an imported library are checked at run time only (`E0754`).
+
+### Known only after binding to a reference
+
+Binding runs after planning and before any window is cut (`uprobe-upl run`, with the registry
+of `--genomes FILE` or the lookup of `yaml.md` 4, or the files of an inline reference).
+Diagnostics `E0600`-`E0606` carry the span of the `reference` declaration or of the target in
+the UPL source; an unknown gene gets the closest names of the annotation. Invalid targets
+(unknown gene, region outside its sequence, gene on a sequence the FASTA lacks) stop the run
+as in 0.7.0 (status `error`, stopped at `validate_targets`) unless `--continue-invalid`, which
+skips them with `W0601` and the warning `invalid_targets` in the summary. `transcripts: [ids]`
+needs at least one listed transcript per gene target, each id found once (as written, or without
+its `.N` version) and belonging to a target (`E0605`). `mane` falls back to the canonical tag
+(`W0602`).
+
+Reported by `uprobe run` (or `uprobe check --bind`) before any search starts, with the same
+diagnostic type:
+
+- the reference exists in the registry and has the indexes and back ends the plan needs;
+- each `gene` is in the annotation; each has the tag or transcript id that `transcripts` asks
+  for; each `region` lies inside its chromosome; a `sequence` name matches a gene id or not;
+- the lengths of transcripts and regions, hence the number of windows per target and whether a
+  target has any window at all;
+- whether the reference or `mask` has masked bases on the targets' chromosomes;
+- the ids of the sample table match the `level` and the annotation (that the table exists and
+  has the named columns is check 35 for a UPL file, and is checked here otherwise);
+- gene biotypes (for `exempt`), isoform sets (for `isoform_coverage`);
+- every declared plugin is registered on this machine and reports the declared signatures;
+- every measurement value, hence every `require` outcome and every selection result.
+
+## 14. Decisions
+
+Where the strawman (DESIGN.md 3.2-3.4) was ambiguous or could not express 0.7.0:
+
+| # | Decision | Reason |
+|---|---|---|
+| D1 | The grammar is not line-sensitive; every declaration starts with a keyword. | Re-wrapped text must parse the same way; no statement terminators needed. |
+| D2 | Records and steps use one call syntax, `name(arg, key: value)`: `conditions hyb(...)`, `sample s(...)`, `spacing(3 nt)`, instead of the strawman's `conditions hyb { field value }` and keyword statements in `select`. | One argument grammar and one argument checker for functions, records and steps; steps such as `cross_hybridization` have six options. |
+| D3 | `targets { gene X  region "..."  sequence N = "..." }` with an explicit kind, instead of bare names. | A region or `HLA-A` is not an identifier; the kind is checked against the source without the reference. |
+| D4 | Tables declare typed columns in the header, rows are `Name = [cells]`; list columns are `seq[n]`. | The strawman kept column names in a comment. MERFISH and seqFISH+ need a list of readouts per target. |
+| D5 | A table is always bound with `with`, also when it has one row per target. | No implicit lookup by target name; a missing binding is a static error. |
+| D6 | Exactly one `site` per protocol; `site` is a keyword. | 0.7.0 has one `extracts.target_region`. |
+| D7 | Named sub-sequences are flat `part` declarations; 0.7.0 `probe.part` becomes `probe_part`. Nested templates become `+` of parts and literals. | No nested scopes; a part can be shared by two oligos (0.7.0 already allows cross-probe reads). |
+| D8 | No `unit` declaration: the oligos named by `emit` are the unit. | 0.7.0 has one unit per candidate (all top-level probes); a second name for it adds nothing. |
+| D9 | One index base, 1: slices `s[1 .. 13]`, list elements `list[1]`, and `index` starts at 1. Cyclic choice is `cycle(list, k)`. | A single rule for agents and readers. 0.7.0's `list[(probe_index + c) % n]` becomes `cycle(list, index + c)` (yaml-mapping.md). |
+| D10 | No remainder operator; `%` is the percent unit only. | `cycle` covers every use of `%` in the templates, tests and skill references; integer `+` and unary `-` remain. |
+| D11 | `index` may be used in any `part`/`oligo`; the rule is that nothing before or during selection may read an index-dependent name. | Same effect as the strawman's "only inside emit-time expressions", stated as a checkable dependency rule. |
+| D12 | A measurement has one scalar value plus output-only detail columns. | `require genes <= 1` stays simple; `_off_targets`, `_copies` etc. remain in the table. |
+| D13 | Measurement functions are called only in `measure`; `require` reads names. | One way to write a filter; every filtered quantity is a column. |
+| D14 | Aligners are not named. `mapped_genes(method: end_to_end \| local)`, `mapped_sites`, `kmer_count` and `cross_hybridization` state the search; the back end is chosen at binding and recorded in the lock file. `threads`, `size`, `locus_only` and `aligner` are not in the language. | DESIGN.md section 6: the same plan runs on external tools or built-in search; results must not depend on the machine. |
+| D15 | Conditions default only `magnesium`, `dntp` and `formamide` (to zero) and have no override syntax; a second `conditions` is declared instead. | Zero is the neutral value; the 0.7.0 legacy PCR defaults (50 mM Na+, 0.6 mM dNTP, 50 nM) were a recurring source of wrong Tm. |
+| D16 | A sample is named in `expression:` of each `mapped_genes` that uses it. | 0.7.0 applies the table to every `mapped_genes` attribute implicitly. |
+| D17 | `rna_dna_dg37` has no `sequence:` option; pass `rc(...)` for a sense sequence. | The language has `rc`; the option existed because attributes could only name columns. |
+| D18 | `spread` replaces `difference` and the automatic `tm_diff` column. | One function; nothing is added to the table unasked. |
+| D19 | `sequence_pattern` filters are `matches` measurements with `require not m`; patterns are a small base-pattern language (IUPAC codes, repetition, groups, `\|`, end anchors), not regular expressions. | Filters are requirements on measurements; no regex engine and no dialect to pin down. Every pattern found in 0.7.0 templates, tests, web presets and skill references is expressible. |
+| D20 | `start(s)`/`end(s)` expose `target_start`/`target_end`. | The MiP-seq template filters on `target_start`; raw column names are not in scope otherwise. |
+| D21 | Source `exon` is dropped (it equals `cds` in 0.7.0); `literal()` is added for protocols without gene or region targets. | 0.7.0 warns that `exon` means CDS. |
+| D22 | `isoform_coverage` is written as the last select step although it removes nothing. | It is requested where the selection is described and evaluated on its result. |
+| D23 | Defaults are constants listed in one table (section 12); `take_uniform` requires `seed`. | A default may not depend on the machine, the reference or another argument; deterministic output is a goal. |
+| D24 | `from` attaches to declarations, targets, rows, arguments and steps, not to sub-expressions; several sources repeat `from`. | Keeps expression precedence free of provenance; a comma would be ambiguous in argument lists. |
+| D25 | `summary` is optional and has one `stats` list for all columns; `report` defaults to `none`. | Per-column statistics belong to the report, a non-goal of the first version; choosing the report by source kind would make a default depend on another argument. |
+| D26 | External functions are declared in the file (`extern NAME { signatures }`) and called as `NAME.fn(...)`; their signatures are converted into the signature table's representation and checked by the same code as built-ins. | `check` and `explain` need no plugin installed; a UPL file names a plugin, never a program. |
+| D27 | `step`, `heavy`, `per_target` are contextual words, `extern` is a keyword, and `reference` keeps one spelling for the declaration and the flag. | `step:` is an argument of `windows` and must stay a name; the flag says exactly what the declaration provides. |
+| D28 | `seq` parameters of an external function may be given by position, in signature order; all others are named. A closed word set has two or more words; `bool` takes `true`/`false`. | Matches the built-ins (`tm(s, at:)`); a one-word type would hide a misspelt type name. |
+| D29 | Every external measurement takes `on_error: fail \| drop` (default `drop`); the name is reserved. | A failing item is a property of the call site, not of the plugin. |
+| D30 | `avoid_clusters` takes one `mapped_sites` measurement or a list. | 0.7.0 pools the hits of every `mapped_sites` attribute; units of several oligos have one per oligo. |
+| D32 | Relaxation is one declaration, `relax when count < N { level { ... } ... }`; a level restates the requirement or step it relaxes, and what it replaces is found by the measurement and the form of the bound (the step: by its name). Requirements and steps get no names. | A second naming scheme (labels on `require`) would exist only for `relax`; the restated line reads as the requirement in force at that level, and `fmt`, `explain` and `plan` print what it replaces. The price: the relaxed requirement must be a simple bound on one measurement, alone in its `require`. |
+| D33 | A level keeps the units of the earlier levels and only fills the target (it does not redo the selection). | The strict probes are the best ones and may already be ordered or validated; a looser level must never displace one. Adding a level, or changing a later one, cannot change a row with a lower `relaxed` value, so tables stay comparable between versions of a protocol. |
+| D34 | A level may only loosen, and the checker proves it (literal bounds). | Keeping earlier units is sound only if they still pass; a "relaxation" that tightens something else would be a different protocol per gene. Bounds from table columns cannot be relaxed in this version. |
+| D31 | Number columns of tables (`int`, `float`, units) are per-target parameters, allowed as slice positions, select-step arguments and right-hand sides in `require`; not in measurements and not in `windows`. | Panels need a probe count, a Tm floor or a binding length per target. Measurements stay target-independent so that their values can be shared and cached; windows are produced once. |
+
+## 15. External measurements and selection steps
+
+A measurement or a selection step may be implemented outside the compiler, by a **plugin**: a
+program that speaks the wire protocol of `extern.md`. The protocol file declares the interface
+it expects; the compiler checks every call against the declaration and, when the protocol is
+bound for a run, the declaration against the installed plugin.
+
+```upl
+extern nupack {
+  measure complex_dg(a: seq, b: seq, at: conditions, material: dna | rna = dna) -> kcal/mol
+  measure pair_fraction(a: seq, b: seq, at: conditions) -> float
+}
+
+extern labtools {
+  measure secondary_hits(s: seq, panel: int) -> int heavy reference
+  step    thin_by_family(by: measure, max_per_family: int, seed: int)
+}
+
+measure dimer = nupack.complex_dg(probe_odd, probe_even, at: hyb)
+require dimer >= -9 kcal/mol
+
+select {
+  spacing(2 nt)
+  labtools.thin_by_family(by: genes, max_per_family: 2, seed: 1)
+  take_evenly(20)
+}
+```
+
+### 15.1 Declarations
+
+`extern NAME { ... }` declares the functions of plugin `NAME` that the protocol may call. One
+block per plugin; the block may list functions the protocol does not call, and need not list
+every function the plugin has. `uprobe-upl plugin describe NAME` prints the block of an
+installed plugin.
+
+| Parameter type | Argument | On the wire |
+|---|---|---|
+| `seq` | any sequence expression; may be given by position, in signature order | upper-case DNA letters, one per candidate |
+| `int`, `float` | a number | number |
+| `bool` | `true` or `false` | boolean |
+| a unit (`nt`, `C`, `M`, `mM`, `uM`, `nM`, `kcal/mol`) | a quantity of that dimension, in any of its units | number in the declared unit (`w: nt`, `2 nt` -> `2`; `c: mM`, `1 M` -> `1000`) |
+| `conditions` | the name of a `conditions` declaration that declares `temperature`, `sodium` and `probe` | record of numbers |
+| `measure` (steps only) | the name of a measurement | its value for each candidate |
+| `a \| b \| ...` | one of the words | string |
+
+A measurement returns `int`, `float`, `bool` or a unit; a result in a unit is a quantity of that
+dimension (`-> C` is compared with `37 C`). `%` is not a type: a fraction is a `float`.
+
+A parameter with `= value` has that default, a constant of the declaration, shown by `explain`
+and written by `fmt --explicit` like the defaults of section 12; every other parameter is
+required. `seq`, `conditions` and `measure` parameters have no default.
+
+Flags follow the signature, in any order (canonical order `heavy reference per_target`):
+
+| Flag | On | Meaning |
+|---|---|---|
+| `heavy` | `measure` | Expensive: computed after every filter that does not depend on it. Without the flag an external measurement has the cost of a folding call (medium). |
+| `reference` | `measure`, `step` | The plugin also receives the bound reference; the function cannot be evaluated before binding. |
+| `per_target` | `step` | The step is called once per target instead of once for the whole pool. |
+
+### 15.2 Calls
+
+`measure NAME = plugin.fn(args)` and, inside `select`, `plugin.fn(args)`. The arguments follow
+the declared signature. Every external measurement also takes the call argument
+`on_error: fail | drop` (default `drop`): what happens to a candidate for which the plugin
+reports an error. `drop` removes the candidate and reports it under one warning with the
+plugin's message; `fail` stops the run. An external measurement is a measurement like any
+other: it has a scalar type, may be read by `require`, steps, `spread` and `summary`, and is
+index-dependent when one of its sequences is. Step arguments may be per-target parameters
+(section 10).
+
+### 15.3 Semantic contract (normative)
+
+A plugin must behave like a built-in of the same kind. The compiler relies on this and does not
+verify it, except where stated.
+
+**Measurements**
+
+1. **Pure.** The result depends only on the arguments and, with `reference`, on the content of
+   the reference. Same input, same output, on any machine; no dependence on call order, batch
+   composition or earlier calls.
+2. The compiler may therefore evaluate each distinct argument tuple once, reorder calls, split
+   them into batches of any size, run batches in parallel, skip candidates that are already
+   removed, and cache results on disk keyed by plugin hash, function and arguments.
+3. One scalar result of the declared type per item: a finite number (a whole number for `int`)
+   or a boolean. The compiler verifies this on every response. A plugin may return extra named
+   **detail** values per item; they are written to the output table and cannot be used in
+   `require` or `select`.
+4. An item may fail with a message; `on_error` decides what follows (15.2).
+
+**Selection steps**
+
+1. The step receives the current candidates and returns a **subset of their identifiers**,
+   without duplicates, in any order. It cannot add or change candidates. The compiler verifies
+   this on every call.
+2. Deterministic for fixed arguments and candidates; a step that uses randomness must take a
+   `seed` parameter.
+3. Later steps see only the returned candidates, in the returned order.
+
+A program that cannot meet these rules (a web service whose answers change) is not a valid
+plugin. Impurity is detected only through the lock file: `run --locked` recomputes a sample of
+cached external results and fails on a mismatch.
+
+### 15.4 Binding and trust
+
+A UPL file never names a program. `extern NAME` resolves only against the plugins the user has
+registered on this machine (`uprobe-upl plugin add NAME -- COMMAND`); there is no lookup on
+`PATH`. At binding the installed plugin must report, for every declared function, the same
+signature (compared in canonical form). A missing registration, a missing function or a
+different signature is a binding error (`E0720`-`E0723`, `diagnostics.md`). Extra functions of
+the plugin are ignored. Registration, the wire protocol and the plugin-author guide are in
+`extern.md`.
+
+Not in this version: external sources for `windows(...)`, external oligo-building functions,
+plugins that return new candidates or modify sequences, sandboxing, remote plugins.
+
+## 16. Relaxation: `relax`
+
+Some targets cannot reach the number of probes a panel asks for under the constraints that suit
+the others (an AT-rich transcript, a member of a gene family). Without `relax` such a target ends
+with what passes (status `partial`). `relax` states, in the protocol, which constraints give way
+for those targets, in which order, and how far:
+
+```upl
+require target_gc in 0.40 .. 0.60
+require genes <= 1
+select {
+  spacing(2 nt)
+  take_evenly(24)
+}
+
+relax when count < 24 {
+  level {
+    require target_gc in 0.35 .. 0.65
+  }
+  level {
+    require genes <= 2
+    spacing(1 nt)
+  }
+}
+```
+
+### 16.1 Meaning
+
+`count` is the number of units a target has when `select` is done. The threshold `N` is an
+`int` literal >= 1 or an `int` table column (`relax when count < panel.count`, the value of the
+row the target binds). It is written out: nothing is taken from `take_evenly`.
+
+1. The protocol is evaluated as written. Its units have **level 0**.
+2. Level 1 is evaluated **only for the targets whose count is below their threshold** (and that
+   have a window at all); then level 2 for the targets still below it, and so on. A target that
+   reaches its threshold, and every target that never fell below it, is not touched again.
+3. The levels are **cumulative**: level `k` is the protocol with the replacements of levels 1 to
+   `k` (a later level replaces an earlier replacement of the same requirement).
+4. A level **keeps** every unit the target already has and **fills**: the candidates of the
+   target are filtered by the requirements of the level and go through `select` again with the
+   kept units fixed.
+   - `spacing(gap)`: a candidate is dropped when it lies within `gap` of a kept unit (before or
+     after it) or is the same oligo; the rest is spaced by the usual rule (first fit from the 5'
+     end, `prefer`).
+   - `take_evenly(n)`: when the target has more than `n` rows, the kept units stay and the
+     missing ones are taken at evenly spaced ranks among the new candidates along the target.
+   - `take_best(n, by:)`: when the target has more than `n` rows, the kept units stay and the
+     missing ones are the best of the new candidates by the same ranking (a kept unit is never
+     displaced by a better new one).
+   - `order` and `isoform_coverage` run once more, on the whole table, after the last level.
+   The units of a relaxed target are written in order along the target, targets in the order
+   the protocol without `relax` leaves them.
+5. Every unit records the level that admitted it: column `relaxed` (after `index`; `0` for the
+   protocol as written), present exactly when the protocol has a `relax` declaration.
+   `summary.json` gets `relax` (per target: `threshold`, `level_reached` (the last level
+   evaluated for it), `level_used` (the highest level a unit of its final table comes from: a
+   level can be evaluated and admit nothing), `final`, `by_level`, `reached_threshold`; per
+   level: its replacements and the targets it ran for) and `targets.<t>.relax_level_reached`,
+   `targets.<t>.relax_level_used`. A target still below its threshold after the last level has status
+   `partial`, as before.
+6. `index` and index-dependent parts are assigned after the last level, over all units.
+
+Because a level only loosens (16.3), a kept unit passes every later level, and the units with
+`relaxed <= k` are exactly the result of the protocol cut after level `k`: adding a level never
+changes an existing row. A run is deterministic; no measurement is computed twice for one
+candidate (`plan.md` 10).
+
+### 16.2 What a level may hold
+
+| Entry | Replaces | Loosens when |
+|---|---|---|
+| `require m < v`, `require m <= v` | the one `require` that is an upper bound on `m` alone | `v` is not smaller (at the same `v`: `<` may become `<=`, not the reverse) |
+| `require m > v`, `require m >= v` | the one `require` that is a lower bound on `m` alone | `v` is not larger |
+| `require m in a .. b` | the one `require m in ...` | the interval contains the old one |
+| `spacing(gap)`, `spacing(overlap: o)` | the one `spacing` step of `select` | the gap (`-o` for an overlap) is not larger; `prefer` as in `select` |
+
+`m` is a measurement; the bounds are literals. A `from` clause may follow an entry. A
+requirement that is part of a larger condition (`require a >= 1 C and b >= 2 C`), an equality, a
+`not`, a bound read from a table column and every other select step cannot be relaxed in this
+version; split a conjunction into two `require` declarations to relax one side. A level cannot
+add or remove a requirement, a measurement or a step.
+
+### 16.3 Static rules
+
+- At most one `relax`; 1 to 8 levels; no empty level (`E0520`). Levels are a list: there is no
+  jump and no cycle.
+- The threshold is a count (`E0521`).
+- Each entry has one of the forms of 16.2 (`E0522`, `E0526`) and exactly one thing to replace
+  (`E0523`); it must not be stricter than what is in force (`E0524`) and the proof needs literal
+  bounds (`E0525`). An entry equal to what is in force is allowed (restating for clarity); a
+  level in which nothing gets looser is `W0012`.
+- The protocol with each level applied is checked like any protocol (types, units, bounds of
+  parameters); its diagnostics point at the level.
+- With `relax`, `select` may hold only `spacing`, `take_evenly`, `take_best`, `order` and
+  `isoform_coverage` (`E0527`): the other steps (`pool_limit`, `take_uniform`,
+  `cross_hybridization`, `avoid_clusters`, plugin steps) have no rule yet for keeping earlier
+  units.
+
+`fmt` writes one entry per line; `explain` lists the threshold of every target and, per level,
+each replacement with what it replaces; `plan` prints the nodes that differ per level. YAML
+protocols have no counterpart and are unaffected.
+
+## 17. Imports
+
+`import NAME, ... from "file.upl"` shares tables, conditions, `extern` blocks and sequence
+constants between protocol files; importable files start with `library NAME`. Specified in
+`import.md`.
+
+## 18. The experiment: `experiment`
+
+```upl
+conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 2.6 nM, formamide: 10 %)
+conditions hyb_wash(temperature: 37 C, sodium: 30 mM, probe: 2.6 nM, formamide: 10 %)
+experiment {
+  target rna
+  hybridize probe at hyb
+  wash at hyb_wash
+}
+measure on = bound_fraction(rc(site))          // at: hyb, target: rna, wash: hyb_wash
+measure hp = hairpin_dg(probe)                 // at: hyb
+```
+
+The block states how the probes are used: which oligo (or part, or `probes`: every emitted
+oligo) hybridises, under which `conditions`, what the target is, and the wash. Each line is
+optional and given at most once (`E0530`); `wash` needs `hybridize` (`E0530`); `target` is `rna`
+or `dna` (`E0303`). `experiment`, `hybridize` and `wash` are not reserved words. The block
+changes nothing but the arguments the thermodynamic calls leave out (`duplex_dg`, `hairpin_dg`,
+`bound_fraction`, `dimer_dg`, `dimer_limit`); an argument written in a call always wins.
+
+| Left out | Taken from |
+|---|---|
+| `at:` | `hybridize ... at C` |
+| `wash:` (`bound_fraction`, `dimer_limit`) | `wash at W`, only when the call does not write its own `at:` |
+| `oligos:` (`dimer_limit`) | the `hybridize` subject; `probes`: every emitted oligo |
+| `target:` (`duplex_dg`, `bound_fraction`) | `target` of the block, else the source |
+
+Target inference from the source: `mrna()`, `cds()`, `utr()` -> `rna`; `genome()` -> `dna`;
+`literal()` -> none, so `target:` must be written (`E0531`). A `target` that disagrees with the
+source is allowed and warned (`W0017`). `hairpin_dg` and `dimer_dg` score DNA strands only and
+take no `target:` (`E0532`). A thermodynamic call with no `at:` and no block is `E0201`; the
+conditions must declare `temperature` and `sodium` (all four functions) and `probe`
+(`bound_fraction`, `dimer_limit`), else `E0501`. `duplex_dg` or `bound_fraction` of a sense
+sequence (`site`) on an RNA target is warned (`W0018`): the probe is the reverse complement.
+
+Wash rule: a site counts as bound only when it is bound at the hybridisation and still bound at
+the wash. `bound_fraction` with `wash` is the smaller of the two fractions; `dimer_limit` with
+`wash` counts a pair as a conflict only when its bound fraction reaches `max_bound` under both
+conditions. `duplex_dg`, `hairpin_dg` and `dimer_dg` are values at `at` alone. The model, the
+parameter sets and the approximations are in `thermo.md`; each run records them in the lock
+file (`lock.md`). An `image` line (encoding-design 5.4) is a later phase and is not parsed.

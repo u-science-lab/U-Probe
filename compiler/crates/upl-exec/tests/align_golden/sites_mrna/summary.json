@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "sites_mrna",
+  "status": "ok",
+  "message": "155 probes designed for all 2 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:54:04-08:00",
+  "finished_at": "2026-12-14T21:54:05-08:00",
+  "duration_seconds": 0.17,
+  "inputs": {
+    "genome": "offt",
+    "extract_source": "mRNA",
+    "transcripts": "all",
+    "target_length": 36,
+    "step": 13,
+    "requested_targets": [
+      "PARA1",
+      "REP1"
+    ],
+    "valid_targets": [
+      "PARA1",
+      "REP1"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": null,
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 2,
+    "valid_targets": 2,
+    "candidate_windows": 155,
+    "probes_constructed": 155,
+    "final_probes": 155,
+    "targets_with_probes": 2
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 155,
+      "after": 155,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "PARA1": {
+      "candidate_windows": 86,
+      "probes_constructed": 86,
+      "after_stage": {
+        "Filters": 86
+      },
+      "final": 86,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "PARA1-201"
+        ]
+      }
+    },
+    "REP1": {
+      "candidate_windows": 69,
+      "probes_constructed": 69,
+      "after_stage": {
+        "Filters": 69
+      },
+      "final": 69,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "REP1-201"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 155,
+      "min": 0.25,
+      "median": 0.5,
+      "max": 0.7222
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "sites_mrna_20261214_215405.xlsx",
+    "raw_xlsx": null,
+    "tsv": "sites_mrna_20261214_215405_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

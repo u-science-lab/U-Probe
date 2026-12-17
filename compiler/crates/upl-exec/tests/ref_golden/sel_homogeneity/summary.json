@@ -1,0 +1,236 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "sel_homogeneity",
+  "status": "ok",
+  "message": "12 probes designed for all 2 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:53:09-08:00",
+  "finished_at": "2026-12-14T21:53:09-08:00",
+  "duration_seconds": 0.042,
+  "inputs": {
+    "genome": "synth",
+    "extract_source": "mRNA",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 4,
+    "requested_targets": [
+      "GPLUS",
+      "GMULTI"
+    ],
+    "valid_targets": [
+      "GPLUS",
+      "GMULTI"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 2.6,
+        "formamide_pct": 30.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 2,
+    "valid_targets": 2,
+    "candidate_windows": 503,
+    "probes_constructed": 503,
+    "final_probes": 12,
+    "targets_with_probes": 2
+  },
+  "stages": [
+    {
+      "stage": "Remove overlap",
+      "before": 503,
+      "after": 61,
+      "removed": 442
+    },
+    {
+      "stage": "Homogeneity",
+      "before": 61,
+      "after": 12,
+      "removed": 49
+    }
+  ],
+  "targets": {
+    "GPLUS": {
+      "candidate_windows": 217,
+      "probes_constructed": 217,
+      "after_stage": {
+        "Remove overlap": 28,
+        "Homogeneity": 6
+      },
+      "final": 6,
+      "requested_probes": 6,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "GPLUS-201"
+        ]
+      }
+    },
+    "GMULTI": {
+      "candidate_windows": 286,
+      "probes_constructed": 286,
+      "after_stage": {
+        "Remove overlap": 33,
+        "Homogeneity": 6
+      },
+      "final": 6,
+      "requested_probes": 6,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "ENSTS00000010.3",
+          "ENSTS00000011.1",
+          "ENSTS00000012.2"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 12,
+      "min": 0.4333,
+      "median": 0.5167,
+      "max": 0.6333
+    },
+    "tm": {
+      "count": 12,
+      "min": 47.4123,
+      "median": 50.9236,
+      "max": 56.2611
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "sel_homogeneity_20261214_215309.xlsx",
+    "raw_xlsx": null,
+    "tsv": "sel_homogeneity_20261214_215309_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": [],
+  "optimizer": {
+    "homogeneity": {
+      "GMULTI": {
+        "input_units": 33,
+        "requested_units": 6,
+        "output_units": 6,
+        "shortfall": 0,
+        "normalization": "minmax",
+        "properties": [
+          "tm",
+          "gc"
+        ],
+        "weights": {
+          "tm": 0.6666666666666666,
+          "gc": 0.3333333333333333
+        },
+        "loss": 0.0005743972766045299,
+        "input_attribute_statistics": {
+          "tm": {
+            "mean": 50.68681690503397,
+            "std": 4.4159634832994294,
+            "variance": 19.50073348583403,
+            "min": 42.6830380806378,
+            "max": 64.33433192323677
+          },
+          "gc": {
+            "mean": 0.5131313131313131,
+            "std": 0.0887395439620097,
+            "variance": 0.007874706662585452,
+            "min": 0.36666666666666664,
+            "max": 0.8
+          }
+        },
+        "attribute_statistics": {
+          "tm": {
+            "mean": 47.94039609288981,
+            "std": 0.30934366600853225,
+            "variance": 0.09569350369959835,
+            "min": 47.41231747535213,
+            "max": 48.373460590419164
+          },
+          "gc": {
+            "mean": 0.4444444444444445,
+            "std": 0.015713484026367717,
+            "variance": 0.00024691358024691337,
+            "min": 0.43333333333333335,
+            "max": 0.4666666666666667
+          }
+        }
+      },
+      "GPLUS": {
+        "input_units": 28,
+        "requested_units": 6,
+        "output_units": 6,
+        "shortfall": 0,
+        "normalization": "minmax",
+        "properties": [
+          "tm",
+          "gc"
+        ],
+        "weights": {
+          "tm": 0.6666666666666666,
+          "gc": 0.3333333333333333
+        },
+        "loss": 0.003496872196545448,
+        "input_attribute_statistics": {
+          "tm": {
+            "mean": 49.92608130794705,
+            "std": 5.214064227452886,
+            "variance": 27.186465768003863,
+            "min": 39.97422301985424,
+            "max": 60.29281886963981
+          },
+          "gc": {
+            "mean": 0.4964285714285715,
+            "std": 0.10248472039202819,
+            "variance": 0.010503117913832198,
+            "min": 0.3,
+            "max": 0.7
+          }
+        },
+        "attribute_statistics": {
+          "tm": {
+            "mean": 54.96023386345519,
+            "std": 1.0999275290798602,
+            "variance": 1.2098405692277268,
+            "min": 53.47368957603511,
+            "max": 56.261134330236565
+          },
+          "gc": {
+            "mean": 0.6,
+            "std": 0.027216552697590865,
+            "variance": 0.0007407407407407406,
+            "min": 0.5666666666666667,
+            "max": 0.6333333333333333
+          }
+        }
+      }
+    }
+  }
+}

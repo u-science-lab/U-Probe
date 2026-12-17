@@ -1,0 +1,51 @@
+// smFISH panel with stepwise relaxation for the genes that get too few probes.
+// The strict design is tried first for every gene. A gene that ends with fewer probes than its
+// row of `panel` asks for is designed again with the settings of level 1, a gene still short
+// with those of level 2. Probes of an earlier level are kept: a level only fills the gaps.
+// The table has a column `relaxed` (0: strict design), the summary the level of each gene.
+
+protocol relax_panel "smFISH panel; GC, specificity and spacing are relaxed for short genes"
+
+reference hg38
+
+targets {
+  gene GAPDH with panel abundant
+  gene TFRC with panel abundant
+  gene MALAT1 with panel short
+}
+
+table panel(count: int) {
+  abundant = [48]
+  short = [24]
+}
+
+conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 2.6 nM, formamide: 10 %)
+
+site = windows(mrna(transcripts: mane), length: 20 nt)
+
+oligo probe = rc(site)
+
+measure target_gc = gc(site)
+measure probe_tm = tm(probe, at: hyb)
+measure genes = mapped_genes(site, method: end_to_end, mismatches: 2, strand: sense)
+
+require target_gc in 0.40 .. 0.60
+require probe_tm >= 37 C
+require genes <= 1
+
+select {
+  spacing(2 nt)
+  take_evenly(panel.count)
+}
+
+relax when count < panel.count {
+  level {
+    require target_gc in 0.35 .. 0.65 from "Raj 2008: 45 % GC, wider for AT-rich transcripts"
+  }
+  level {
+    require genes <= 2
+    spacing(1 nt)
+  }
+}
+
+emit probe

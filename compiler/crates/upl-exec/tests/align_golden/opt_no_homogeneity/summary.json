@@ -1,0 +1,201 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "opt_no_homogeneity",
+  "status": "partial",
+  "message": "5 probes designed; 1 of 2 requested target(s) have no probes.",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:54:20-08:00",
+  "finished_at": "2026-12-14T21:54:20-08:00",
+  "duration_seconds": 0.058,
+  "inputs": {
+    "genome": "optimizer",
+    "extract_source": "mRNA",
+    "transcripts": "mane",
+    "target_length": 40,
+    "step": 40,
+    "requested_targets": [
+      "Toy",
+      "Filtered"
+    ],
+    "valid_targets": [
+      "Toy",
+      "Filtered"
+    ],
+    "invalid_targets": [],
+    "hybridization": null,
+    "hybridization_conditions": {
+      "target_tm": {
+        "na_mM": 50.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.6,
+        "probe_nM": 50.0,
+        "formamide_pct": 0.0
+      }
+    },
+    "genome_source": null,
+    "isoform_coverage": {
+      "scope": "all_annotated_transcripts",
+      "sequence_source": "reference_fasta_and_gtf"
+    }
+  },
+  "counts": {
+    "requested_targets": 2,
+    "valid_targets": 2,
+    "candidate_windows": 7,
+    "probes_constructed": 7,
+    "final_probes": 5,
+    "targets_with_probes": 1
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 7,
+      "after": 5,
+      "removed": 2
+    },
+    {
+      "stage": "Remove overlap",
+      "before": 5,
+      "after": 5,
+      "removed": 0
+    },
+    {
+      "stage": "Cross-hybridization",
+      "before": 5,
+      "after": 5,
+      "removed": 0
+    },
+    {
+      "stage": "Sort",
+      "before": 5,
+      "after": 5,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "Toy": {
+      "candidate_windows": 5,
+      "probes_constructed": 5,
+      "after_stage": {
+        "Filters": 5,
+        "Remove overlap": 5,
+        "Cross-hybridization": 5,
+        "Sort": 5
+      },
+      "final": 5,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "mane",
+        "chosen_by": "MANE_Select",
+        "ids": [
+          "toy.1"
+        ]
+      }
+    },
+    "Filtered": {
+      "candidate_windows": 2,
+      "probes_constructed": 2,
+      "after_stage": {
+        "Filters": 0,
+        "Remove overlap": 0,
+        "Cross-hybridization": 0,
+        "Sort": 0
+      },
+      "final": 0,
+      "requested_probes": null,
+      "top_removal_stage": "Filters",
+      "transcripts": {
+        "selection": "mane",
+        "chosen_by": "MANE_Select",
+        "ids": [
+          "filtered.1"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "target_gc": {
+      "count": 5,
+      "min": 0.375,
+      "median": 0.45,
+      "max": 0.6
+    },
+    "target_tm": {
+      "count": 5,
+      "min": 61.1073,
+      "median": 65.6145,
+      "max": 71.6946
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "opt_no_homogeneity_20261214_215420.xlsx",
+    "raw_xlsx": null,
+    "tsv": "opt_no_homogeneity_20261214_215420_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": [
+    {
+      "code": "targets_without_probes",
+      "targets": [
+        "Filtered"
+      ],
+      "eliminated_by": {
+        "Filtered": "Filters"
+      },
+      "message": "1 target(s) have no final probes."
+    }
+  ],
+  "optimizer": {
+    "cross_hybridization": {
+      "input_units": 5,
+      "output_units": 5,
+      "conflicts_before": 0,
+      "conflicts_after": 0,
+      "allowed_interaction_count": 0,
+      "removed_units": 0,
+      "per_target_counts": {
+        "Toy": {
+          "input_units": 5,
+          "output_units": 5
+        }
+      }
+    },
+    "isoform_coverage": {
+      "Toy": {
+        "status": "ok",
+        "isoform_coverage": 0.5,
+        "effective_isoform_coverage": 0.5,
+        "mean_probes_per_isoform": 2.5,
+        "min_probes_per_isoform": 0,
+        "isoform_probe_counts": {
+          "toy.1": 5,
+          "toy.2": 0
+        },
+        "total_isoforms": 2,
+        "covered_isoforms": 1
+      },
+      "Filtered": {
+        "status": "ok",
+        "isoform_coverage": 0.0,
+        "effective_isoform_coverage": 0.0,
+        "mean_probes_per_isoform": 0.0,
+        "min_probes_per_isoform": 0,
+        "isoform_probe_counts": {
+          "filtered.1": 0
+        },
+        "total_isoforms": 1,
+        "covered_isoforms": 0
+      }
+    }
+  }
+}

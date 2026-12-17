@@ -1,0 +1,218 @@
+// U-Probe UPL template: Padlock-probe in situ sequencing with RCA (HybISS).
+// Copy this file, replace everything listed under "Replace", then: uprobe-upl check FILE.upl
+//
+// Description
+//   mRNA is reverse transcribed in situ and the padlock probe (PLP) binds a 30-nt cDNA site with
+//   two 15-nt arms; ligation circularizes it and RCA copies the backbone. Because the padlock
+//   binds cDNA, its arms carry the mRNA (sense) sequence: the 70-nt PLP is
+//   5'-[mRNA nt 16-30][ID, 20 nt][anchor, 20 nt][mRNA nt 1-15]-3', and its 5' phosphate is added
+//   with T4 PNK. The gene-specific ID is read by bridge probes and fluorescent detection oligos
+//   (hybridization-based readout); the anchor is shared. Targets have a Tm of 65-75 C by the Tm
+//   formula of the HybISS design code; no other gene carries the 30-nt site, or the 20 nt around
+//   the ligation junction alone; targets are 15 nt apart, 5 per gene. This is the HybISS design
+//   of Gyllborg et al. 2020, an evolution of the padlock ISS of Ke et al. 2013 (4-nt barcode
+//   read by sequencing by ligation).
+//
+// Citations
+//   - Gyllborg et al. 2020, Nucleic Acids Research (HybISS)
+//     Hybridization-based in situ sequencing (HybISS) for spatially resolved transcriptomics in
+//     human and mouse brain tissue
+//     doi: 10.1093/nar/gkaa792
+//     url: https://pmc.ncbi.nlm.nih.gov/articles/PMC7641728/
+//   - Ke et al. 2013, Nature Methods
+//     In situ sequencing for RNA analysis in preserved tissue and cells
+//     doi: 10.1038/nmeth.2563
+//   - Moldia multi_padlock_design (padlock design code used by HybISS)
+//     Moldia/multi_padlock_design
+//     url: https://github.com/Moldia/multi_padlock_design
+//
+// Hybridization (`conditions hyb`)
+//   source: Gyllborg 2020, Methods (10 nM per PLP, hybridized and ligated with Tth ligase and
+//     RNase H, 37 C for 30 min then 45 C for 1.5 h; HybISS protocols.io mix: Tth ligase buffer,
+//     50 mM KCl, 20% formamide)
+//   notes: sodium and magnesium are the monovalent (K+/Na+) and divalent salt that
+//     multi_padlock_design assumes for its Tm window (0.1 uM probe, 75 mM monovalent, 10 mM
+//     divalent, 20% formamide); the buffer itself is not SSC.
+//
+// Tm window (`require target_tm in 65 C .. 75 C`)
+//   applied: true
+//   value: 65-75 C
+//   target: the site (the whole 30-nt arm pair)
+//   measure: target_tm
+//   method: multi_padlock_design
+//   conditions (`conditions hyb_target_tm`): sodium: 75 mM, magnesium: 10 mM, probe: 100 nM,
+//     formamide: 20 %, dntp: 0 mM
+//   source: Gyllborg 2020, Methods; multi_padlock_design readme.txt and lib/screenseq.py
+//   note: Applied: `measure target_tm` computes the design code's own Tm (method:
+//     multi_padlock_design) under these design conditions and `require target_tm` keeps 65-75 C,
+//     which all 1,195 published targets pass (primer3: 327). The published Pvalb target
+//     (Supplementary Table 1) computes to 70.5 C (primer3: 67.2 C).
+//
+// Limitations
+//   - Gyllborg 2020 picked 5 targets per gene at random; take_evenly keeps 5 sites at least
+//     15 nt apart, spread evenly along the RNA instead.
+//   - Specificity is searched with Bowtie 1 (the 30-nt site within 2 substitutions, the 20 nt
+//     around the junction within 1) against the transcriptome of the reference in use, not with
+//     the repository's BLAST rule against RefSeq mRNAs; see the comments above the two
+//     `require ..._mapped_genes` lines.
+//   - The padlock binds cDNA, so in situ reverse transcription is required; for direct RNA
+//     padlocks (e.g. SplintR ligase) the arms would be the reverse complements instead.
+//   - TODO: verify GC criteria for HybISS padlock arms (none stated).
+//
+// Replace
+//   - `reference`: a genome name from your genomes.yaml (mm10 here); for target_mapped_genes and
+//     junction_mapped_genes the reference needs its Bowtie 1 index (`uprobe-upl reference build
+//     NAME -g genomes.yaml --protocol FILE.upl`), or run with `--backend native`
+//   - `targets`: your gene names (Pvalb here), each bound to its row with `with encoding ROW`
+//   - table `encoding`: per gene, the 20-nt ID (bridge-probe site); TAGACGTAGTGAGCATGACT is the
+//     published mouse Pvalb ID from Gyllborg 2020 Supplementary Table 1, an example only
+
+protocol padlock_iss "HybISS padlock probes, 2 x 15-nt arms on cDNA with 20-nt ID and anchor (Gyllborg et al. 2020)"
+
+reference mm10
+
+targets {
+  gene Pvalb with encoding Pvalb
+}
+
+// One row per gene: its 20-nt ID (bridge-probe site).
+table encoding(ID: seq) {
+  Pvalb = ["TAGACGTAGTGAGCATGACT"] from "Gyllborg 2020, Supplementary Table 1 (mouse Pvalb)"
+}
+
+// Hybridization conditions of the source protocol (sources: "Hybridization" above). arm_5_tm
+// and arm_3_tm are computed under them, as is any tm or fold measurement you add `at: hyb`.
+// dntp is left at its default 0 mM: FISH buffers hold no dNTPs.
+conditions hyb(temperature: 45 C, sodium: 75 mM, magnesium: 10 mM, probe: 10 nM, formamide: 20 %)
+  from "Gyllborg 2020, Methods" from "HybISS protocols.io mix"
+
+// The design conditions of the 65-75 C window ("Tm window" above), read by target_tm only.
+conditions hyb_target_tm(sodium: 75 mM, magnesium: 10 mM, probe: 100 nM, formamide: 20 %)
+  from "multi_padlock_design lib/screenseq.py"
+
+// Optional: genes not expressed in your sample are not counted as off-targets (they stay listed
+// in target_mapped_genes.unexpressed). A single padlock makes signal after RCA, so keep
+// `require target_mapped_genes <= 1`: no expressed off-target per probe. Supply your own table
+// (a gene id or name column and a numeric column), declare the sample and add
+// `expression: expressed` to target_mapped_genes and junction_mapped_genes:
+// sample expressed(file: "expression.tsv", ids: ["gene_id"], value: "TPM", min_value: 1)
+
+// source and transcripts: mRNA of the MANE Select transcript, the Ensembl canonical one without
+// it (mrna = the whole mRNA, UTRs included).
+//   Source: multi_padlock_design (readme.txt, lib/formatrefseq.py, lib/parmsa.py) designs on
+//   RefSeq NM and NR mRNAs, in the sequence common to all transcript variants. U-Probe has no
+//   shared-region option; the reference mRNA contains those regions. 59% of the HybISS mouse
+//   targets of Supplementary Table 1 that map to RefSeq mRNAs lie in 3' UTRs, including the
+//   Pvalb example below, which source `cds(...)` would miss.
+//   Quote: "run parallel multiple sequence alignment (ClustalW) to find common sequences of
+//   transcript variants"
+// length (2 x 15-nt arms): 30 nt.
+//   Source: Gyllborg 2020, Methods.
+//   Quote: "arm length, 15; Tm, low 65, high 75; space between targets, 15 ... five targets were
+//   selected randomly per gene"
+// parts: only for the junction search below: nt 6-25 of the window (site.junction), around the
+// ligation junction between nt 15 (arm_3 end) and 16 (arm_5 start).
+site = windows(
+  mrna(transcripts: mane) from "multi_padlock_design (designs on RefSeq mRNAs)",
+  length: 30 nt from "Gyllborg 2020, Methods (2 x 15-nt arms)",
+  parts: [arm_3_end 5 nt, junction 20 nt, arm_5_end 5 nt]
+    from "multi_padlock_design lib/readblast.py (junction +-5 nt)"
+)
+
+// The padlock binds cDNA, so its arms are the mRNA sequence itself (no rc).
+part padlock_arm_5 = site[16 .. 30]
+part padlock_arm_3 = site[1 .. 15]
+
+// padlock template (arm order, ID and anchor): site[16 .. 30] + ID (20) + anchor (20) +
+// site[1 .. 15].
+//   Source: Gyllborg 2020, Methods and Supplementary Table 1 (e.g. Pvalb target
+//   CCCATCTCAGTCCTTCTCGCGGCCCTCCTG, PLP
+//   CTCGCGGCCCTCCTG|TAGACGTAGTGAGCATGACT|TCTACGAGTTTGCAGTCACG|CCCATCTCAGTCCTT);
+//   multi_padlock_design assembles probe[armlength:] + linker1 + barcode + linker2 +
+//   probe[0:armlength]
+//   Quote: "two 15 nt arms, and a backbone with a 20 nt ID sequence and a 20 nt anchor sequence,
+//   resulting in a final 70 nt long PLP"
+// Modifications: the 5' phosphate is added with T4 PNK; the YAML template declares none.
+oligo padlock = padlock_arm_5 + encoding.ID + "TCTACGAGTTTGCAGTCACG" + padlock_arm_3
+  from "Gyllborg 2020, Methods and Supplementary Table 1"
+
+measure target_gc = gc(site)
+// The formula and design conditions of the 65-75 C window ("Tm window" above); primer3 would
+// give 3.4 C less on average.
+measure target_tm = tm(site, at: hyb_target_tm, method: multi_padlock_design)
+  from "multi_padlock_design lib/screenseq.py (calculatetm)"
+measure arm_5_tm = tm(padlock_arm_5, at: hyb)
+measure arm_3_tm = tm(padlock_arm_3, at: hyb)
+// The 30-nt site of both arms, which ligation needs. Bowtie 1 (method: end_to_end) finds every
+// transcript site within 2 substitutions; the reference needs its Bowtie 1 index (`uprobe-upl
+// reference build NAME -g genomes.yaml --protocol FILE.upl`), or run with `--backend native`.
+// Bowtie2 (method: local, a local seed heuristic) flagged only 87% of random 30-nt windows of
+// human mRNAs that have such a site in another gene (Ensembl 113 transcriptome).
+// strand: sense = mRNA sites like the site; the padlock binds their cDNA.
+measure target_mapped_genes = mapped_genes(site, method: end_to_end, mismatches: 2, strand: sense)
+// Ligation needs base-paired ends: another gene matching the 20 nt around the junction (within
+// 1 substitution) is rejected even when the rest of the 30-nt site differs, as in the HybISS
+// design code (see `require junction_mapped_genes` below).
+measure junction_mapped_genes = mapped_genes(
+  site.junction,
+  method: end_to_end,
+  mismatches: 1,
+  strand: sense
+)
+
+// target_tm (with `measure target_tm`, method: multi_padlock_design, and `conditions
+// hyb_target_tm`): 65-75 C by the multi_padlock_design Tm formula at 75 mM monovalent, 10 mM
+// divalent salt, 100 nM probe, 20% formamide.
+//   Source: Gyllborg 2020, Methods (quoted above); formula and conditions from
+//   multi_padlock_design lib/screenseq.py (calculatetm: Sugimoto 1996 nearest-neighbor
+//   parameters, + 16.6 log10([Na+] + 3.795 sqrt[Mg2+]), - 0.72 C per % formamide), which
+//   method: multi_padlock_design reproduces to 1e-12 C. All 1,195 published targets of
+//   Supplementary Table 1 (mouse and human) lie within 65-75 C by this formula. Under U-Probe's
+//   default primer3 Tm and the same conditions only 327 (27%) do: primer3 gives 3.4 +- 1.5 C
+//   less (-3.2 to +7.5 C, more for AT-rich targets; correlation with GC -0.71), so no primer3
+//   window is equivalent (the best 10-C one, 59.1-69.1 C, keeps 1,110).
+//   Quote: "Tm, low 65, high 75" (Gyllborg 2020); "Tm -= 0.72 * 20  # formamide correction"
+//   (lib/screenseq.py)
+require target_tm in 65 C .. 75 C
+  from "Gyllborg 2020, Methods; multi_padlock_design lib/screenseq.py"
+// target_mapped_genes: <= 1, no other gene with a site within 2 substitutions of the 30-nt arm
+// pair (Bowtie 1, exhaustive).
+//   Source: U-Probe approximation of the multi_padlock_design rule below (a hit of 30 nt with up
+//   to 2 substitutions meets it).
+require target_mapped_genes <= 1 from "U-Probe approximation of multi_padlock_design"
+// site parts and junction_mapped_genes: <= 1, no other gene with a site within 1 substitution of
+// target nt 6-25, the 20 nt around the ligation junction (nt 15|16; Bowtie 1, exhaustive).
+//   Source: multi_padlock_design lib/readblast.py: blastn (-word_size 7 -strand plus, RefSeq
+//   mRNAs, predicted XM/XR ignored) rejects a target when a hit in another gene is longer than
+//   one arm, more than 80% identical and starts at or before target nt 10 and ends at or after
+//   nt 21, i.e. covers the junction +-5 nt. The 20-nt search is U-Probe's judgement, not the
+//   repository's: a 20-nt hit with at most 1 substitution meets every condition, and by an
+//   estimate with blastn's default scoring (1/-2) on a database the size of the mouse RefSeq
+//   mRNAs it has an e-value below BLAST's default cutoff of 10, so the repository would reject
+//   it too (a 20-nt hit with 2 substitutions would not be reported). Shorter, gapped or more
+//   divergent hits that the repository also rejects are not searched. On the Ensembl 113
+//   transcriptomes 1,155 of the 1,195 published targets pass the 30-nt search and 1,138 pass
+//   both; searching the 20 nt with 2 substitutions would leave 863.
+//   Quote: "it cannot have any sequence in the database with more than 50% of sequence coverage,
+//   covering ligation site +- 5 nucleotides, and 80% of homology" (readme.txt)
+require junction_mapped_genes <= 1 from "multi_padlock_design lib/readblast.py"
+
+select {
+  // spacing: 15 nt.
+  //   Source: Gyllborg 2020, Methods; gap in nt per multi_padlock_design lib/distributeprobes.py
+  //   ("current -= armlength * 2 + interval").
+  //   Quote: "space between targets, 15"
+  spacing(15 nt) from "Gyllborg 2020, Methods; multi_padlock_design lib/distributeprobes.py"
+  // take_evenly: 5.
+  //   Source: Gyllborg 2020, Methods.
+  //   Quote: "five targets were selected randomly per gene"
+  take_evenly(5) from "Gyllborg 2020, Methods"
+  order(target_mapped_genes ascending, junction_mapped_genes ascending)
+}
+
+emit padlock
+
+summary(
+  columns: [target_gc, target_tm, arm_5_tm, arm_3_tm, target_mapped_genes, junction_mapped_genes],
+  report: rna
+)

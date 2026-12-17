@@ -1,0 +1,12 @@
+{
+  "exit_code": 3,
+  "seconds": 1.126,
+  "probes_tsv": false,
+  "args": [],
+  "errors": [
+    "No probes designed (status no_probes): No candidate passed post-processing. Raw candidates: tpl_double_hyb_rca_20261214_215421_raw.xlsx. See /private/var/folders/tq/285915z105g568z0ss3ll7_w0000gn/T/uprobe-align-golden-gspj9y1t/out/tpl_double_hyb_rca/summary.json."
+  ],
+  "log_warnings": [
+    "@ 12/14/26 21:54:21: No probes passed post-processing. Raw candidates are available for inspection only."
+  ]
+}

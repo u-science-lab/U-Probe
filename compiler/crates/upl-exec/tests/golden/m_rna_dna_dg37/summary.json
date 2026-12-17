@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "m_rna_dna_dg37",
+  "status": "ok",
+  "message": "53 probes designed for all 1 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:53:25-08:00",
+  "finished_at": "2026-12-14T21:53:25-08:00",
+  "duration_seconds": 0.017,
+  "inputs": {
+    "genome": "ref",
+    "extract_source": "exon",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 1,
+    "requested_targets": [
+      "seq1"
+    ],
+    "valid_targets": [
+      "seq1"
+    ],
+    "invalid_targets": [],
+    "hybridization": null,
+    "hybridization_conditions": null,
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 1,
+    "valid_targets": 1,
+    "candidate_windows": 271,
+    "probes_constructed": 271,
+    "final_probes": 53,
+    "targets_with_probes": 1
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 271,
+      "after": 53,
+      "removed": 218
+    }
+  ],
+  "targets": {
+    "seq1": {
+      "candidate_windows": 271,
+      "probes_constructed": 271,
+      "after_stage": {
+        "Filters": 53
+      },
+      "final": 53,
+      "requested_probes": null,
+      "top_removal_stage": "Filters",
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "dg_target": {
+      "count": 53,
+      "min": -38.4785,
+      "median": -36.7785,
+      "max": -30.1785
+    },
+    "dg_probe": {
+      "count": 53,
+      "min": -38.4785,
+      "median": -36.7785,
+      "max": -30.1785
+    },
+    "dg_default": {
+      "count": 53,
+      "min": -38.4785,
+      "median": -36.7785,
+      "max": -30.1785
+    },
+    "dg_sense_as_probe": {
+      "count": 53,
+      "min": -41.9785,
+      "median": -35.6785,
+      "max": -30.8785
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "m_rna_dna_dg37_20261214_215325.xlsx",
+    "raw_xlsx": null,
+    "tsv": "m_rna_dna_dg37_20261214_215325_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

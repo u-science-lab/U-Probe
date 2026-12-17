@@ -1,0 +1,211 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "combo_filters_overlap_homogeneity",
+  "status": "ok",
+  "message": "16 probes designed for all 2 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:53:41-08:00",
+  "finished_at": "2026-12-14T21:53:41-08:00",
+  "duration_seconds": 0.361,
+  "inputs": {
+    "genome": "ref",
+    "extract_source": "exon",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 1,
+    "requested_targets": [
+      "geneA",
+      "geneB"
+    ],
+    "valid_targets": [
+      "geneA",
+      "geneB"
+    ],
+    "invalid_targets": [],
+    "hybridization": null,
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 50.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.6,
+        "probe_nM": 50.0,
+        "formamide_pct": 0.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 2,
+    "valid_targets": 2,
+    "candidate_windows": 2342,
+    "probes_constructed": 2342,
+    "final_probes": 16,
+    "targets_with_probes": 2
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 2342,
+      "after": 1973,
+      "removed": 369
+    },
+    {
+      "stage": "Remove overlap",
+      "before": 1973,
+      "after": 75,
+      "removed": 1898
+    },
+    {
+      "stage": "Homogeneity",
+      "before": 75,
+      "after": 16,
+      "removed": 59
+    },
+    {
+      "stage": "Sort",
+      "before": 16,
+      "after": 16,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "geneA": {
+      "candidate_windows": 1171,
+      "probes_constructed": 1171,
+      "after_stage": {
+        "Filters": 943,
+        "Remove overlap": 37,
+        "Homogeneity": 8,
+        "Sort": 8
+      },
+      "final": 8,
+      "requested_probes": 8,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": null
+    },
+    "geneB": {
+      "candidate_windows": 1171,
+      "probes_constructed": 1171,
+      "after_stage": {
+        "Filters": 1030,
+        "Remove overlap": 38,
+        "Homogeneity": 8,
+        "Sort": 8
+      },
+      "final": 8,
+      "requested_probes": 8,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 16,
+      "min": 0.4333,
+      "median": 0.55,
+      "max": 0.7
+    },
+    "tm": {
+      "count": 16,
+      "min": 60.1214,
+      "median": 65.4512,
+      "max": 70.4946
+    },
+    "hp": {
+      "count": 16,
+      "min": 2.0,
+      "median": 3.0,
+      "max": 7.0
+    },
+    "sm": {
+      "count": 16,
+      "min": 1.0,
+      "median": 3.5,
+      "max": 16.0
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "combo_filters_overlap_homogeneity_20261214_215341.xlsx",
+    "raw_xlsx": null,
+    "tsv": "combo_filters_overlap_homogeneity_20261214_215341_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": [],
+  "optimizer": {
+    "homogeneity": {
+      "geneA": {
+        "input_units": 37,
+        "requested_units": 8,
+        "output_units": 8,
+        "shortfall": 0,
+        "normalization": "minmax",
+        "properties": [
+          "tm"
+        ],
+        "weights": {
+          "tm": 1.0
+        },
+        "loss": 0.00025116894635370565,
+        "input_attribute_statistics": {
+          "tm": {
+            "mean": 63.97499078567499,
+            "std": 6.159349257199265,
+            "variance": 37.93758327216114,
+            "min": 50.929185867011824,
+            "max": 71.600233715586
+          }
+        },
+        "attribute_statistics": {
+          "tm": {
+            "mean": 70.07803407809462,
+            "std": 0.3276011850880002,
+            "variance": 0.10732253647106216,
+            "min": 69.5461079248903,
+            "max": 70.49463006181003
+          }
+        }
+      },
+      "geneB": {
+        "input_units": 38,
+        "requested_units": 8,
+        "output_units": 8,
+        "shortfall": 0,
+        "normalization": "minmax",
+        "properties": [
+          "tm"
+        ],
+        "weights": {
+          "tm": 1.0
+        },
+        "loss": 0.0006336730133810876,
+        "input_attribute_statistics": {
+          "tm": {
+            "mean": 61.235103773209815,
+            "std": 5.272691187003855,
+            "variance": 27.80127235350812,
+            "min": 51.02575578361444,
+            "max": 72.0032435712177
+          }
+        },
+        "attribute_statistics": {
+          "tm": {
+            "mean": 60.63186199730512,
+            "std": 0.5280634185632727,
+            "variance": 0.2788509740247301,
+            "min": 60.121368102747,
+            "max": 61.35628352066669
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,16 @@
+// Shared by the protocols of the lab: the readout sequences ordered once and the buffer
+// every hybridization is done in. A protocol takes what it needs by name:
+//   import readout, hyb from "lab/readouts.upl"
+library readouts "Readout sequences and hybridization buffer of the lab"
+
+table readout(arm: seq, channel: int) {
+  R1 = ["ATCCTCCTTCAATACATCCC", 1]
+  R2 = ["ACACTACCACCATTTCCTAT", 2]
+  R3 = ["ACTCCACTACTACTCACTCT", 3]
+} from "Lab order 2026-03, plate 2"
+
+conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 5 nM, formamide: 30 %)
+  from "Lab protocol v4, hybridization buffer"
+
+// Between the target-binding part and the readout.
+part spacer = "TT"

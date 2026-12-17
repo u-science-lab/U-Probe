@@ -1,0 +1,195 @@
+// U-Probe UPL template: seqFISH+ primary probes.
+// Copy this file, replace everything listed under "Replace", then: uprobe-upl check FILE.upl
+//
+// Description
+//   Each primary probe has a 28-nt region complementary to the coding sequence and four 15-nt
+//   overhangs, one per barcoding round; in each round a dye-labelled 15-nt readout probe binds
+//   the overhang assigned to that gene's pseudocolor. Two overhangs sit on each side of the
+//   target region (Eng et al. 2019 Fig. 1a), separated by 1-nt T spacers, and the oligo is
+//   ordered with the forward primer at its 5' end and the reverse complement of the T7 promoter
+//   at its 3' end: 5'-[primer 21][R][T][R][T][target 28][T][R][T][R][rc(T7) 20]-3', 133 nt. This
+//   is the layout of the only public probe sequences that reuse the seqFISH+ readouts and primer
+//   (Lohoff et al. 2022), which also rotate which round sits in which slot from probe to probe.
+//   After amplification (USER removes the forward primer; T7 transcription and reverse
+//   transcription) about 95 nt remain. 24 primary probes are used per gene.
+//
+// Citations
+//   - Eng et al. 2019, Nature
+//     Transcriptome-scale super-resolved imaging in tissues by RNA seqFISH+
+//     doi: 10.1038/s41586-019-1049-y
+//     url: https://pmc.ncbi.nlm.nih.gov/articles/PMC6544023/
+//   - Lohoff et al. 2022, Nature Biotechnology (seqFISH probe sequences)
+//     Integration of spatial and single-cell transcriptomic data elucidates mouse organogenesis
+//     doi: 10.1038/s41587-021-01006-2
+//     url: https://pmc.ncbi.nlm.nih.gov/articles/PMC8763645/
+//
+// Hybridization (`conditions hyb`)
+//   ssc: 2x
+//   source: Eng 2019, Methods (40% formamide, 2x SSC, 10% dextran sulfate; 37 C for 36-48 h in
+//     cells); Cai lab seqFISH+ protocol (about 1 nM per probe)
+//   notes: [Na+] computed from 2x SSC (0.3 M NaCl + 0.03 M trisodium citrate). Readout probes
+//     are hybridized at room temperature in 10% ethylene carbonate, 10% dextran sulfate, 4x SSC.
+//
+// Limitations
+//   - Lohoff 2022 rotates the slot order in the row order of its probe table, which is not the
+//     order along the transcript; the template rotates along the RNA.
+//   - Eng 2019 added UTR exons for genes whose CDS gave too few probes; the template uses the
+//     CDS only (source `mrna(...)` adds the UTRs, for every gene).
+//   - Eng 2019 dropped genes with fewer than 24 probes and used 24 per gene; take_evenly keeps
+//     24, spread evenly along the CDS, and all passing regions of a gene with fewer (the summary
+//     reports the shortfall; drop such genes as Eng 2019 did).
+//   - The 5'/3' order of the overhangs, the spacers and the primers follow Lohoff 2022, which
+//     reuses the seqFISH+ readouts and primer; the Eng 2019 library sequences themselves are not
+//     public.
+//   - Eng 2019 states no spacing between primary probes; the template keeps the 2 nt of the RNA
+//     SPOTs design rule (Eng 2017).
+//
+// Replace
+//   - `reference`: a genome name from your genomes.yaml (hg38 here); for target_mapped_genes
+//     the reference needs its Bowtie 1 index (`uprobe-upl reference build NAME -g genomes.yaml
+//     --protocol FILE.upl`), or run with `--backend native`
+//   - `targets`: your gene names (GAPDH here), each bound to its row with `with encoding ROW`
+//   - table `encoding`: per gene, readouts: the readout PROBE sequences of rounds I-IV, in round
+//     order (placeholders N here; the seqFISH+ readouts are not in Eng 2019's tables); the
+//     template inserts their reverse complements
+//   - the first string of `oligo primary_probe` (the forward primer): the forward primer of your
+//     library (here the seqFISH+ primer of Lohoff 2022); keep CCCTATAGTGAGTCGTATTA (rc of T7) if
+//     you amplify by T7 transcription
+
+protocol seqfish_plus "seqFISH+ primary probes, 28-nt target region with four 15-nt readout overhangs (Eng et al. 2019)"
+
+reference hg38
+
+targets {
+  gene GAPDH with encoding GAPDH
+}
+
+// readout overhangs: 4 x 15 nt (I-IV), two on each side of the target region.
+//   Source: Eng 2019, Methods and Fig. 1a schematic.
+//   Quote: "Overhang sequences (I-IV) on the primary probes correspond to 4 barcoding rounds ...
+//   15-nt readout probes were designed"
+// One row per gene: the gene's readout probes, rounds I-IV in order.
+// PLACEHOLDERS: four 15-nt readout probes (round I, round II, round III, round IV).
+table encoding(readouts: seq[4]) {
+  GAPDH = [["NNNNNNNNNNNNNNN", "NNNNNNNNNNNNNNN", "NNNNNNNNNNNNNNN", "NNNNNNNNNNNNNNN"]]
+}
+
+// Hybridization conditions of the source protocol (sources: "Hybridization" above). binding_tm
+// is computed under them, as is any tm or fold measurement you add `at: hyb`.
+// 2x SSC = 390 mM Na+. dntp is left at its default 0 mM: FISH buffers hold no dNTPs.
+conditions hyb(
+  temperature: 37 C,
+  sodium: 390 mM,
+  probe: 1 nM from "Cai lab seqFISH+ protocol",
+  formamide: 40 %
+) from "Eng 2019, Methods"
+
+// length and source: 28 nt from CDS exons.
+//   Source: Eng 2019, Methods.
+//   Quote: "28-nt sequences of each gene were extracted first using the exons from within the
+//   CDS region"
+// transcripts: mane (the CDS of the MANE Select transcript, the Ensembl canonical one without
+// it).
+//   Source: Eng 2019 designed "as previously described", i.e. as Eng 2017 (RNA SPOTs, Methods),
+//   on the regions shared by all spliced isoforms. U-Probe has no shared-region option; the
+//   reference transcript's CDS contains them, and never adds exons of other isoforms.
+//   Quote: "Consensus regions of all spliced isoforms were identified" (Eng 2017)
+site = windows(
+  cds(transcripts: mane) from "Eng 2019, Methods; Eng 2017 (RNA SPOTs), Methods",
+  length: 28 nt from "Eng 2019, Methods"
+)
+
+part primary_probe_binding = rc(site)
+
+// Pool oligo (Lohoff 2022 layout): primer, overhangs and target region with 1-nt T spacers, then
+// the reverse complement of the T7 promoter.
+//   "GTCTTATCATGTGCCTTTCCT": seqFISH+ forward primer (Lohoff 2022); replace with yours.
+//   "CCCTATAGTGAGTCGTATTA": reverse complement of the T7 promoter.
+// template (1-nt T spacers, forward primer, rc(T7) tail):
+// GTCTTATCATGTGCCTTTCCT [R] T [R] T [binding] T [R] T [R] CCCTATAGTGAGTCGTATTA.
+//   Source: Lohoff 2022, Supplementary Table 1A: all 15,177 barcoded probes (351 genes, 135 nt
+//   with a 30-nt target region) are this 21-nt primer, two readouts, the target region and two
+//   readouts with a T between every two of them, and the reverse complement of the T7 promoter.
+//   The Methods text says "2-nucleotide spacer", but the sequences have 1 T. Eng 2019 publishes
+//   no probe sequences; its ~93-nt final probes fit 88 nt of readouts and target plus spacers
+//   and the CCC that T7 transcription leaves at the 3' end.
+//   Quote: "We used validated primer and 84 readout sequences, previously used in seqFISH+"
+//   (Lohoff 2022, Methods)
+// readout slot rotation (index): the rounds shift by one slot per probe (index 1, 2, 3, 4,
+// numbered along the RNA): 12|34, 23|41, 34|12, 41|23, so every round takes every slot in turn.
+//   Source: Lohoff 2022, Supplementary Table 1A: every gene's probes cycle through these four
+//   slot orders (in table row order). The template numbers a gene's probes along the RNA (index)
+//   and rotates the same way.
+// Modifications: the YAML template declares none for the pool oligo (no `modify`).
+oligo primary_probe = "GTCTTATCATGTGCCTTTCCT"
+  + rc(cycle(encoding.readouts, index))
+  + "T"
+  + rc(cycle(encoding.readouts, index + 1))
+  + "T"
+  + primary_probe_binding
+  + "T"
+  + rc(cycle(encoding.readouts, index + 2))
+  + "T"
+  + rc(cycle(encoding.readouts, index + 3))
+  + "CCCTATAGTGAGTCGTATTA"
+  from "Lohoff 2022, Supplementary Table 1A" from "Eng 2019, Methods and Fig. 1a"
+
+measure target_gc = gc(site)
+measure binding_tm = tm(primary_probe_binding, at: hyb)
+// Bowtie 1 (method: end_to_end) finds every transcript site within 2 substitutions; the
+// reference needs its Bowtie 1 index (`uprobe-upl reference build NAME -g genomes.yaml
+// --protocol FILE.upl`), or run with `--backend native`. Bowtie2 (method: local, a local seed
+// heuristic) flagged only 88% of random 28-nt windows of human mRNAs that have such a site in
+// another gene (Ensembl 113 transcriptome).
+// strand: sense = sites where the site occurs, which rc(site) binds.
+// exempt: copies(kmer: 30 nt, shared: 0.5): copies of the target that are not protein_coding
+// (processed pseudogenes, retrocopies) are listed in target_mapped_genes.copies instead of
+// counted.
+//   Source: U-Probe, as in smfish_stellaris. A false spot needs many probes of the set on one
+//   RNA; a gene with a transcript holding at least half of the target's 30-mers (a processed
+//   pseudogene, a retrocopy) is hit by any probe set, so unless it is protein_coding (GTF
+//   gene_biotype/gene_type) it is listed in target_mapped_genes.copies instead of counted,
+//   whatever its expression. Mouse Gapdh (seqFISH+ template, NIH/3T3 expression): 2 of 24 probes
+//   without it, 24 with it (44 copies, Gm13394 among them).
+measure target_mapped_genes = mapped_genes(
+  site,
+  method: end_to_end,
+  mismatches: 2,
+  strand: sense,
+  exempt: copies(kmer: 30 nt, shared: 0.5) from "U-Probe, as in smfish_stellaris"
+)
+// homopolymers: runs of 5 or more identical bases excluded.
+//   Source: Eng 2019, Methods.
+//   Quote: "Any probe sequences that contained five or more consecutive bases of the same kind
+//   were dropped"
+measure homopolymers = matches(site, "A{5}|T{5}|C{5}|G{5}") from "Eng 2019, Methods"
+
+// target_gc: 0.45-0.65.
+//   Source: Eng 2019, Methods.
+//   Quote: "GC content in the range of 45-65%"
+require target_gc in 0.45 .. 0.65 from "Eng 2019, Methods"
+require not homopolymers from "Eng 2019, Methods"
+// target_mapped_genes: <= 1, no other gene with a site within 2 substitutions (Bowtie 1,
+// exhaustive).
+//   Source: U-Probe approximation. Eng 2019 counted 15-nt BLAST matches to other genes as
+//   off-targets and dropped probes whose expected off-target expression exceeded 10,000 FPKM,
+//   which U-Probe does not model (a `sample` named in `expression:` of mapped_genes makes
+//   unexpressed genes not count).
+//   Quote: "BLAST hits on any sequences other than the target gene with a 15-nt match were
+//   considered off targets"
+require target_mapped_genes <= 1 from "U-Probe approximation of Eng 2019"
+
+select {
+  // spacing: 2 nt.
+  //   Source: Eng 2017 (RNA SPOTs, doi:10.1038/nmeth.4500): no two probes within 2 nt. Eng 2019
+  //   states no spacing.
+  spacing(2 nt) from "Eng 2017 (RNA SPOTs), doi:10.1038/nmeth.4500"
+  // take_evenly: 24.
+  //   Source: Eng 2019, Methods (24 primary probes per gene; see "Limitations" above).
+  take_evenly(24) from "Eng 2019, Methods (24 primary probes per gene)"
+  order(target_mapped_genes ascending)
+}
+
+emit primary_probe
+
+summary(columns: [target_gc, binding_tm, target_mapped_genes], report: rna)

@@ -1,0 +1,10 @@
+exit 1
+--- stdout
+bad_expression.yaml: 1 error(s), 0 warning(s)
+--- stderr
+error[M0002]: probes.probe.parts.bind.expr: 0.7.0 rejects the expression `rc(target_region`: rc() takes exactly one positional argument
+  --> bad_expression.yaml:21:9
+    |
+ 21 |         expr: rc(target_region
+    |         ^^^^
+

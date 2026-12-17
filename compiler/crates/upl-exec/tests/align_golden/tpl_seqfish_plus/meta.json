@@ -1,0 +1,12 @@
+{
+  "exit_code": 0,
+  "seconds": 0.958,
+  "probes_tsv": true,
+  "args": [],
+  "errors": [],
+  "log_warnings": [
+    "@ 12/14/26 21:54:22: 1 target(s) have fewer probes than requested (post_process.equal_space.number_desired); all their passing probes were kept. PARA1 1 of 24",
+    "@ 12/14/26 21:54:22: target PARA1: only 1 probes passed, fewer than the 24 requested; keeping all of them",
+    "@ 12/14/26 21:54:22: target_mapped_genes: exempt_copies does not exempt 1 copy gene(s) whose biotype the GTF does not give (no gene_biotype or gene_type), so they count: NOBIO"
+  ]
+}

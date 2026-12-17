@@ -1,0 +1,512 @@
+{
+  "after_binding": [
+    {
+      "fact": "reference_available",
+      "subject": "hg38",
+      "text": "reference `hg38` is in the registry and has the sequence and annotation, a transcriptome search index (`mapped_genes`)"
+    },
+    {
+      "fact": "gene_in_annotation",
+      "subject": "GAPDH",
+      "text": "gene `GAPDH` is in the annotation of `hg38`"
+    },
+    {
+      "fact": "gene_transcript",
+      "subject": "GAPDH",
+      "text": "gene `GAPDH` has a `MANE_Select` transcript, or else an `Ensembl_canonical` one"
+    },
+    {
+      "fact": "window_count",
+      "subject": "GAPDH",
+      "text": "the length of `GAPDH`, hence how many windows of 20 nt it has and whether it has any"
+    },
+    {
+      "fact": "gene_biotypes",
+      "subject": "hg38",
+      "text": "gene biotypes: `exempt` never exempts a protein-coding gene"
+    },
+    {
+      "fact": "measurement_values",
+      "subject": "measure",
+      "text": "the value of every measurement (target_gc, probe_tm, target_mapped_genes), hence the outcome of every `require` and the result of `select`"
+    }
+  ],
+  "declarations": [
+    {
+      "args": [
+        {
+          "defaulted": false,
+          "from": [],
+          "name": "temperature",
+          "positional": false,
+          "type": "temperature",
+          "value": "37 C"
+        },
+        {
+          "defaulted": false,
+          "from": [],
+          "name": "sodium",
+          "positional": false,
+          "type": "concentration",
+          "value": "390 mM"
+        },
+        {
+          "defaulted": true,
+          "from": [],
+          "name": "magnesium",
+          "positional": false,
+          "type": "concentration",
+          "value": "0 mM"
+        },
+        {
+          "defaulted": true,
+          "from": [],
+          "name": "dntp",
+          "positional": false,
+          "type": "concentration",
+          "value": "0 mM"
+        },
+        {
+          "defaulted": false,
+          "from": [
+            "Stellaris protocol: 125 nM probe set"
+          ],
+          "name": "probe",
+          "positional": false,
+          "type": "concentration",
+          "value": "2.6 nM"
+        },
+        {
+          "defaulted": false,
+          "from": [],
+          "name": "formamide",
+          "positional": false,
+          "type": "float",
+          "value": "10 %"
+        }
+      ],
+      "from": [
+        "Raj 2008, Supplementary Methods",
+        "Stellaris RNA FISH protocol (adherent cells)"
+      ],
+      "kind": "conditions",
+      "name": "hyb"
+    },
+    {
+      "args": [
+        {
+          "call": {
+            "args": [
+              {
+                "defaulted": false,
+                "from": [],
+                "name": "transcripts",
+                "positional": false,
+                "type": "enumeration",
+                "value": "mane"
+              }
+            ],
+            "function": "mrna"
+          },
+          "defaulted": false,
+          "from": [
+            "Raj 2008, Supplement, Probe sequences used in this study"
+          ],
+          "name": "source",
+          "positional": true,
+          "type": "mrna(...)",
+          "value": "mrna(transcripts: mane)"
+        },
+        {
+          "defaulted": false,
+          "from": [
+            "Raj 2008, Supplementary Methods (17-22 nt)"
+          ],
+          "name": "length",
+          "positional": false,
+          "type": "length",
+          "value": "20 nt"
+        },
+        {
+          "defaulted": true,
+          "from": [],
+          "name": "step",
+          "positional": false,
+          "type": "length",
+          "value": "1 nt"
+        }
+      ],
+      "from": [],
+      "function": "windows",
+      "kind": "site",
+      "length": {
+        "max": 20,
+        "min": 20
+      },
+      "parts": [],
+      "source": "mrna"
+    },
+    {
+      "expr": "rc(site)",
+      "from": [
+        "Raj 2008, Supplementary Methods"
+      ],
+      "index_dependent": false,
+      "kind": "part",
+      "length": {
+        "max": 20,
+        "min": 20
+      },
+      "name": "smfish_probe_binding",
+      "reads": [],
+      "type": "seq"
+    },
+    {
+      "emitted": true,
+      "expr": "smfish_probe_binding",
+      "from": [],
+      "index_dependent": false,
+      "kind": "oligo",
+      "length": {
+        "max": 20,
+        "min": 20
+      },
+      "name": "smfish_probe",
+      "reads": [
+        "smfish_probe_binding"
+      ],
+      "type": "seq"
+    },
+    {
+      "args": [
+        {
+          "defaulted": false,
+          "from": [],
+          "length": {
+            "max": 20,
+            "min": 20
+          },
+          "name": "s",
+          "positional": true,
+          "type": "seq",
+          "value": "site"
+        }
+      ],
+      "from": [],
+      "function": "gc",
+      "index_dependent": false,
+      "kind": "measure",
+      "name": "target_gc",
+      "reads": [],
+      "type": "float"
+    },
+    {
+      "args": [
+        {
+          "defaulted": false,
+          "from": [],
+          "length": {
+            "max": 20,
+            "min": 20
+          },
+          "name": "s",
+          "positional": true,
+          "type": "seq",
+          "value": "smfish_probe_binding"
+        },
+        {
+          "defaulted": false,
+          "from": [],
+          "name": "at",
+          "positional": false,
+          "type": "conditions",
+          "value": "hyb"
+        },
+        {
+          "defaulted": true,
+          "from": [],
+          "name": "method",
+          "positional": false,
+          "type": "enumeration",
+          "value": "primer3"
+        }
+      ],
+      "from": [],
+      "function": "tm",
+      "index_dependent": false,
+      "kind": "measure",
+      "name": "probe_tm",
+      "reads": [
+        "smfish_probe_binding",
+        "hyb"
+      ],
+      "type": "temperature"
+    },
+    {
+      "args": [
+        {
+          "defaulted": false,
+          "from": [],
+          "length": {
+            "max": 20,
+            "min": 20
+          },
+          "name": "s",
+          "positional": true,
+          "type": "seq",
+          "value": "site"
+        },
+        {
+          "defaulted": false,
+          "from": [],
+          "name": "method",
+          "positional": false,
+          "type": "enumeration",
+          "value": "end_to_end"
+        },
+        {
+          "defaulted": false,
+          "from": [],
+          "name": "mismatches",
+          "positional": false,
+          "type": "int",
+          "value": "2"
+        },
+        {
+          "defaulted": false,
+          "from": [],
+          "name": "strand",
+          "positional": false,
+          "type": "enumeration",
+          "value": "sense"
+        },
+        {
+          "call": {
+            "args": [
+              {
+                "defaulted": false,
+                "from": [],
+                "name": "kmer",
+                "positional": false,
+                "type": "length",
+                "value": "30 nt"
+              },
+              {
+                "defaulted": false,
+                "from": [],
+                "name": "shared",
+                "positional": false,
+                "type": "float",
+                "value": "0.5"
+              }
+            ],
+            "function": "copies"
+          },
+          "defaulted": false,
+          "from": [
+            "U-Probe"
+          ],
+          "name": "exempt",
+          "positional": false,
+          "type": "copies(...)",
+          "value": "copies(kmer: 30 nt, shared: 0.5)"
+        },
+        {
+          "defaulted": true,
+          "from": [],
+          "name": "search",
+          "positional": false,
+          "type": "enumeration",
+          "value": "exhaustive"
+        }
+      ],
+      "from": [],
+      "function": "mapped_genes",
+      "index_dependent": false,
+      "kind": "measure",
+      "name": "target_mapped_genes",
+      "reads": [],
+      "type": "int"
+    },
+    {
+      "condition": "target_mapped_genes <= 1",
+      "from": [
+        "U-Probe approximation of the Stellaris designer's masking"
+      ],
+      "kind": "require",
+      "reads": [
+        "target_mapped_genes"
+      ]
+    },
+    {
+      "condition": "target_gc in 0.40 .. 0.60",
+      "from": [
+        "Xiao 2023, Methods: Oligo design and purchase"
+      ],
+      "kind": "require",
+      "reads": [
+        "target_gc"
+      ]
+    },
+    {
+      "condition": "probe_tm >= 37 C",
+      "from": [
+        "U-Probe"
+      ],
+      "kind": "require",
+      "reads": [
+        "probe_tm"
+      ]
+    },
+    {
+      "kind": "select",
+      "steps": [
+        {
+          "args": [
+            {
+              "defaulted": false,
+              "from": [],
+              "name": "gap",
+              "positional": true,
+              "type": "length",
+              "value": "3 nt"
+            }
+          ],
+          "from": [
+            "Raj 2008, Supplementary Methods (at least 3 nt); Stellaris designer needs 2"
+          ],
+          "step": "spacing"
+        },
+        {
+          "args": [
+            {
+              "defaulted": false,
+              "from": [],
+              "name": "count",
+              "positional": true,
+              "type": "int",
+              "value": "48"
+            }
+          ],
+          "from": [
+            "Raj 2008, abstract and Supp. Fig. 4"
+          ],
+          "step": "take_evenly"
+        },
+        {
+          "args": [
+            {
+              "defaulted": false,
+              "from": [],
+              "name": "key",
+              "positional": true,
+              "type": "sort key",
+              "value": "target_mapped_genes ascending"
+            }
+          ],
+          "from": [],
+          "step": "order"
+        }
+      ]
+    },
+    {
+      "kind": "emit",
+      "oligos": [
+        "smfish_probe"
+      ]
+    },
+    {
+      "args": [
+        {
+          "defaulted": false,
+          "from": [],
+          "items": [
+            {
+              "type": "measurement of float",
+              "value": "target_gc"
+            },
+            {
+              "type": "measurement of temperature",
+              "value": "probe_tm"
+            },
+            {
+              "type": "measurement of int",
+              "value": "target_mapped_genes"
+            }
+          ],
+          "name": "columns",
+          "positional": false,
+          "type": "list of measurement of float",
+          "value": "[target_gc, probe_tm, target_mapped_genes]"
+        },
+        {
+          "defaulted": true,
+          "from": [],
+          "items": [
+            {
+              "type": "enumeration",
+              "value": "count"
+            },
+            {
+              "type": "enumeration",
+              "value": "mean"
+            },
+            {
+              "type": "enumeration",
+              "value": "std"
+            },
+            {
+              "type": "enumeration",
+              "value": "min"
+            },
+            {
+              "type": "enumeration",
+              "value": "max"
+            }
+          ],
+          "name": "stats",
+          "positional": false,
+          "type": "list of enumeration",
+          "value": "[count, mean, std, min, max]"
+        },
+        {
+          "defaulted": false,
+          "from": [],
+          "name": "report",
+          "positional": false,
+          "type": "enumeration",
+          "value": "rna"
+        },
+        {
+          "defaulted": true,
+          "from": [],
+          "name": "embed_raw",
+          "positional": false,
+          "type": "enumeration",
+          "value": "false"
+        }
+      ],
+      "kind": "summary",
+      "written": true
+    }
+  ],
+  "explain_version": 1,
+  "plugins": [],
+  "protocol": {
+    "description": "smFISH probe set of 20-nt singly labelled oligos (Raj et al. 2008, Stellaris-style)",
+    "name": "smfish_stellaris"
+  },
+  "reference": {
+    "from": [],
+    "name": "hg38"
+  },
+  "targets": [
+    {
+      "bindings": [],
+      "from": [],
+      "kind": "gene",
+      "name": "GAPDH",
+      "sequence": null
+    }
+  ]
+}

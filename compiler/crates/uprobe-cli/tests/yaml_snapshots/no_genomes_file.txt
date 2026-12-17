@@ -1,0 +1,9 @@
+exit 1
+--- stdout
+--- stderr
+error[E0600]: genome: `genome: synth` needs the genome configuration (genomes.yaml), and none was found (searched: --genomes FILE (not given), $UPL_GENOMES (not set), ./genomes.yaml (not found), <dir>/xdg/uprobe/genomes.yaml (not found)). Pass `--genomes FILE` (a genomes.yaml as U-Probe 0.7.0 reads it: `synth: {fasta: PATH, gtf: PATH}`), set UPL_GENOMES, or register the genome with `uprobe-upl genome fetch` or `genome add`
+  --> no_genomes_file.yaml:2:1
+   |
+ 2 | genome: synth
+   | ^^^^^^
+

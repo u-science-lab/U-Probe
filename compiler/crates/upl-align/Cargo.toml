@@ -1,0 +1,13 @@
+[package]
+name = "upl-align"
+description = "Alignment and k-mer back ends of the U-Probe compiler: Bowtie, Bowtie 2 and Jellyfish as child processes with the parameters of U-Probe 0.7.0, and the index layout of 0.7.0"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+upl-ref = { path = "../upl-ref" }
+upl-index = { path = "../upl-index" }
+upl-fold = { path = "../upl-fold" }
+sha2.workspace = true
+serde_json.workspace = true

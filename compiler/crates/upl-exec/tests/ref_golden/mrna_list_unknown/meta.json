@@ -1,0 +1,9 @@
+{
+  "exit_code": 1,
+  "seconds": 0.71,
+  "probes_tsv": false,
+  "args": [],
+  "errors": [
+    "Workflow failed: extracts.target_region.transcripts: transcript NOSUCH-201 is not in the GTF"
+  ]
+}

@@ -1,0 +1,824 @@
+//! The UPL syntax tree.
+//!
+//! The tree follows the EBNF of `compiler/spec/upl.md` section 2 production by production.
+//! Every node carries the byte [`Span`] of its source text. Literal text is kept as written
+//! (numbers keep their digits and `_` separators, names keep their quoting), so that the
+//! formatter can print it back and the checker can report on it.
+//!
+//! Layout trivia: `blank_before` / `blank_after` record empty lines in the source. They only
+//! steer the formatter and are not part of the meaning of the tree.
+
+use crate::span::Span;
+use serde::Serialize;
+
+/// A `//` comment. `text` is the comment as written, from `//` to the end of the line, without
+/// trailing white space.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Comment {
+    pub span: Span,
+    pub text: String,
+    /// An empty line separates this comment from what precedes it.
+    pub blank_before: bool,
+    /// An empty line separates this comment from what follows it.
+    pub blank_after: bool,
+}
+
+/// Comments attached to a node (see the crate documentation for the attachment rule).
+#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+pub struct Trivia {
+    /// Comments on the lines before the node, in source order.
+    pub leading: Vec<Comment>,
+    /// The comment after the node on its last line.
+    pub trailing: Option<Comment>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Ident {
+    pub span: Span,
+    pub name: String,
+}
+
+/// A string literal; `value` is the text with escapes resolved.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct StrLit {
+    pub span: Span,
+    pub value: String,
+}
+
+/// `Name = IDENT | STRING`: a thing named by the outside world.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub enum Name {
+    Ident(Ident),
+    Str(StrLit),
+}
+
+impl Name {
+    pub fn span(&self) -> Span {
+        match self {
+            Name::Ident(i) => i.span,
+            Name::Str(s) => s.span,
+        }
+    }
+
+    /// The name itself, whichever way it was written.
+    pub fn text(&self) -> &str {
+        match self {
+            Name::Ident(i) => &i.name,
+            Name::Str(s) => &s.value,
+        }
+    }
+}
+
+/// One `from "source"` clause.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct From {
+    pub span: Span,
+    pub source: StrLit,
+}
+
+/// An `INT` or `FLOAT` literal, as written.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Number {
+    pub span: Span,
+    pub text: String,
+    pub float: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+pub enum Unit {
+    #[serde(rename = "nt")]
+    Nt,
+    #[serde(rename = "C")]
+    Celsius,
+    #[serde(rename = "M")]
+    Molar,
+    #[serde(rename = "mM")]
+    Millimolar,
+    #[serde(rename = "uM")]
+    Micromolar,
+    #[serde(rename = "nM")]
+    Nanomolar,
+    #[serde(rename = "kcal/mol")]
+    KcalPerMol,
+    #[serde(rename = "%")]
+    Percent,
+}
+
+impl Unit {
+    pub const ALL: [Unit; 8] = [
+        Unit::Nt,
+        Unit::Celsius,
+        Unit::Molar,
+        Unit::Millimolar,
+        Unit::Micromolar,
+        Unit::Nanomolar,
+        Unit::KcalPerMol,
+        Unit::Percent,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Unit::Nt => "nt",
+            Unit::Celsius => "C",
+            Unit::Molar => "M",
+            Unit::Millimolar => "mM",
+            Unit::Micromolar => "uM",
+            Unit::Nanomolar => "nM",
+            Unit::KcalPerMol => "kcal/mol",
+            Unit::Percent => "%",
+        }
+    }
+}
+
+/// A `QUANTITY` token: a number and a unit.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Quantity {
+    pub span: Span,
+    pub number: Number,
+    pub unit: Unit,
+}
+
+// ---------------------------------------------------------------------------------------------
+// File and declarations
+
+/// `File = ( "protocol" | "library" ) IDENT [ STRING ] { Decl }` (`library`: `import.md`).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct File {
+    pub span: Span,
+    /// `None` only when the header is missing or malformed (a diagnostic was reported).
+    pub protocol: Option<Protocol>,
+    /// Declarations in source order.
+    pub decls: Vec<Decl>,
+    /// Comments after the last declaration.
+    pub dangling: Vec<Comment>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Protocol {
+    pub span: Span,
+    pub trivia: Trivia,
+    pub name: Ident,
+    pub description: Option<StrLit>,
+    /// The header word is `library`: a file of declarations to import (`spec/import.md`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub library: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Decl {
+    /// From the keyword to the last token, `from` clauses included; comments excluded.
+    pub span: Span,
+    pub trivia: Trivia,
+    /// An empty line precedes the declaration (or its leading comments).
+    pub blank_before: bool,
+    pub kind: DeclKind,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+// A file holds few declarations; boxing `Require` would buy nothing.
+#[allow(clippy::large_enum_variant)]
+pub enum DeclKind {
+    Import(Import),
+    Extern(Extern),
+    Reference(Reference),
+    Targets(Targets),
+    Table(Table),
+    Conditions(Record),
+    Sample(Record),
+    Site(Site),
+    Part(SeqDef),
+    Oligo(SeqDef),
+    Modify(Record),
+    Measure(Measure),
+    Require(Require),
+    Select(Select),
+    Emit(Emit),
+    Summary(Summary),
+    Relax(Relax),
+    Experiment(Experiment),
+}
+
+impl DeclKind {
+    /// The keyword that starts the declaration.
+    pub fn keyword(&self) -> &'static str {
+        match self {
+            DeclKind::Import(_) => "import",
+            DeclKind::Extern(_) => "extern",
+            DeclKind::Reference(_) => "reference",
+            DeclKind::Targets(_) => "targets",
+            DeclKind::Table(_) => "table",
+            DeclKind::Conditions(_) => "conditions",
+            DeclKind::Sample(_) => "sample",
+            DeclKind::Site(_) => "site",
+            DeclKind::Part(_) => "part",
+            DeclKind::Oligo(_) => "oligo",
+            DeclKind::Modify(_) => "modify",
+            DeclKind::Measure(_) => "measure",
+            DeclKind::Require(_) => "require",
+            DeclKind::Select(_) => "select",
+            DeclKind::Emit(_) => "emit",
+            DeclKind::Summary(_) => "summary",
+            DeclKind::Relax(_) => "relax",
+            DeclKind::Experiment(_) => "experiment",
+        }
+    }
+
+    /// Position of the declaration kind in the `Decl` production: the canonical order.
+    /// (`import` comes before everything else: the formatter sorts it in front of rank 0.)
+    pub fn rank(&self) -> u8 {
+        match self {
+            DeclKind::Import(_) => 0,
+            DeclKind::Extern(_) => 0,
+            DeclKind::Reference(_) => 2,
+            DeclKind::Targets(_) => 4,
+            DeclKind::Table(_) => 6,
+            DeclKind::Conditions(_) => 8,
+            DeclKind::Sample(_) => 10,
+            DeclKind::Experiment(_) => 11,
+            DeclKind::Site(_) => 12,
+            DeclKind::Part(_) => 14,
+            DeclKind::Oligo(_) => 16,
+            DeclKind::Modify(_) => 18,
+            DeclKind::Measure(_) => 20,
+            DeclKind::Require(_) => 22,
+            DeclKind::Select(_) => 24,
+            DeclKind::Emit(_) => 28,
+            DeclKind::Summary(_) => 30,
+            DeclKind::Relax(_) => 26,
+        }
+    }
+
+    /// The `from` clauses of the declaration (always empty where the grammar has none).
+    pub fn from(&self) -> &[From] {
+        match self {
+            DeclKind::Reference(d) => &d.from,
+            DeclKind::Table(d) => &d.from,
+            DeclKind::Conditions(d) | DeclKind::Sample(d) | DeclKind::Modify(d) => &d.from,
+            DeclKind::Site(d) => &d.from,
+            DeclKind::Part(d) | DeclKind::Oligo(d) => &d.from,
+            DeclKind::Measure(d) => &d.from,
+            DeclKind::Require(d) => &d.from,
+            DeclKind::Import(_)
+            | DeclKind::Extern(_)
+            | DeclKind::Targets(_)
+            | DeclKind::Select(_)
+            | DeclKind::Emit(_)
+            | DeclKind::Summary(_)
+            | DeclKind::Relax(_)
+            | DeclKind::Experiment(_) => &[],
+        }
+    }
+}
+
+/// `"import" IDENT { "," IDENT } "from" STRING`: names declared in a library file
+/// (`spec/import.md`).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Import {
+    /// The imported names, in source order.
+    pub names: Vec<Ident>,
+    /// The path of the library, as written.
+    pub path: StrLit,
+}
+
+/// `"extern" IDENT "{" { ExternSig } "}"`: the interface of a plugin (`upl.md` section 15).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Extern {
+    pub name: Ident,
+    pub sigs: Vec<ExternSig>,
+    /// Comments before the closing brace.
+    pub dangling: Vec<Comment>,
+}
+
+/// One signature of an `extern` block:
+/// `"measure" IDENT "(" Params ")" "->" RetType { Flag }` or `"step" IDENT "(" Params ")" { Flag }`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ExternSig {
+    pub span: Span,
+    pub trivia: Trivia,
+    pub kind: SigKind,
+    pub name: Ident,
+    pub params: Vec<Param>,
+    /// The result type; `Some` exactly for a `measure`.
+    pub ret: Option<PType>,
+    /// Flags as written, in source order.
+    pub flags: Vec<Flag>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum SigKind {
+    Measure,
+    Step,
+}
+
+impl SigKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SigKind::Measure => "measure",
+            SigKind::Step => "step",
+        }
+    }
+}
+
+/// `Param = IDENT ":" PType [ "=" Default ]`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Param {
+    pub span: Span,
+    pub name: Ident,
+    pub ty: PType,
+    /// The static default: a word, a number or a quantity (optionally negated).
+    pub default: Option<Expr>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PType {
+    pub span: Span,
+    pub kind: PTypeKind,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub enum PTypeKind {
+    Seq,
+    Int,
+    Float,
+    Bool,
+    /// A quantity of the unit's dimension, delivered in this unit.
+    Unit(Unit),
+    Conditions,
+    /// The values of a measurement (steps only).
+    Measure,
+    /// A closed set of two or more words.
+    Words(Vec<Ident>),
+}
+
+impl PType {
+    /// The canonical text of the type.
+    pub fn text(&self) -> String {
+        match &self.kind {
+            PTypeKind::Seq => "seq".to_string(),
+            PTypeKind::Int => "int".to_string(),
+            PTypeKind::Float => "float".to_string(),
+            PTypeKind::Bool => "bool".to_string(),
+            PTypeKind::Unit(u) => u.as_str().to_string(),
+            PTypeKind::Conditions => "conditions".to_string(),
+            PTypeKind::Measure => "measure".to_string(),
+            PTypeKind::Words(words) => {
+                let words: Vec<&str> = words.iter().map(|w| w.name.as_str()).collect();
+                words.join(" | ")
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Flag {
+    pub span: Span,
+    pub kind: FlagKind,
+}
+
+/// The flags of an extern signature; the order of the variants is the canonical order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+pub enum FlagKind {
+    Heavy,
+    Reference,
+    PerTarget,
+}
+
+impl FlagKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            FlagKind::Heavy => "heavy",
+            FlagKind::Reference => "reference",
+            FlagKind::PerTarget => "per_target",
+        }
+    }
+
+    pub fn lookup(word: &str) -> Option<FlagKind> {
+        [FlagKind::Heavy, FlagKind::Reference, FlagKind::PerTarget]
+            .into_iter()
+            .find(|f| f.as_str() == word)
+    }
+}
+
+/// `"reference" Name [ Args ] [ From ]`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Reference {
+    pub name: Name,
+    /// The files of an inline reference, `reference NAME(fasta: "...", gtf: "...")`; `None`
+    /// for a key of the reference registry.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub args: Option<Args>,
+    pub from: Vec<From>,
+}
+
+/// `"targets" "{" Target { Target } "}"`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Targets {
+    pub targets: Vec<Target>,
+    /// Comments before the closing brace.
+    pub dangling: Vec<Comment>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Target {
+    pub span: Span,
+    pub trivia: Trivia,
+    pub kind: TargetKind,
+    /// `with TABLE ROW` bindings, in source order.
+    pub bindings: Vec<Binding>,
+    pub from: Vec<From>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub enum TargetKind {
+    Gene(Name),
+    Region(StrLit),
+    Sequence { name: Name, value: StrLit },
+}
+
+/// `"with" IDENT Name`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Binding {
+    pub span: Span,
+    pub table: Ident,
+    pub row: Name,
+}
+
+/// `"table" IDENT "(" Column { "," Column } ")" [ "shared" ] "{" Row { Row } "}" [ From ]`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Table {
+    pub name: Ident,
+    pub columns: Vec<Column>,
+    /// `shared` after the column list: several targets may bind one row (`W0013` is not
+    /// reported for this table).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub shared: bool,
+    pub rows: Vec<Row>,
+    /// Comments before the closing brace.
+    pub dangling: Vec<Comment>,
+    pub from: Vec<From>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Column {
+    pub span: Span,
+    pub name: Ident,
+    pub ty: ColumnType,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ColumnType {
+    pub span: Span,
+    pub base: BaseType,
+    /// The element count of a list column, `seq[4]`.
+    pub count: Option<Number>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum BaseType {
+    Seq,
+    Int,
+    Float,
+    /// A quantity column: plain numbers in this unit (`min_tm: C`).
+    Quantity(Unit),
+}
+
+impl BaseType {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            BaseType::Seq => "seq",
+            BaseType::Int => "int",
+            BaseType::Float => "float",
+            BaseType::Quantity(unit) => unit.as_str(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Row {
+    pub span: Span,
+    pub trivia: Trivia,
+    pub name: Name,
+    pub cells: Vec<Cell>,
+    pub from: Vec<From>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Cell {
+    pub span: Span,
+    pub kind: CellKind,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub enum CellKind {
+    Str(String),
+    Number { negative: bool, number: Number },
+    List(Vec<Cell>),
+}
+
+/// `conditions`, `sample` and `modify`: a keyword, a name and an argument list.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Record {
+    pub name: Ident,
+    pub args: Args,
+    pub from: Vec<From>,
+}
+
+/// `"site" "=" Call [ From ]`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Site {
+    pub call: Call,
+    pub from: Vec<From>,
+}
+
+/// `part` and `oligo`: `IDENT "=" Expr [ From ]`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SeqDef {
+    pub name: Ident,
+    pub expr: Expr,
+    pub from: Vec<From>,
+}
+
+/// `"measure" IDENT "=" Call [ From ]`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Measure {
+    pub name: Ident,
+    pub call: Call,
+    pub from: Vec<From>,
+}
+
+/// `"require" Cond [ From ]`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Require {
+    pub cond: Cond,
+    pub from: Vec<From>,
+}
+
+/// `"select" "{" { Call [ From ] } "}"`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Select {
+    pub steps: Vec<Step>,
+    /// Comments before the closing brace.
+    pub dangling: Vec<Comment>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Step {
+    pub span: Span,
+    pub trivia: Trivia,
+    pub call: Call,
+    pub from: Vec<From>,
+}
+
+/// `"relax" "when" "count" "<" Expr "{" Level { Level } "}"` (`relax`, `when`, `count` and
+/// `level` are contextual words).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Relax {
+    /// The number of units below which a target is relaxed.
+    pub threshold: Expr,
+    pub levels: Vec<Level>,
+    /// Comments before the closing brace.
+    pub dangling: Vec<Comment>,
+}
+
+/// `"level" "{" { "require" Cond [ From ] | Call [ From ] } "}"`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Level {
+    pub span: Span,
+    pub trivia: Trivia,
+    pub items: Vec<LevelItem>,
+    pub dangling: Vec<Comment>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct LevelItem {
+    pub span: Span,
+    pub trivia: Trivia,
+    pub kind: LevelItemKind,
+    pub from: Vec<From>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[allow(clippy::large_enum_variant)]
+pub enum LevelItemKind {
+    /// A requirement that replaces the one on the same measurement.
+    Require(Cond),
+    /// A select step that replaces the one of the same name.
+    Step(Call),
+}
+
+/// `"experiment" "{" { ExperimentItem } "}"` (`experiment`, `target`, `hybridize`, `wash` and
+/// `at` are contextual words): the conditions of the steps of the experiment, which the
+/// thermodynamic measurements read when they name none themselves (`upl.md` 17).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Experiment {
+    pub items: Vec<ExperimentItem>,
+    /// Comments before the closing brace.
+    pub dangling: Vec<Comment>,
+}
+
+/// One line of an `experiment` block.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ExperimentItem {
+    pub span: Span,
+    pub trivia: Trivia,
+    pub kind: ExperimentItemKind,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub enum ExperimentItemKind {
+    /// `target rna` or `target dna`: the strand the probes bind.
+    Target(Ident),
+    /// `hybridize NAME at CONDITIONS`: NAME is an oligo, a part or `probes` (every emitted
+    /// oligo).
+    Hybridize { subject: Ident, at: Ident },
+    /// `wash at CONDITIONS`.
+    Wash { at: Ident },
+}
+
+/// `"emit" IDENT { "," IDENT }`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Emit {
+    pub names: Vec<Ident>,
+}
+
+/// `"summary" Args`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Summary {
+    pub args: Args,
+}
+
+// ---------------------------------------------------------------------------------------------
+// Calls, arguments and values
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Call {
+    /// From the plugin namespace, if any, to the closing parenthesis.
+    pub span: Span,
+    /// The plugin namespace of an external call, `nupack` in `nupack.complex_dg(...)`.
+    pub plugin: Option<Ident>,
+    pub name: Ident,
+    pub args: Args,
+}
+
+/// A parenthesised argument list; the span includes the parentheses.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Args {
+    pub span: Span,
+    pub args: Vec<Arg>,
+}
+
+/// `Arg = [ IDENT ":" ] Value [ From ]`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Arg {
+    pub span: Span,
+    pub trivia: Trivia,
+    /// `None` for a positional argument.
+    pub name: Option<Ident>,
+    pub value: Value,
+    pub from: Vec<From>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Value {
+    pub span: Span,
+    pub kind: ValueKind,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub enum ValueKind {
+    Expr(Expr),
+    /// `a .. b`.
+    Range {
+        start: Expr,
+        end: Expr,
+    },
+    /// A part specification, `name 13 nt` or `name 0 nt .. 5 nt`.
+    PartSpec {
+        name: Ident,
+        min: Quantity,
+        max: Option<Quantity>,
+    },
+    /// `name ascending` / `name descending`.
+    SortKey {
+        name: Ident,
+        direction: Direction,
+    },
+    List(Vec<Value>),
+    Map(Vec<MapEntry>),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum Direction {
+    Ascending,
+    Descending,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct MapEntry {
+    pub span: Span,
+    pub key: Name,
+    pub value: Value,
+}
+
+// ---------------------------------------------------------------------------------------------
+// Expressions and conditions
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Expr {
+    pub span: Span,
+    pub kind: ExprKind,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub enum ExprKind {
+    /// A bare identifier: a protocol name, `index` or an enumeration word.
+    Name(String),
+    /// The keyword `site`.
+    Site,
+    Call(Call),
+    Str(String),
+    Number(Number),
+    Quantity(Quantity),
+    /// `( expr )`, kept so that the source can be printed back.
+    Paren(Box<Expr>),
+    /// `-expr`.
+    Neg(Box<Expr>),
+    /// `lhs + rhs`, left-associative.
+    Add {
+        lhs: Box<Expr>,
+        rhs: Box<Expr>,
+    },
+    /// `base.name`.
+    Field {
+        base: Box<Expr>,
+        name: Ident,
+    },
+    /// `base[index]`.
+    Index {
+        base: Box<Expr>,
+        index: Box<Expr>,
+    },
+    /// `base[start .. end]`.
+    Slice {
+        base: Box<Expr>,
+        start: Box<Expr>,
+        end: Box<Expr>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Cond {
+    pub span: Span,
+    pub kind: CondKind,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub enum CondKind {
+    /// `lhs or rhs`, left-associative.
+    Or {
+        lhs: Box<Cond>,
+        rhs: Box<Cond>,
+    },
+    /// `lhs and rhs`, left-associative.
+    And {
+        lhs: Box<Cond>,
+        rhs: Box<Cond>,
+    },
+    Not(Box<Cond>),
+    /// `( cond )`.
+    Paren(Box<Cond>),
+    /// A bare expression used as a condition.
+    Expr(Expr),
+    Compare {
+        lhs: Expr,
+        op: CmpOp,
+        rhs: Expr,
+    },
+    /// `value in low .. high`.
+    In {
+        value: Expr,
+        low: Expr,
+        high: Expr,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum CmpOp {
+    Lt,
+    Le,
+    Gt,
+    Ge,
+    Eq,
+}
+
+impl CmpOp {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            CmpOp::Lt => "<",
+            CmpOp::Le => "<=",
+            CmpOp::Gt => ">",
+            CmpOp::Ge => ">=",
+            CmpOp::Eq => "==",
+        }
+    }
+}

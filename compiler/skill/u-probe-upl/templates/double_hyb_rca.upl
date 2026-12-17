@@ -1,0 +1,207 @@
+// U-Probe UPL template: Double-hybridization RCA (circle probe + amplification primer).
+// Copy this file, replace everything listed under "Replace", then: uprobe-upl check FILE.upl
+//
+// Description
+//   Two oligos bind one 40-nt RNA window. The circle (padlock) probe is
+//   5'-[rc of window nt 1-13][barcode 1][N][barcode 2][rc of window nt 14-26]-3', so both ends
+//   meet on the RNA for ligation. The amplification primer is
+//   5'-[rc of window nt 28-40][N][rc of barcode 2]-3': its 5' part binds the RNA next to the
+//   circle probe and its 3' end binds barcode 2 of the circle, so it primes rolling circle
+//   amplification only when both oligos sit on the same molecule. This is the RCA probe
+//   configuration described in the U-Probe preprint and shipped as
+//   tests/data/double_hyb_rca.yaml, ported to the current protocol syntax with unchanged
+//   lengths. One unit gives one rolling-circle product and thus one spot, so the off-target
+//   requirements are the strict per-unit rule: no other gene on the 40-nt window or on the
+//   26-nt arm site. The two-oligo layout (13-nt padlock arms, one skipped nucleotide, 13-nt
+//   primer site) is the one of MiP-seq.
+//
+// Citations
+//   - Zhang et al. 2026, bioRxiv (U-Probe)
+//     Universal agentic probe design for imaging-based spatial-omics
+//     doi: 10.64898/2026.04.12.717982
+//   - Wu et al. 2024, Nature Biomedical Engineering (MiP-seq)
+//     Spatial multi-omics at subcellular resolution via high-throughput in situ pairwise
+//     sequencing
+//     doi: 10.1038/s41551-024-01205-7
+//   - Wu et al. 2023, bioRxiv (MiP-Seq preprint, Methods)
+//     Development of Multiomics in situ Pairwise Sequencing (MiP-Seq)
+//     doi: 10.1101/2023.01.07.523058
+//
+// Hybridization
+//   2x SSC, written as `conditions hyb` below.
+//   Source: Not stated for this design (TODO: verify); values are those of the closest
+//   published protocol, MiP-Seq (2X SSC, 10% formamide, 20 mM RVC, overnight at 37 C; SplintR
+//   ligation at 37 C; Phi29 RCA at 30 C).
+//   Notes: [Na+] computed from 2x SSC (0.3 M NaCl + 0.03 M trisodium citrate).
+//
+// Limitations
+//   - The Tm requirements (35-45 C) were set for U-Probe's legacy Tm conditions (50 mM Na+,
+//     50 nM oligo, no formamide; their 0.6 mM dNTP changes no Tm without Mg2+, so tm1-tm3 set
+//     0); tm1-tm3 keep those conditions through `conditions hyb_tm1`, while `conditions hyb`
+//     holds the (unverified) experimental conditions.
+//   - circle_fold_score and amp_fold_score include the barcodes, so they are only meaningful
+//     after the placeholder barcodes are replaced; they order the units and filter none (see
+//     the comment in `select`).
+//   - Bowtie2 on the 40-nt window (method: local) is a local heuristic that reports at most 100
+//     alignments; the exhaustive search within 2 substitutions covers the 26-nt arm site only.
+//     Set n_mapped_genes to method: end_to_end, mismatches: 2 to search the whole window
+//     exhaustively as well (commented-out measure below).
+//
+// Replace
+//   - reference: a genome name from your genomes.yaml (hg38 here); for arm_mapped_genes the
+//     reference needs its Bowtie 1 index
+//     (`uprobe-upl reference build NAME -g genomes.yaml --protocol FILE.upl`), or run with
+//     `--backend native`; for n_mapped_genes it needs its Bowtie2 index.
+//   - targets: your gene names (GAPDH here), each bound to its row:
+//     `gene NAME with encoding NAME`.
+//   - table encoding: per gene, barcode1 and barcode2 (17-nt N placeholders, the lengths of the
+//     test protocol's barcodes).
+//   - oligo circle_probe and oligo amp_probe: each holds a literal "N", a 1-nt spacer (between
+//     the two barcodes; between the primer's RNA part and its barcode-2 part). Replace both
+//     with defined bases: an N is synthesized as a mix of all four.
+
+protocol double_hyb_rca "Double-hybridization RCA probes, circle probe with two barcodes plus amplification primer"
+
+reference hg38
+
+targets {
+  gene GAPDH with encoding GAPDH
+}
+
+// PLACEHOLDERS: 17-nt barcode 1 and 17-nt barcode 2 (barcode 2 is also bound by the
+// amplification primer).
+table encoding(barcode1: seq, barcode2: seq) {
+  GAPDH = ["NNNNNNNNNNNNNNNNN", "NNNNNNNNNNNNNNNNN"]
+}
+
+// Hybridization conditions, taken from MiP-Seq (TODO: verify; see "Hybridization" above); the
+// fold measurements are computed under them. 30 nM per probe as in MiP-seq. dntp is left at
+// its default, 0 mM: FISH buffers hold no dNTPs.
+conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 30 nM, formamide: 10 %)
+  from "MiP-Seq preprint, Methods (closest published protocol; to verify)"
+
+// Legacy conditions, under which the 35-45 C requirements on tm1-tm3 were set (see
+// Limitations): 50 mM Na+, 50 nM oligo, no Mg2+, no dNTP, no formamide.
+conditions hyb_tm1(sodium: 50 mM, probe: 50 nM)
+  from "U-Probe example protocol tests/data/double_hyb_rca.yaml"
+
+// Window (length 40, step 20): length 40, step 20 (overlap 20 in the test protocol).
+//   Source: U-Probe example protocol tests/data/double_hyb_rca.yaml
+// Source and transcripts: CDS of the MANE Select transcript, the Ensembl canonical one without
+//   it.
+//   Source: U-Probe choice; no published source. The test protocol's source exon is the CDS of
+//   protein-coding genes; the windows are restricted to the reference transcript, as in the
+//   other templates.
+// The parts serve only the off-target search: arm_site is the 26 nt both circle arms bind,
+// which carry most of the specificity (see the comment above `require n_mapped_genes`).
+site = windows(
+  cds(transcripts: mane) from "U-Probe choice; no published source",
+  length: 40 nt,
+  step: 20 nt,
+  parts: [arm_site 26 nt, gap 1 nt, primer_site 13 nt]
+) from "U-Probe example protocol tests/data/double_hyb_rca.yaml"
+
+// Probe layout, lengths and Tm requirements: circle arms site[1 .. 13] and site[14 .. 26];
+//   primer site site[-13 .. -1]; Tm 35-45 C.
+//   Source: U-Probe example protocol tests/data/double_hyb_rca.yaml (design described in the
+//   U-Probe preprint)
+//   Quote: "an RCA probe configuration specifies a circle probe with target-complementary arms
+//   flanking barcodes, plus an amplification probe referencing both the circle probe and
+//   target region" (U-Probe preprint)
+part circle_probe_part1 = rc(site[1 .. 13])
+part circle_probe_part2_barcode2 = encoding.barcode2
+part circle_probe_part3 = rc(site[14 .. 26])
+part amp_probe_part2 = rc(site[-13 .. -1])
+
+// PLACEHOLDER "N": a 1-nt spacer between the two barcodes, replace with a defined base.
+oligo circle_probe = circle_probe_part1
+  + encoding.barcode1
+  + "N"
+  + circle_probe_part2_barcode2
+  + circle_probe_part3
+  from "U-Probe example protocol tests/data/double_hyb_rca.yaml"
+// amp_probe orientation (target-binding 5', circle-binding 3'):
+//   amp_probe_part2 + "N" + rc(barcode 2).
+//   Source: MiP-Seq preprint Methods. The test protocol had the reverse order
+//   (rc(barcode 2) + "N" + amp_probe_part2), which leaves the primer's 3' end on the RNA
+//   instead of on the circle; U-Probe's own tests/data/RNA_format.yaml and the published
+//   MiP-seq primers put the target-binding part at the 5' end.
+//   Quote: "The 5' end of the RCA initiator primer is complementary to the 3' end of the
+//   targeting sequence (12-16 bp), and the 3' end is complementary to the padlock probe"
+// PLACEHOLDER "N": a 1-nt spacer, replace with a defined base.
+oligo amp_probe = amp_probe_part2 + "N" + rc(circle_probe_part2_barcode2)
+  from "MiP-Seq preprint, Methods"
+
+// The YAML template also declares the fold of the first arm, which nothing reads (no
+// requirement, select step or summary column), so it is not a column of the table. It is left
+// commented out, as an unused measurement is warning W0001; to use it, uncomment it and name it
+// in a `require` or in summary(columns:):
+// measure fold_score = fold(circle_probe_part1, at: hyb)
+// The 40-nt window that both oligos bind. Bowtie2 (method: local) also reports partial matches
+// (about 25 nt or more), indels and sites with 3 or more mismatches, which a search within 2
+// substitutions cannot see, but it is a heuristic that reports at most 100 alignments: on the
+// Ensembl 113 human transcriptome it flagged 97% of random 40-nt windows of mRNAs that have a
+// site within 2 substitutions in another gene, and listed 87% of those genes per window.
+// strand: sense = sites where the window occurs, which the probes bind.
+// For an exhaustive search of those sites, build the reference's Bowtie 1 index (or run with
+// `--backend native`) and use instead:
+// measure n_mapped_genes = mapped_genes(site, method: end_to_end, mismatches: 2, strand: sense)
+measure n_mapped_genes = mapped_genes(site, method: local, strand: sense)
+// The 26 nt the circle's two arms bind and ligate on. Bowtie 1 (method: end_to_end) finds every
+// site within 2 substitutions; Bowtie2's local mode misses many sites of sequences this short,
+// and the primer's 17-nt tail can hold it on any ligated circle, so this site carries most of
+// the specificity.
+measure arm_mapped_genes = mapped_genes(
+  site.arm_site,
+  method: end_to_end,
+  mismatches: 2,
+  strand: sense
+)
+measure target_gc_content = gc(site)
+// tm1-tm3 are computed under the legacy conditions `hyb_tm1` (see Limitations).
+measure tm1 = tm(circle_probe_part1, at: hyb_tm1)
+measure tm2 = tm(circle_probe_part3, at: hyb_tm1)
+measure tm3 = tm(amp_probe_part2, at: hyb_tm1)
+measure circle_fold_score = fold(circle_probe, at: hyb)
+measure amp_fold_score = fold(amp_probe, at: hyb)
+
+require tm1 in 35 C .. 45 C from "U-Probe example protocol tests/data/double_hyb_rca.yaml"
+require tm2 in 35 C .. 45 C from "U-Probe example protocol tests/data/double_hyb_rca.yaml"
+require tm3 in 35 C .. 45 C from "U-Probe example protocol tests/data/double_hyb_rca.yaml"
+// One unit makes one spot, so no other gene may carry the window or the arm site.
+// require n_mapped_genes and arm_mapped_genes: both <= 1: no other gene on the 40-nt window,
+//   nor on the 26-nt arm site.
+//   Source: U-Probe choice, replacing the test protocol's n_mapped_genes <= 4 (up to 3
+//   off-target genes per unit). One ligated circle with its primer gives one rolling-circle
+//   product, which is counted as one molecule, so a unit that also sits on another transcript
+//   produces false spots; there is no multi-probe averaging as in smFISH. The same rule is
+//   used by the other padlock templates (padlock_iss, mipseq, starmap). Specificity rests
+//   mostly on the arm site and its ligation junction: the 17-nt barcode-2 duplex alone can
+//   hold the primer on any ligated circle. The 26-nt arm site is therefore searched on its
+//   own, with Bowtie 1 (exhaustive within 2 substitutions; Bowtie2's local mode misses many
+//   sites of 25-30-nt sequences), and the 40-nt window with Bowtie2, as in mipseq and starmap.
+require n_mapped_genes <= 1 from "U-Probe choice"
+require arm_mapped_genes <= 1 from "U-Probe choice"
+
+select {
+  spacing(0 nt)
+  // Least structured first: fold is -MFE, so lower means less structure. No threshold: it
+  // would depend on your barcodes.
+  // order (circle_fold_score, amp_fold_score) without a fold requirement: ascending fold
+  //   order, no threshold.
+  //   Source: U-Probe choice, replacing the test protocol's circle_fold_score <= 80. The fold
+  //   score is -MFE (kcal/mol, >= 0), so the filter removed nothing: on 4,375 circle probes
+  //   built from 875 human CDS windows and 5 random 17-nt barcode pairs the score is 14.3
+  //   (median), 21.0 (90th percentile) and 37.2 at most. A threshold is also
+  //   barcode-dependent (with the N placeholders above, which fold as poly-A, the median is
+  //   1.9), so the template only ranks the least structured units first and leaves the
+  //   threshold to the user: <= 21 kept 90% of those probes.
+  order(circle_fold_score ascending, amp_fold_score ascending, tm1 ascending) from "U-Probe choice"
+}
+
+emit circle_probe, amp_probe
+
+summary(
+  columns: [tm1, tm2, tm3, target_gc_content, n_mapped_genes, arm_mapped_genes, circle_fold_score],
+  report: rna
+)

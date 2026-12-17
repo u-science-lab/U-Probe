@@ -1,0 +1,38 @@
+name: demo
+genome: synth
+targets:
+- GPLUS
+- lit1: ACGTACGTACGTAGCTAGCTAGCTAGGATCGATCGATGCTAGCTAGCTAGGCTAGCTAGCATCGATCGACTGACTAGC
+encoding:
+  GPLUS:
+    barcode: ACGTACGTAC
+  lit1:
+    barcode: TTGCATGCAA
+extracts:
+  target_region:
+    source: mRNA
+    length: 30
+    step: 5
+probes:
+  probe:
+    template: '{bind}{barcode}'
+    parts:
+      bind:
+        expr: rc(target_region[0:45])
+      barcode:
+        expr: encoding[target]['barcode']
+attributes:
+  gc:
+    target: target_region
+    type: gc_content
+  tm:
+    target: probe.bind
+    type: annealing_temperature
+post_process:
+  filters:
+    gc:
+      condition: gc >= 0.3 & gc <= 0.7
+  remove_overlap:
+    location_interval: 5
+summary:
+  report_name: ''

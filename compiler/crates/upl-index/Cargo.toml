@@ -1,0 +1,16 @@
+[package]
+name = "upl-index"
+description = "In-process search back ends of the U-Probe compiler: a bidirectional FM-index with exhaustive mismatch search (the hit set of `bowtie -v N -a`) and single-pass k-mer counting (the counts of Jellyfish)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+# Suffix array construction: the C library libsais (Ilya Grebnov, Apache-2.0) through its raw
+# bindings (MIT OR Apache-2.0), compiled into the binary; without OpenMP.
+libsais-sys = { version = "0.2", default-features = false }
+# Memory-mapped index and FASTA files (MIT OR Apache-2.0).
+memmap2 = "0.9"
+# The memory of the machine, for the default memory budget of a build (MIT OR Apache-2.0;
+# already a dependency of memmap2).
+libc = "0.2"

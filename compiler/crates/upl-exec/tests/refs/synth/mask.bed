@@ -1,0 +1,6 @@
+# BED mask for masked: drop (0-based, end exclusive)
+track name=synthetic_repeats
+chr1	20100	20160	repeat
+chr1	20300	20420	repeat
+chr2	100	200	repeat
+chrQ	5	50	repeat

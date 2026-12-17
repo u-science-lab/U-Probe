@@ -1,0 +1,219 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "hom_two_seed_1",
+  "status": "ok",
+  "message": "24 probes designed for all 2 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:53:37-08:00",
+  "finished_at": "2026-12-14T21:53:37-08:00",
+  "duration_seconds": 0.034,
+  "inputs": {
+    "genome": "ref",
+    "extract_source": "exon",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 1,
+    "requested_targets": [
+      "geneA",
+      "geneB"
+    ],
+    "valid_targets": [
+      "geneA",
+      "geneB"
+    ],
+    "invalid_targets": [],
+    "hybridization": null,
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 50.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.6,
+        "probe_nM": 50.0,
+        "formamide_pct": 0.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 2,
+    "valid_targets": 2,
+    "candidate_windows": 382,
+    "probes_constructed": 382,
+    "final_probes": 24,
+    "targets_with_probes": 2
+  },
+  "stages": [
+    {
+      "stage": "Homogeneity",
+      "before": 382,
+      "after": 24,
+      "removed": 358
+    }
+  ],
+  "targets": {
+    "geneA": {
+      "candidate_windows": 191,
+      "probes_constructed": 191,
+      "after_stage": {
+        "Homogeneity": 12
+      },
+      "final": 12,
+      "requested_probes": 12,
+      "top_removal_stage": "Homogeneity",
+      "transcripts": null
+    },
+    "geneB": {
+      "candidate_windows": 191,
+      "probes_constructed": 191,
+      "after_stage": {
+        "Homogeneity": 12
+      },
+      "final": 12,
+      "requested_probes": 12,
+      "top_removal_stage": "Homogeneity",
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 24,
+      "min": 0.6,
+      "median": 0.6667,
+      "max": 0.7667
+    },
+    "tm": {
+      "count": 24,
+      "min": 65.8335,
+      "median": 69.7009,
+      "max": 74.3893
+    },
+    "dg": {
+      "count": 24,
+      "min": -43.5785,
+      "median": -38.3785,
+      "max": -34.3785
+    },
+    "sm": {
+      "count": 24,
+      "min": 0.0,
+      "median": 4.0,
+      "max": 9.0
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "hom_two_seed_1_20261214_215337.xlsx",
+    "raw_xlsx": null,
+    "tsv": "hom_two_seed_1_20261214_215337_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": [],
+  "optimizer": {
+    "homogeneity": {
+      "geneA": {
+        "input_units": 191,
+        "requested_units": 12,
+        "output_units": 12,
+        "shortfall": 0,
+        "normalization": "minmax",
+        "properties": [
+          "tm",
+          "gc"
+        ],
+        "weights": {
+          "tm": 0.6666666666666666,
+          "gc": 0.3333333333333333
+        },
+        "loss": 2.8681070828044705e-05,
+        "input_attribute_statistics": {
+          "tm": {
+            "mean": 64.5707509025479,
+            "std": 3.003700739903535,
+            "variance": 9.022218134897045,
+            "min": 57.23967076420894,
+            "max": 70.26038357443792
+          },
+          "gc": {
+            "mean": 0.556195462478185,
+            "std": 0.06741084787374506,
+            "variance": 0.004544222411057198,
+            "min": 0.36666666666666664,
+            "max": 0.6666666666666666
+          }
+        },
+        "attribute_statistics": {
+          "tm": {
+            "mean": 65.9555911167025,
+            "std": 0.08540397221190998,
+            "variance": 0.007293838469572693,
+            "min": 65.83354944931403,
+            "max": 66.08166587183274
+          },
+          "gc": {
+            "mean": 0.6,
+            "std": 0.0,
+            "variance": 0.0,
+            "min": 0.6,
+            "max": 0.6
+          }
+        }
+      },
+      "geneB": {
+        "input_units": 191,
+        "requested_units": 12,
+        "output_units": 12,
+        "shortfall": 0,
+        "normalization": "minmax",
+        "properties": [
+          "tm",
+          "gc"
+        ],
+        "weights": {
+          "tm": 0.6666666666666666,
+          "gc": 0.3333333333333333
+        },
+        "loss": 0.000627539195210475,
+        "input_attribute_statistics": {
+          "tm": {
+            "mean": 69.56368259973377,
+            "std": 4.996573619519011,
+            "variance": 24.96574793527331,
+            "min": 59.5630152968169,
+            "max": 80.9428591458053
+          },
+          "gc": {
+            "mean": 0.6633507853403142,
+            "std": 0.09994500953539175,
+            "variance": 0.009989004931029548,
+            "min": 0.4666666666666667,
+            "max": 0.9
+          }
+        },
+        "attribute_statistics": {
+          "tm": {
+            "mean": 73.9359976767155,
+            "std": 0.36020221143497333,
+            "variance": 0.12974563312264523,
+            "min": 73.32005232947142,
+            "max": 74.38929295454022
+          },
+          "gc": {
+            "mean": 0.7444444444444445,
+            "std": 0.015713484026367755,
+            "variance": 0.0002469135802469146,
+            "min": 0.7333333333333333,
+            "max": 0.7666666666666667
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,9 @@
+[package]
+name = "upl-thermo"
+description = "Nearest-neighbour thermodynamics of the U-Probe compiler: DNA/DNA and RNA/DNA duplex energies, best duplex of two strands, DNA hairpins, salt and formamide corrections, bound fractions (compiler/spec/thermo.md)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+toml.workspace = true

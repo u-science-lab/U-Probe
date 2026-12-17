@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "rep_remove_overlap_negative",
+  "status": "ok",
+  "message": "13 probes designed for all 1 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-16T15:02:54-08:00",
+  "finished_at": "2026-12-16T15:02:54-08:00",
+  "duration_seconds": 0.02,
+  "inputs": {
+    "genome": "ref",
+    "extract_source": "exon",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 1,
+    "requested_targets": [
+      "seq1"
+    ],
+    "valid_targets": [
+      "seq1"
+    ],
+    "invalid_targets": [],
+    "hybridization": null,
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 50.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.6,
+        "probe_nM": 50.0,
+        "formamide_pct": 0.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 1,
+    "valid_targets": 1,
+    "candidate_windows": 271,
+    "probes_constructed": 271,
+    "final_probes": 13,
+    "targets_with_probes": 1
+  },
+  "stages": [
+    {
+      "stage": "Remove overlap",
+      "before": 271,
+      "after": 13,
+      "removed": 258
+    }
+  ],
+  "targets": {
+    "seq1": {
+      "candidate_windows": 271,
+      "probes_constructed": 271,
+      "after_stage": {
+        "Remove overlap": 13
+      },
+      "final": 13,
+      "requested_probes": null,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 13,
+      "min": 0.3,
+      "median": 0.4,
+      "max": 0.7667
+    },
+    "tm": {
+      "count": 13,
+      "min": 52.7793,
+      "median": 58.2604,
+      "max": 74.3137
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "rep_remove_overlap_negative_20261216_150254.xlsx",
+    "raw_xlsx": null,
+    "tsv": "rep_remove_overlap_negative_20261216_150254_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

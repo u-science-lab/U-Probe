@@ -1,0 +1,11 @@
+{
+  "exit_code": 0,
+  "seconds": 1.025,
+  "probes_tsv": true,
+  "args": [],
+  "errors": [],
+  "log_warnings": [
+    "@ 12/14/26 21:54:02: genes: exempt_copies does not exempt 1 copy gene(s) whose biotype the GTF does not give (no gene_biotype or gene_type), so they count: NOBIO",
+    "@ 12/14/26 21:54:02: genes: the candidates hit 8 off-target genes; 2 are below gene_expression.min_value and not counted; 2 more are below gene_expression.min_fraction_of_target of a target's value an"
+  ]
+}

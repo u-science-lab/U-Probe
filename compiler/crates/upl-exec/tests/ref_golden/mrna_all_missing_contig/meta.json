@@ -1,0 +1,9 @@
+{
+  "exit_code": 1,
+  "seconds": 0.695,
+  "probes_tsv": false,
+  "args": [],
+  "errors": [
+    "Workflow failed: 1 invalid target(s): GHOST (sequence 'Z' is not in the FASTA (also tried chrZ; its sequences: chr1, chr2, 3)). Fix them, or pass --continue-invalid (Python API: continue_on_invalid_targets=True) to skip them and design the other targets."
+  ]
+}

@@ -1,0 +1,11 @@
+exit 1
+--- stdout
+unknown_attribute_type.yaml: 1 error(s), 0 warning(s)
+--- stderr
+error[M0002]: attributes.gc.type: unknown attribute type `gc_contents`
+  --> unknown_attribute_type.yaml:27:5
+    |
+ 27 |     type: gc_contents
+    |     ^^^^
+
+note: 1 informational note(s) of the YAML translation not shown (--notes)

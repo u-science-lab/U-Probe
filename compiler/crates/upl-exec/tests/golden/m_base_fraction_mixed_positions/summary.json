@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "m_base_fraction_mixed_positions",
+  "status": "ok",
+  "message": "419 probes designed for all 1 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:53:24-08:00",
+  "finished_at": "2026-12-14T21:53:24-08:00",
+  "duration_seconds": 0.035,
+  "inputs": {
+    "genome": "ref",
+    "extract_source": "exon",
+    "transcripts": "all",
+    "target_length": [
+      28,
+      32
+    ],
+    "step": 3,
+    "requested_targets": [
+      "seq1"
+    ],
+    "valid_targets": [
+      "seq1"
+    ],
+    "invalid_targets": [],
+    "hybridization": null,
+    "hybridization_conditions": null,
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 1,
+    "valid_targets": 1,
+    "candidate_windows": 453,
+    "probes_constructed": 453,
+    "final_probes": 419,
+    "targets_with_probes": 1
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 453,
+      "after": 419,
+      "removed": 34
+    }
+  ],
+  "targets": {
+    "seq1": {
+      "candidate_windows": 453,
+      "probes_constructed": 453,
+      "after_stage": {
+        "Filters": 419
+      },
+      "final": 419,
+      "requested_probes": null,
+      "top_removal_stage": "Filters",
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "c_mid": {
+      "count": 419,
+      "min": 0.0435,
+      "median": 0.2083,
+      "max": 0.4
+    },
+    "hp_mid": {
+      "count": 419,
+      "min": 2.0,
+      "median": 3.0,
+      "max": 6.0
+    },
+    "gc_w_mid": {
+      "count": 419,
+      "min": 1.0,
+      "median": 4.0,
+      "max": 5.0
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "m_base_fraction_mixed_positions_20261214_215324.xlsx",
+    "raw_xlsx": null,
+    "tsv": "m_base_fraction_mixed_positions_20261214_215324_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

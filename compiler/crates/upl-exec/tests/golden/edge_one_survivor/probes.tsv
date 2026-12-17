@@ -1,0 +1,2 @@
+probe_id	target	sub_region	target_region	start	end	transcript_names	n_trans	exon_name	probe.bind	probe	gc	tm	hp
+seq1_61	seq1	61-90	GCGCCGGCGCGCCGGCCGCGGCGCGCCGCG	61	90	custom	1	.	CGCGGCGCGCCGCGGCCGGCGCGCCGGCGC	CGCGGCGCGCCGCGGCCGGCGCGCCGGCGC	1.0	85.7913331017678	2

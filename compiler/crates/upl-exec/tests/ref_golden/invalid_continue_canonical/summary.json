@@ -1,0 +1,124 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "invalid_continue_canonical",
+  "status": "partial",
+  "message": "79 probes designed; 1 of 2 requested target(s) have no probes.",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:53:06-08:00",
+  "finished_at": "2026-12-14T21:53:06-08:00",
+  "duration_seconds": 0.02,
+  "inputs": {
+    "genome": "synth",
+    "extract_source": "CDS",
+    "transcripts": "canonical",
+    "target_length": 30,
+    "step": 6,
+    "requested_targets": [
+      "NOPE",
+      "GMULTI"
+    ],
+    "valid_targets": [
+      "GMULTI"
+    ],
+    "invalid_targets": [
+      "NOPE"
+    ],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 2.6,
+        "formamide_pct": 30.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 2,
+    "valid_targets": 1,
+    "candidate_windows": 79,
+    "probes_constructed": 79,
+    "final_probes": 79,
+    "targets_with_probes": 1
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 79,
+      "after": 79,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "GMULTI": {
+      "candidate_windows": 79,
+      "probes_constructed": 79,
+      "after_stage": {
+        "Filters": 79
+      },
+      "final": 79,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "canonical",
+        "chosen_by": "Ensembl_canonical",
+        "ids": [
+          "ENSTS00000010.3"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 79,
+      "min": 0.3333,
+      "median": 0.5,
+      "max": 0.7333
+    },
+    "tm": {
+      "count": 79,
+      "min": 40.4628,
+      "median": 50.8123,
+      "max": 61.6169
+    },
+    "hp": {
+      "count": 79,
+      "min": 2.0,
+      "median": 3.0,
+      "max": 6.0
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "invalid_continue_canonical_20261214_215306.xlsx",
+    "raw_xlsx": null,
+    "tsv": "invalid_continue_canonical_20261214_215306_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": [
+    {
+      "code": "invalid_targets",
+      "targets": [
+        "NOPE"
+      ],
+      "message": "1 target(s) not found in the genome annotation and skipped."
+    }
+  ]
+}

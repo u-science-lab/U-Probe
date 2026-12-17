@@ -1,0 +1,559 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "rep_tandem_homogeneity",
+  "status": "ok",
+  "message": "150 probes designed for all 1 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-16T15:02:55-08:00",
+  "finished_at": "2026-12-16T15:02:55-08:00",
+  "duration_seconds": 0.036,
+  "inputs": {
+    "genome": "ref",
+    "extract_source": "exon",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 1,
+    "requested_targets": [
+      "seq1"
+    ],
+    "valid_targets": [
+      "seq1"
+    ],
+    "invalid_targets": [],
+    "hybridization": null,
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 50.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.6,
+        "probe_nM": 50.0,
+        "formamide_pct": 0.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 1,
+    "valid_targets": 1,
+    "candidate_windows": 246,
+    "probes_constructed": 246,
+    "final_probes": 150,
+    "targets_with_probes": 1
+  },
+  "stages": [
+    {
+      "stage": "Homogeneity",
+      "before": 246,
+      "after": 150,
+      "removed": 96
+    }
+  ],
+  "targets": {
+    "seq1": {
+      "candidate_windows": 246,
+      "probes_constructed": 246,
+      "after_stage": {
+        "Homogeneity": 150
+      },
+      "final": 150,
+      "requested_probes": 150,
+      "top_removal_stage": "Homogeneity",
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 150,
+      "min": 0.3667,
+      "median": 0.4667,
+      "max": 0.5333
+    },
+    "tm": {
+      "count": 150,
+      "min": 56.9293,
+      "median": 60.2891,
+      "max": 63.4313
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "rep_tandem_homogeneity_20261216_150255.xlsx",
+    "raw_xlsx": null,
+    "tsv": "rep_tandem_homogeneity_20261216_150255_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": [
+    {
+      "code": "multi_site_oligos",
+      "count": 45,
+      "oligos": [
+        {
+          "target": "seq1",
+          "sequence": "GATGTCGAGATGGATGTGTACTGTGGGTTT",
+          "n_sites": 3,
+          "sites": [
+            "71-100",
+            "116-145",
+            "161-190"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "ATGTCGAGATGGATGTGTACTGTGGGTTTG",
+          "n_sites": 3,
+          "sites": [
+            "72-101",
+            "117-146",
+            "162-191"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "TGTCGAGATGGATGTGTACTGTGGGTTTGA",
+          "n_sites": 3,
+          "sites": [
+            "73-102",
+            "118-147",
+            "163-192"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "GTCGAGATGGATGTGTACTGTGGGTTTGAC",
+          "n_sites": 3,
+          "sites": [
+            "74-103",
+            "119-148",
+            "164-193"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "TCGAGATGGATGTGTACTGTGGGTTTGACA",
+          "n_sites": 3,
+          "sites": [
+            "75-104",
+            "120-149",
+            "165-194"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "CGAGATGGATGTGTACTGTGGGTTTGACAG",
+          "n_sites": 3,
+          "sites": [
+            "76-105",
+            "121-150",
+            "166-195"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "GAGATGGATGTGTACTGTGGGTTTGACAGA",
+          "n_sites": 3,
+          "sites": [
+            "77-106",
+            "122-151",
+            "167-196"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "AGATGGATGTGTACTGTGGGTTTGACAGAC",
+          "n_sites": 3,
+          "sites": [
+            "78-107",
+            "123-152",
+            "168-197"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "GATGGATGTGTACTGTGGGTTTGACAGACC",
+          "n_sites": 3,
+          "sites": [
+            "79-108",
+            "124-153",
+            "169-198"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "ATGGATGTGTACTGTGGGTTTGACAGACCC",
+          "n_sites": 3,
+          "sites": [
+            "80-109",
+            "125-154",
+            "170-199"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "TGGATGTGTACTGTGGGTTTGACAGACCCT",
+          "n_sites": 3,
+          "sites": [
+            "81-110",
+            "126-155",
+            "171-200"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "GGATGTGTACTGTGGGTTTGACAGACCCTA",
+          "n_sites": 3,
+          "sites": [
+            "82-111",
+            "127-156",
+            "172-201"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "GATGTGTACTGTGGGTTTGACAGACCCTAT",
+          "n_sites": 3,
+          "sites": [
+            "83-112",
+            "128-157",
+            "173-202"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "ATGTGTACTGTGGGTTTGACAGACCCTATG",
+          "n_sites": 3,
+          "sites": [
+            "84-113",
+            "129-158",
+            "174-203"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "TGTGTACTGTGGGTTTGACAGACCCTATGG",
+          "n_sites": 3,
+          "sites": [
+            "85-114",
+            "130-159",
+            "175-204"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "GTGTACTGTGGGTTTGACAGACCCTATGGT",
+          "n_sites": 3,
+          "sites": [
+            "86-115",
+            "131-160",
+            "176-205"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "TGTACTGTGGGTTTGACAGACCCTATGGTG",
+          "n_sites": 2,
+          "sites": [
+            "87-116",
+            "132-161"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "GTACTGTGGGTTTGACAGACCCTATGGTGA",
+          "n_sites": 2,
+          "sites": [
+            "88-117",
+            "133-162"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "TACTGTGGGTTTGACAGACCCTATGGTGAT",
+          "n_sites": 2,
+          "sites": [
+            "89-118",
+            "134-163"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "ACTGTGGGTTTGACAGACCCTATGGTGATG",
+          "n_sites": 2,
+          "sites": [
+            "90-119",
+            "135-164"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "CTGTGGGTTTGACAGACCCTATGGTGATGT",
+          "n_sites": 2,
+          "sites": [
+            "91-120",
+            "136-165"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "TGTGGGTTTGACAGACCCTATGGTGATGTC",
+          "n_sites": 2,
+          "sites": [
+            "92-121",
+            "137-166"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "GTGGGTTTGACAGACCCTATGGTGATGTCG",
+          "n_sites": 2,
+          "sites": [
+            "93-122",
+            "138-167"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "TGGGTTTGACAGACCCTATGGTGATGTCGA",
+          "n_sites": 2,
+          "sites": [
+            "94-123",
+            "139-168"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "GGGTTTGACAGACCCTATGGTGATGTCGAG",
+          "n_sites": 2,
+          "sites": [
+            "95-124",
+            "140-169"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "GGTTTGACAGACCCTATGGTGATGTCGAGA",
+          "n_sites": 2,
+          "sites": [
+            "96-125",
+            "141-170"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "GTTTGACAGACCCTATGGTGATGTCGAGAT",
+          "n_sites": 2,
+          "sites": [
+            "97-126",
+            "142-171"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "TTTGACAGACCCTATGGTGATGTCGAGATG",
+          "n_sites": 2,
+          "sites": [
+            "98-127",
+            "143-172"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "TTGACAGACCCTATGGTGATGTCGAGATGG",
+          "n_sites": 2,
+          "sites": [
+            "99-128",
+            "144-173"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "TGACAGACCCTATGGTGATGTCGAGATGGA",
+          "n_sites": 2,
+          "sites": [
+            "100-129",
+            "145-174"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "GACAGACCCTATGGTGATGTCGAGATGGAT",
+          "n_sites": 2,
+          "sites": [
+            "101-130",
+            "146-175"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "ACAGACCCTATGGTGATGTCGAGATGGATG",
+          "n_sites": 2,
+          "sites": [
+            "102-131",
+            "147-176"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "CAGACCCTATGGTGATGTCGAGATGGATGT",
+          "n_sites": 2,
+          "sites": [
+            "103-132",
+            "148-177"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "AGACCCTATGGTGATGTCGAGATGGATGTG",
+          "n_sites": 2,
+          "sites": [
+            "104-133",
+            "149-178"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "GACCCTATGGTGATGTCGAGATGGATGTGT",
+          "n_sites": 2,
+          "sites": [
+            "105-134",
+            "150-179"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "ACCCTATGGTGATGTCGAGATGGATGTGTA",
+          "n_sites": 2,
+          "sites": [
+            "106-135",
+            "151-180"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "CCCTATGGTGATGTCGAGATGGATGTGTAC",
+          "n_sites": 2,
+          "sites": [
+            "107-136",
+            "152-181"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "CCTATGGTGATGTCGAGATGGATGTGTACT",
+          "n_sites": 2,
+          "sites": [
+            "108-137",
+            "153-182"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "CTATGGTGATGTCGAGATGGATGTGTACTG",
+          "n_sites": 2,
+          "sites": [
+            "109-138",
+            "154-183"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "TATGGTGATGTCGAGATGGATGTGTACTGT",
+          "n_sites": 2,
+          "sites": [
+            "110-139",
+            "155-184"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "ATGGTGATGTCGAGATGGATGTGTACTGTG",
+          "n_sites": 2,
+          "sites": [
+            "111-140",
+            "156-185"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "TGGTGATGTCGAGATGGATGTGTACTGTGG",
+          "n_sites": 2,
+          "sites": [
+            "112-141",
+            "157-186"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "GGTGATGTCGAGATGGATGTGTACTGTGGG",
+          "n_sites": 2,
+          "sites": [
+            "113-142",
+            "158-187"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "GTGATGTCGAGATGGATGTGTACTGTGGGT",
+          "n_sites": 2,
+          "sites": [
+            "114-143",
+            "159-188"
+          ]
+        },
+        {
+          "target": "seq1",
+          "sequence": "TGATGTCGAGATGGATGTGTACTGTGGGTT",
+          "n_sites": 2,
+          "sites": [
+            "115-144",
+            "160-189"
+          ]
+        }
+      ],
+      "message": "45 kept oligo(s) bind several sites of their target (internal repeats). Each is counted once and occupies all its sites for remove_overlap and equal_space; the n_sites and oligo_sites columns of the result table list them."
+    }
+  ],
+  "optimizer": {
+    "homogeneity": {
+      "seq1": {
+        "input_units": 185,
+        "requested_units": 150,
+        "output_units": 150,
+        "shortfall": 0,
+        "normalization": "minmax",
+        "properties": [
+          "tm"
+        ],
+        "weights": {
+          "tm": 1.0
+        },
+        "loss": 0.018074020031055602,
+        "input_attribute_statistics": {
+          "tm": {
+            "mean": 60.618170913107065,
+            "std": 2.70569596330401,
+            "variance": 7.3207906458396135,
+            "min": 54.39011564364745,
+            "max": 67.01159187932268
+          }
+        },
+        "attribute_statistics": {
+          "tm": {
+            "mean": 60.18983500627583,
+            "std": 1.6968268729055813,
+            "variance": 2.8792214366145337,
+            "min": 56.92925732711143,
+            "max": 63.43128626445417
+          }
+        }
+      }
+    }
+  }
+}

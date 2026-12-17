@@ -1,0 +1,9 @@
+{
+  "exit_code": 1,
+  "seconds": 0.628,
+  "probes_tsv": false,
+  "args": [],
+  "errors": [
+    "Workflow failed: extracts.target_region.transcripts: transcript GMM-201 belongs to GMM, which is not a target"
+  ]
+}

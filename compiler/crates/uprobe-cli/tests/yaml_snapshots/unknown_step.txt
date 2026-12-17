@@ -1,0 +1,10 @@
+exit 0
+--- stdout
+unknown_step.yaml: ok, 1 warning(s)
+--- stderr
+warning[M0003]: post_process.remove_overlaps: unknown step `remove_overlaps` is ignored by 0.7.0 and is not translated
+  --> unknown_step.yaml:35:3
+    |
+ 35 |   remove_overlaps:
+    |   ^^^^^^^^^^^^^^^
+

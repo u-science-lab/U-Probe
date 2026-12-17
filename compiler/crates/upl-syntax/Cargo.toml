@@ -1,0 +1,10 @@
+[package]
+name = "upl-syntax"
+description = "Lexer, parser, syntax tree and formatter of UPL, the U-Probe protocol language"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true

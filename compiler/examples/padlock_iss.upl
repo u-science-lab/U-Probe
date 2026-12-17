@@ -1,0 +1,73 @@
+// HybISS padlock probes: 2 x 15-nt arms on cDNA with a 20-nt ID and a 20-nt anchor.
+// Translation of uprobe/templates/padlock_iss.yaml (U-Probe 0.7.0).
+// Citations:
+//   Gyllborg et al. 2020, Nucleic Acids Research (HybISS), doi:10.1093/nar/gkaa792
+//   Ke et al. 2013, Nature Methods, doi:10.1038/nmeth.2563
+//   Moldia multi_padlock_design (padlock design code used by HybISS)
+
+protocol padlock_iss "HybISS padlock probes, 2 x 15-nt arms on cDNA with 20-nt ID and anchor (Gyllborg et al. 2020)"
+
+reference mm10
+
+targets {
+  gene Pvalb with barcode Pvalb
+}
+
+table barcode(id: seq) {
+  Pvalb = ["TAGACGTAGTGAGCATGACT"]
+}
+
+// Hybridization and ligation mix: 10 nM per padlock, 50 mM KCl, 20 % formamide; 45 C.
+conditions hyb(temperature: 45 C, sodium: 75 mM, magnesium: 10 mM, probe: 10 nM, formamide: 20 %)
+  from "Gyllborg 2020, Methods" from "HybISS protocols.io mix"
+
+// The design conditions of the published 65-75 C window.
+conditions design(sodium: 75 mM, magnesium: 10 mM, probe: 100 nM, formamide: 20 %)
+  from "multi_padlock_design lib/screenseq.py"
+
+// The parts serve only the junction search: nt 6-25 of the window, around the ligation junction
+// between nt 15 (end of arm_3) and nt 16 (start of arm_5).
+site = windows(
+  mrna(transcripts: mane) from "multi_padlock_design (designs on RefSeq mRNAs)",
+  length: 30 nt from "Gyllborg 2020, Methods (2 x 15-nt arms)",
+  parts: [arm_3_end 5 nt, junction 20 nt, arm_5_end 5 nt]
+)
+
+// The padlock binds cDNA, so its arms are the mRNA sequence itself.
+part padlock_arm_5 = site[16 .. 30]
+part padlock_arm_3 = site[1 .. 15]
+
+oligo padlock = padlock_arm_5 + barcode.id + "TCTACGAGTTTGCAGTCACG" + padlock_arm_3
+  from "Gyllborg 2020, Methods and Supplementary Table 1"
+
+measure target_gc = gc(site)
+// The design code's formula under the window's conditions.
+measure target_tm = tm(site, at: design, method: multi_padlock_design)
+measure arm_5_tm = tm(padlock_arm_5, at: hyb)
+measure arm_3_tm = tm(padlock_arm_3, at: hyb)
+// The 30-nt site of both arms, which ligation needs.
+measure target_mapped_genes = mapped_genes(site, method: end_to_end, mismatches: 2, strand: sense)
+// Ligation needs base-paired ends: the 20 nt around the junction, within 1 substitution.
+measure junction_mapped_genes = mapped_genes(
+  site.junction,
+  method: end_to_end,
+  mismatches: 1,
+  strand: sense
+)
+
+require target_tm in 65 C .. 75 C from "Gyllborg 2020, Methods"
+require target_mapped_genes <= 1 from "U-Probe approximation of multi_padlock_design"
+require junction_mapped_genes <= 1 from "multi_padlock_design lib/readblast.py"
+
+select {
+  spacing(15 nt) from "Gyllborg 2020, Methods; multi_padlock_design lib/distributeprobes.py"
+  take_evenly(5) from "Gyllborg 2020, Methods"
+  order(target_mapped_genes ascending, junction_mapped_genes ascending)
+}
+
+emit padlock
+
+summary(
+  columns: [target_gc, target_tm, arm_5_tm, arm_3_tm, target_mapped_genes, junction_mapped_genes],
+  report: rna
+)

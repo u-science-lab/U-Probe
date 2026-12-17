@@ -1,0 +1,29 @@
+plan extern_demo: reference hg38, 2 target(s), passes fold, dead, cse, finalize, filters, batch
+parameters (one value per target)
+  panel.binding: int  GAPDH = 30; TFRC = 36
+  panel.min_tm: temperature  GAPDH = 50 C; TFRC = 46.5 C
+  panel.count: int  GAPDH = 24; TFRC = 48
+candidates
+  n0   extract  site[40] = windows(mrna(transcripts: mane), length: 40 nt, step: 1 nt); parts site.left[20], site.right[20]
+  n1   measure  skew: float = demo.gc_skew(site)  [fold; plugin/demo/gc_skew; once per distinct (site); batch b0 of 1; on_error: drop, removes rows]
+  n2   filter   skew in -0.3 .. 0.3  [waits for skew (n1)]
+  n3   build    binding[GAPDH: 30, TFRC: 36] = rc(site)[1 .. panel.binding]
+  n4   measure  tm_est: temperature = demo.toy_tm(binding, at: hyb, model: salt)  [fold; plugin/demo/toy_tm; once per distinct (binding); batch b1 of 1; on_error: drop, removes rows]
+  n5   filter   tm_est >= panel.min_tm  [waits for tm_est (n4)]
+  n6   measure  hairpin: int = demo.pair_score(site.left, site.right, window: 2 nt)  [heavy-external; plugin/demo/pair_score; once per distinct (site.left, site.right); batch b2 of 1; on_error: fail]
+  n7   filter   hairpin <= 2  [waits for hairpin (n6)]
+  n8   build    probe[GAPDH: 34, TFRC: 40] = binding + "TTTT"
+select
+  n9   select   spacing(2 nt)  [per target; cheap]
+  n10  select   demo.thin(by: tm_est, keep_every: 2, seed: 7)  [pool; fold]
+  n11  select   take_evenly(panel.count)  [per target; cheap]
+finalize
+  n12  finalize index = 1.. per target in the current order; 0 build(s), 0 measurement(s)
+emit
+  n13  emit     oligos probe[GAPDH: 34, TFRC: 40]
+         columns  start, end, index, probe, binding, skew, tm_est, hairpin
+         summary  [skew, tm_est, hairpin] stats [count, mean, std, min, max] report none
+batches (one call per batch)
+  b0 plugin/demo/gc_skew (candidates): skew over site
+  b1 plugin/demo/toy_tm (candidates): tm_est over binding
+  b2 plugin/demo/pair_score (candidates): hairpin over site.left, site.right

@@ -1,0 +1,322 @@
+# UPL language reference
+
+Read this when you write or edit `protocol.upl` and SKILL.md ("The language") does not answer the
+question. Measurement functions and select steps are in `references/upl/catalogue.md`; diagnostic
+codes in `references/upl/diagnostics.md`. Every snippet here passes `uprobe-upl check`.
+
+## Lexical rules
+
+- A file is a list of declarations in any order. Line breaks and indentation mean nothing;
+  `uprobe-upl fmt --write protocol.upl` rewrites the file in canonical form (comments are kept,
+  and so is an empty line in front of a comment).
+- `//` starts a comment. Outside string literals only ASCII is allowed, comments included (`E0004`).
+- Names: `[A-Za-z_][A-Za-z0-9_]*`, case-sensitive, not a keyword. Things named by the outside world
+  (genes, table rows, the reference) may be a quoted string: `gene "HLA-A"`, `gene "Nkx2-1"`.
+- Numbers: `20`, `0.45`, `1_000_000`, `1e-5`. A quantity is a number and a unit: `20 nt`, `37 C`,
+  `390 mM`, `2.6 nM`, `-33 kcal/mol`, `10 %` (= `0.10`). Units: `nt`, `C`, `M`, `mM`, `uM`, `nM`,
+  `kcal/mol`, `%`. Comparing a quantity with a bare number, or two dimensions, is an error.
+- Strings: `"..."` on one line; escapes `\"` and `\\`. A string where a sequence is expected holds
+  upper-case IUPAC DNA letters only (`ACGTRYSWKMBDHVN`): no `U`, no lower case, no `/5Phos/`.
+- Positional arguments come before named ones; no trailing comma; a named argument is `name: value`.
+- Everything is 1-based and ranges include both ends: slices, list elements, `index`, `positions:`,
+  `start`/`end`, regions.
+- `from "source"` may follow a declaration (not `targets`, `select`, `emit`, `summary`), a target, a
+  table row, an argument or a select step; repeat it for several sources. It records where a value
+  comes from (shown by `explain`, kept in the lock file) and changes nothing.
+
+## Declarations
+
+### protocol, reference
+
+```upl
+protocol demo_tiling "20-nt probes on a reporter"
+targets { sequence reporter = "ATGGCGTTCAGGCTAAGCTTGGACTCAGGATCCGATTACGGCTAAGCTTCGGATCCAAGG" }
+site = windows(literal(), length: 20 nt)
+oligo probe = rc(site)
+measure target_gc = gc(site)
+require target_gc in 0.40 .. 0.60
+select { spacing(2 nt) }
+emit probe
+```
+
+`protocol NAME ["description"]` comes first; `NAME` prefixes the output files. `reference NAME` (a
+key of the registry `genomes.yaml`; or, for one-off use, an inline reference that names its files:
+`reference mine(fasta: "genome.fa", gtf: "genes.gtf", index_dir: "idx")`, paths relative to the
+protocol, warning `W0016`) is required as soon as a target is a `gene` or `region`, the source is not
+`literal()`, or `mapped_genes`, `mapped_sites`, `kmer_count`, `avoid_clusters`, `isoform_coverage`
+is used (`E0517` otherwise); the protocol above needs none and runs without `-g`.
+
+### targets and tables
+
+```upl
+protocol panel_demo
+reference hg38
+targets {
+  gene GAPDH with code g1 with panel abundant
+  gene "HLA-A" with code g2 with panel rare
+}
+table code(barcode: seq, readouts: seq[2]) {
+  g1 = ["TAGACGTAGTGAGCATGACT", ["ATCCTCCTTCAATACATCCC", "ACACTACCACCATTTCCTAT"]]
+  g2 = ["CCGTTACGATCAGGTCAATG", ["ACTCCACTACTACTCACTCT", "ACCCTCTAACTTCCATCACA"]]
+} from "lab order sheet"
+table panel(count: int, min_tm: C, gap: nt) {
+  abundant = [24, 50, 3]
+  rare = [48, 46.5, 2]
+}
+conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 2.6 nM, formamide: 10 %)
+site = windows(mrna(transcripts: mane), length: 30 nt)
+part binding = rc(site)
+oligo probe = code.readouts[1] + binding + cycle(code.readouts, index) + code.barcode
+measure binding_tm = tm(binding, at: hyb)
+require binding_tm >= panel.min_tm
+select {
+  spacing(panel.gap)
+  take_evenly(panel.count)
+}
+emit probe
+```
+
+- `gene NAME`: the annotation's gene name (GTF `gene_name`), case-sensitive, not an id.
+  `region "chrom:start-end"`: reference (+) strand, FASTA sequence names as they are (`chr1` vs `1`).
+  `sequence NAME = "ACGT..."`: a literal target, RNA sense; when `NAME` is an annotation gene id,
+  off-target counting treats that gene as the target.
+- A table declares typed columns: `seq`, `int`, `float`, a unit (`C`, `nt`, `mM`, ...: plain
+  numbers in that unit), or a list `seq[4]` of exactly four cells. Every row lists one cell per
+  column, in order.
+- A table is always bound explicitly: `with TABLE ROW` on the target, one row per table per target.
+  A table that an expression reads must be bound by every target (`E0407`). Several targets may
+  bind the same row; when that row gives a `seq` column to an emitted oligo, `check` warns
+  (`W0013`: the targets get the same sequence, a slip for per-gene barcodes). Where the sharing is
+  meant (one amplifier for several genes), say so in the declaration:
+  `table amp(init: seq) shared { B1 = [...] }`. Rows shared only for number columns are not
+  reported. A row that no target binds is `W0014` (delete it or bind it).
+- `TABLE.column` reads the cell of the row the current target binds.
+- Number columns are per-target parameters, allowed as a slice position, as an argument of a select
+  step, on the right-hand side of a comparison in `require` (bounds of `in` included), as the
+  threshold of `relax`, and (`int`) in the arithmetic of a `part`/`oligo`
+  (`cycle(code.readouts, code.offset + 1)`). Not as an argument of `windows` (`E0411`: the windows
+  are the same for every target) or of a measurement, `conditions`, `sample`, `modify`, `summary`
+  (`E0412`).
+
+### conditions and sample
+
+`conditions NAME(temperature: C, sodium: concentration, probe: concentration, magnesium = 0 mM,
+dntp = 0 mM, formamide = 0 %)`. `temperature`, `sodium` (monovalent cations; 2x SSC = `390 mM`) and
+`probe` (per oligo) have no default: a measurement that reads a missing one is `E0501`. A published
+Tm window with its own design conditions gets its own `conditions`, named in `at:` of that `tm`.
+
+`sample NAME(file: "path", ids: ["column", ...], value: "column", min_value: x, level = genes |
+transcripts, absent = count | ignore, min_fraction_of_target?: x)`: the expression table of the
+sample (TSV, CSV, GCT; may be `.gz`). `ids` and `value` are column names of the file and must be
+written (salmon `quant.sf`: `ids: ["Name"], value: "TPM", level: transcripts`; exactly one id
+column for `transcripts`); `min_value` is required. A sample has an effect only on the
+`mapped_genes` measurements that name it in `expression:` (`W0004` when none does). A relative
+`file:` is relative to the directory of the protocol. `check` (and every other command) opens
+the file of a `.upl` protocol: a missing file is `E0518`, a missing `ids`/`value` column or a
+non-numeric value column `E0519`, both at the `file:` argument. Whether the identifiers are those
+of the annotation is known only at `run` (`E0754`), as is everything about the table of a YAML
+protocol.
+
+### experiment
+
+```upl
+conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 2.6 nM, formamide: 10 %)
+conditions hyb_wash(temperature: 37 C, sodium: 30 mM, probe: 2.6 nM, formamide: 10 %)
+experiment {
+  target rna                  // optional: inferred from the source (mrna/cds/utr rna, genome dna)
+  hybridize probe at hyb      // an oligo or part, or `probes` (every emitted oligo)
+  wash at hyb_wash            // optional; needs `hybridize`
+}
+measure on = bound_fraction(rc(site))     // = (rc(site), at: hyb, target: rna, wash: hyb_wash)
+require on >= 50 %
+select { spacing(2 nt)  dimer_limit()  take_evenly(30) }   // dimer_limit(oligos: [probe], ...)
+```
+
+At most one block, each line at most once (`E0530`). It only fills the `at:`, `target:`,
+`wash:` and `oligos:` that thermodynamic calls (`duplex_dg`, `hairpin_dg`, `bound_fraction`,
+`dimer_dg`, `dimer_limit`) leave out; written arguments win, and a call with its own `at:` gets
+no wash. Wash rule: bound only if bound at the hybridisation and still bound at the wash (the
+smaller bound fraction; a dimer pair conflicts only if over `max_bound` under both). With a
+`literal()` source write `target` (`E0531`); `target` against the source warns (`W0017`);
+`duplex_dg`/`bound_fraction` of `site` (sense) on RNA warns (`W0018`): measure `rc(site)`.
+
+### site
+
+`site = windows(SOURCE, length: L | L .. L, step = 1 nt, parts?: [name L, name L .. L, ...])`
+
+| Source | Targets | Windows |
+| --- | --- | --- |
+| `mrna(transcripts = all)` | `gene` | exons: 5' UTR + CDS + 3' UTR |
+| `cds(transcripts = all)` | `gene` | CDS (exons for genes without CDS) |
+| `utr(transcripts = all)` | `gene` | UTR features; never spliced |
+| `genome(masked = keep, mask?: "file.bed")` | `region` | the region, + strand; `masked: drop` skips windows with a soft-masked or `N` base and bases in `mask` (BED, or FASTA of soft-masked loci; `mask` needs `drop`, `E0505`) |
+| `literal()` | `sequence` | the sequence itself |
+
+`transcripts`: `all` (union of all transcripts on the merged exon model; windows do not cross
+splice junctions), `canonical` (tag `Ensembl_canonical`), `mane` (`MANE_Select`, else canonical
+with warning `W0602`), or a list of transcript ids as strings (version optional; one per target).
+With one transcript per target, `mrna` and `cds` tile the spliced sequence, junctions included.
+
+`site` is the window in the target's sense orientation. With a `length` range every length is
+produced at every start. `parts` names contiguous pieces, 5'->3', read as `site.NAME`; a part may
+have a length range (0 nt allowed), and every combination that sums to a window length is one
+candidate. `length` may be left out when every part has a fixed length.
+
+### part, oligo, modify, emit
+
+| Form | Meaning |
+| --- | --- |
+| `"ACGT"` | literal |
+| `a + b` | concatenation (also integer addition) |
+| `rc(s)`, `reverse(s)` | reverse complement; reversed without complement |
+| `s[a .. b]` | bases `a` to `b`; negative positions count from the 3' end (`s[-13 .. -1]`); one base is `s[i .. i]`; `a`, `b` are int literals or int table columns |
+| `list[i]` | element `i` of a table list column, `i` a constant in `1 .. n` |
+| `cycle(list, k)` | element `((k - 1) mod n) + 1`: `cycle(l, 1)` is the first, `cycle(l, n + 1)` the first again |
+| `site`, `site.p`, `T.col` | the window, a part of it, a table cell |
+| `index` | number of the unit within its target after selection: 1, 2, 3, ... |
+
+There is no subtraction, multiplication, remainder or conditional. A `part` or `oligo` that
+depends on `index` is built after selection: no `require`, select step, or measurement read by one
+may read it (`E0506`).
+
+`oligo` names what is synthesised; every oligo must be listed in `emit` (`E0104`), and the emitted
+oligos together are one unit = one row of the table. `part` names a piece (it gets a column too).
+`modify OLIGO(five_prime?: M, three_prime?: M, internal?: [disulfide(after: n),
+phosphorothioate(after: n)])` with `M` = `phosphate`, `hydroxyl` or `fluorophore("dye")`; one
+`modify` per oligo; modifications never appear in the sequence.
+
+### measure, require, select, summary
+
+- `measure NAME = fn(args)`. Measurement functions are called only here (`E0309` elsewhere);
+  `require`, steps and `summary` use the name. A measurement nothing reads and `summary(columns:)`
+  does not list is `W0001`.
+- `require COND` keeps a candidate only if `COND` holds; all requirements apply, as one
+  conjunction, before `select`. `COND`: comparisons `<`, `<=`, `>`, `>=`, `==` between a
+  measurement and a value of the same type, `m in a .. b`, a `bool` measurement, combined with
+  `not`, `and`, `or` and parentheses. A candidate whose measurement is undefined fails.
+- `check` compares constant bounds with the range of the measurement: `gc`/`base_fraction` are
+  fractions 0 .. 1, counts (`mapped_genes`, `kmer_count`, `max_homopolymer`, `max_window_count`,
+  `mapped_sites`), `fold` and `spread` are 0 or more, a `length` is at least 1 nt, a `tm` lies
+  between -100 C and 200 C. A bound no value can satisfy is `E0219` (`require gc in 40 .. 60`:
+  write `40 % .. 60 %` or `0.40 .. 0.60`); one every value satisfies is `W0015`
+  (`genes >= 0`, `gc <= 60`).
+- `select { ... }` runs its steps top to bottom, each per target unless stated. Without `select`
+  every candidate that passes is emitted (remove a `relax` declaration with it: its `spacing`
+  level has nothing to replace, `E0523`).
+- `summary(columns = every numeric measurement, stats = [count, mean, std, min, max], report =
+  none, embed_raw = false)`; `stats` may also hold `median q25 q75 range`; `report: rna | dna`.
+- A sort key is `m ascending` or `m descending`, `m` a numeric measurement: the arguments of
+  `order`, the items of `rank:` (`pool_limit`) and `by:` of `take_best`, which takes one key or a
+  list (`take_best(24, by: genes ascending)`, `take_best(24, by: [genes ascending, tm descending])`):
+  the 24 best units per target, ties to the 5'-most, kept units in the order they had.
+
+### relax
+
+```upl
+protocol relax_demo
+reference hg38
+targets {
+  gene GAPDH
+  gene MALAT1
+}
+site = windows(mrna(transcripts: mane), length: 20 nt)
+oligo probe = rc(site)
+measure target_gc = gc(site)
+measure genes = mapped_genes(site, method: end_to_end, mismatches: 2, strand: sense)
+require target_gc in 0.40 .. 0.60
+require genes <= 1
+select {
+  spacing(3 nt)
+  take_evenly(48)
+}
+relax when count < 25 {
+  level { spacing(2 nt) from "Stellaris designer default" }
+  level { require target_gc in 0.35 .. 0.65 }
+}
+emit probe
+```
+
+- `count` is the number of units of a target when `select` is done; the threshold is an int
+  literal or an int table column (`relax when count < panel.count`). It is written out: nothing is
+  taken from `take_evenly`.
+- Level 1 is evaluated only for targets below the threshold, level 2 for those still below, ...
+  Levels are cumulative. A level keeps every unit the target already has and fills.
+- A level holds, one per line: `require m < v` / `<=` (replaces the one upper bound on `m`),
+  `require m > v` / `>=` (the one lower bound), `require m in a .. b` (the one `in`), or
+  `spacing(gap)`. Bounds are literals and may only loosen (`E0524`); what is replaced is found by
+  the measurement and the form, so a bound that is part of `a and b` cannot be relaxed: write two
+  `require` declarations (`E0523`).
+- `select` may then hold only `spacing`, `take_evenly`, `take_best`, `order`, `isoform_coverage`
+  (`E0527`). `take_best` in a level keeps the earlier units and fills with the best new ones.
+- Output: column `relaxed` (0 = as written), `summary.json` -> `relax`.
+
+### import
+
+`import NAME, NAME from "lab/common.upl"` brings in tables, conditions, constant parts and `extern`
+blocks declared in a file that starts with `library NAME` instead of `protocol NAME` (path relative
+to the importing file). An imported name behaves as if declared in place; there are no wildcards
+or aliases.
+
+### extern
+
+```upl
+protocol extern_demo
+extern demo {
+  measure gc_skew(s: seq) -> float
+  measure toy_tm(s: seq, at: conditions, model: basic | salt = basic) -> C
+  step    thin(by: measure, keep_every: int, seed: int)
+}
+targets { sequence reporter = "ATGGCGTTCAGGCTAAGCTTGGACTCAGGATCCGATTACGGCTAAGCTTCGGATCCAAGG" }
+conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 2.6 nM)
+site = windows(literal(), length: 20 nt)
+oligo probe = rc(site)
+measure skew = demo.gc_skew(site)
+measure tm_est = demo.toy_tm(probe, at: hyb, model: salt, on_error: fail)
+require skew in -0.3 .. 0.3
+select {
+  spacing(2 nt)
+  demo.thin(by: tm_est, keep_every: 2, seed: 7)
+}
+emit probe
+```
+
+- `extern NAME { ... }` declares the functions of plugin `NAME` that the protocol calls. Parameter
+  types: `seq`, `int`, `float`, `bool`, a unit, `conditions`, `measure` (steps only), a word set
+  `a | b`; `= value` gives a default. Flags after a signature: `heavy` (measure: computed after
+  every filter that does not need it), `reference` (receives the bound reference), `per_target`
+  (step: called once per target).
+- Get the block from the installed plugin: `uprobe-upl plugin describe NAME`. A plugin must be
+  registered by the user first (`uprobe-upl plugin add NAME -- COMMAND ARGS`; `plugin list`); a
+  UPL file never names a program. `check` needs no plugin; `uprobe-upl plugin check protocol.upl`
+  and `run` bind the block to the installed plugin (`E0720` not registered, `E0722` signature
+  differs).
+- Calls: `measure m = NAME.fn(...)` (every external measurement also takes `on_error: fail | drop`,
+  default `drop`: a failing candidate is dropped with warning `W0741`), `NAME.step(...)` in `select`.
+  Conditions passed to a plugin must declare `temperature`, `sodium` and `probe`.
+- Results of external measurements are cached on disk (`--no-cache` to recompute).
+
+## Defaults (all of them)
+
+| Where | Parameter | Default |
+| --- | --- | --- |
+| `windows` | `step` | `1 nt` |
+| `mrna`, `cds`, `utr` | `transcripts` | `all` |
+| `genome` | `masked` | `keep` |
+| `conditions` | `magnesium`, `dntp`, `formamide` | `0 mM`, `0 mM`, `0 %` |
+| `sample` | `level`, `absent` | `genes`, `count` |
+| `tm` | `method` | `primer3` |
+| `max_homopolymer` | `bases` | `"ACGT"` |
+| `copies` | `kmer`, `shared` | `30 nt`, `0.5` |
+| `kmer_count` | `k`, `strand` | `35 nt`, `both` |
+| `avoid_clusters` | `density`, `upstream`, `downstream`, `overlap_target` | `0.0001`, `1_000_000 nt`, `1_000_000 nt`, `true` |
+| `cross_hybridization` | `identity`, `coverage`, `min_length`, `strategy`, `allow` | `80 %`, `0 %`, `10 nt`, `by_degree`, `[]` |
+| `dimer_limit` | `max_bound`, `strategy`, `allow` | `1 %`, `by_degree`, `[]` |
+| `take_uniform` | `normalize`, `iterations` | `minmax`, `1000` |
+| `isoform_coverage` | `min_probes` | `1` |
+| `summary` | `columns`, `stats`, `report`, `embed_raw` | every numeric measurement, `[count, mean, std, min, max]`, `none`, `false` |
+
+Deliberately without a default: `conditions` `temperature`, `sodium`, `probe`; `mapped_genes`
+`method`, `strand` and (with `end_to_end`) `mismatches`; the gap of `spacing`; `sample` `ids`,
+`value`, `min_value`; `cross_hybridization` `oligos`; `take_uniform` `seed`; `take_best` `by`. A default never
+depends on the machine, the reference or another argument; `uprobe-upl fmt --explicit` writes them
+all into the file.

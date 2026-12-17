@@ -1,0 +1,10 @@
+{
+  "exit_code": 0,
+  "seconds": 1.058,
+  "probes_tsv": true,
+  "args": [],
+  "errors": [],
+  "log_warnings": [
+    "@ 12/14/26 21:53:57: genes: 496 of 620 sequences are shorter than 22 nt, which Bowtie2's local mode cannot align (its minimum score exceeds a perfect match), so they count 0 genes; use aligner: bowtie"
+  ]
+}

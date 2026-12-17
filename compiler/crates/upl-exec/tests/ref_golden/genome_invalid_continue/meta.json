@@ -1,0 +1,9 @@
+{
+  "exit_code": 0,
+  "seconds": 0.73,
+  "probes_tsv": true,
+  "args": [
+    "--continue-invalid"
+  ],
+  "errors": []
+}

@@ -1,0 +1,158 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "hom_one_of_two_zero_weight",
+  "status": "ok",
+  "message": "10 probes designed for all 1 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:53:37-08:00",
+  "finished_at": "2026-12-14T21:53:37-08:00",
+  "duration_seconds": 0.024,
+  "inputs": {
+    "genome": "ref",
+    "extract_source": "exon",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 1,
+    "requested_targets": [
+      "seq1"
+    ],
+    "valid_targets": [
+      "seq1"
+    ],
+    "invalid_targets": [],
+    "hybridization": null,
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 50.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.6,
+        "probe_nM": 50.0,
+        "formamide_pct": 0.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 1,
+    "valid_targets": 1,
+    "candidate_windows": 221,
+    "probes_constructed": 221,
+    "final_probes": 10,
+    "targets_with_probes": 1
+  },
+  "stages": [
+    {
+      "stage": "Homogeneity",
+      "before": 221,
+      "after": 10,
+      "removed": 211
+    }
+  ],
+  "targets": {
+    "seq1": {
+      "candidate_windows": 221,
+      "probes_constructed": 221,
+      "after_stage": {
+        "Homogeneity": 10
+      },
+      "final": 10,
+      "requested_probes": 10,
+      "top_removal_stage": "Homogeneity",
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 10,
+      "min": 0.4,
+      "median": 0.4333,
+      "max": 0.4667
+    },
+    "tm": {
+      "count": 10,
+      "min": 59.0241,
+      "median": 59.0342,
+      "max": 59.1399
+    },
+    "dg": {
+      "count": 10,
+      "min": -33.3785,
+      "median": -28.8785,
+      "max": -27.3785
+    },
+    "sm": {
+      "count": 10,
+      "min": 1.0,
+      "median": 2.0,
+      "max": 4.0
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "hom_one_of_two_zero_weight_20261214_215337.xlsx",
+    "raw_xlsx": null,
+    "tsv": "hom_one_of_two_zero_weight_20261214_215337_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": [],
+  "optimizer": {
+    "homogeneity": {
+      "seq1": {
+        "input_units": 221,
+        "requested_units": 10,
+        "output_units": 10,
+        "shortfall": 0,
+        "normalization": "minmax",
+        "properties": [
+          "tm",
+          "gc"
+        ],
+        "weights": {
+          "tm": 1.0,
+          "gc": 0.0
+        },
+        "loss": 5.032688336828999e-06,
+        "input_attribute_statistics": {
+          "tm": {
+            "mean": 62.59285336662284,
+            "std": 5.2262581496255835,
+            "variance": 27.313774246527828,
+            "min": 52.817573159159735,
+            "max": 74.22639464721811
+          },
+          "gc": {
+            "mean": 0.509502262443439,
+            "std": 0.11041857205975784,
+            "variance": 0.012192261055715936,
+            "min": 0.3,
+            "max": 0.7666666666666667
+          }
+        },
+        "attribute_statistics": {
+          "tm": {
+            "mean": 59.06964965623549,
+            "std": 0.048027809471325476,
+            "variance": 0.0023066704826139412,
+            "min": 59.024083378558885,
+            "max": 59.13985460492836
+          },
+          "gc": {
+            "mean": 0.43333333333333335,
+            "std": 0.025819888974716102,
+            "variance": 0.0006666666666666661,
+            "min": 0.4,
+            "max": 0.4666666666666667
+          }
+        }
+      }
+    }
+  }
+}

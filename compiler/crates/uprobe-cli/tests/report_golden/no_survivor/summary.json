@@ -1,0 +1,124 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "no_survivor",
+  "status": "no_probes",
+  "message": "No candidate passed post-processing. Raw candidates: no_survivor_20261216_151848_raw.xlsx.",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-16T15:18:48-08:00",
+  "finished_at": "2026-12-16T15:18:48-08:00",
+  "duration_seconds": 0.028,
+  "inputs": {
+    "genome": "ref",
+    "extract_source": "exon",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 1,
+    "requested_targets": [
+      "seq1"
+    ],
+    "valid_targets": [
+      "seq1"
+    ],
+    "invalid_targets": [],
+    "hybridization": null,
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 50.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.6,
+        "probe_nM": 50.0,
+        "formamide_pct": 0.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 1,
+    "valid_targets": 1,
+    "candidate_windows": 171,
+    "probes_constructed": 171,
+    "final_probes": 0,
+    "targets_with_probes": 0
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 171,
+      "after": 0,
+      "removed": 171
+    },
+    {
+      "stage": "Sort",
+      "before": 0,
+      "after": 0,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "seq1": {
+      "candidate_windows": 171,
+      "probes_constructed": 171,
+      "after_stage": {
+        "Filters": 0,
+        "Sort": 0
+      },
+      "final": 0,
+      "requested_probes": null,
+      "top_removal_stage": "Filters",
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 0,
+      "min": null,
+      "median": null,
+      "max": null
+    },
+    "tm": {
+      "count": 0,
+      "min": null,
+      "median": null,
+      "max": null
+    },
+    "hp": {
+      "count": 0,
+      "min": null,
+      "median": null,
+      "max": null
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": null,
+    "raw_xlsx": "no_survivor_20261216_151848_raw.xlsx",
+    "tsv": null,
+    "raw_tsv": null,
+    "html": "no_survivor_report_20261216_151848.html",
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": true,
+    "raw_file": "no_survivor_20261216_151848_raw.xlsx"
+  },
+  "warnings": [
+    {
+      "code": "stage_removed_all",
+      "stage": "Filters",
+      "removed": 171,
+      "message": "Post-process stage 'Filters' removed all 171 remaining candidates."
+    },
+    {
+      "code": "targets_without_probes",
+      "targets": [
+        "seq1"
+      ],
+      "eliminated_by": {
+        "seq1": "Filters"
+      },
+      "message": "1 target(s) have no final probes."
+    }
+  ]
+}

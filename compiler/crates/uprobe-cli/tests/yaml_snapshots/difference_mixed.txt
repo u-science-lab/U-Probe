@@ -1,0 +1,10 @@
+exit 0
+--- stdout
+difference_mixed.yaml: ok, 1 warning(s)
+--- stderr
+warning[W0011]: attributes.d: `tm` is a temperature and `gc` a float: their difference subtracts quantities of different kinds and units
+  --> difference_mixed.yaml:31:3
+    |
+ 31 |   d:
+    |   ^
+

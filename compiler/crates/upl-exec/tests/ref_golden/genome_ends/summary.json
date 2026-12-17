@@ -1,0 +1,133 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "genome_ends",
+  "status": "ok",
+  "message": "74 probes designed for all 3 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:52:55-08:00",
+  "finished_at": "2026-12-14T21:52:55-08:00",
+  "duration_seconds": 0.014,
+  "inputs": {
+    "genome": "synth",
+    "extract_source": "genome",
+    "transcripts": null,
+    "target_length": 30,
+    "step": 10,
+    "requested_targets": [
+      "chr1:1-300",
+      "chr1:99701-100000",
+      "3:19801-20000"
+    ],
+    "valid_targets": [
+      "chr1:1-300",
+      "chr1:99701-100000",
+      "3:19801-20000"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 2.6,
+        "formamide_pct": 30.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 3,
+    "valid_targets": 3,
+    "candidate_windows": 74,
+    "probes_constructed": 74,
+    "final_probes": 74,
+    "targets_with_probes": 3
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 74,
+      "after": 74,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "chr1:1-300": {
+      "candidate_windows": 28,
+      "probes_constructed": 28,
+      "after_stage": {
+        "Filters": 28
+      },
+      "final": 28,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": null
+    },
+    "chr1:99701-100000": {
+      "candidate_windows": 28,
+      "probes_constructed": 28,
+      "after_stage": {
+        "Filters": 28
+      },
+      "final": 28,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": null
+    },
+    "3:19801-20000": {
+      "candidate_windows": 18,
+      "probes_constructed": 18,
+      "after_stage": {
+        "Filters": 18
+      },
+      "final": 18,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 74,
+      "min": 0.3333,
+      "median": 0.5,
+      "max": 0.7333
+    },
+    "tm": {
+      "count": 74,
+      "min": 41.466,
+      "median": 50.7032,
+      "max": 61.1877
+    },
+    "hp": {
+      "count": 74,
+      "min": 2.0,
+      "median": 3.0,
+      "max": 5.0
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "genome_ends_20261214_215255.xlsx",
+    "raw_xlsx": null,
+    "tsv": "genome_ends_20261214_215255_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

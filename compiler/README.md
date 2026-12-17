@@ -1,0 +1,217 @@
+# The U-Probe compiler (`uprobe-upl`)
+
+A Rust implementation of the U-Probe design pipeline as a compiler: a protocol is parsed,
+checked, lowered to a design plan, optimised and executed. It reads two languages, both
+supported for good:
+
+- **U-Probe protocol YAML** (`.yaml`, `.yml`), the format of `uprobe run`;
+- **UPL** (`.upl`), the compiler's own typed language (`spec/one-page.md`, `spec/upl.md`).
+
+Design: `DESIGN.md`. Equivalence with the Python implementation: `spec/parity.md`.
+
+## Build
+
+```
+cd compiler
+cargo build --release          # the binary is target/release/uprobe-upl
+```
+
+Alignment attributes (`mapped_genes`, `mapped_sites`, `kmer_count`, `fold_score`,
+`cross_hybridization`) call bowtie, bowtie2, jellyfish, RNAfold and blastn: put them on `PATH`
+or set `UPL_TOOLS_DIR` to their directory. Bowtie 1 and Jellyfish are optional: with
+`--backend native` their searches run inside the program, with the same results (below);
+so does `fold_score`, without RNAfold.
+
+The build compiles the C library libsais (suffix arrays; Apache-2.0, through the crate
+`libsais-sys`), so a C compiler is needed.
+
+## Running a YAML protocol
+
+`uprobe-upl run` takes the command line of `uprobe run`:
+
+```
+uprobe-upl run -p protocol.yaml -g genomes.yaml -o results
+```
+
+- Output: `results/<name>_probes.tsv` with the columns of `uprobe run` (same names, set,
+  order and number format), `results/summary.json` (schema 1), `results/<name>.lock.json`.
+  The file name has no time stamp so that a run is reproducible; `--python-names` gives
+  `<name>_<YYYYmmdd_HHMMSS>_probes.tsv` as Python does.
+- `-g` (and the `genome:` key) may be left out when every target is a literal sequence and
+  no attribute searches the genome. Without `-g` the registry is the file named by
+  `$UPL_GENOMES`, else `./genomes.yaml`, else the user's
+  `$XDG_CONFIG_HOME/uprobe/genomes.yaml` (`~/.config/uprobe/genomes.yaml`); the run says which
+  (`note: reference registry ...`) and the lock file records it (`spec/yaml.md` 4).
+- Also as `uprobe run`: the workbook `results/<name>.xlsx` and, when `summary.report_name` is
+  set (or the protocol has no `summary`), the HTML report `results/<name>_report.html`
+  (`--no-report`: neither; `--report`: both for UPL input). `uprobe-upl report -p protocol
+  --probes table.tsv` is `uprobe generate-report` (`spec/yaml.md` 3b).
+- `--continue-invalid`, `-t/--threads`, `--json` as in `uprobe run`; `--raw` writes
+  `results/<name>_raw.xlsx`, the candidates before post-processing. Exit codes: 0 probes designed, 1 error, 2 usage, 3 no probes.
+- The run log ends every step with its wall-clock seconds (and the parts of an alignment
+  measurement); `--timings` also writes them to `results/timings.json` (`spec/summary.md` 4c).
+  A large synthetic reference for timing: `tools/gen_perf_ref.py` (writes `.perf/`).
+- A YAML run builds a missing index as `uprobe run` does (a UPL run with `--build-missing`);
+  to build ahead: `uprobe-upl reference build NAME -g genomes.yaml --protocol protocol.yaml`.
+
+### Genomes (`uprobe-upl genome`)
+
+```
+uprobe-upl genome fetch -s homo_sapiens -r 116 --index native   # Ensembl FASTA + GTF, verified, registered
+uprobe-upl genome add mylab --fasta genome.fa --gtf genes.gtf     # files already on disk
+uprobe-upl genome add tx --transcriptome tx.fa --records tx.tsv   # transcripts only
+uprobe-upl genome list                                            # entries, files, indexes
+```
+
+`genome add NAME --transcriptome transcripts.fa --records transcripts.tsv` registers a
+transcriptome FASTA with a transcript table (TSV, or CSV when named `.csv`, optionally
+gzipped) as `uprobe genome add` does: it writes a single-exon synthetic `annotation.gtf`
+carrying the table's gene names, gene ids and MANE_Select / Ensembl_canonical tags, and a
+`transcript.fa` named `<gene_id>_<transcript_id>`, both byte-identical to U-Probe's, so
+`source: mRNA` with `transcripts: mane|canonical` and the transcriptome off-target search work
+as with a genome. Same options as Python (`--out`, `--index-dir`, `--existing-index`, the
+`--*-column` overrides, `--unlisted skip|include`, `--align-index`, `--jellyfish`,
+`--species`, `--dry-run`); the registry entry has Python's keys and values.
+
+The commands of `uprobe genome` (same options, entry format and Ensembl / Ensembl Genomes
+sources; downloads resume, are checked against Ensembl's `CHECKSUMS` and decompressed). They
+write the registry found as above, creating the user's registry when there is none. A UPL
+protocol can also name its files for one-off use, `reference mine(fasta: "genome.fa", gtf:
+"genes.gtf")` (warning `W0016`; `spec/upl.md` 5). Differences from Python: `spec/yaml.md` 4a.
+
+### In-process search (`--backend`)
+
+```
+uprobe-upl reference build hg38 -g genomes.yaml --index native -t 8   # once: the FM-index
+uprobe-upl run -p protocol.yaml -g genomes.yaml -o results -t 8 --backend native
+```
+
+`--backend native` answers `mapped_genes` with `aligner: bowtie` from an FM-index of the
+transcriptome built into the program, and `kmer_count` by one pass over the genome FASTA:
+no Bowtie 1, no Jellyfish, the same hits and counts, so the same table (every protocol of the
+alignment suite is checked with both back ends). `--backend auto` uses whichever index is
+ready; `external` is the behaviour of `uprobe run`. `native` is the default. Bowtie 2 searches
+(`aligner: bowtie2`, `mapped_sites`) run as an exhaustive local alignment on the same index: it
+finds every site Bowtie 2 reports and those its heuristics miss, so these columns can differ
+from `uprobe run` (`spec/native-local.md`). `search: budgeted` on `mapped_genes(method: local)`
+or `mapped_sites` bounds the work per sequence instead, as Bowtie 2 does: about 6 times faster
+on a genome, at or below Bowtie 2's CPU time, and it may miss sites (section 6 there). A missing native index is built
+during the run under the same rules as the others. Details, limits and timings:
+`spec/native-index.md`. With `--backend native` or `auto`, `fold_score` is computed in
+process too, equal to RNAfold 2.8.0 to the 0.01 kcal/mol (`spec/native-fold.md`).
+
+Check a protocol without running it; mistakes are reported at the YAML key, line and column:
+
+```
+uprobe-upl check protocol.yaml
+uprobe-upl check protocol.yaml --notes      # also the informational notes
+uprobe-upl check protocol.yaml --show-upl   # the UPL the protocol means, for the curious
+uprobe-upl explain protocol.yaml            # every default, resolved
+uprobe-upl plan protocol.yaml               # the design plan
+```
+
+What is supported and what differs from Python: `spec/yaml.md`.
+
+## Running a UPL protocol
+
+```
+uprobe-upl check protocol.upl
+uprobe-upl fmt --write protocol.upl
+uprobe-upl run protocol.upl -g genomes.yaml -o out
+```
+
+Output: `out/<name>_probes.tsv` with the UPL columns (`spec/summary.md`), `summary.json`, the
+lock file. `--profile uprobe|upl` chooses the table for either input; for a UPL file `uprobe` writes
+the 0.7.0 columns that exist for any protocol (`probe_id`, `target_region`, `sub_region`, ...)
+followed by every other UPL column under its UPL name (`spec/yaml.md` 3a).
+
+Language features beyond a 0.7.0 protocol (`spec/upl.md`): per-target parameters from tables,
+plugins (`extern`, section 15), stepwise relaxation for targets with too few probes (`relax`,
+section 16; example `examples/relax/relax_panel.upl`; the table gets a column `relaxed`) and
+`import` of shared tables and conditions (`spec/import.md`).
+
+**Plugin result cache.** External measurements are pure functions (`spec/upl.md` 15.3), so
+`uprobe-upl run` keeps their results on disk and sends a plugin only the items it has not
+computed before; table, `summary.json` and lock file are byte-identical with or without it.
+The cache lives in `plugins/` under `--cache-dir DIR`, else `$UPL_CACHE_DIR`, else the per-user
+cache directory; `--no-cache` neither reads nor writes it. `uprobe-upl cache stats [--json]`
+shows entries and bytes per plugin and function, `uprobe-upl cache clear [--plugin NAME]`
+empties it. Hits, misses and plugin calls per measurement are in the run log and in
+`timings.json` (`--timings`). Details: `spec/extern.md` section 7.
+
+A file with another extension is read by its content, with a note; `--format yaml|upl`
+decides explicitly.
+
+## Repeating a run
+
+Every run writes `<name>.lock.json` (`spec/lock.md`): hashes of the protocol file and its
+imports, the reference, the plan, the plugins, the back ends and the probe table. `uprobe-upl
+run ... --locked` (lock: `--lock FILE`, else the one in the output directory) compares the
+inputs with it before anything is computed and the new table after; on a difference it lists
+each one (what, locked value, current value), writes nothing and exits with 1. Platform and
+file locations are notes. `uprobe-upl lock diff A B` compares two lock files with the same
+classes (exit 0/1) and one more: when the two runs used equivalent back ends (Bowtie 1 or
+Jellyfish against the in-process index, `--backend`) and recorded the same table, the
+`backends` differences are notes `W0762` ("same result expected") and do not count for the
+exit code; with differing tables they are errors. `run --locked` stays strict about the back
+end. `uprobe-upl lock verify DIR` hashes the table in `DIR` again against its
+lock.
+
+## Auditing existing probes
+
+```
+uprobe-upl audit probes.fa -p protocol.upl -g genomes.yaml -o audit   # a protocol's checks
+uprobe-upl audit probes.tsv -r GRCh38 --target ACTB                    # the default checks
+```
+
+Checks a given probe set (FASTA `>name target=GENE`, or a TSV/CSV with a sequence column; a
+table written by `run` is read as it is) with the measurements, requirements and select steps
+of a UPL or YAML protocol, or with a default set (GC, Tm, homopolymers, fold, off-target genes,
+repeated k-mers, overlap, cross-hybridisation; `--show-protocol` prints it). Each full-length
+oligo is placed on its target and matched to the protocol's construction: wrong orientation,
+no binding site, another gene, mismatches in the binding region and changed flanks are
+findings of their own. Every failing requirement is reported with value, bound, margin and the
+line of the protocol; select steps report conflicts (overlapping probes, cross-hybridising
+pairs) instead of dropping probes. Output: a report by probe and by issue, `--format json|tsv`,
+and with `-o` all three plus the measured probe table. Exit 1 when there is an error (with
+`--strict`, a warning). A design audited against its own protocol passes with the same table.
+Details: `spec/audit.md`.
+
+## Thermodynamic measurements
+
+Opt-in nearest-neighbour energies (`upl-thermo`, in process, every parameter with its source):
+`duplex_dg`, `hairpin_dg`, `bound_fraction` (fraction of targets bound at the probe
+concentration) and `dimer_dg`, and the select step `dimer_limit`, the energy-based successor of
+`cross_hybridization`. An `experiment { target rna  hybridize probe at hyb  wash at hyb_wash }`
+block gives them their conditions; with a wash, a site counts as bound only if it is still bound
+after the wash. YAML protocols get them with `wash:`, `target_type:`, attributes of the same
+names and `post_process.dimer_limit`. The lock file records the parameter sets and every
+approximation used. Details: `spec/thermo.md` 11, `spec/upl.md` 18.
+
+## Migrating YAML to UPL
+
+Nobody has to. For those who want the typed language:
+
+```
+uprobe-upl migrate protocol.yaml -o protocol.upl
+```
+
+The UPL goes to the file (or standard output), the migration report (`M0001`...,
+`spec/diagnostics.md`) to standard error; `spec/yaml-mapping.md` is the key-by-key mapping.
+`uprobe-upl run protocol.upl --profile upl` and `uprobe-upl run protocol.yaml --profile upl`
+then write the same table.
+
+## Tests
+
+```
+export UPL_TOOLS_DIR=/path/to/tools/bin PATH=/path/to/tools/bin:$PATH
+cargo test --workspace
+cargo clippy --all-targets -- -D warnings
+cargo fmt --check
+.ref-venv/bin/python tools/parity_report.py --check     # spec/parity.md is up to date
+```
+
+The differential suites (`crates/upl-exec/tests/{differential,reference,align}.rs`) run 415
+YAML protocols through the front end in both profiles and compare with golden output of the
+Python implementation; with the `uprobe` profile all 415 tables are byte-identical
+(`spec/parity.md` 1b; what still differs from `uprobe run`: `spec/yaml.md` 3 and 5).

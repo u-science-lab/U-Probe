@@ -1,0 +1,10 @@
+exit 1
+--- stdout
+not_dna_template.yaml: 1 error(s), 0 warning(s)
+--- stderr
+error[M0026]: probes.probe.template: the template text `XYZ!` is not a DNA sequence (`X` is not a nucleotide code); synthesis notation belongs in `modifications` (UPL `modify`)
+  --> not_dna_template.yaml:18:5
+    |
+ 18 |     template: '{bind}XYZ!{barcode}'
+    |     ^^^^^^^^
+

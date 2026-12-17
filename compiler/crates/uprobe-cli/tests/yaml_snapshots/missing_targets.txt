@@ -1,0 +1,10 @@
+exit 1
+--- stdout
+missing_targets.yaml: 1 error(s), 0 warning(s)
+--- stderr
+error[M0002]: the protocol is missing required keys: targets
+  --> missing_targets.yaml:1:1
+   |
+ 1 | name: demo
+   | ^
+

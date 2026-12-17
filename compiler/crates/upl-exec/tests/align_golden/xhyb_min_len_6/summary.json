@@ -1,0 +1,148 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "xhyb_min_len_6",
+  "status": "ok",
+  "message": "20 probes designed for all 2 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:54:13-08:00",
+  "finished_at": "2026-12-14T21:54:13-08:00",
+  "duration_seconds": 0.242,
+  "inputs": {
+    "genome": "offt",
+    "extract_source": "mRNA",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 11,
+    "requested_targets": [
+      "UNIQ1",
+      "UNIQ2"
+    ],
+    "valid_targets": [
+      "UNIQ1",
+      "UNIQ2"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": null,
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 2,
+    "valid_targets": 2,
+    "candidate_windows": 146,
+    "probes_constructed": 146,
+    "final_probes": 20,
+    "targets_with_probes": 2
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 146,
+      "after": 146,
+      "removed": 0
+    },
+    {
+      "stage": "Remove overlap",
+      "before": 146,
+      "after": 50,
+      "removed": 96
+    },
+    {
+      "stage": "Cross-hybridization",
+      "before": 50,
+      "after": 20,
+      "removed": 30
+    }
+  ],
+  "targets": {
+    "UNIQ1": {
+      "candidate_windows": 77,
+      "probes_constructed": 77,
+      "after_stage": {
+        "Filters": 77,
+        "Remove overlap": 27,
+        "Cross-hybridization": 14
+      },
+      "final": 14,
+      "requested_probes": null,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "UNIQ1-201"
+        ]
+      }
+    },
+    "UNIQ2": {
+      "candidate_windows": 69,
+      "probes_constructed": 69,
+      "after_stage": {
+        "Filters": 69,
+        "Remove overlap": 23,
+        "Cross-hybridization": 6
+      },
+      "final": 6,
+      "requested_probes": null,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "UNIQ2-201"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 20,
+      "min": 0.2333,
+      "median": 0.4833,
+      "max": 0.7
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "xhyb_min_len_6_20261214_215413.xlsx",
+    "raw_xlsx": null,
+    "tsv": "xhyb_min_len_6_20261214_215413_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": [],
+  "optimizer": {
+    "cross_hybridization": {
+      "input_units": 50,
+      "output_units": 20,
+      "conflicts_before": 122,
+      "conflicts_after": 0,
+      "allowed_interaction_count": 0,
+      "removed_units": 30,
+      "per_target_counts": {
+        "UNIQ1": {
+          "input_units": 27,
+          "output_units": 14
+        },
+        "UNIQ2": {
+          "input_units": 23,
+          "output_units": 6
+        }
+      }
+    }
+  }
+}

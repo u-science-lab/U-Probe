@@ -1,0 +1,108 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "otp_two_attrs",
+  "status": "ok",
+  "message": "20 probes designed for all 2 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:54:06-08:00",
+  "finished_at": "2026-12-14T21:54:06-08:00",
+  "duration_seconds": 0.381,
+  "inputs": {
+    "genome": "offt",
+    "extract_source": "genome",
+    "transcripts": null,
+    "target_length": 52,
+    "step": 9,
+    "requested_targets": [
+      "chrA:18301-19300",
+      "chrA:2001-2900"
+    ],
+    "valid_targets": [
+      "chrA:18301-19300",
+      "chrA:2001-2900"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": null,
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 2,
+    "valid_targets": 2,
+    "candidate_windows": 201,
+    "probes_constructed": 201,
+    "final_probes": 20,
+    "targets_with_probes": 2
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 201,
+      "after": 201,
+      "removed": 0
+    },
+    {
+      "stage": "Avoid off-target priming",
+      "before": 201,
+      "after": 20,
+      "removed": 181
+    }
+  ],
+  "targets": {
+    "chrA:18301-19300": {
+      "candidate_windows": 106,
+      "probes_constructed": 106,
+      "after_stage": {
+        "Filters": 106,
+        "Avoid off-target priming": 15
+      },
+      "final": 15,
+      "requested_probes": null,
+      "top_removal_stage": "Avoid off-target priming",
+      "transcripts": null
+    },
+    "chrA:2001-2900": {
+      "candidate_windows": 95,
+      "probes_constructed": 95,
+      "after_stage": {
+        "Filters": 95,
+        "Avoid off-target priming": 5
+      },
+      "final": 5,
+      "requested_probes": null,
+      "top_removal_stage": "Avoid off-target priming",
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 20,
+      "min": 0.4231,
+      "median": 0.4808,
+      "max": 0.6731
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "otp_two_attrs_20261214_215406.xlsx",
+    "raw_xlsx": null,
+    "tsv": "otp_two_attrs_20261214_215406_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

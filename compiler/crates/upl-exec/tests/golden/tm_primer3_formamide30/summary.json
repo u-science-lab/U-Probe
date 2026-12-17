@@ -1,0 +1,115 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "tm_primer3_formamide30",
+  "status": "ok",
+  "message": "146 probes designed for all 1 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:53:26-08:00",
+  "finished_at": "2026-12-14T21:53:26-08:00",
+  "duration_seconds": 0.025,
+  "inputs": {
+    "genome": "ref",
+    "extract_source": "exon",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 1,
+    "requested_targets": [
+      "seq1"
+    ],
+    "valid_targets": [
+      "seq1"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": {
+      "tm_site": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 2.6,
+        "formamide_pct": 30.0
+      },
+      "tm_bind": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 2.6,
+        "formamide_pct": 30.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 1,
+    "valid_targets": 1,
+    "candidate_windows": 271,
+    "probes_constructed": 271,
+    "final_probes": 146,
+    "targets_with_probes": 1
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 271,
+      "after": 146,
+      "removed": 125
+    },
+    {
+      "stage": "Sort",
+      "before": 146,
+      "after": 146,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "seq1": {
+      "candidate_windows": 271,
+      "probes_constructed": 271,
+      "after_stage": {
+        "Filters": 146,
+        "Sort": 146
+      },
+      "final": 146,
+      "requested_probes": null,
+      "top_removal_stage": "Filters",
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "tm_site": {
+      "count": 146,
+      "min": 47.0341,
+      "median": 51.3758,
+      "max": 57.4526
+    },
+    "tm_bind": {
+      "count": 146,
+      "min": 38.8505,
+      "median": 47.1695,
+      "max": 52.1415
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "tm_primer3_formamide30_20261214_215326.xlsx",
+    "raw_xlsx": null,
+    "tsv": "tm_primer3_formamide30_20261214_215326_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

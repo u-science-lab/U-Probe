@@ -1,0 +1,10 @@
+exit 1
+--- stdout
+yaml_syntax.yaml: 1 error(s), 0 warning(s)
+--- stderr
+error[M0001]: the YAML cannot be read: mapping values are not allowed in this context
+  --> yaml_syntax.yaml:27:6
+    |
+ 27 |      x: [1, 2
+    |      ^
+

@@ -1,0 +1,176 @@
+// U-Probe UPL template: HCR v3.0 split-initiator probe pairs.
+// Copy this file, replace everything listed under "Replace", then: uprobe-upl check FILE.upl
+//
+// Description
+//   Each probe pair covers a 52-nt window of the RNA: two 25-nt binding sites separated by a
+//   2-nt gap. The odd probe is 5'-[initiator half 1, 18 nt][spacer, 2 nt][rc of window nt
+//   1-25]-3' and the even probe is 5'-[rc of window nt 28-52][spacer, 2 nt][initiator half 2,
+//   18 nt]-3', so the two halves of the 36-nt HCR initiator are colocalized only when both
+//   probes bind next to each other; a lone probe cannot trigger amplification. The initiator
+//   halves and spacers depend on the amplifier (B1-B5) assigned to each target. Orientation and
+//   spacers follow the Choi et al. 2018 probe tables and the open-source insitu_probe_generator.
+//
+// Citations
+//   - Choi et al. 2018, Development
+//     Third-generation in situ hybridization chain reaction: multiplexed, quantitative,
+//     sensitive, versatile, robust
+//     doi: 10.1242/dev.165753
+//     https://pmc.ncbi.nlm.nih.gov/articles/PMC6031405/
+//   - Choi et al. 2014, ACS Nano
+//     Next-generation in situ hybridization chain reaction: higher gain, lower cost, greater
+//     durability
+//     doi: 10.1021/nn405717p
+//     https://pmc.ncbi.nlm.nih.gov/articles/PMC4046802/
+//   - Kuehn et al. 2021, J Exp Zool B (insitu_probe_generator)
+//     Segment number threshold determines juvenile onset of germline cluster expansion in
+//     Platynereis dumerilii
+//     doi: 10.1002/jez.b.23100
+//     https://github.com/rwnull/insitu_probe_generator
+//
+// Hybridization
+//   SSC: 5x
+//   Source: Choi 2018, SI S2.1.3-S2.1.4 (30% formamide, 5x SSC, 9 mM citric acid, 0.1% Tween 20,
+//   heparin, Denhardt's, 10% dextran sulfate; overnight at 37 C; 4 pmol probe in 1 mL)
+//   Notes: [Na+] computed from 5x SSC (0.75 M NaCl + 0.075 M trisodium citrate); the source
+//   states the SSC concentration, not [Na+]. Molecular Instruments protocols use the same 37 C
+//   overnight step (e.g. 1.2 pmol per probe in 300 uL) without disclosing the buffer.
+//
+// Limitations
+//   - Choi 2018 recommends 20 probe pairs per target for quantitative imaging and at least 25
+//     for single-molecule imaging; take_evenly keeps 20 pairs, spread evenly along the RNA
+//     (raise the number in take_evenly for single-molecule imaging).
+//   - TODO: verify GC, Tm and homopolymer criteria for HCR v3 probes; none are given in Choi
+//     2018, so no GC requirement is applied and Tm has only a floor at the hybridization
+//     temperature (see the source comment at `require odd_tm`).
+//
+// Replace
+//   - `reference`: a genome name from your genomes.yaml (hg38 here); for target_mapped_genes the
+//     reference needs its Bowtie 1 index
+//     (`uprobe-upl reference build NAME -g genomes.yaml --protocol FILE.upl`), or run with
+//     `--backend native`
+//   - `targets`: your gene names (GAPDH, ACTB here)
+//   - the `amplifier` table and each target's `with amplifier ROW`: per gene, the halves and
+//     spacers of its HCR amplifier; targets imaged together need different amplifiers (B1 and
+//     B2 here)
+
+protocol hcr_v3 "HCR v3.0 split-initiator probe pairs, 2 x 25 nt with a 2-nt gap (Choi et al. 2018)"
+
+reference hg38
+
+targets {
+  gene GAPDH with amplifier B1
+  gene ACTB with amplifier B2
+}
+
+// The initiator halves and spacers (B1, B2):
+// B1 GAGGAGGGCAGCAAACGG|AA ... TA|GAAGAGTCTTCCTTTACG;
+// B2 CCTCGTAAATCCTCATCA|AA ... AA|ATCATCCAGTAAACCGCC
+// Source: insitu_probe_generator v0.3.2 amplifier table; halves concatenate to the 36-nt
+// initiators of Choi 2014 SI section S6 and match the Choi 2018 SI probe tables
+// Quote: "I1 36 gAggAgggCAgCAAACgggAAgAgTCTTCCTTTACg (Choi 2018 SI Table S1)"
+table amplifier(init_odd: seq, spacer_odd: seq, spacer_even: seq, init_even: seq) {
+  B1 = ["GAGGAGGGCAGCAAACGG", "AA", "TA", "GAAGAGTCTTCCTTTACG"]
+  B2 = ["CCTCGTAAATCCTCATCA", "AA", "AA", "ATCATCCAGTAAACCGCC"]
+} from "insitu_probe_generator v0.3.2 amplifier table"
+
+// Hybridization conditions of the source protocol (sources: Hybridization above). `tm` and
+// `fold` measurements are computed under them.
+// 5x SSC = 975 mM Na+; 4 pmol probe in 1 mL = 4 nM.
+// dntp is left at its default, 0 mM: FISH buffers hold no dNTPs.
+conditions hyb(temperature: 37 C, sodium: 975 mM, probe: 4 nM, formamide: 30 %)
+  from "Choi 2018, SI S2.1.3-S2.1.4"
+
+// mrna(transcripts: mane): mRNA of the MANE Select transcript, the Ensembl canonical one without
+// it. The whole mRNA, UTRs included.
+// Source: Choi 2018, SI section S4 (target mRNA sequences from NCBI). The published human ACTB
+// probe set binds the UTRs: 19 of its 20 binding sites lie on the Ensembl 113 MANE Select ACTB
+// mRNA, all in the 5' or 3' UTR. insitu_probe_generator tiles whatever sequence it is given.
+// Quote: "Target mRNA sequences were obtained from the National Center for Biotechnology
+// Information (NCBI)"
+//
+// parts (left 25 nt, gap 2 nt, right 25 nt): 25 + 2 + 25 = 52 nt
+// Source: Choi 2018, SI section S3.2
+// Quote: "each split-initiator probe has a 25-nt target-binding site and carries half an HCR
+// initiator ... the two probes within a pair are separated by 2 nt along the target so the
+// overall target binding site for a probe pair is 52 nt"
+site = windows(
+  mrna(transcripts: mane) from "Choi 2018, SI section S4",
+  length: 52 nt,
+  parts: [left 25 nt, gap 2 nt, right 25 nt] from "Choi 2018, SI section S3.2"
+)
+
+part probe_odd_binding = rc(site.left)
+part probe_even_binding = rc(site.right)
+
+// probe_odd / probe_even (initiator side and spacer):
+// odd: init half 1 + spacer + 25 nt; even: 25 nt + spacer + init half 2
+// Source: Choi 2018, SI section S4.2 probe table headers; insitu_probe_generator maker37cb.py
+// lines 364-367
+// Quote: "1st Half of Initiator I1 / Spacer / Probe Sequence (25 nt) / ... / Spacer / 2nd Half
+// of Initiator I1"
+oligo probe_odd = amplifier.init_odd + amplifier.spacer_odd + probe_odd_binding
+  from "Choi 2018, SI section S4.2 probe table headers"
+oligo probe_even = probe_even_binding + amplifier.spacer_even + amplifier.init_even
+  from "Choi 2018, SI section S4.2 probe table headers"
+
+measure odd_gc = gc(probe_odd_binding)
+measure even_gc = gc(probe_even_binding)
+measure odd_tm = tm(probe_odd_binding, at: hyb)
+measure even_tm = tm(probe_even_binding, at: hyb)
+// A probe pair gives a signal only where both halves bind (Choi 2018), so each 25-nt half is
+// searched on its own with Bowtie 1 (`method: end_to_end`), every site within 2 substitutions
+// (mismatches: 2 is per half), and an off-target gene counts when both halves have a site on
+// one of its transcripts. A search of the whole 52-nt window within 2 substitutions would count
+// the mismatches of both halves together and miss a transcript where each half has 2.
+// The reference needs its Bowtie 1 index
+// (`uprobe-upl reference build NAME -g genomes.yaml --protocol FILE.upl`), or run with
+// `--backend native`.
+// strand: sense counts sites where the window occurs, which the probes bind.
+//
+// binding: [site.left, site.right] (the parts the odd and even probes bind): each 25-nt half
+// searched on its own, within 2 substitutions; a gene counts when both halves have a site on
+// one of its transcripts
+// Source: Choi 2018: amplification needs both probes of a pair bound next to each other, as
+// only then are the two initiator halves colocalized; a lone probe bound elsewhere starts no
+// amplification (automatic background suppression). The off-target to avoid is therefore a
+// transcript that both halves bind, each within the mismatch limit, rather than a 52-nt window
+// within 2 substitutions in total.
+measure target_mapped_genes = mapped_genes(
+  site,
+  method: end_to_end,
+  mismatches: 2,
+  strand: sense,
+  binding: [site.left, site.right] from "Choi 2018: both probes of a pair must bind"
+)
+
+// target_mapped_genes <= 1
+// Source: U-Probe approximation of target specificity; not specified by Choi 2018.
+require target_mapped_genes <= 1 from "U-Probe approximation; not specified by Choi 2018"
+
+// Tm floor for each half: the hybridization temperature (9 of the 112 published Choi 2018 pairs
+// have a half below it).
+// odd_tm and even_tm >= 37 C, the hybridization temperature, for each 25-nt half under
+// `conditions hyb` (5x SSC, 30% formamide, 4 nM).
+// Source: U-Probe floor: a half that cannot hold its site at 37 C leaves its initiator half
+// unpaired. Choi 2018 states no Tm criterion. The 224 halves of its human sets (SI probe
+// tables: ACTB, GAPDH, PGK1, BRAF; 112 pairs) have a Tm of 29.7-73.0 C under these conditions
+// (5th percentile 37.8, median 48.3), so the data do not support a higher floor; 37 C rejects
+// 10 halves, i.e. 9 of the 112 pairs (8%).
+require odd_tm >= 37 C from "U-Probe floor: the hybridization temperature"
+require even_tm >= 37 C from "U-Probe floor: the hybridization temperature"
+
+select {
+  // spacing(2 nt): 2 nt between pairs, as the Choi 2018 sets.
+  // Source: Choi 2018 SI probe tables, mapped onto RefSeq mRNAs: adjacent pairs of the published
+  // sets sit 2 nt apart (a 54-nt grid), e.g. GAPDH, BRAF, PGK1. Choi 2018 states no spacing
+  // rule; community tools such as insitu_probe_generator keep 3 nt.
+  spacing(2 nt) from "Choi 2018 SI probe tables"
+  // take_evenly(20)
+  // Source: Choi 2018 (20 probe pairs per target for quantitative imaging; see Limitations)
+  take_evenly(20) from "Choi 2018 (20 probe pairs per target)"
+  order(target_mapped_genes ascending)
+}
+
+emit probe_odd, probe_even
+
+summary(columns: [odd_gc, even_gc, odd_tm, even_tm, target_mapped_genes], report: rna)

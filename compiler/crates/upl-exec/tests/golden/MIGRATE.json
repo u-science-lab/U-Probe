@@ -1,0 +1,3266 @@
+{
+ "m_gc_filter": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   }
+  ]
+ },
+ "m_length": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0031",
+    "line": 0,
+    "message": "output columns are named differently in UPL: `probe.tail` -> `probe_tail`",
+    "path": "",
+    "severity": "note"
+   }
+  ]
+ },
+ "m_base_fraction": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   }
+  ]
+ },
+ "m_base_fraction_mixed_positions": {
+  "exit_code": 1,
+  "exact": false,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0099",
+    "line": 0,
+    "message": "the translation is rejected by the UPL checker: the range is reversed: `5` is above `-5` [E0208] at `measure c_mid = base_fraction(site, bases: \"C\", positions: 5 .. -5)`",
+    "path": "",
+    "severity": "error"
+   },
+   {
+    "code": "M0099",
+    "line": 0,
+    "message": "the translation is rejected by the UPL checker: the range is reversed: `3` is above `-3` [E0208] at `measure hp_mid = max_homopolymer(site, positions: 3 .. -3)`",
+    "path": "",
+    "severity": "error"
+   }
+  ]
+ },
+ "m_max_homopolymer": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   }
+  ]
+ },
+ "m_max_window_count": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   }
+  ]
+ },
+ "m_annealing_temperature": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   },
+   {
+    "code": "M0018",
+    "line": 21,
+    "message": "0.7.0 adds a `tm_diff` column (max - min of tm, tm_arm); UPL adds nothing unasked: declare `measure tm_diff = spread(...)` to keep it",
+    "path": "attributes",
+    "severity": "note"
+   },
+   {
+    "code": "M0031",
+    "line": 0,
+    "message": "output columns are named differently in UPL: `probe.arm` -> `probe_arm`",
+    "path": "",
+    "severity": "note"
+   }
+  ]
+ },
+ "m_tm_diff": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   },
+   {
+    "code": "M0018",
+    "line": 33,
+    "message": "the automatic `tm_diff` column is read by the protocol and is declared as a `spread` measurement",
+    "path": "attributes",
+    "severity": "note"
+   }
+  ]
+ },
+ "m_tm_diff_absent": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 39,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb_tm_right`: dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "attributes.tm_right.hybridization",
+    "severity": "note"
+   },
+   {
+    "code": "M0007",
+    "line": 39,
+    "message": "the attribute `hybridization` override, merged over the protocol block, is written as conditions `hyb_tm_right` (only the fields its measurements read)",
+    "path": "attributes.tm_right.hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "m_rna_dna_dg37": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0019",
+    "line": 30,
+    "message": "`target_region` is the target in sense orientation, read as the probe as in 0.7.0 (the value of the other strand); write `rc(site)` for the duplex the probe forms",
+    "path": "attributes.dg_sense_as_probe",
+    "severity": "note"
+   }
+  ]
+ },
+ "m_self_match": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   }
+  ]
+ },
+ "m_difference": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   },
+   {
+    "code": "M0018",
+    "line": 33,
+    "message": "0.7.0 adds a `tm_diff` column (max - min of tm_left, tm_right); UPL adds nothing unasked: declare `measure tm_diff = spread(...)` to keep it",
+    "path": "attributes",
+    "severity": "note"
+   }
+  ]
+ },
+ "m_difference_mixed_types": {
+  "exit_code": 1,
+  "exact": false,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   },
+   {
+    "code": "M0099",
+    "line": 0,
+    "message": "the translation is rejected by the UPL checker: `spread` needs measurements of one type: `tm_left` is a temperature, `gc_left` a float [E0514] at `measure tm_minus_gc = spread(tm_left, gc_left)`",
+    "path": "",
+    "severity": "error"
+   },
+   {
+    "code": "M0099",
+    "line": 0,
+    "message": "the translation is rejected by the UPL checker: `spread` needs measurements of one type: `hp` is a int, `gc_left` a float [E0514] at `measure hp_minus_gc = spread(hp, gc_left)`",
+    "path": "",
+    "severity": "error"
+   }
+  ]
+ },
+ "m_attribute_targets": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 12,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   },
+   {
+    "code": "M0018",
+    "line": 35,
+    "message": "0.7.0 adds a `tm_diff` column (max - min of tm_right, tm_arm5, tm_arm3); UPL adds nothing unasked: declare `measure tm_diff = spread(...)` to keep it",
+    "path": "attributes",
+    "severity": "note"
+   },
+   {
+    "code": "M0031",
+    "line": 0,
+    "message": "output columns are named differently in UPL: `padlock.arm5` -> `padlock_arm5`; `padlock.backbone` -> `padlock_backbone`; `padlock.backbone.barcode` -> `padlock_backbone_barcode`; `padlock.arm3` -> `padlock_arm3`",
+    "path": "",
+    "severity": "note"
+   }
+  ]
+ },
+ "tm_primer3_legacy": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   },
+   {
+    "code": "M0018",
+    "line": 19,
+    "message": "0.7.0 adds a `tm_diff` column (max - min of tm_site, tm_bind); UPL adds nothing unasked: declare `measure tm_diff = spread(...)` to keep it",
+    "path": "attributes",
+    "severity": "note"
+   },
+   {
+    "code": "M0031",
+    "line": 0,
+    "message": "output columns are named differently in UPL: `probe.bind` -> `probe_bind`",
+    "path": "",
+    "severity": "note"
+   }
+  ]
+ },
+ "tm_primer3_formamide30": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 17,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0018",
+    "line": 26,
+    "message": "0.7.0 adds a `tm_diff` column (max - min of tm_site, tm_bind); UPL adds nothing unasked: declare `measure tm_diff = spread(...)` to keep it",
+    "path": "attributes",
+    "severity": "note"
+   },
+   {
+    "code": "M0031",
+    "line": 0,
+    "message": "output columns are named differently in UPL: `probe.bind` -> `probe_bind`",
+    "path": "",
+    "severity": "note"
+   }
+  ]
+ },
+ "tm_primer3_formamide7": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 16,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0007",
+    "line": 37,
+    "message": "the attribute `hybridization` override, merged over the protocol block, is written as conditions `hyb_tm_override` (only the fields its measurements read)",
+    "path": "attributes.tm_override.hybridization",
+    "severity": "note"
+   },
+   {
+    "code": "M0031",
+    "line": 0,
+    "message": "output columns are named differently in UPL: `probe.bind` -> `probe_bind`",
+    "path": "",
+    "severity": "note"
+   }
+  ]
+ },
+ "tm_multi_padlock_design_legacy": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   },
+   {
+    "code": "M0018",
+    "line": 19,
+    "message": "0.7.0 adds a `tm_diff` column (max - min of tm_site, tm_bind); UPL adds nothing unasked: declare `measure tm_diff = spread(...)` to keep it",
+    "path": "attributes",
+    "severity": "note"
+   },
+   {
+    "code": "M0031",
+    "line": 0,
+    "message": "output columns are named differently in UPL: `probe.bind` -> `probe_bind`",
+    "path": "",
+    "severity": "note"
+   }
+  ]
+ },
+ "tm_multi_padlock_design_formamide30": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 17,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0018",
+    "line": 26,
+    "message": "0.7.0 adds a `tm_diff` column (max - min of tm_site, tm_bind); UPL adds nothing unasked: declare `measure tm_diff = spread(...)` to keep it",
+    "path": "attributes",
+    "severity": "note"
+   },
+   {
+    "code": "M0031",
+    "line": 0,
+    "message": "output columns are named differently in UPL: `probe.bind` -> `probe_bind`",
+    "path": "",
+    "severity": "note"
+   }
+  ]
+ },
+ "tm_multi_padlock_design_formamide7": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 16,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0007",
+    "line": 37,
+    "message": "the attribute `hybridization` override, merged over the protocol block, is written as conditions `hyb_tm_override` (only the fields its measurements read)",
+    "path": "attributes.tm_override.hybridization",
+    "severity": "note"
+   },
+   {
+    "code": "M0031",
+    "line": 0,
+    "message": "output columns are named differently in UPL: `probe.bind` -> `probe_bind`",
+    "path": "",
+    "severity": "note"
+   }
+  ]
+ },
+ "tm_merfish_design_legacy": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   },
+   {
+    "code": "M0018",
+    "line": 19,
+    "message": "0.7.0 adds a `tm_diff` column (max - min of tm_site, tm_bind); UPL adds nothing unasked: declare `measure tm_diff = spread(...)` to keep it",
+    "path": "attributes",
+    "severity": "note"
+   },
+   {
+    "code": "M0031",
+    "line": 0,
+    "message": "output columns are named differently in UPL: `probe.bind` -> `probe_bind`",
+    "path": "",
+    "severity": "note"
+   }
+  ]
+ },
+ "tm_merfish_design_formamide30": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 17,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0018",
+    "line": 26,
+    "message": "0.7.0 adds a `tm_diff` column (max - min of tm_site, tm_bind); UPL adds nothing unasked: declare `measure tm_diff = spread(...)` to keep it",
+    "path": "attributes",
+    "severity": "note"
+   },
+   {
+    "code": "M0031",
+    "line": 0,
+    "message": "output columns are named differently in UPL: `probe.bind` -> `probe_bind`",
+    "path": "",
+    "severity": "note"
+   }
+  ]
+ },
+ "tm_merfish_design_formamide7": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 16,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0007",
+    "line": 37,
+    "message": "the attribute `hybridization` override, merged over the protocol block, is written as conditions `hyb_tm_override` (only the fields its measurements read)",
+    "path": "attributes.tm_override.hybridization",
+    "severity": "note"
+   },
+   {
+    "code": "M0031",
+    "line": 0,
+    "message": "output columns are named differently in UPL: `probe.bind` -> `probe_bind`",
+    "path": "",
+    "severity": "note"
+   }
+  ]
+ },
+ "tm_oligominer_legacy": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   },
+   {
+    "code": "M0018",
+    "line": 19,
+    "message": "0.7.0 adds a `tm_diff` column (max - min of tm_site, tm_bind); UPL adds nothing unasked: declare `measure tm_diff = spread(...)` to keep it",
+    "path": "attributes",
+    "severity": "note"
+   },
+   {
+    "code": "M0031",
+    "line": 0,
+    "message": "output columns are named differently in UPL: `probe.bind` -> `probe_bind`",
+    "path": "",
+    "severity": "note"
+   }
+  ]
+ },
+ "tm_oligominer_formamide30": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 17,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0018",
+    "line": 26,
+    "message": "0.7.0 adds a `tm_diff` column (max - min of tm_site, tm_bind); UPL adds nothing unasked: declare `measure tm_diff = spread(...)` to keep it",
+    "path": "attributes",
+    "severity": "note"
+   },
+   {
+    "code": "M0031",
+    "line": 0,
+    "message": "output columns are named differently in UPL: `probe.bind` -> `probe_bind`",
+    "path": "",
+    "severity": "note"
+   }
+  ]
+ },
+ "tm_oligominer_formamide7": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 16,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0007",
+    "line": 37,
+    "message": "the attribute `hybridization` override, merged over the protocol block, is written as conditions `hyb_tm_override` (only the fields its measurements read)",
+    "path": "attributes.tm_override.hybridization",
+    "severity": "note"
+   },
+   {
+    "code": "M0031",
+    "line": 0,
+    "message": "output columns are named differently in UPL: `probe.bind` -> `probe_bind`",
+    "path": "",
+    "severity": "note"
+   }
+  ]
+ },
+ "tm_primer3_long": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 17,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0018",
+    "line": 27,
+    "message": "0.7.0 adds a `tm_diff` column (max - min of tm_site, tm_probe); UPL adds nothing unasked: declare `measure tm_diff = spread(...)` to keep it",
+    "path": "attributes",
+    "severity": "note"
+   }
+  ]
+ },
+ "tm_primer3_around_60": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "tm_all_methods": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 15,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 8,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: dntp: 0.6 mM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "tm_temperature_only": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 12,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 8,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 29,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb_tm_mpd`: sodium: 50 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "attributes.tm_mpd.hybridization",
+    "severity": "note"
+   },
+   {
+    "code": "M0007",
+    "line": 29,
+    "message": "the attribute `hybridization` override, merged over the protocol block, is written as conditions `hyb_tm_mpd` (only the fields its measurements read)",
+    "path": "attributes.tm_mpd.hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "w_fixed_30": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   }
+  ]
+ },
+ "w_range_28_32": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   }
+  ]
+ },
+ "w_step_7": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   }
+  ]
+ },
+ "w_range_step_3": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   }
+  ]
+ },
+ "w_overlap_20": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0036",
+    "line": 12,
+    "message": "legacy `overlap: 20` is written as `step: 20 nt` (length - overlap)",
+    "path": "extracts.target_region.overlap",
+    "severity": "note"
+   },
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   }
+  ]
+ },
+ "w_overlap_0": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0036",
+    "line": 12,
+    "message": "legacy `overlap: 0` is written as `step: 25 nt` (length - overlap)",
+    "path": "extracts.target_region.overlap",
+    "severity": "note"
+   },
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   }
+  ]
+ },
+ "w_source_genome": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   }
+  ]
+ },
+ "w_source_mrna": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   }
+  ]
+ },
+ "w_range_tail": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   }
+  ]
+ },
+ "layout_fixed": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   },
+   {
+    "code": "M0018",
+    "line": 34,
+    "message": "0.7.0 adds a `tm_diff` column (max - min of tm_left, tm_right); UPL adds nothing unasked: declare `measure tm_diff = spread(...)` to keep it",
+    "path": "attributes",
+    "severity": "note"
+   },
+   {
+    "code": "M0031",
+    "line": 0,
+    "message": "output columns are named differently in UPL: `left_probe.bind` -> `left_probe_bind`; `right_probe.bind` -> `right_probe_bind`",
+    "path": "",
+    "severity": "note"
+   }
+  ]
+ },
+ "layout_ranged": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   },
+   {
+    "code": "M0018",
+    "line": 44,
+    "message": "the automatic `tm_diff` column is read by the protocol and is declared as a `spread` measurement",
+    "path": "attributes",
+    "severity": "note"
+   }
+  ]
+ },
+ "layout_three_fixed": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   }
+  ]
+ },
+ "layout_ranged_constrained": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   }
+  ]
+ },
+ "probe_nested": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 17,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   },
+   {
+    "code": "M0031",
+    "line": 0,
+    "message": "output columns are named differently in UPL: `padlock.arm5` -> `padlock_arm5`; `padlock.backbone` -> `padlock_backbone`; `padlock.backbone.inner` -> `padlock_backbone_inner`",
+    "path": "",
+    "severity": "note"
+   }
+  ]
+ },
+ "probe_several": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 12,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   },
+   {
+    "code": "M0018",
+    "line": 41,
+    "message": "0.7.0 adds a `tm_diff` column (max - min of tm1, tm3); UPL adds nothing unasked: declare `measure tm_diff = spread(...)` to keep it",
+    "path": "attributes",
+    "severity": "note"
+   },
+   {
+    "code": "M0031",
+    "line": 0,
+    "message": "output columns are named differently in UPL: `circle_probe.part1` -> `circle_probe_part1`; `circle_probe.part2.barcode` -> `circle_probe_part2_barcode`; `amp_probe.part2` -> `amp_probe_part2`",
+    "path": "",
+    "severity": "note"
+   }
+  ]
+ },
+ "probe_slices": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0031",
+    "line": 0,
+    "message": "output columns are named differently in UPL: `p.head` -> `p_head`; `p.tail` -> `p_tail`",
+    "path": "",
+    "severity": "note"
+   }
+  ]
+ },
+ "pi_sort_only": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 23,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "pi_filters": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 23,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "pi_filters_overlap": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 23,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "pi_equal_space_sorted": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 23,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "pi_attribute_on_indexed_part": {
+  "exit_code": 0,
+  "exact": false,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 23,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   },
+   {
+    "code": "M0018",
+    "line": 37,
+    "message": "0.7.0 adds a `tm_diff` column (max - min of tm, tm_r1); UPL adds nothing unasked: declare `measure tm_diff = spread(...)` to keep it",
+    "path": "attributes",
+    "severity": "note"
+   },
+   {
+    "code": "M0031",
+    "line": 0,
+    "message": "output columns are named differently in UPL: `encoding_probe.r1` -> `encoding_probe_r1`; `encoding_probe.r2` -> `encoding_probe_r2`",
+    "path": "",
+    "severity": "note"
+   },
+   {
+    "code": "M0014",
+    "line": 62,
+    "message": "the filter column `tm_r1` depends on `probe_index`: 0.7.0 reads the value under extraction-order numbering, UPL cannot read `tm_r1` before selection; it is left out",
+    "path": "post_process.filters.tm_r1",
+    "severity": "warning"
+   },
+   {
+    "code": "M0014",
+    "line": 67,
+    "message": "the sort key `tm_r1` depends on `probe_index`: 0.7.0 reads the value under extraction-order numbering, UPL cannot read `tm_r1` before selection; it is left out",
+    "path": "post_process.sorts",
+    "severity": "warning"
+   }
+  ]
+ },
+ "pi_other_offsets": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 16,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "f_ge": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "f_le": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "f_lt": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "f_gt": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "f_eq": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "f_range": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "f_list": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "f_cross_column": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "f_unknown_column": {
+  "exit_code": 0,
+  "exact": false,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   },
+   {
+    "code": "M0011",
+    "line": 53,
+    "message": "the filter column `no_such_column` is not a column of the candidate table (no such attribute): 0.7.0 skips it silently; it is left out",
+    "path": "post_process.filters.gc",
+    "severity": "warning"
+   },
+   {
+    "code": "M0011",
+    "line": 55,
+    "message": "the filter column `missing` is not a column of the candidate table (no such attribute): 0.7.0 skips it silently; it is left out",
+    "path": "post_process.filters.other",
+    "severity": "warning"
+   }
+  ]
+ },
+ "f_exponent_threshold": {
+  "exit_code": 0,
+  "exact": false,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   },
+   {
+    "code": "M0029",
+    "line": 53,
+    "message": "0.7.0 reads `a_frac <= 3e-1` as `column operator number` joined by `&` and ignores the rest of each part (`or`, exponents, units); only what it reads is translated",
+    "path": "post_process.filters.a_frac",
+    "severity": "warning"
+   },
+   {
+    "code": "M0029",
+    "line": 55,
+    "message": "0.7.0 reads `gc >= 45e-2` as `column operator number` joined by `&` and ignores the rest of each part (`or`, exponents, units); only what it reads is translated",
+    "path": "post_process.filters.gc",
+    "severity": "warning"
+   }
+  ]
+ },
+ "sp_homopolymer": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   }
+  ]
+ },
+ "sp_gc_start": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0022",
+    "line": 24,
+    "message": "exclude_patterns (Python regular expressions, case-insensitive) are rewritten as the base pattern \"^S{2}\"",
+    "path": "post_process.filters.start",
+    "severity": "note"
+   },
+   {
+    "code": "M0022",
+    "line": 29,
+    "message": "exclude_patterns (Python regular expressions, case-insensitive) are rewritten as the base pattern \"W{2}$\"",
+    "path": "post_process.filters.end",
+    "severity": "note"
+   }
+  ]
+ },
+ "sp_motifs": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0022",
+    "line": 24,
+    "message": "exclude_patterns (Python regular expressions, case-insensitive) are rewritten as the base pattern \"GCTNAGC|GAATTC|(CA){3,}|(TG){3,}|GGN{2}CC|TTT\"",
+    "path": "post_process.filters.motifs",
+    "severity": "note"
+   }
+  ]
+ },
+ "sp_probe": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0031",
+    "line": 0,
+    "message": "output columns are named differently in UPL: `probe.bind` -> `probe_bind`",
+    "path": "",
+    "severity": "note"
+   },
+   {
+    "code": "M0022",
+    "line": 24,
+    "message": "exclude_patterns (Python regular expressions, case-insensitive) are rewritten as the base pattern \"G{4}|C{4}|A{5}\"",
+    "path": "post_process.filters.probe_runs",
+    "severity": "note"
+   }
+  ]
+ },
+ "sp_case_insensitive": {
+  "exit_code": 0,
+  "exact": false,
+  "diagnostics": [
+   {
+    "code": "M0026",
+    "line": 6,
+    "message": "sequence written in upper-case DNA letters (0.7.0 keeps lower case, `U` and surrounding spaces in the output)",
+    "path": "targets.seq1",
+    "severity": "warning"
+   },
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0022",
+    "line": 24,
+    "message": "exclude_patterns (Python regular expressions, case-insensitive) are rewritten as the base pattern \"A{4}|C{4}|^S\"",
+    "path": "post_process.filters.runs",
+    "severity": "note"
+   }
+  ]
+ },
+ "ro_interval_0": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "ro_interval_2": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "ro_interval_10": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "ro_after_filter": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "ro_range_no_prefer": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "ro_prefer_range": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   },
+   {
+    "code": "M0018",
+    "line": 24,
+    "message": "0.7.0 adds a `tm_diff` column (max - min of tm, tm_goal); UPL adds nothing unasked: declare `measure tm_diff = spread(...)` to keep it",
+    "path": "attributes",
+    "severity": "note"
+   },
+   {
+    "code": "M0031",
+    "line": 0,
+    "message": "output columns are named differently in UPL: `probe.goal` -> `probe_goal`",
+    "path": "",
+    "severity": "note"
+   }
+  ]
+ },
+ "ro_prefer_ties": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "ro_prefer_layout": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   },
+   {
+    "code": "M0018",
+    "line": 44,
+    "message": "the automatic `tm_diff` column is read by the protocol and is declared as a `spread` measurement",
+    "path": "attributes",
+    "severity": "note"
+   }
+  ]
+ },
+ "ro_two_targets": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 11,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "es_global": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 11,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "es_per_target": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 12,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "es_global_and_per_target": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 12,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "es_fewer_than_desired": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 11,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "es_after_overlap": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "es_range": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "es_two": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 11,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "hom_one_minmax": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 11,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "hom_one_zscore": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 11,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "hom_one_none": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 11,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "hom_one_ties": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "hom_one_of_two_zero_weight": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "hom_two_seed_1": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 11,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "hom_two_seed_20261214": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 11,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "hom_three_minmax": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 11,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "hom_three_zscore": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 11,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "hom_three_none": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 11,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "hom_per_target": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 12,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "hom_few_iterations": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "hom_after_overlap": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "sort_ascending": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "sort_descending": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "sort_mixed": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "sort_multi_ties": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "sort_unknown_key": {
+  "exit_code": 0,
+  "exact": false,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   },
+   {
+    "code": "M0011",
+    "line": 34,
+    "message": "the sort key `no_such_column` is not a column of the candidate table (no such attribute): 0.7.0 skips it silently; it is left out",
+    "path": "post_process.sorts",
+    "severity": "warning"
+   },
+   {
+    "code": "M0011",
+    "line": 33,
+    "message": "a sort key that is not a column is dropped by 0.7.0 and the directions then shift to the remaining keys (`ascending[:len(valid_keys)]`); the order written is the one 0.7.0 applies",
+    "path": "post_process.sorts",
+    "severity": "warning"
+   }
+  ]
+ },
+ "sort_ties_16": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "sort_ties_17": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "sort_ties_40": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "sort_ties_150": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "sort_ties_300": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "sort_ties_300_desc": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "sort_ties_1000": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "sort_ties_int_300": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "sort_ties_after_filter": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "mt_three_targets": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 36,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "mt_five_targets": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 54,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "combo_filters_overlap_space_sorts": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 36,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   },
+   {
+    "code": "M0022",
+    "line": 75,
+    "message": "exclude_patterns (Python regular expressions, case-insensitive) are rewritten as the base pattern \"G{4}|C{4}\"",
+    "path": "post_process.filters.runs",
+    "severity": "note"
+   }
+  ]
+ },
+ "combo_filters_homogeneity_sorts": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 27,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "combo_filters_overlap_homogeneity": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 27,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "combo_layout_index_all": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 36,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   },
+   {
+    "code": "M0018",
+    "line": 72,
+    "message": "0.7.0 adds a `tm_diff` column (max - min of tm_left, tm_right); UPL adds nothing unasked: declare `measure tm_diff = spread(...)` to keep it",
+    "path": "attributes",
+    "severity": "note"
+   }
+  ]
+ },
+ "rep_remove_overlap": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "rep_remove_overlap_interval": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "rep_equal_space": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "rep_overlap_equal_space": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "rep_filter_sort": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "rep_homogeneity": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "rep_tandem_remove_overlap": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "rep_tandem_equal_space": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "rep_tandem_range": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "rep_across_targets": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 11,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "edge_no_survivor": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "edge_no_survivor_one_target": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 11,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "edge_short_target": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "edge_short_and_normal": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 11,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "edge_one_candidate": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "edge_one_survivor": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "edge_lowercase": {
+  "exit_code": 0,
+  "exact": false,
+  "diagnostics": [
+   {
+    "code": "M0026",
+    "line": 6,
+    "message": "sequence written in upper-case DNA letters (0.7.0 keeps lower case, `U` and surrounding spaces in the output)",
+    "path": "targets.seq1",
+    "severity": "warning"
+   },
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "edge_mixed_case": {
+  "exit_code": 0,
+  "exact": false,
+  "diagnostics": [
+   {
+    "code": "M0026",
+    "line": 6,
+    "message": "sequence written in upper-case DNA letters (0.7.0 keeps lower case, `U` and surrounding spaces in the output)",
+    "path": "targets.seq1",
+    "severity": "warning"
+   },
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "edge_n_composition": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   }
+  ]
+ },
+ "edge_n_tm_primer3": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "edge_n_tm_formulas": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "edge_n_dg37": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   }
+  ]
+ },
+ "edge_n_pattern_filter": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   },
+   {
+    "code": "M0022",
+    "line": 28,
+    "message": "the pattern `N` (an unknown base) is written as `require` of `matches(s, \"^N{1,}$\")`: only A, C, G, T; this also rejects other ambiguity codes (R, Y, ...), which 0.7.0 lets pass",
+    "path": "post_process.filters.no_n",
+    "severity": "note"
+   }
+  ]
+ },
+ "edge_empty_part": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "data_rna_format": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0036",
+    "line": 20,
+    "message": "legacy `overlap: 20` is written as `step: 20 nt` (length - overlap)",
+    "path": "extracts.target_region.overlap",
+    "severity": "note"
+   },
+   {
+    "code": "M0016",
+    "line": 18,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0010",
+    "line": 71,
+    "message": "0.7.0 runs the steps in a fixed order whatever the YAML order (filters, avoid_otp, remove_overlap, off_target_pool, cross_hybridization, equal_space, homogeneity, sorts, isoform_coverage); `select` lists them in that order",
+    "path": "post_process",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   },
+   {
+    "code": "M0018",
+    "line": 44,
+    "message": "0.7.0 adds a `tm_diff` column (max - min of target_tm, probe1_part1_tm, probe1_part3_tm, probe2_part1_tm, probe1_tm); UPL adds nothing unasked: declare `measure tm_diff = spread(...)` to keep it",
+    "path": "attributes",
+    "severity": "note"
+   },
+   {
+    "code": "M0031",
+    "line": 0,
+    "message": "output columns are named differently in UPL: `probe_1.part1` -> `probe_1_part1`; `probe_1.part3` -> `probe_1_part3`; `probe_2.part1` -> `probe_2_part1`",
+    "path": "",
+    "severity": "note"
+   }
+  ]
+ },
+ "data_dna_format": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0036",
+    "line": 20,
+    "message": "legacy `overlap: 20` is written as `step: 50 nt` (length - overlap)",
+    "path": "extracts.target_region.overlap",
+    "severity": "note"
+   },
+   {
+    "code": "M0016",
+    "line": 18,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0010",
+    "line": 41,
+    "message": "0.7.0 runs the steps in a fixed order whatever the YAML order (filters, avoid_otp, remove_overlap, off_target_pool, cross_hybridization, equal_space, homogeneity, sorts, isoform_coverage); `select` lists them in that order",
+    "path": "post_process",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   },
+   {
+    "code": "M0031",
+    "line": 0,
+    "message": "output columns are named differently in UPL: `probe_1.part2` -> `probe_1_part2`",
+    "path": "",
+    "severity": "note"
+   }
+  ]
+ },
+ "data_double_hyb_rca": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0036",
+    "line": 20,
+    "message": "legacy `overlap: 20` is written as `step: 20 nt` (length - overlap)",
+    "path": "extracts.target_region.overlap",
+    "severity": "note"
+   },
+   {
+    "code": "M0016",
+    "line": 18,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0028",
+    "line": 26,
+    "message": "2 declared part `length` value(s) are dropped: UPL derives every length (see `uprobe-upl explain`)",
+    "path": "probes",
+    "severity": "note"
+   },
+   {
+    "code": "M0010",
+    "line": 58,
+    "message": "0.7.0 runs the steps in a fixed order whatever the YAML order (filters, avoid_otp, remove_overlap, off_target_pool, cross_hybridization, equal_space, homogeneity, sorts, isoform_coverage); `select` lists them in that order",
+    "path": "post_process",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   },
+   {
+    "code": "M0018",
+    "line": 46,
+    "message": "0.7.0 adds a `tm_diff` column (max - min of tm1, tm2, tm3); UPL adds nothing unasked: declare `measure tm_diff = spread(...)` to keep it",
+    "path": "attributes",
+    "severity": "note"
+   },
+   {
+    "code": "M0031",
+    "line": 0,
+    "message": "output columns are named differently in UPL: `circle_probe.part1` -> `circle_probe_part1`; `circle_probe.part2.barcode2` -> `circle_probe_part2_barcode2`; `circle_probe.part3` -> `circle_probe_part3`; `amp_probe.part2` -> `amp_probe_part2`",
+    "path": "",
+    "severity": "note"
+   }
+  ]
+ },
+ "perf_20kb": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 10,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   }
+  ]
+ },
+ "perf_panel": {
+  "exit_code": 0,
+  "exact": true,
+  "diagnostics": [
+   {
+    "code": "M0016",
+    "line": 44,
+    "message": "all targets are literal sequences: the source is written `literal()`",
+    "path": "extracts.target_region.source",
+    "severity": "note"
+   },
+   {
+    "code": "M0006",
+    "line": 3,
+    "message": "0.7.0 legacy value(s) written out in conditions `hyb`: sodium: 50 mM, dntp: 0.6 mM, probe: 50 nM (UPL has no such defaults)",
+    "path": "hybridization",
+    "severity": "note"
+   },
+   {
+    "code": "M0018",
+    "line": 75,
+    "message": "0.7.0 adds a `tm_diff` column (max - min of tm_left, tm_right); UPL adds nothing unasked: declare `measure tm_diff = spread(...)` to keep it",
+    "path": "attributes",
+    "severity": "note"
+   }
+  ]
+ }
+}

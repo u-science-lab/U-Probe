@@ -1,0 +1,69 @@
+// HCR v3.0 split-initiator probe pairs, 2 x 25 nt with a 2-nt gap.
+// Translation of uprobe/templates/hcr_v3.yaml (U-Probe 0.7.0).
+// Citations:
+//   Choi et al. 2018, Development, doi:10.1242/dev.165753
+//   Choi et al. 2014, ACS Nano, doi:10.1021/nn405717p
+//   Kuehn et al. 2021, J Exp Zool B (insitu_probe_generator), doi:10.1002/jez.b.23100
+
+protocol hcr_v3 "HCR v3.0 split-initiator probe pairs, 2 x 25 nt with a 2-nt gap (Choi et al. 2018)"
+
+reference hg38
+
+targets {
+  gene GAPDH with amplifier B1
+  gene ACTB with amplifier B2
+}
+
+// The two halves of each 36-nt initiator and the spacers next to them.
+table amplifier(init_odd: seq, spacer_odd: seq, spacer_even: seq, init_even: seq) {
+  B1 = ["GAGGAGGGCAGCAAACGG", "AA", "TA", "GAAGAGTCTTCCTTTACG"]
+  B2 = ["CCTCGTAAATCCTCATCA", "AA", "AA", "ATCATCCAGTAAACCGCC"]
+} from "insitu_probe_generator v0.3.2 amplifier table"
+
+// 5x SSC = 975 mM Na+; 4 pmol probe in 1 mL = 4 nM.
+conditions hyb(temperature: 37 C, sodium: 975 mM, probe: 4 nM, formamide: 30 %)
+  from "Choi 2018, SI S2.1.3-S2.1.4"
+
+// A 52-nt window made of the odd probe's site, a 2-nt gap and the even probe's site.
+site = windows(
+  mrna(transcripts: mane) from "Choi 2018, SI section S4",
+  length: 52 nt,
+  parts: [left 25 nt, gap 2 nt, right 25 nt] from "Choi 2018, SI section S3.2"
+)
+
+part probe_odd_binding = rc(site.left)
+part probe_even_binding = rc(site.right)
+
+oligo probe_odd = amplifier.init_odd + amplifier.spacer_odd + probe_odd_binding
+  from "Choi 2018, SI section S4.2 probe table headers"
+oligo probe_even = probe_even_binding + amplifier.spacer_even + amplifier.init_even
+  from "Choi 2018, SI section S4.2 probe table headers"
+
+measure odd_gc = gc(probe_odd_binding)
+measure even_gc = gc(probe_even_binding)
+measure odd_tm = tm(probe_odd_binding, at: hyb)
+measure even_tm = tm(probe_even_binding, at: hyb)
+// A pair gives signal only where both halves bind: each 25-nt half is searched on its own
+// within 2 substitutions, and a gene counts when both have a site on one of its transcripts.
+measure target_mapped_genes = mapped_genes(
+  site,
+  method: end_to_end,
+  mismatches: 2,
+  strand: sense,
+  binding: [site.left, site.right] from "Choi 2018"
+)
+
+require target_mapped_genes <= 1 from "U-Probe approximation; not specified by Choi 2018"
+// Tm floor for each half: the hybridization temperature.
+require odd_tm >= 37 C from "U-Probe"
+require even_tm >= 37 C from "U-Probe"
+
+select {
+  spacing(2 nt) from "Choi 2018 SI probe tables"
+  take_evenly(20) from "Choi 2018 (20 probe pairs per target)"
+  order(target_mapped_genes ascending)
+}
+
+emit probe_odd, probe_even
+
+summary(columns: [odd_gc, even_gc, odd_tm, even_tm, target_mapped_genes], report: rna)

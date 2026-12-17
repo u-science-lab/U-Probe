@@ -1,0 +1,195 @@
+# UPL in one page
+
+UPL describes an oligonucleotide probe design. A file is a list of declarations in any order;
+line breaks do not matter; `//` starts a comment. Full specification: `upl.md`.
+
+The compiler has two front ends: it reads UPL (`.upl`) and U-Probe protocol YAML (`.yaml`,
+`.yml`) alike. `uprobe-upl check|explain|plan|run` take either; a YAML protocol is checked by
+the same rules, its diagnostics point at the YAML file, and `run` writes the table of
+`uprobe run` (`yaml.md`). This page is about UPL; `uprobe-upl migrate FILE.yaml` shows the UPL
+of a YAML protocol.
+
+```ebnf
+File   = "protocol" IDENT [STRING] { Decl } .
+Decl   = "reference" Name
+       | "extern" IDENT "{" { ("measure" IDENT Params "->" Type | "step" IDENT Params) { Flag } } "}"
+       | "targets" "{" { ("gene" Name | "region" STRING | "sequence" Name "=" STRING)
+                         { "with" IDENT Name } } "}"
+       | "table" IDENT "(" IDENT ":" Type { "," IDENT ":" Type } ")" [ "shared" ]
+                 "{" { Name "=" "[" Cells "]" } "}"
+       | "conditions" IDENT Args | "sample" IDENT Args
+       | "experiment" "{" ["target" IDENT] ["hybridize" IDENT "at" IDENT] ["wash" "at" IDENT] "}"
+       | "site" "=" "windows" Args
+       | "part" IDENT "=" Expr | "oligo" IDENT "=" Expr | "modify" IDENT Args
+       | "measure" IDENT "=" Call
+       | "require" Cond
+       | "select" "{" { Call } "}"
+       | "emit" IDENT { "," IDENT }
+       | "summary" Args .
+Type   = ("seq" | "int" | "float" | UNIT) [ "[" INT "]" ] .   Name = IDENT | STRING .
+Call   = [ IDENT "." ] IDENT Args .   Args = "(" [ Arg { "," Arg } ] ")" .   Arg = [ IDENT ":" ] Value .
+Value  = Expr [ ".." Expr ] | IDENT QUANTITY [ ".." QUANTITY ] | IDENT ("ascending"|"descending")
+       | "[" [ Value { "," Value } ] "]" | "{" [ Name ":" Value { "," Name ":" Value } ] "}" .
+Expr   = Unary { "+" Unary } .   Unary = ["-"] Postfix .
+Postfix= Primary { "." IDENT | "[" Expr [ ".." Expr ] "]" } .
+Primary= IDENT | "site" | Call | STRING | INT | FLOAT | QUANTITY | "(" Expr ")" .
+Cond   = And { "or" And } .  And = Not { "and" Not } .  Not = ["not"] Atom .
+Atom   = "(" Cond ")" | Expr [ ("<"|"<="|">"|">="|"==") Expr | "in" Expr ".." Expr ] .
+```
+
+`Cells` are strings, numbers (optionally `-`) and `[...]` lists of cells, separated by commas.
+`targets` needs at least one target, a table at least one column and one row. `from "source"`
+may follow a declaration (not `targets`, `select`, `emit`, `summary`), a target, a table row, an
+argument or a select step; it records where a value comes from and changes nothing.
+
+Rules that are easy to get wrong:
+
+- Quantities carry units: `20 nt`, `37 C`, `390 mM`, `2.6 nM`, `-33 kcal/mol`; `10 %` = `0.10`.
+  Every length in nucleotides needs `nt`; counts are plain integers. `tm >= 37` is an error.
+- `gc` and `base_fraction` are fractions (0 .. 1): `require gc in 40 % .. 60 %` or `0.40 .. 0.60`;
+  `gc in 40 .. 60` is an error (`E0219`: no value can satisfy it), a bound every value satisfies
+  a warning (`W0015`).
+- Each target normally binds its own table row. Two targets on one row that gives a sequence
+  to an emitted oligo draw `W0013`; write `table t(...) shared { ... }` when the sharing is
+  meant (a common amplifier). A row no target binds draws `W0014`.
+- A `sample` file is looked up next to the protocol file already by `check` (`E0518` missing,
+  `E0519` wrong columns or non-numeric values).
+- Arguments shown as `name = value` below have that default and may be omitted; `name?` may be
+  omitted (feature off); all others are required. Defaults are constants, never guessed.
+- `site` is the window on the target, sense strand; its parts are `site.NAME`. A probe that
+  binds RNA is `rc(site)`.
+- Everything is 1-based. Slices are inclusive: `site[1 .. 13]`, last 13 nt `site[-13 .. -1]`.
+  List elements: `code.readouts[1]` is the first. `cycle(list, k)` counts round the list:
+  `cycle(code.readouts, index + 1)`. There is no remainder operator.
+- `TABLE.column` reads the row the target binds with `with TABLE ROW`.
+- `extern P { measure f(s: seq, at: conditions, w: nt = 2 nt, mode: a | b = a) -> C  step g(by: measure, n: int) }`
+  declares functions of plugin `P` (flags after a signature: `heavy`, `reference`, `per_target`); call them as
+  `P.f(...)` in `measure` (extra argument `on_error: fail | drop`, default `drop`) and `P.g(...)` in `select`.
+- `int` and unit columns (`n: int`, `min_tm: C`) are per-target numbers: allowed as slice positions, select-step
+  arguments and the right side of a `require` comparison; not in `windows` or measurement arguments.
+- `index` (1, 2, 3, ... along each target after selection) may be used in `part`/`oligo` only;
+  nothing that depends on it can be measured for `require` or `select`.
+- `experiment { target rna  hybridize probe at hyb  wash at hyb_wash }` (each line optional,
+  any order; `probes` = every emitted oligo) gives the thermodynamic calls their `at:`,
+  `target:`, `wash:` and `oligos:` when the call leaves them out. `target` is inferred from the
+  source (mrna/cds/utr: rna, genome: dna, literal: write it). A site is bound only if bound at
+  the hybridisation and still at the wash.
+- Measurement functions are called only in `measure`; `require` and `select` use the names.
+- All `require`s apply first; `select` steps then run top to bottom.
+- Every `oligo` must be listed in `emit`. Use `part` for named pieces.
+- `uprobe-upl check FILE` reports every static error with a code, a span and often a fix;
+  `uprobe-upl explain FILE --json` shows every resolved default and static length.
+  Unused `measure` (not in `summary` columns), `part`, `table` and `sample` are warnings.
+- Keywords cannot be names: `protocol extern reference targets gene region sequence with table
+  conditions sample site part oligo modify measure require select emit summary from and or not
+  in ascending descending`.
+
+Functions (`s` = a sequence expression; `L` = a length such as `20 nt`):
+
+```
+windows(SOURCE, length: L | L .. L, step = 1 nt, parts?: [name L, name L .. L, ...])
+  SOURCE: mrna(transcripts = all) | cds(transcripts = all) | utr(transcripts = all)
+          genome(masked = keep, mask?: "file.bed") | literal()
+  transcripts: all | canonical | mane | ["ENST..."]        masked: keep | drop
+conditions N(temperature: C, sodium: mM, probe: nM, magnesium = 0 mM, dntp = 0 mM, formamide = 0 %)
+  temperature, sodium, probe: needed only by the measurements that read them
+sample N(file: "path", ids: ["col"], value: "col", min_value: x, level = genes, absent = count,
+         min_fraction_of_target?: x)                         level: genes | transcripts; absent: count | ignore
+modify OLIGO(five_prime?: M, three_prime?: M, internal?: [disulfide(after: n), phosphorothioate(after: n)])
+  M: phosphate | hydroxyl | fluorophore("dye")
+rc(s)  reverse(s)                                            -> seq
+list[i]  cycle(list, k)                                      -> element (1-based; cycle wraps round)
+gc(s)  base_fraction(s, bases: "A", positions?: a .. b)      -> float 0-1
+length(s)  start(site)  end(site)                            -> nt
+max_homopolymer(s, bases = "ACGT", positions?:)  max_window_count(s, bases:, window: L, positions?:)  -> int
+tm(s, at: CONDITIONS, method = primer3)                      -> C
+  method: primer3 | multi_padlock_design | merfish_design | oligominer; all read sodium and probe
+fold(s, at: CONDITIONS)  rna_dna_dg37(s)                     -> kcal/mol   (fold reads temperature)
+self_match(s)                                                -> float
+duplex_dg(s, at:, target:)  hairpin_dg(s, at:)  dimer_dg(s, with?: OLIGO, at:)   -> kcal/mol
+bound_fraction(s, at:, target:, wash?: CONDITIONS)           -> float 0-1   target: rna | dna
+  nearest-neighbour model (thermo.md); at, target, wash: from `experiment` when left out
+offtarget_dg(s, at:, target:, wash?:, scope?: transcriptome | genome, exclude = own_gene, min_bound = 1 %)  -> kcal/mol
+offtarget_load(s, at:, target:, wash?:, scope?:, exclude = own_gene, expression?: SAMPLE, min_bound = 1 %) -> float
+specificity(s, at:, target:, wash?:, scope?:, expression: SAMPLE, min_bound = 1 %)        -> float 0-1
+  sites bound >= min_bound on the native index (thermo.md 12); exclude: own_gene | none
+mapped_genes(s, method: end_to_end | local, mismatches: 0-3 (end_to_end only), strand: sense | antisense | both,
+             exempt?: copies(kmer = 30 nt, shared = 0.5), binding?: [site.a, site.b + site.c], max_gap?: L,
+             expression?: SAMPLE, search = exhaustive)       -> int (genes with a site, target included)
+  search (local only): exhaustive | budgeted (bounded work per sequence, may miss sites: W0019)
+mapped_sites(s, search = exhaustive)  kmer_count(s, k = 35 nt, strand = both)  -> int  strand: both | sense | antisense
+                 optional scope: genome | locus (locus: count only the candidates' k-mers, no index)
+spread(m1, m2, ...)                                          -> max - min, type of m1
+matches(s, "PATTERN")                                        -> bool
+  PATTERN: bases and IUPAC codes (S = G/C, N = any of ACGT), x{n} x{n,} x{n,m}, ( ), |, ^ and $ at the
+  ends; not a regex: "A{5}|T{5}|C{5}|G{5}", "^S{2}", "^N{1,}$" (no ambiguous base)
+select steps:
+  spacing(L, prefer?: m)                       min gap between kept sites, first fit from the 5' end
+  pool_limit(m, max_per_gene: n, rank?: [m asc|desc]) m: mapped_genes measurements; rank: visiting order
+  cross_hybridization(oligos: [...], identity = 80 %, coverage = 0 %, min_length = 10 nt,
+                      strategy = by_degree, search = seeded, allow = [])
+                                                             strategy: by_degree | by_larger_region
+                                                             search: seeded (blastn) | exhaustive (in process, more conflicts)
+                                                             allow: [within_unit(a, b), across_pool(a, b)]
+  dimer_limit(oligos: [...], at:, wash?:, max_bound = 1 %, strategy = by_degree, allow = [])
+  offtarget_pool(m, max_probes = 2.0, min_value?: x, rank?: [m asc|desc])
+                                                             m: offtarget_load or specificity; summed bound
+                                                             fraction per off-target transcript <= max_probes
+                                                             pairs whose DNA/DNA duplex is bound >= max_bound
+                                                             (at hyb and wash); removal as cross_hybridization
+  take_evenly(n?, per_target?: {GENE: n})
+  take_uniform(n?, per_target?:, by: {m: weight}, seed: n, normalize = minmax, iterations = 1000)
+                                                             normalize: minmax | zscore | none
+  take_best(n?, per_target?:, by: m asc|desc or [m asc|desc, ...])   the n best per target; ties: 5'-most;
+                                                             filters only, kept units keep their order
+  avoid_clusters(m, on_target: {"chr:s-e": ["chr:s-e"]}, density = 0.0001, upstream = 1_000_000 nt,
+                 downstream = 1_000_000 nt, overlap_target = true)   m: mapped_sites or [m1, m2]; genome source only
+  order(m ascending, n descending)             isoform_coverage(min_probes = 1)   (last; evaluation only)
+import panel, hyb from "lab/common.upl"       names of tables, conditions, constant parts and extern
+  blocks declared in a file that starts with `library NAME` (path relative to this file)
+relax when count < N { level { require m in a .. b } level { require g <= 2  spacing(L) } }
+  N: int or an int table column. After select, a target with fewer than N units is designed again
+  with level 1, if still short with level 2, ... (cumulative; at most 8). A level restates, one per
+  line, a `require` that is a bound on one measurement (replaces the one of the same form) or
+  `spacing(L)`; it may only loosen (checked). Units of earlier levels are kept, the level fills.
+  Output column `relaxed` (0 = as written). Only with select steps spacing, take_evenly, take_best,
+  order, isoform_coverage. `relax`, `when`, `count`, `level` are not reserved.
+summary(columns = every numeric measurement, stats = [count, mean, std, min, max], report = none,
+        embed_raw = false)                     report: rna | dna | none; stats also: median q25 q75 range
+```
+
+Complete example (HCR v3 split-initiator pairs):
+
+```upl
+protocol hcr_v3 "HCR v3.0 split-initiator probe pairs"
+reference hg38          // optional when every target is a `sequence` and nothing reads a reference
+targets {
+  gene GAPDH with amplifier B1
+  gene ACTB with amplifier B2
+}
+table amplifier(init_odd: seq, spacer_odd: seq, spacer_even: seq, init_even: seq) {
+  B1 = ["GAGGAGGGCAGCAAACGG", "AA", "TA", "GAAGAGTCTTCCTTTACG"]
+  B2 = ["CCTCGTAAATCCTCATCA", "AA", "AA", "ATCATCCAGTAAACCGCC"]
+} from "insitu_probe_generator v0.3.2"
+conditions hyb(temperature: 37 C, sodium: 975 mM, probe: 4 nM, formamide: 30 %)
+  from "Choi 2018, SI S2.1"
+site = windows(mrna(transcripts: mane), length: 52 nt,
+               parts: [left 25 nt, gap 2 nt, right 25 nt])
+part odd_binding = rc(site.left)
+part even_binding = rc(site.right)
+oligo probe_odd = amplifier.init_odd + amplifier.spacer_odd + odd_binding
+oligo probe_even = even_binding + amplifier.spacer_even + amplifier.init_even
+measure odd_tm = tm(odd_binding, at: hyb)
+measure even_tm = tm(even_binding, at: hyb)
+measure genes = mapped_genes(site, method: end_to_end, mismatches: 2, strand: sense,
+                             binding: [site.left, site.right])
+require genes <= 1
+require odd_tm >= 37 C and even_tm >= 37 C
+select {
+  spacing(2 nt) from "Choi 2018 SI probe tables"
+  take_evenly(20)
+  order(genes ascending)
+}
+emit probe_odd, probe_even
+summary(columns: [odd_tm, even_tm, genes], report: rna)
+```

@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "ro_neg_prefer_range",
+  "status": "ok",
+  "message": "13 probes designed for all 1 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-16T15:02:52-08:00",
+  "finished_at": "2026-12-16T15:02:52-08:00",
+  "duration_seconds": 0.053,
+  "inputs": {
+    "genome": "ref",
+    "extract_source": "exon",
+    "transcripts": "all",
+    "target_length": [
+      28,
+      32
+    ],
+    "step": 2,
+    "requested_targets": [
+      "seq1"
+    ],
+    "valid_targets": [
+      "seq1"
+    ],
+    "invalid_targets": [],
+    "hybridization": null,
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 50.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.6,
+        "probe_nM": 50.0,
+        "formamide_pct": 0.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 1,
+    "valid_targets": 1,
+    "candidate_windows": 679,
+    "probes_constructed": 679,
+    "final_probes": 13,
+    "targets_with_probes": 1
+  },
+  "stages": [
+    {
+      "stage": "Remove overlap",
+      "before": 679,
+      "after": 13,
+      "removed": 666
+    }
+  ],
+  "targets": {
+    "seq1": {
+      "candidate_windows": 679,
+      "probes_constructed": 679,
+      "after_stage": {
+        "Remove overlap": 13
+      },
+      "final": 13,
+      "requested_probes": null,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 13,
+      "min": 0.2143,
+      "median": 0.4643,
+      "max": 0.7857
+    },
+    "tm": {
+      "count": 13,
+      "min": 49.1936,
+      "median": 58.8206,
+      "max": 71.945
+    },
+    "sm": {
+      "count": 13,
+      "min": 0.0,
+      "median": 5.0,
+      "max": 9.0
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "ro_neg_prefer_range_20261216_150252.xlsx",
+    "raw_xlsx": null,
+    "tsv": "ro_neg_prefer_range_20261216_150252_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

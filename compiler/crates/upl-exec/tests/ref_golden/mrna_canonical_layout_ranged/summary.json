@@ -1,0 +1,180 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "mrna_canonical_layout_ranged",
+  "status": "ok",
+  "message": "7640 probes designed for all 4 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:52:53-08:00",
+  "finished_at": "2026-12-14T21:52:55-08:00",
+  "duration_seconds": 1.82,
+  "inputs": {
+    "genome": "synth",
+    "extract_source": "mRNA",
+    "transcripts": "canonical",
+    "target_length": [
+      36,
+      42
+    ],
+    "step": 11,
+    "requested_targets": [
+      "GPLUS",
+      "GMINUS",
+      "GMULTI",
+      "GMM"
+    ],
+    "valid_targets": [
+      "GPLUS",
+      "GMINUS",
+      "GMULTI",
+      "GMM"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": {
+      "tm_left": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 2.6,
+        "formamide_pct": 30.0
+      },
+      "tm_right": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 2.6,
+        "formamide_pct": 30.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 4,
+    "valid_targets": 4,
+    "candidate_windows": 7640,
+    "probes_constructed": 7640,
+    "final_probes": 7640,
+    "targets_with_probes": 4
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 7640,
+      "after": 7640,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "GPLUS": {
+      "candidate_windows": 2245,
+      "probes_constructed": 2245,
+      "after_stage": {
+        "Filters": 2245
+      },
+      "final": 2245,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "canonical",
+        "chosen_by": "Ensembl_canonical",
+        "ids": [
+          "GPLUS-201"
+        ]
+      }
+    },
+    "GMINUS": {
+      "candidate_windows": 1863,
+      "probes_constructed": 1863,
+      "after_stage": {
+        "Filters": 1863
+      },
+      "final": 1863,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "canonical",
+        "chosen_by": "Ensembl_canonical",
+        "ids": [
+          "GMINUS-201"
+        ]
+      }
+    },
+    "GMULTI": {
+      "candidate_windows": 1643,
+      "probes_constructed": 1643,
+      "after_stage": {
+        "Filters": 1643
+      },
+      "final": 1643,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "canonical",
+        "chosen_by": "Ensembl_canonical",
+        "ids": [
+          "ENSTS00000010.3"
+        ]
+      }
+    },
+    "GMM": {
+      "candidate_windows": 1889,
+      "probes_constructed": 1889,
+      "after_stage": {
+        "Filters": 1889
+      },
+      "final": 1889,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "canonical",
+        "chosen_by": "Ensembl_canonical",
+        "ids": [
+          "GMM-201"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 7640,
+      "min": 0.2778,
+      "median": 0.4872,
+      "max": 0.7297
+    },
+    "tm_left": {
+      "count": 7640,
+      "min": 18.2214,
+      "median": 35.235,
+      "max": 53.6601
+    },
+    "tm_right": {
+      "count": 7640,
+      "min": 17.5463,
+      "median": 35.5594,
+      "max": 54.1715
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "mrna_canonical_layout_ranged_20261214_215254.xlsx",
+    "raw_xlsx": null,
+    "tsv": "mrna_canonical_layout_ranged_20261214_215254_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

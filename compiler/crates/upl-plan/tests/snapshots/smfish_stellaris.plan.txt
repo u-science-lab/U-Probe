@@ -1,0 +1,25 @@
+plan smfish_stellaris: reference hg38, 1 target(s), passes fold, dead, cse, finalize, filters, batch
+candidates
+  n0   extract  site[20] = windows(mrna(transcripts: mane), length: 20 nt, step: 1 nt)
+  n1   measure  target_gc: float = gc(site)  [cheap; native; once per distinct (site); batch b0 of 1]
+  n2   filter   target_gc in 0.4 .. 0.6  [waits for target_gc (n1)]
+  n3   build    smfish_probe_binding[20] = rc(site)
+  n4   measure  probe_tm: temperature = tm(smfish_probe_binding, at: hyb, method: primer3)  [cheap; thermo; once per distinct (smfish_probe_binding); batch b1 of 1]
+  n5   filter   probe_tm >= 37 C  [waits for probe_tm (n4)]
+  n6   measure  target_mapped_genes: int = mapped_genes(site, method: end_to_end, mismatches: 2, strand: sense, exempt: copies(kmer: 30 nt, shared: 0.5), search: exhaustive)  [align; transcriptome/end_to_end; reference; once per distinct (site); batch b2 of 1; details target_mapped_genes.off_targets, target_mapped_genes.copies]
+  n7   filter   target_mapped_genes <= 1  [waits for target_mapped_genes (n6)]
+  n8   build    smfish_probe[20] = smfish_probe_binding
+select
+  n9   select   spacing(3 nt)  [per target; cheap]
+  n10  select   take_evenly(48)  [per target; cheap]
+  n11  select   order(target_mapped_genes ascending)  [pool; cheap; reorders]
+finalize
+  n12  finalize index = 1.. per target in the current order; 0 build(s), 0 measurement(s)
+emit
+  n13  emit     oligos smfish_probe[20]
+         columns  start, end, index, smfish_probe, smfish_probe_binding, target_gc, probe_tm, target_mapped_genes, target_mapped_genes.off_targets, target_mapped_genes.copies
+         summary  [target_gc, probe_tm, target_mapped_genes] stats [count, mean, std, min, max] report rna
+batches (one call per batch)
+  b0 native (candidates): target_gc over site
+  b1 thermo (candidates): probe_tm over smfish_probe_binding
+  b2 transcriptome/end_to_end (candidates): target_mapped_genes over site

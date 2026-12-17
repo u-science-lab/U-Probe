@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "mrna_all_iupac_minus",
+  "status": "ok",
+  "message": "62 probes designed for all 1 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:53:03-08:00",
+  "finished_at": "2026-12-14T21:53:03-08:00",
+  "duration_seconds": 0.019,
+  "inputs": {
+    "genome": "synth",
+    "extract_source": "mRNA",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 5,
+    "requested_targets": [
+      "GIUPAC"
+    ],
+    "valid_targets": [
+      "GIUPAC"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": null,
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 1,
+    "valid_targets": 1,
+    "candidate_windows": 62,
+    "probes_constructed": 62,
+    "final_probes": 62,
+    "targets_with_probes": 1
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 62,
+      "after": 62,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "GIUPAC": {
+      "candidate_windows": 62,
+      "probes_constructed": 62,
+      "after_stage": {
+        "Filters": 62
+      },
+      "final": 62,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "GIUPAC-201"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 62,
+      "min": 0.2667,
+      "median": 0.4333,
+      "max": 0.6
+    },
+    "hp": {
+      "count": 62,
+      "min": 2.0,
+      "median": 3.0,
+      "max": 4.0
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "mrna_all_iupac_minus_20261214_215303.xlsx",
+    "raw_xlsx": null,
+    "tsv": "mrna_all_iupac_minus_20261214_215303_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

@@ -1,0 +1,86 @@
+// Double-hybridization RCA: circle probe with two barcodes plus amplification primer.
+// Translation of uprobe/templates/double_hyb_rca.yaml (U-Probe 0.7.0).
+// Citations:
+//   Zhang et al. 2026, bioRxiv (U-Probe), doi:10.64898/2026.04.12.717982
+//   Wu et al. 2024, Nature Biomedical Engineering (MiP-seq), doi:10.1038/s41551-024-01205-7
+//   Wu et al. 2023, bioRxiv (MiP-Seq preprint, Methods), doi:10.1101/2023.01.07.523058
+// Layout, lengths and Tm filters come from the U-Probe example protocol
+// tests/data/double_hyb_rca.yaml; the off-target requirements and the fold sorts are U-Probe
+// choices that replace that protocol's n_mapped_genes <= 4 and circle_fold_score <= 80.
+
+protocol double_hyb_rca "Double-hybridization RCA probes, circle probe with two barcodes plus amplification primer"
+
+reference hg38
+
+targets {
+  gene GAPDH with barcode GAPDH
+}
+
+// PLACEHOLDERS: two 17-nt barcodes; barcode2 is also bound by the amplification primer.
+table barcode(barcode1: seq, barcode2: seq) {
+  GAPDH = ["NNNNNNNNNNNNNNNNN", "NNNNNNNNNNNNNNNNN"]
+}
+
+// Not stated for this design; taken from MiP-seq (2x SSC, 10 % formamide, 30 nM per probe).
+conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 30 nM, formamide: 10 %)
+  from "MiP-Seq preprint, Methods (closest published protocol; to verify)"
+
+// The conditions under which the 35-45 C requirements were set.
+conditions legacy(sodium: 50 mM, probe: 50 nM)
+  from "U-Probe example protocol tests/data/double_hyb_rca.yaml"
+
+// The parts serve only the off-target search: the 26 nt both circle arms bind.
+site = windows(
+  cds(transcripts: mane) from "U-Probe choice; no published source",
+  length: 40 nt,
+  step: 20 nt,
+  parts: [arm_site 26 nt, gap 1 nt, primer_site 13 nt]
+) from "U-Probe example protocol tests/data/double_hyb_rca.yaml"
+
+part circle_probe_part1 = rc(site[1 .. 13])
+// PLACEHOLDER N: a 1-nt spacer, replace with a defined base.
+part circle_probe_part2 = barcode.barcode1 + "N" + barcode.barcode2
+part circle_probe_part3 = rc(site[14 .. 26])
+part amp_probe_part1 = rc(barcode.barcode2)
+part amp_probe_part2 = rc(site[-13 .. -1])
+
+oligo circle_probe = circle_probe_part1 + circle_probe_part2 + circle_probe_part3
+// Target-binding part 5', circle-binding part 3'. PLACEHOLDER N: a 1-nt spacer.
+oligo amp_probe = amp_probe_part2 + "N" + amp_probe_part1 from "MiP-Seq preprint, Methods"
+
+measure fold_score = fold(circle_probe_part1, at: hyb)
+// The 40-nt window that both oligos bind, by local alignment (a heuristic, at most 100 hits).
+measure n_mapped_genes = mapped_genes(site, method: local, strand: sense)
+// The 26 nt the circle's two arms bind and ligate on: every site within 2 substitutions.
+measure arm_mapped_genes = mapped_genes(
+  site.arm_site,
+  method: end_to_end,
+  mismatches: 2,
+  strand: sense
+)
+measure target_gc_content = gc(site)
+measure tm1 = tm(circle_probe_part1, at: legacy)
+measure tm2 = tm(circle_probe_part3, at: legacy)
+measure tm3 = tm(amp_probe_part2, at: legacy)
+measure circle_fold_score = fold(circle_probe, at: hyb)
+measure amp_fold_score = fold(amp_probe, at: hyb)
+
+require tm1 in 35 C .. 45 C
+require tm2 in 35 C .. 45 C
+require tm3 in 35 C .. 45 C
+// One unit makes one spot: no other gene may carry the window or the arm site.
+require n_mapped_genes <= 1 from "U-Probe choice"
+require arm_mapped_genes <= 1 from "U-Probe choice"
+
+select {
+  spacing(0 nt)
+  // Least structured first; no fold threshold, as it would depend on the barcodes.
+  order(circle_fold_score ascending, amp_fold_score ascending, tm1 ascending)
+}
+
+emit circle_probe, amp_probe
+
+summary(
+  columns: [tm1, tm2, tm3, target_gc_content, n_mapped_genes, arm_mapped_genes, circle_fold_score],
+  report: rna
+)

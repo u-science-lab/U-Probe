@@ -1,0 +1,9 @@
+{
+  "exit_code": 1,
+  "seconds": 1.074,
+  "probes_tsv": false,
+  "args": [],
+  "errors": [
+    "Workflow failed: [Errno 2] No such file or directory: 'refs/synth/no_such_mask.bed'"
+  ]
+}

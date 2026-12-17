@@ -1,0 +1,133 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "cds_all_noncoding",
+  "status": "ok",
+  "message": "191 probes designed for all 2 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:53:02-08:00",
+  "finished_at": "2026-12-14T21:53:02-08:00",
+  "duration_seconds": 0.047,
+  "inputs": {
+    "genome": "synth",
+    "extract_source": "CDS",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 6,
+    "requested_targets": [
+      "GNC",
+      "GPLUS"
+    ],
+    "valid_targets": [
+      "GNC",
+      "GPLUS"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 2.6,
+        "formamide_pct": 30.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 2,
+    "valid_targets": 2,
+    "candidate_windows": 191,
+    "probes_constructed": 191,
+    "final_probes": 191,
+    "targets_with_probes": 2
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 191,
+      "after": 191,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "GNC": {
+      "candidate_windows": 96,
+      "probes_constructed": 96,
+      "after_stage": {
+        "Filters": 96
+      },
+      "final": 96,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "GNC-201",
+          "GNC-202"
+        ]
+      }
+    },
+    "GPLUS": {
+      "candidate_windows": 95,
+      "probes_constructed": 95,
+      "after_stage": {
+        "Filters": 95
+      },
+      "final": 95,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "GPLUS-201"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 191,
+      "min": 0.2667,
+      "median": 0.4667,
+      "max": 0.7
+    },
+    "tm": {
+      "count": 191,
+      "min": 39.1643,
+      "median": 49.0182,
+      "max": 60.3263
+    },
+    "hp": {
+      "count": 191,
+      "min": 2.0,
+      "median": 3.0,
+      "max": 6.0
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "cds_all_noncoding_20261214_215302.xlsx",
+    "raw_xlsx": null,
+    "tsv": "cds_all_noncoding_20261214_215302_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

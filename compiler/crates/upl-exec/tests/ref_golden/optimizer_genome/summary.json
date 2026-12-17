@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "optimizer_genome",
+  "status": "ok",
+  "message": "73 probes designed for all 1 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:53:12-08:00",
+  "finished_at": "2026-12-14T21:53:12-08:00",
+  "duration_seconds": 0.013,
+  "inputs": {
+    "genome": "optimizer",
+    "extract_source": "genome",
+    "transcripts": null,
+    "target_length": 30,
+    "step": 4,
+    "requested_targets": [
+      "1:1-320"
+    ],
+    "valid_targets": [
+      "1:1-320"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 2.6,
+        "formamide_pct": 30.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 1,
+    "valid_targets": 1,
+    "candidate_windows": 73,
+    "probes_constructed": 73,
+    "final_probes": 73,
+    "targets_with_probes": 1
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 73,
+      "after": 73,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "1:1-320": {
+      "candidate_windows": 73,
+      "probes_constructed": 73,
+      "after_stage": {
+        "Filters": 73
+      },
+      "final": 73,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 73,
+      "min": 0.3,
+      "median": 0.5,
+      "max": 0.6333
+    },
+    "tm": {
+      "count": 73,
+      "min": 38.0818,
+      "median": 49.411,
+      "max": 57.7327
+    },
+    "hp": {
+      "count": 73,
+      "min": 2.0,
+      "median": 3.0,
+      "max": 5.0
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "optimizer_genome_20261214_215312.xlsx",
+    "raw_xlsx": null,
+    "tsv": "optimizer_genome_20261214_215312_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

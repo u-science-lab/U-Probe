@@ -1,0 +1,147 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "invalid_continue",
+  "status": "partial",
+  "message": "324 probes designed; 2 of 4 requested target(s) have no probes.",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:53:05-08:00",
+  "finished_at": "2026-12-14T21:53:06-08:00",
+  "duration_seconds": 0.191,
+  "inputs": {
+    "genome": "synth",
+    "extract_source": "mRNA",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 6,
+    "requested_targets": [
+      "GPLUS",
+      "NOPE",
+      "Gminus",
+      "GMM"
+    ],
+    "valid_targets": [
+      "GPLUS",
+      "GMM"
+    ],
+    "invalid_targets": [
+      "NOPE",
+      "Gminus"
+    ],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 2.6,
+        "formamide_pct": 30.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 4,
+    "valid_targets": 2,
+    "candidate_windows": 324,
+    "probes_constructed": 324,
+    "final_probes": 324,
+    "targets_with_probes": 2
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 324,
+      "after": 324,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "GPLUS": {
+      "candidate_windows": 145,
+      "probes_constructed": 145,
+      "after_stage": {
+        "Filters": 145
+      },
+      "final": 145,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "GPLUS-201"
+        ]
+      }
+    },
+    "GMM": {
+      "candidate_windows": 179,
+      "probes_constructed": 179,
+      "after_stage": {
+        "Filters": 179
+      },
+      "final": 179,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "GMM-201",
+          "GMM-202"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 324,
+      "min": 0.2667,
+      "median": 0.5,
+      "max": 0.7
+    },
+    "tm": {
+      "count": 324,
+      "min": 39.1643,
+      "median": 49.2456,
+      "max": 60.9675
+    },
+    "hp": {
+      "count": 324,
+      "min": 2.0,
+      "median": 3.0,
+      "max": 6.0
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "invalid_continue_20261214_215305.xlsx",
+    "raw_xlsx": null,
+    "tsv": "invalid_continue_20261214_215305_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": [
+    {
+      "code": "invalid_targets",
+      "targets": [
+        "NOPE",
+        "Gminus"
+      ],
+      "message": "2 target(s) not found in the genome annotation and skipped."
+    }
+  ]
+}

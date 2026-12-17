@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "ro_interval_0",
+  "status": "ok",
+  "message": "10 probes designed for all 1 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:53:34-08:00",
+  "finished_at": "2026-12-14T21:53:34-08:00",
+  "duration_seconds": 0.024,
+  "inputs": {
+    "genome": "ref",
+    "extract_source": "exon",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 1,
+    "requested_targets": [
+      "seq1"
+    ],
+    "valid_targets": [
+      "seq1"
+    ],
+    "invalid_targets": [],
+    "hybridization": null,
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 50.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.6,
+        "probe_nM": 50.0,
+        "formamide_pct": 0.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 1,
+    "valid_targets": 1,
+    "candidate_windows": 271,
+    "probes_constructed": 271,
+    "final_probes": 10,
+    "targets_with_probes": 1
+  },
+  "stages": [
+    {
+      "stage": "Remove overlap",
+      "before": 271,
+      "after": 10,
+      "removed": 261
+    }
+  ],
+  "targets": {
+    "seq1": {
+      "candidate_windows": 271,
+      "probes_constructed": 271,
+      "after_stage": {
+        "Remove overlap": 10
+      },
+      "final": 10,
+      "requested_probes": null,
+      "top_removal_stage": "Remove overlap",
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 10,
+      "min": 0.1667,
+      "median": 0.6,
+      "max": 0.7667
+    },
+    "tm": {
+      "count": 10,
+      "min": 46.1753,
+      "median": 66.1816,
+      "max": 73.9233
+    },
+    "sm": {
+      "count": 10,
+      "min": 1.0,
+      "median": 3.5,
+      "max": 14.0
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "ro_interval_0_20261214_215334.xlsx",
+    "raw_xlsx": null,
+    "tsv": "ro_interval_0_20261214_215334_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

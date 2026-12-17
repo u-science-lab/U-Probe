@@ -1,0 +1,146 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "mrna_canonical_dup",
+  "status": "ok",
+  "message": "216 probes designed for all 2 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:53:00-08:00",
+  "finished_at": "2026-12-14T21:53:00-08:00",
+  "duration_seconds": 0.031,
+  "inputs": {
+    "genome": "synth",
+    "extract_source": "mRNA",
+    "transcripts": "canonical",
+    "target_length": 30,
+    "step": 6,
+    "requested_targets": [
+      "DUP",
+      "GPLUS"
+    ],
+    "valid_targets": [
+      "DUP",
+      "GPLUS"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 2.6,
+        "formamide_pct": 30.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 2,
+    "valid_targets": 2,
+    "candidate_windows": 216,
+    "probes_constructed": 216,
+    "final_probes": 216,
+    "targets_with_probes": 2
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 216,
+      "after": 216,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "DUP": {
+      "candidate_windows": 62,
+      "probes_constructed": 62,
+      "after_stage": {
+        "Filters": 62
+      },
+      "final": 62,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "canonical",
+        "chosen_by": "Ensembl_canonical",
+        "ids": [
+          "DUPA-201"
+        ]
+      }
+    },
+    "GPLUS": {
+      "candidate_windows": 154,
+      "probes_constructed": 154,
+      "after_stage": {
+        "Filters": 154
+      },
+      "final": 154,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "canonical",
+        "chosen_by": "Ensembl_canonical",
+        "ids": [
+          "GPLUS-201"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 216,
+      "min": 0.2667,
+      "median": 0.5,
+      "max": 0.7
+    },
+    "tm": {
+      "count": 216,
+      "min": 39.1643,
+      "median": 49.3497,
+      "max": 60.2928
+    },
+    "hp": {
+      "count": 216,
+      "min": 2.0,
+      "median": 3.0,
+      "max": 6.0
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "mrna_canonical_dup_20261214_215300.xlsx",
+    "raw_xlsx": null,
+    "tsv": "mrna_canonical_dup_20261214_215300_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": [
+    {
+      "code": "duplicate_gene_names",
+      "targets": [
+        "DUP"
+      ],
+      "loci": {
+        "DUP": [
+          "1:40001-40600(+) SYNG007A",
+          "2:20001-20500(-) SYNG007B"
+        ]
+      },
+      "message": "1 target(s) name several genes or loci of the GTF, which were extracted together as one target (targets are matched by gene_name)."
+    }
+  ]
+}

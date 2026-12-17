@@ -1,0 +1,12 @@
+{
+  "exit_code": 0,
+  "seconds": 9.249,
+  "probes_tsv": true,
+  "args": [],
+  "errors": [],
+  "log_warnings": [
+    "@ 12/14/26 21:54:46: DUPN: the GTF gives this gene_name to 2 genes or loci, which are extracted together as one target: A:42001-42520(+) DUPNA; B:33001-33520(-) DUPNB",
+    "@ 12/14/26 21:54:54: 1 target(s) have fewer probes than requested (post_process.equal_space.number_desired); all their passing probes were kept. PCCOPY 7 of 10",
+    "@ 12/14/26 21:54:54: target PCCOPY: only 7 probes passed, fewer than the 10 requested; keeping all of them"
+  ]
+}

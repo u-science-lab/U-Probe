@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "kmer_longer_than_window",
+  "status": "ok",
+  "message": "87 probes designed for all 1 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:54:03-08:00",
+  "finished_at": "2026-12-14T21:54:04-08:00",
+  "duration_seconds": 0.043,
+  "inputs": {
+    "genome": "offt",
+    "extract_source": "mRNA",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 13,
+    "requested_targets": [
+      "PARA1"
+    ],
+    "valid_targets": [
+      "PARA1"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": null,
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 1,
+    "valid_targets": 1,
+    "candidate_windows": 87,
+    "probes_constructed": 87,
+    "final_probes": 87,
+    "targets_with_probes": 1
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 87,
+      "after": 87,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "PARA1": {
+      "candidate_windows": 87,
+      "probes_constructed": 87,
+      "after_stage": {
+        "Filters": 87
+      },
+      "final": 87,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "PARA1-201"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 87,
+      "min": 0.2333,
+      "median": 0.4667,
+      "max": 0.7
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "kmer_longer_than_window_20261214_215404.xlsx",
+    "raw_xlsx": null,
+    "tsv": "kmer_longer_than_window_20261214_215404_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

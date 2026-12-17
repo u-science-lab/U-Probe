@@ -1,0 +1,10 @@
+# Registry of the off-target reference (0.7.0 genomes.yaml format); paths relative to this file.
+# Written by compiler/tools/gen_align_golden.py. Build the indexes with
+#   uprobe-upl reference build offt --genomes genomes.yaml --index-dir DIR
+offt:
+  fasta: offt.fa
+  gtf: offt.gtf
+  align_index:
+  - bowtie
+  - bowtie2
+  jellyfish: true

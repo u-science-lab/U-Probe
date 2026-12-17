@@ -1,0 +1,243 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "opt_fixture",
+  "status": "partial",
+  "message": "4 probes designed; 1 of 2 requested target(s) have no probes.",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:54:19-08:00",
+  "finished_at": "2026-12-14T21:54:19-08:00",
+  "duration_seconds": 0.081,
+  "inputs": {
+    "genome": "optimizer",
+    "extract_source": "mRNA",
+    "transcripts": "mane",
+    "target_length": 40,
+    "step": 40,
+    "requested_targets": [
+      "Toy",
+      "Filtered"
+    ],
+    "valid_targets": [
+      "Toy",
+      "Filtered"
+    ],
+    "invalid_targets": [],
+    "hybridization": null,
+    "hybridization_conditions": {
+      "target_tm": {
+        "na_mM": 50.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.6,
+        "probe_nM": 50.0,
+        "formamide_pct": 0.0
+      }
+    },
+    "genome_source": null,
+    "isoform_coverage": {
+      "scope": "all_annotated_transcripts",
+      "sequence_source": "reference_fasta_and_gtf"
+    }
+  },
+  "counts": {
+    "requested_targets": 2,
+    "valid_targets": 2,
+    "candidate_windows": 7,
+    "probes_constructed": 7,
+    "final_probes": 4,
+    "targets_with_probes": 1
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 7,
+      "after": 5,
+      "removed": 2
+    },
+    {
+      "stage": "Remove overlap",
+      "before": 5,
+      "after": 5,
+      "removed": 0
+    },
+    {
+      "stage": "Cross-hybridization",
+      "before": 5,
+      "after": 5,
+      "removed": 0
+    },
+    {
+      "stage": "Homogeneity",
+      "before": 5,
+      "after": 4,
+      "removed": 1
+    },
+    {
+      "stage": "Sort",
+      "before": 4,
+      "after": 4,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "Toy": {
+      "candidate_windows": 5,
+      "probes_constructed": 5,
+      "after_stage": {
+        "Filters": 5,
+        "Remove overlap": 5,
+        "Cross-hybridization": 5,
+        "Homogeneity": 4,
+        "Sort": 4
+      },
+      "final": 4,
+      "requested_probes": 4,
+      "top_removal_stage": "Homogeneity",
+      "transcripts": {
+        "selection": "mane",
+        "chosen_by": "MANE_Select",
+        "ids": [
+          "toy.1"
+        ]
+      }
+    },
+    "Filtered": {
+      "candidate_windows": 2,
+      "probes_constructed": 2,
+      "after_stage": {
+        "Filters": 0,
+        "Remove overlap": 0,
+        "Cross-hybridization": 0,
+        "Homogeneity": 0,
+        "Sort": 0
+      },
+      "final": 0,
+      "requested_probes": 4,
+      "top_removal_stage": "Filters",
+      "transcripts": {
+        "selection": "mane",
+        "chosen_by": "MANE_Select",
+        "ids": [
+          "filtered.1"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "target_gc": {
+      "count": 4,
+      "min": 0.375,
+      "median": 0.4375,
+      "max": 0.525
+    },
+    "target_tm": {
+      "count": 4,
+      "min": 61.1073,
+      "median": 64.6889,
+      "max": 68.4791
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "opt_fixture_20261214_215419.xlsx",
+    "raw_xlsx": null,
+    "tsv": "opt_fixture_20261214_215419_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": [
+    {
+      "code": "targets_without_probes",
+      "targets": [
+        "Filtered"
+      ],
+      "eliminated_by": {
+        "Filtered": "Filters"
+      },
+      "message": "1 target(s) have no final probes."
+    }
+  ],
+  "optimizer": {
+    "cross_hybridization": {
+      "input_units": 5,
+      "output_units": 5,
+      "conflicts_before": 0,
+      "conflicts_after": 0,
+      "allowed_interaction_count": 0,
+      "removed_units": 0,
+      "per_target_counts": {
+        "Toy": {
+          "input_units": 5,
+          "output_units": 5
+        }
+      }
+    },
+    "homogeneity": {
+      "Toy": {
+        "input_units": 5,
+        "requested_units": 4,
+        "output_units": 4,
+        "shortfall": 0,
+        "normalization": "minmax",
+        "properties": [
+          "target_tm"
+        ],
+        "weights": {
+          "target_tm": 1.0
+        },
+        "loss": 0.06444769126182516,
+        "input_attribute_statistics": {
+          "target_tm": {
+            "mean": 66.13177703622337,
+            "std": 3.676325593605517,
+            "variance": 13.515369870198958,
+            "min": 61.10731881458997,
+            "max": 71.69458443327636
+          }
+        },
+        "attribute_statistics": {
+          "target_tm": {
+            "mean": 64.74107518696013,
+            "std": 2.6877414626462204,
+            "variance": 7.223954170027644,
+            "min": 61.10731881458997,
+            "max": 68.47909820391641
+          }
+        }
+      }
+    },
+    "isoform_coverage": {
+      "Toy": {
+        "status": "ok",
+        "isoform_coverage": 0.5,
+        "effective_isoform_coverage": 0.5,
+        "mean_probes_per_isoform": 2.0,
+        "min_probes_per_isoform": 0,
+        "isoform_probe_counts": {
+          "toy.1": 4,
+          "toy.2": 0
+        },
+        "total_isoforms": 2,
+        "covered_isoforms": 1
+      },
+      "Filtered": {
+        "status": "ok",
+        "isoform_coverage": 0.0,
+        "effective_isoform_coverage": 0.0,
+        "mean_probes_per_isoform": 0.0,
+        "min_probes_per_isoform": 0,
+        "isoform_probe_counts": {
+          "filtered.1": 0
+        },
+        "total_isoforms": 1,
+        "covered_isoforms": 0
+      }
+    }
+  }
+}

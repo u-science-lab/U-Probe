@@ -1,0 +1,10 @@
+{
+  "exit_code": 0,
+  "seconds": 0.903,
+  "probes_tsv": true,
+  "args": [],
+  "errors": [],
+  "log_warnings": [
+    "@ 12/14/26 21:54:00: genes: exempt_copies does not exempt 1 copy gene(s) whose biotype the GTF does not give (no gene_biotype or gene_type), so they count: NOBIO"
+  ]
+}

@@ -1,0 +1,436 @@
+//! The thermodynamic measurements `duplex_dg`, `hairpin_dg`, `bound_fraction`, `dimer_dg` and
+//! the energies behind the select step `dimer_limit` (`compiler/spec/thermo.md` 11), on the
+//! nearest-neighbour engine of `upl-thermo`.
+//!
+//! The conditions arrive resolved: the checker fills `at:`, `target:` and `wash:` from the
+//! `experiment` block when a call leaves them out, so nothing here knows the block. Every
+//! evaluation is once per distinct sequence (or pair), spread over the run's threads. The
+//! parameter sets, model choices and the approximation flags each measurement used go to the
+//! lock file (`thermo` entry of `backends`).
+
+use crate::eval::arg;
+use crate::table::{Cells, Seq, Table};
+use crate::{RunError, RUNTIME};
+use serde_json::{json, Map, Value as Json};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use upl_plan::{Measure, Plan, Value};
+use upl_thermo::{Alignment, Conditions, Flags, Model, Spec, Target};
+
+/// The measurements answered here.
+pub const MEASURES: &[&str] = &["duplex_dg", "hairpin_dg", "bound_fraction", "dimer_dg"];
+
+/// The program name in the lock file.
+pub const PROGRAM: &str = "upl-thermo";
+
+fn runtime(message: impl Into<String>) -> RunError {
+    RunError::new(RUNTIME, message)
+}
+
+/// What one measurement (or step) used: for the lock file.
+#[derive(Debug, Clone, Default)]
+struct Usage {
+    function: String,
+    targets: BTreeSet<&'static str>,
+    flags: Flags,
+}
+
+/// The two models (DNA/DNA, RNA/DNA) with their defaults, and what each measurement used.
+pub struct Thermo {
+    dna: Model,
+    rna: Model,
+    threads: usize,
+    /// By measurement column name or step function.
+    used: BTreeMap<String, Usage>,
+    /// The measurement and step names of the plan, in plan order (the lock entry's label).
+    measures: Vec<String>,
+    steps: Vec<String>,
+}
+
+/// Conditions of a `conditions` record, in the units of `upl-thermo` (mol/L, C, % v/v).
+pub fn conditions(record: Option<&Value>, what: &str) -> Result<Conditions, RunError> {
+    let Some(Value::Record { fields, name, .. }) = record else {
+        return Err(runtime(format!("`{what}` has no conditions")));
+    };
+    let name = name.as_deref().unwrap_or("?");
+    let get = |field: &str| -> Result<f64, RunError> {
+        arg(fields, field).and_then(Value::number).ok_or_else(|| {
+            runtime(format!(
+                "`{what}`: the conditions `{name}` do not declare `{field}`"
+            ))
+        })
+    };
+    Ok(Conditions {
+        temperature_c: get("temperature")?,
+        monovalent_m: get("sodium")?,
+        magnesium_m: get("magnesium").unwrap_or(0.0),
+        dntp_m: get("dntp").unwrap_or(0.0),
+        formamide_pct: get("formamide").unwrap_or(0.0) * 100.0,
+        // `duplex_dg`, `hairpin_dg` and `dimer_dg` do not read the probe concentration; the
+        // engine needs a positive value all the same.
+        strand_m: get("probe").unwrap_or(1e-6),
+    })
+}
+
+fn target_of(args: &[(String, Value)]) -> Target {
+    match arg(args, "target") {
+        Some(Value::Word(w)) if w == "dna" => Target::Dna,
+        Some(Value::Word(w)) if w == "rna" => Target::Rna,
+        // `hairpin_dg`, `dimer_dg` and `dimer_limit`: DNA strands.
+        _ => Target::Dna,
+    }
+}
+
+fn target_name(t: Target) -> &'static str {
+    match t {
+        Target::Dna => "dna",
+        Target::Rna => "rna",
+    }
+}
+
+/// `f` over `items`, in order, on up to `threads` threads.
+pub fn par_map<K: Sync, T: Send>(
+    items: &[K],
+    threads: usize,
+    f: impl Fn(&K) -> T + Sync,
+) -> Vec<T> {
+    let threads = threads.clamp(1, items.len().max(1));
+    if threads == 1 {
+        return items.iter().map(&f).collect();
+    }
+    let chunk = items.len().div_ceil(threads);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = items
+            .chunks(chunk)
+            .map(|part| {
+                let f = &f;
+                scope.spawn(move || part.iter().map(f).collect::<Vec<T>>())
+            })
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|h| h.join().expect("a thermodynamic worker panicked"))
+            .collect()
+    })
+}
+
+/// One evaluated value with the flags of the energies behind it; NaN when the sequence has a
+/// letter outside `ACGT` (undefined: fails every requirement).
+type Scored = (f64, Flags);
+
+impl Thermo {
+    pub fn new(plan: &Plan, threads: usize) -> Thermo {
+        let measures = plan
+            .measures()
+            .into_iter()
+            .filter(|m| m.external.is_none() && MEASURES.contains(&m.function.as_str()))
+            .map(|m| plan.columns[m.out].name.clone())
+            .collect();
+        let steps = plan
+            .nodes
+            .iter()
+            .filter_map(|n| match &n.op {
+                upl_plan::Op::Select(s) if s.external.is_none() && s.function == "dimer_limit" => {
+                    Some(s.function.clone())
+                }
+                _ => None,
+            })
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        Thermo {
+            dna: Model::new(Spec::dna()),
+            rna: Model::new(Spec::rna()),
+            threads: threads.max(1),
+            used: BTreeMap::new(),
+            measures,
+            steps,
+        }
+    }
+
+    /// Whether the plan has anything for this module.
+    pub fn wanted(plan: &Plan) -> bool {
+        plan.measures()
+            .into_iter()
+            .any(|m| m.external.is_none() && MEASURES.contains(&m.function.as_str()))
+            || plan.nodes.iter().any(|n| {
+                matches!(&n.op, upl_plan::Op::Select(s)
+                    if s.external.is_none() && s.function == "dimer_limit")
+            })
+    }
+
+    fn model(&self, t: Target) -> &Model {
+        match t {
+            Target::Dna => &self.dna,
+            Target::Rna => &self.rna,
+        }
+    }
+
+    fn note(&mut self, key: &str, function: &str, target: Target, flags: Flags) {
+        let u = self.used.entry(key.to_string()).or_default();
+        u.function = function.to_string();
+        u.targets.insert(target_name(target));
+        u.flags |= flags;
+    }
+
+    /// Evaluates one thermodynamic measurement into its column.
+    pub fn measure(&mut self, plan: &Plan, table: &mut Table, m: &Measure) -> Result<(), RunError> {
+        let name = plan.columns[m.out].name.clone();
+        let function = m.function.as_str();
+        let seq_of = |v: Option<&Value>| -> Result<&[Seq], RunError> {
+            match v {
+                Some(Value::Column(c)) => match table.col(*c) {
+                    Some(Cells::Seq(cells)) => Ok(cells.as_slice()),
+                    _ => Err(runtime(format!(
+                        "column `{}` is read before it is built",
+                        plan.columns[*c].name
+                    ))),
+                },
+                _ => Err(runtime(format!("`{function}` has no sequence argument"))),
+            }
+        };
+        let seqs = seq_of(arg(&m.args, "s"))?;
+        let at = conditions(arg(&m.args, "at"), function)?;
+        let wash = match arg(&m.args, "wash") {
+            Some(v) => Some(conditions(Some(v), function)?),
+            None => None,
+        };
+        let target = target_of(&m.args);
+        let partner: Option<&[Seq]> = match arg(&m.args, "with") {
+            Some(v) => Some(seq_of(Some(v))?),
+            None => None,
+        };
+        // Distinct keys: the sequence, or (sequence, partner) for `dimer_dg(with:)`.
+        let mut index: HashMap<(&[u8], &[u8]), usize> = HashMap::new();
+        let mut keys: Vec<(&[u8], &[u8])> = Vec::new();
+        let rows: Vec<usize> = (0..seqs.len())
+            .map(|r| {
+                let key = (&seqs[r][..], partner.map_or(&seqs[r][..], |p| &p[r][..]));
+                *index.entry(key).or_insert_with(|| {
+                    keys.push(key);
+                    keys.len() - 1
+                })
+            })
+            .collect();
+        let dna = self.model(Target::Dna);
+        let model = self.model(target);
+        let eng_at = model
+            .at(at)
+            .map_err(|e| runtime(format!("`{name}`: {e}")))?;
+        let dna_at = dna.at(at).map_err(|e| runtime(format!("`{name}`: {e}")))?;
+        let washed = match wash {
+            Some(w) => Some((
+                model.at(w).map_err(|e| runtime(format!("`{name}`: {e}")))?,
+                dna.at(w).map_err(|e| runtime(format!("`{name}`: {e}")))?,
+                w,
+            )),
+            None => None,
+        };
+        let scored: Vec<Scored> = par_map(&keys, self.threads, |(s, other)| {
+            let r = match function {
+                "duplex_dg" => duplex(&eng_at, s),
+                "hairpin_dg" => hairpin(&dna_at, s),
+                "dimer_dg" => dimer(&dna_at, s, other),
+                _ => {
+                    let first = occupancy(&eng_at, &dna_at, s, &at);
+                    match (&washed, first) {
+                        (Some((eng_w, dna_w, w)), Some((theta, flags))) => {
+                            occupancy(eng_w, dna_w, s, w)
+                                .map(|(t2, f2)| (theta.min(t2), flags | f2))
+                        }
+                        (_, first) => first,
+                    }
+                }
+            };
+            r.unwrap_or((f64::NAN, Flags::NONE))
+        });
+        let mut flags = Flags::NONE;
+        for (_, f) in &scored {
+            flags |= *f;
+        }
+        let measured = if function == "hairpin_dg" || function == "dimer_dg" {
+            Target::Dna
+        } else {
+            target
+        };
+        self.note(&name, function, measured, flags);
+        table.cols[m.out] = Some(Cells::Num(rows.iter().map(|k| scored[*k].0).collect()));
+        Ok(())
+    }
+
+    /// The pairs of distinct texts whose dimer fraction reaches `max_bound` at `at` (and, when
+    /// given, also at `wash`): `(i, j, target span on i, probe span on j)`, `i <= j`, spans
+    /// 0-based half-open. Every pair is scored with the best duplex of the two strands; the
+    /// pairs are spread over the threads. Returns the pairs and the number evaluated.
+    pub fn dimer_pairs(
+        &mut self,
+        texts: &[Vec<u8>],
+        at: Conditions,
+        wash: Option<Conditions>,
+        max_bound: f64,
+    ) -> Result<(Vec<DimerPair>, usize), RunError> {
+        let eng = self
+            .dna
+            .at(at)
+            .map_err(|e| runtime(format!("`dimer_limit`: {e}")))?;
+        let eng_w = match wash {
+            Some(w) => Some(
+                self.dna
+                    .at(w)
+                    .map_err(|e| runtime(format!("`dimer_limit`: {e}")))?,
+            ),
+            None => None,
+        };
+        let n = texts.len();
+        // Row i holds the pairs (i, j >= i). Rows are of unequal length: long and short rows
+        // alternate (0, n-1, 1, n-2, ...) so that the contiguous chunks of the workers carry
+        // about the same number of pairs; the pairs are sorted afterwards.
+        let firsts: Vec<usize> = (0..n)
+            .map(|k| if k % 2 == 0 { k / 2 } else { n - 1 - k / 2 })
+            .collect();
+        let per_row: Vec<(Vec<DimerPair>, Flags)> = par_map(&firsts, self.threads, |&i| {
+            let mut out = Vec::new();
+            let mut flags = Flags::NONE;
+            for j in i..n {
+                let Ok(Some(d)) = eng.best_duplex(&texts[i], &texts[j]) else {
+                    continue;
+                };
+                let theta = |dg: f64, c: &Conditions| {
+                    upl_thermo::bound_fraction(dg, 0.0, c.temperature_c, c.strand_m)
+                };
+                let mut bound = theta(d.energy.dg, &at);
+                let mut f = d.energy.flags;
+                if bound >= max_bound {
+                    if let (Some(e), Some(w)) = (&eng_w, &wash) {
+                        bound = match e.best_duplex(&texts[i], &texts[j]) {
+                            Ok(Some(dw)) => {
+                                f |= dw.energy.flags;
+                                bound.min(theta(dw.energy.dg, w))
+                            }
+                            _ => 0.0,
+                        };
+                    }
+                }
+                if bound >= max_bound {
+                    flags |= f;
+                    out.push(DimerPair {
+                        first: i,
+                        second: j,
+                        first_span: d.target_span,
+                        second_span: d.probe_span,
+                        dg: d.energy.dg,
+                        bound,
+                    });
+                }
+            }
+            (out, flags)
+        });
+        let mut pairs = Vec::new();
+        let mut flags = Flags::NONE;
+        for (p, f) in per_row {
+            pairs.extend(p);
+            flags |= f;
+        }
+        pairs.sort_by_key(|p| (p.first, p.second));
+        self.note("dimer_limit", "dimer_limit", Target::Dna, flags);
+        Ok((pairs, n * (n + 1) / 2))
+    }
+
+    /// The `thermo` entry of the lock file's `backends`: parameter sets and model choices per
+    /// target type, and (after the run) the approximation flags each measurement used.
+    pub fn lock(&self) -> Json {
+        let spec = |s: &Spec| {
+            json!({
+                "sets": s.set_ids(),
+                "dna_watson_crick": format!("{:?}", s.dna),
+                "rna_dna_watson_crick": format!("{:?}", s.hybrid),
+                "rna_dna_mismatches": format!("{:?}", s.hybrid_mismatches),
+                "bulge1": format!("{:?}", s.bulge1),
+                "salt": format!("{:?}", s.salt),
+                "formamide": format!("{:?}", s.formamide),
+                "max_loop": s.max_loop,
+            })
+        };
+        let flags: Map<String, Json> = self
+            .used
+            .iter()
+            .map(|(name, u)| {
+                (
+                    name.clone(),
+                    json!({
+                        "function": u.function,
+                        "targets": u.targets.iter().collect::<Vec<_>>(),
+                        "flags": u.flags.names(),
+                    }),
+                )
+            })
+            .collect();
+        json!({
+            "backend": "thermo",
+            "measures": self.measures,
+            "steps": self.steps,
+            "program": PROGRAM,
+            "version": env!("CARGO_PKG_VERSION"),
+            "index": null,
+            "index_verified": null,
+            "parameters": {
+                "dna": spec(&self.dna.spec),
+                "rna": spec(&self.rna.spec),
+                "duplex": "minimum free energy of one intermolecular helix (two-state)",
+                "hairpin": "DNA minimum free energy without multibranch loops; formamide not applied",
+                "bound_fraction": "theta = K[P]/(1+K[P]), K = exp(-(dG_duplex - min(dG_hairpin, 0))/RT), probe excess at `probe`",
+                "dimer": "theta of the best duplex of the two strands, both at `probe`; no hairpin competitor",
+                "wash": "bound = min(theta at hybridisation, theta at wash)",
+            },
+            "flags_used": flags,
+        })
+    }
+}
+
+/// A pair of texts of `dimer_limit` over the bound.
+#[derive(Debug, Clone)]
+pub struct DimerPair {
+    pub first: usize,
+    pub second: usize,
+    pub first_span: (usize, usize),
+    pub second_span: (usize, usize),
+    pub dg: f64,
+    pub bound: f64,
+}
+
+/// dG of `s` with its perfect complement.
+fn duplex(eng: &upl_thermo::Engine, s: &[u8]) -> Option<Scored> {
+    let e = eng.evaluate_dg(&Alignment::perfect(s).ok()?).ok()?;
+    Some((e.dg, e.flags))
+}
+
+/// The DNA hairpin of `s`: 0 when nothing folds.
+fn hairpin(eng: &upl_thermo::Engine, s: &[u8]) -> Option<Scored> {
+    let h = eng.hairpin(s).ok()?;
+    Some((h.energy.dg.min(0.0), h.energy.flags))
+}
+
+/// The most stable duplex of `s` with `other` (itself for a self-dimer): 0 when none is more
+/// stable than the free strands.
+fn dimer(eng: &upl_thermo::Engine, s: &[u8], other: &[u8]) -> Option<Scored> {
+    upl_thermo::encode(s).ok()?;
+    upl_thermo::encode(other).ok()?;
+    match eng.best_duplex(other, s).ok()? {
+        Some(d) => Some((d.energy.dg.min(0.0), d.energy.flags)),
+        None => Some((0.0, Flags::NONE)),
+    }
+}
+
+/// theta of `s` on its perfect complement at `c`, with the DNA hairpin of `s` as competitor.
+fn occupancy(
+    eng: &upl_thermo::Engine,
+    dna: &upl_thermo::Engine,
+    s: &[u8],
+    c: &Conditions,
+) -> Option<Scored> {
+    let (dg, f1) = duplex(eng, s)?;
+    let (fold, f2) = hairpin(dna, s)?;
+    Some((
+        upl_thermo::bound_fraction(dg, fold, c.temperature_c, c.strand_m),
+        f1 | f2,
+    ))
+}

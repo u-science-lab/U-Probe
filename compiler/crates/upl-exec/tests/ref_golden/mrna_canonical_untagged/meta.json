@@ -1,0 +1,9 @@
+{
+  "exit_code": 1,
+  "seconds": 0.737,
+  "probes_tsv": false,
+  "args": [],
+  "errors": [
+    "Workflow failed: extracts.target_region.transcripts: no transcript of GNC is tagged Ensembl_canonical in the GTF; list its transcript ids or use transcripts: all"
+  ]
+}

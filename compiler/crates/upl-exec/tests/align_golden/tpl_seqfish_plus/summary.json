@@ -1,0 +1,188 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "tpl_seqfish_plus",
+  "status": "partial",
+  "message": "1 probes designed; 1 target(s) have fewer probes than requested.",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:54:22-08:00",
+  "finished_at": "2026-12-14T21:54:22-08:00",
+  "duration_seconds": 0.237,
+  "inputs": {
+    "genome": "offt",
+    "extract_source": "CDS",
+    "transcripts": "mane",
+    "target_length": 28,
+    "step": 1,
+    "requested_targets": [
+      "PARA1"
+    ],
+    "valid_targets": [
+      "PARA1"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "probe_nM": 1,
+      "formamide_pct": 40,
+      "dntp_mM": 0
+    },
+    "hybridization_conditions": {
+      "binding_tm": {
+        "na_mM": 390.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.0,
+        "probe_nM": 1.0,
+        "formamide_pct": 40.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 1,
+    "valid_targets": 1,
+    "candidate_windows": 1113,
+    "probes_constructed": 1113,
+    "final_probes": 1,
+    "targets_with_probes": 1
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 1113,
+      "after": 9,
+      "removed": 1104
+    },
+    {
+      "stage": "Remove overlap",
+      "before": 9,
+      "after": 1,
+      "removed": 8
+    },
+    {
+      "stage": "Equal spacing",
+      "before": 1,
+      "after": 1,
+      "removed": 0
+    },
+    {
+      "stage": "Sort",
+      "before": 1,
+      "after": 1,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "PARA1": {
+      "candidate_windows": 1113,
+      "probes_constructed": 1113,
+      "after_stage": {
+        "Filters": 9,
+        "Remove overlap": 1,
+        "Equal spacing": 1,
+        "Sort": 1
+      },
+      "final": 1,
+      "requested_probes": 24,
+      "top_removal_stage": "Filters",
+      "transcripts": {
+        "selection": "mane",
+        "chosen_by": "Ensembl_canonical",
+        "ids": [
+          "PARA1-201"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "target_gc": {
+      "count": 1,
+      "min": 0.5357,
+      "median": 0.5357,
+      "max": 0.5357
+    },
+    "binding_tm": {
+      "count": 1,
+      "min": 42.058,
+      "median": 42.058,
+      "max": 42.058
+    },
+    "target_mapped_genes": {
+      "count": 1,
+      "min": 1.0,
+      "median": 1.0,
+      "max": 1.0
+    }
+  },
+  "off_targets": {
+    "gene_expression": null,
+    "attributes": {
+      "target_mapped_genes": {
+        "aligner": "bowtie",
+        "max_mismatches": 2,
+        "strand": "sense",
+        "off_target_genes": 7,
+        "exempt_copies": {
+          "kmer": 30,
+          "min_shared": 0.5
+        },
+        "copy_genes": 2,
+        "copies": {
+          "PARA1": {
+            "LNCCOPY": 0.757,
+            "PSEUDO1": 0.696
+          }
+        },
+        "copies_seconds": 0.0,
+        "copies_not_exempt": {
+          "PARA1": {
+            "NOBIO": {
+              "share": 0.731,
+              "not_exempt": "unknown_biotype"
+            },
+            "PCCOPY": {
+              "share": 0.577,
+              "not_exempt": "protein_coding"
+            },
+            "PARA2": {
+              "share": 0.556,
+              "not_exempt": "protein_coding"
+            }
+          }
+        },
+        "final_off_target_genes": 0,
+        "final_copy_genes": 2
+      }
+    },
+    "pool": null
+  },
+  "output_files": {
+    "xlsx": "tpl_seqfish_plus_20261214_215422.xlsx",
+    "raw_xlsx": null,
+    "tsv": "tpl_seqfish_plus_20261214_215422_probes.tsv",
+    "raw_tsv": null,
+    "html": "tpl_seqfish_plus_report_20261214_215422.html",
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": [
+    {
+      "code": "fewer_probes_than_requested",
+      "targets": [
+        "PARA1"
+      ],
+      "counts": {
+        "PARA1": {
+          "requested": 24,
+          "final": 1
+        }
+      },
+      "message": "1 target(s) have fewer probes than requested (post_process.equal_space.number_desired); all their passing probes were kept."
+    }
+  ]
+}

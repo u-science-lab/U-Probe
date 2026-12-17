@@ -1,0 +1,9 @@
+{
+  "exit_code": 1,
+  "seconds": 0.853,
+  "probes_tsv": false,
+  "args": [],
+  "errors": [
+    "Workflow failed: 1 invalid target(s): chr1:99901-100100 (region 'chr1:99901-100100' ends at 100100, after the end of chr1 (100000 bp)). Fix them, or pass --continue-invalid (Python API: continue_on_invalid_targets=True) to skip them and design the other targets."
+  ]
+}

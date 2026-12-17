@@ -1,0 +1,6 @@
+probe_id	target	sub_region	target_region	start	end	transcript_names	n_trans	exon_name	probe.bind	probe	gc	tm	hp	sm	dg	a_frac
+seq1_1	seq1	1-30	ctgcgaatgtttgagacttcagtcaggaac	1	30	custom	1	.	gttcctgactgaagtctcaaacattcgcag	gttcctgactgaagtctcaaacattcgcag	0.4666666666666667	60.03059713290719	3	2	-31.578494051358305	0.26666666666666666
+seq1_31	seq1	31-60	cgtggccggagattctatgcacaagtcact	31	60	custom	1	.	agtgacttgtgcatagaatctccggccacg	agtgacttgtgcatagaatctccggccacg	0.5333333333333333	63.72718526048743	2	3	-35.17849405135831	0.23333333333333334
+seq1_61	seq1	61-90	ggccacccccccgctgcctcgcgaatcgga	61	90	custom	1	.	tccgattcgcgaggcagcgggggggtggcc	tccgattcgcgaggcagcgggggggtggcc	0.7666666666666667	74.60711876617506	7	3	-41.578494051358305	0.13333333333333333
+seq1_91	seq1	91-120	gataatggtagatatattacatacgtataa	91	120	custom	1	.	ttatacgtatgtaatatatctaccattatc	ttatacgtatgtaatatatctaccattatc	0.23333333333333334	47.68375343817047	2	13	-25.178494051358307	0.43333333333333335
+seq1_121	seq1	121-150	cgtctgttaatgtgagaatgatcagtttta	121	150	custom	1	.	taaaactgatcattctcacattaacagacg	taaaactgatcattctcacattaacagacg	0.3333333333333333	54.61515678506038	4	3	-27.078494051358305	0.26666666666666666

@@ -1,0 +1,8 @@
+1	synthetic	gene	1	320	.	+	.	gene_id "gene1"; gene_name "Toy"; gene_biotype "protein_coding";
+1	synthetic	transcript	1	200	.	+	.	gene_id "gene1"; gene_name "Toy"; gene_biotype "protein_coding"; transcript_id "toy.1"; transcript_biotype "protein_coding"; tag "MANE_Select";
+1	synthetic	exon	1	200	.	+	.	gene_id "gene1"; gene_name "Toy"; gene_biotype "protein_coding"; transcript_id "toy.1"; transcript_biotype "protein_coding"; tag "MANE_Select";
+1	synthetic	transcript	201	320	.	+	.	gene_id "gene1"; gene_name "Toy"; gene_biotype "protein_coding"; transcript_id "toy.2"; transcript_biotype "protein_coding";
+1	synthetic	exon	201	320	.	+	.	gene_id "gene1"; gene_name "Toy"; gene_biotype "protein_coding"; transcript_id "toy.2"; transcript_biotype "protein_coding";
+1	synthetic	gene	321	400	.	+	.	gene_id "gene2"; gene_name "Filtered"; gene_biotype "protein_coding";
+1	synthetic	transcript	321	400	.	+	.	gene_id "gene2"; gene_name "Filtered"; gene_biotype "protein_coding"; transcript_id "filtered.1"; transcript_biotype "protein_coding"; tag "MANE_Select";
+1	synthetic	exon	321	400	.	+	.	gene_id "gene2"; gene_name "Filtered"; gene_biotype "protein_coding"; transcript_id "filtered.1"; transcript_biotype "protein_coding"; tag "MANE_Select";

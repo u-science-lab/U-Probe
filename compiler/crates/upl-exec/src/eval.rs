@@ -1,0 +1,644 @@
+//! Row-wise operations: `extract` over the tiles of the bound plan, `build`, native `measure`,
+//! `filter`.
+
+use crate::bind::{Bound, Provenance};
+use crate::table::{Cells, Seq, Table};
+use crate::{RunError, RUNTIME};
+use std::collections::HashMap;
+use std::rc::Rc;
+use upl_plan::{
+    Build, Cmp, Cond, Extract, Filter, IntExpr, Measure, Operand, Plan, SeqExpr, Type, Value,
+};
+use upl_seq::{Bases, Pattern, Positions, TmMethod};
+
+fn err(message: impl Into<String>) -> RunError {
+    RunError::new(RUNTIME, message)
+}
+
+/// Every layout of the parts that sums to `total`, in the order of 0.7.0 `compile_layout`:
+/// lexicographic in the part lengths, the first part shortest first.
+fn layouts(parts: &[(u64, u64)], total: u64) -> Vec<Vec<u64>> {
+    fn visit(
+        parts: &[(u64, u64)],
+        i: usize,
+        left: u64,
+        sizes: &mut Vec<u64>,
+        out: &mut Vec<Vec<u64>>,
+    ) {
+        if i == parts.len() {
+            if left == 0 {
+                out.push(sizes.clone());
+            }
+            return;
+        }
+        let rest_min: u64 = parts[i + 1..].iter().map(|p| p.0).sum();
+        let rest_max: u64 = parts[i + 1..].iter().map(|p| p.1).sum();
+        let (a, b) = parts[i];
+        let first = a.max(left.saturating_sub(rest_max));
+        let Some(last) = left.checked_sub(rest_min).map(|v| v.min(b)) else {
+            return;
+        };
+        for size in first..=last {
+            sizes.push(size);
+            visit(parts, i + 1, left - size, sizes, out);
+            sizes.pop();
+        }
+    }
+    let mut out = Vec::new();
+    visit(parts, 0, total, &mut Vec::new(), &mut out);
+    out
+}
+
+/// The window lengths that have a layout, shortest first, each with its layouts.
+pub fn window_lengths(x: &Extract) -> Vec<(usize, Vec<Vec<u64>>)> {
+    let bounds: Vec<(u64, u64)> = x
+        .parts
+        .iter()
+        .map(|p| (p.declared.min, p.declared.max))
+        .collect();
+    let mut by_len = Vec::new();
+    for len in x.length.min..=x.length.max {
+        let l = if bounds.is_empty() {
+            vec![Vec::new()]
+        } else {
+            layouts(&bounds, len)
+        };
+        if !l.is_empty() {
+            by_len.push((len as usize, l));
+        }
+    }
+    by_len
+}
+
+/// The candidates, in the order of 0.7.0 (`api.generate_target_seqs`,
+/// `sampling.iter_target_windows`, `layout.expand_layout_candidates`): by target, tile
+/// (`bind`), start, window length, layout. This is the only place rows are created.
+pub fn extract(plan: &Plan, x: &Extract, bound: &Bound) -> Result<Table, RunError> {
+    extract_where(plan, x, bound, &mut |_, _, _, _| true)
+}
+
+/// [`extract`] keeping only the windows for which `keep(target, tile, start, length)` holds
+/// (`start` 0-based on the tile). The rows kept carry the numbers they have in the full
+/// extraction (`candidate`, `origin`): `audit` builds the windows of given probes with it.
+pub fn extract_where(
+    plan: &Plan,
+    x: &Extract,
+    bound: &Bound,
+    keep: &mut dyn FnMut(usize, usize, usize, usize) -> bool,
+) -> Result<Table, RunError> {
+    let mut t = Table::new(plan.columns.len());
+    let by_len = window_lengths(x);
+    let mut site: Vec<Seq> = Vec::new();
+    let (mut start, mut end): (Vec<Option<i64>>, Vec<Option<i64>>) = (Vec::new(), Vec::new());
+    let mut parts: Vec<Vec<Seq>> = vec![Vec::new(); x.parts.len()];
+    let mut part_start: Vec<Vec<i64>> = vec![Vec::new(); x.parts.len()];
+    // Provenance (`upl.md` 11): text and number columns, empty for a literal target.
+    let transcript = bound.provenance == Provenance::Transcript;
+    let genomic = bound.provenance != Provenance::None;
+    let (mut transcripts, mut segment, mut chrom, mut strand) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (mut segment_start, mut segment_end, mut genome_start, mut genome_end) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    if let (Some(first), Some(last)) = (by_len.first(), by_len.last()) {
+        let (lower, upper) = (first.0, last.0);
+        for ti in 0..plan.targets.len() {
+            let mut number = 0i64;
+            let mut window_number = 0i64;
+            for (tile_no, tile) in bound
+                .tiles
+                .get(ti)
+                .map_or(&[][..], Vec::as_slice)
+                .iter()
+                .enumerate()
+            {
+                let seq = tile.seq.as_slice();
+                let n = seq.len();
+                if n < lower {
+                    continue;
+                }
+                for s in (0..=n - lower).step_by(x.step.max(1) as usize) {
+                    for (len, combos) in &by_len {
+                        if *len > upper.min(n - s) {
+                            break;
+                        }
+                        // 0.7.0 numbers every window, also one the mask then drops.
+                        window_number += 1;
+                        if tile.masked.as_ref().is_some_and(|m| m[s + len] != m[s]) {
+                            continue;
+                        }
+                        if !keep(ti, tile_no, s, *len) {
+                            number += combos.len() as i64;
+                            continue;
+                        }
+                        let window: Seq = Rc::from(&seq[s..s + len]);
+                        let place = if genomic { tile.place(s, *len) } else { None };
+                        for (layout, combo) in combos.iter().enumerate() {
+                            number += 1;
+                            t.target.push(ti);
+                            t.candidate.push(number);
+                            t.origin.push((
+                                window_number,
+                                if x.parts.is_empty() {
+                                    0
+                                } else {
+                                    layout as i64 + 1
+                                },
+                            ));
+                            site.push(window.clone());
+                            start.push(Some(tile.offset + s as i64 + 1));
+                            end.push(Some(tile.offset + (s + len) as i64));
+                            let mut offset = 0usize;
+                            for (p, size) in combo.iter().enumerate() {
+                                let size = *size as usize;
+                                parts[p].push(Rc::from(&window[offset..offset + size]));
+                                part_start[p].push(tile.offset + (s + offset) as i64 + 1);
+                                offset += size;
+                            }
+                            if genomic {
+                                let text = |on: bool, v: &str| {
+                                    if on {
+                                        v.to_string()
+                                    } else {
+                                        String::new()
+                                    }
+                                };
+                                let on = place.is_some();
+                                chrom.push(text(on, &tile.chrom));
+                                strand.push(text(on, &(tile.strand as char).to_string()));
+                                genome_start.push(place.as_ref().map(|p| p.genome_start));
+                                genome_end.push(place.as_ref().map(|p| p.genome_end));
+                                if transcript {
+                                    transcripts.push(text(on, &tile.transcripts));
+                                    segment.push(
+                                        place.as_ref().map_or(String::new(), |p| p.segment.clone()),
+                                    );
+                                    segment_start.push(place.as_ref().map(|p| p.segment_start));
+                                    segment_end.push(place.as_ref().map(|p| p.segment_end));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    t.sites = vec![None; t.target.len()];
+    t.cols[x.site] = Some(Cells::Seq(site));
+    t.cols[x.start] = Some(Cells::Int(start));
+    t.cols[x.end] = Some(Cells::Int(end));
+    for ((p, cells), starts) in x.parts.iter().zip(parts).zip(part_start) {
+        t.cols[p.column] = Some(Cells::Seq(cells));
+        t.part_start.push((p.column, starts));
+    }
+    if transcript {
+        t.provenance
+            .push(("transcripts".into(), Cells::Text(transcripts)));
+        t.provenance.push(("segment".into(), Cells::Text(segment)));
+        t.provenance
+            .push(("segment_start".into(), Cells::Int(segment_start)));
+        t.provenance
+            .push(("segment_end".into(), Cells::Int(segment_end)));
+    }
+    if genomic {
+        t.provenance.push(("chrom".into(), Cells::Text(chrom)));
+        t.provenance.push(("strand".into(), Cells::Text(strand)));
+        t.provenance
+            .push(("genome_start".into(), Cells::Int(genome_start)));
+        t.provenance
+            .push(("genome_end".into(), Cells::Int(genome_end)));
+    }
+    Ok(t)
+}
+
+struct Ctx<'a> {
+    plan: &'a Plan,
+    table: &'a Table,
+    index: Option<&'a [Option<i64>]>,
+    /// Reverse-complement as 0.7.0 does on raw text: the case of each letter is kept.
+    keep_case: bool,
+}
+
+impl Ctx<'_> {
+    fn param(&self, row: usize, p: usize) -> &upl_plan::ParamValue {
+        &self.plan.targets[self.table.target[row]].values[p]
+    }
+    fn int(&self, e: &IntExpr, row: usize) -> Result<i64, RunError> {
+        Ok(match e {
+            IntExpr::Const(v) => *v,
+            IntExpr::Param(p) => self
+                .param(row, *p)
+                .int()
+                .ok_or_else(|| err("a per-target parameter is not an integer"))?,
+            IntExpr::Candidate => self.table.candidate[row],
+            IntExpr::Index => self
+                .index
+                .and_then(|i| i[row])
+                .ok_or_else(|| err("`index` is read before the units are numbered"))?,
+            IntExpr::Add(a, b) => self.int(a, row)? + self.int(b, row)?,
+            IntExpr::Neg(a) => -self.int(a, row)?,
+            IntExpr::Element { list, index } => self
+                .param(row, *list)
+                .list()
+                .get(index.wrapping_sub(1))
+                .and_then(upl_plan::ParamValue::int)
+                .ok_or_else(|| err("a list index is outside its list"))?,
+            IntExpr::Cycle { list, k } => {
+                let items = self.param(row, *list).list();
+                let k = self.int(k, row)?;
+                upl_plan::cycle_position(k, items.len())
+                    .and_then(|i| items[i].int())
+                    .ok_or_else(|| err("`cycle` over an empty list"))?
+            }
+        })
+    }
+    fn seq(&self, e: &SeqExpr, row: usize) -> Result<Seq, RunError> {
+        let text = |v: Option<&str>| -> Result<Seq, RunError> {
+            v.map(|s| Rc::from(s.as_bytes()))
+                .ok_or_else(|| err("a per-target parameter is not a sequence"))
+        };
+        Ok(match e {
+            SeqExpr::Lit(s) => Rc::from(s.as_bytes()),
+            SeqExpr::Column(c) => match self.table.col(*c) {
+                Some(Cells::Seq(v)) => v[row].clone(),
+                _ => {
+                    return Err(err(format!(
+                        "column `{}` is read before it is built",
+                        self.plan.columns[*c].name
+                    )))
+                }
+            },
+            SeqExpr::Param(p) => text(self.param(row, *p).seq())?,
+            SeqExpr::Element { list, index } => text(
+                self.param(row, *list)
+                    .list()
+                    .get(index.wrapping_sub(1))
+                    .and_then(upl_plan::ParamValue::seq),
+            )?,
+            SeqExpr::Cycle { list, k } => {
+                let items = self.param(row, *list).list();
+                let k = self.int(k, row)?;
+                text(upl_plan::cycle_position(k, items.len()).and_then(|i| items[i].seq()))?
+            }
+            SeqExpr::Concat(items) => {
+                let mut out = Vec::new();
+                for i in items {
+                    out.extend_from_slice(&self.seq(i, row)?);
+                }
+                Rc::from(out)
+            }
+            SeqExpr::Rc(a) => {
+                let s = self.seq(a, row)?;
+                if self.keep_case {
+                    Rc::from(upl_seq::reverse_complement_text(&s))
+                } else {
+                    Rc::from(
+                        s.iter()
+                            .rev()
+                            .map(|b| upl_seq::complement(*b))
+                            .collect::<Vec<u8>>(),
+                    )
+                }
+            }
+            SeqExpr::Reverse(a) => {
+                let s = self.seq(a, row)?;
+                Rc::from(s.iter().rev().copied().collect::<Vec<u8>>())
+            }
+            SeqExpr::Slice { base, from, to } => {
+                let s = self.seq(base, row)?;
+                let n = s.len() as i64;
+                let (a, b) = (self.int(from, row)?, self.int(to, row)?);
+                let resolve = |p: i64| if p < 0 { n + p + 1 } else { p };
+                let (ra, rb) = (resolve(a), resolve(b));
+                if a == 0 || b == 0 || ra < 1 || rb > n || ra > rb {
+                    return Err(err(format!(
+                        "the slice `[{a} .. {b}]` does not lie inside a sequence of {n} nt \
+                         (target `{}`)",
+                        self.plan.targets[self.table.target[row]].name
+                    )));
+                }
+                Rc::from(&s[(ra - 1) as usize..rb as usize])
+            }
+        })
+    }
+}
+
+fn index_of<'a>(plan: &Plan, table: &'a Table) -> Option<&'a [Option<i64>]> {
+    let id = plan.finalize()?.index;
+    match table.col(id) {
+        Some(Cells::Int(v)) => Some(v),
+        _ => None,
+    }
+}
+
+pub fn build(plan: &Plan, table: &mut Table, b: &Build) -> Result<(), RunError> {
+    let ctx = Ctx {
+        plan,
+        table,
+        index: index_of(plan, table),
+        keep_case: false,
+    };
+    let cells = (0..table.rows())
+        .map(|row| ctx.seq(&b.expr, row))
+        .collect::<Result<Vec<Seq>, RunError>>()?;
+    table.cols[b.out] = Some(Cells::Seq(cells));
+    Ok(())
+}
+
+/// Builds a column again from columns that hold sequences in the letter case of the input
+/// (the `uprobe` output profile: 0.7.0 keeps the case through `rc`, slices and templates).
+/// A column whose inputs are gone is left as it is.
+pub fn rebuild_keeping_case(plan: &Plan, table: &mut Table, b: &Build) {
+    let ctx = Ctx {
+        plan,
+        table,
+        index: index_of(plan, table),
+        keep_case: true,
+    };
+    let cells = (0..table.rows())
+        .map(|row| ctx.seq(&b.expr, row))
+        .collect::<Result<Vec<Seq>, RunError>>();
+    if let Ok(cells) = cells {
+        table.cols[b.out] = Some(Cells::Seq(cells));
+    }
+}
+
+/// The value of a sequence expression for one row at a given unit number.
+pub fn seq_at(
+    plan: &Plan,
+    table: &Table,
+    e: &SeqExpr,
+    row: usize,
+    index: &[Option<i64>],
+) -> Result<Seq, RunError> {
+    Ctx {
+        plan,
+        table,
+        index: Some(index),
+        keep_case: false,
+    }
+    .seq(e, row)
+}
+
+pub fn arg<'a>(args: &'a [(String, Value)], name: &str) -> Option<&'a Value> {
+    args.iter().find(|(n, _)| n == name).map(|(_, v)| v)
+}
+
+fn seq_col<'a>(plan: &Plan, table: &'a Table, v: Option<&Value>) -> Result<&'a [Seq], RunError> {
+    match v {
+        Some(Value::Column(c)) => match table.col(*c) {
+            Some(Cells::Seq(cells)) => Ok(cells),
+            _ => Err(err(format!(
+                "column `{}` is read before it is built",
+                plan.columns[*c].name
+            ))),
+        },
+        _ => Err(err("a measurement has no sequence argument")),
+    }
+}
+
+/// The conditions record in the units of the kernels (mmol/l, nmol/l, % v/v), each field
+/// converted from the decimal as written (`7 %` is exactly 7.0, `2.6 nM` exactly 2.6).
+pub fn kernel_conditions(record: Option<&Value>) -> Result<upl_seq::Conditions, RunError> {
+    let Some(Value::Record { fields, .. }) = record else {
+        return Err(err("`tm` has no conditions"));
+    };
+    let get = |name: &str, unit: &str| -> Result<f64, RunError> {
+        arg(fields, name)
+            .and_then(|v| v.number_in(Some(unit)))
+            .ok_or_else(|| err(format!("the conditions do not declare `{name}`")))
+    };
+    Ok(upl_seq::Conditions {
+        sodium_mm: get("sodium", "mM")?,
+        magnesium_mm: get("magnesium", "mM")?,
+        dntp_mm: get("dntp", "mM")?,
+        probe_nm: get("probe", "nM")?,
+        formamide_pct: get("formamide", "%")?,
+    })
+}
+
+fn positions(v: Option<&Value>) -> Result<Option<Positions>, RunError> {
+    match v {
+        None => Ok(None),
+        Some(Value::Range(a, b)) => match (&**a, &**b) {
+            (Value::Int(a), Value::Int(b)) => Positions::new(*a, *b)
+                .map(Some)
+                .ok_or_else(|| err(format!("invalid positions `{a} .. {b}`"))),
+            _ => Err(err("`positions` is not a range of integers")),
+        },
+        Some(_) => Err(err("`positions` is not a range")),
+    }
+}
+
+fn bases(v: Option<&Value>) -> Result<Bases, RunError> {
+    match v {
+        Some(Value::Str(s)) => Bases::parse(s).map_err(|_| err(format!("invalid bases `{s}`"))),
+        None => Ok(Bases::ALL),
+        _ => Err(err("`bases` is not a string")),
+    }
+}
+
+/// One evaluation per distinct sequence: rows that share the key share the result.
+fn per_distinct<T: Clone>(seqs: &[Seq], mut f: impl FnMut(&[u8]) -> T) -> Vec<T> {
+    let mut seen: HashMap<&[u8], T> = HashMap::new();
+    seqs.iter()
+        .map(|s| seen.entry(&s[..]).or_insert_with(|| f(s)).clone())
+        .collect()
+}
+
+/// Evaluates a native measurement. Results follow U-Probe 0.7.0 (`spec/kernels.md`); a value
+/// 0.7.0 has no number for (a `primer3` Tm of a sequence with a letter other than ACGT, or of
+/// fewer than 2 nt) is undefined.
+pub fn measure(plan: &Plan, table: &mut Table, m: &Measure) -> Result<(), RunError> {
+    let s = arg(&m.args, "s");
+    let out = match m.function.as_str() {
+        "gc" => Cells::Num(per_distinct(seq_col(plan, table, s)?, upl_seq::gc)),
+        "length" => Cells::Int(
+            seq_col(plan, table, s)?
+                .iter()
+                .map(|q| Some(q.len() as i64))
+                .collect(),
+        ),
+        "base_fraction" => {
+            let (b, p) = (
+                bases(arg(&m.args, "bases"))?,
+                positions(arg(&m.args, "positions"))?,
+            );
+            Cells::Num(per_distinct(seq_col(plan, table, s)?, |q| {
+                upl_seq::base_fraction(q, b, p)
+            }))
+        }
+        "max_homopolymer" => {
+            let (b, p) = (
+                bases(arg(&m.args, "bases"))?,
+                positions(arg(&m.args, "positions"))?,
+            );
+            Cells::Int(per_distinct(seq_col(plan, table, s)?, |q| {
+                Some(upl_seq::max_homopolymer(q, b, p) as i64)
+            }))
+        }
+        "max_window_count" => {
+            let (b, p) = (
+                bases(arg(&m.args, "bases"))?,
+                positions(arg(&m.args, "positions"))?,
+            );
+            let window = arg(&m.args, "window")
+                .and_then(Value::number)
+                .ok_or_else(|| err("`max_window_count` has no window"))?
+                as usize;
+            Cells::Int(per_distinct(seq_col(plan, table, s)?, |q| {
+                Some(upl_seq::max_window_count(q, b, window, p) as i64)
+            }))
+        }
+        "tm" => {
+            let conditions = kernel_conditions(m.conditions())?;
+            let method = match arg(&m.args, "method") {
+                Some(Value::Word(w)) => {
+                    TmMethod::from_name(w).ok_or_else(|| err(format!("unknown Tm method `{w}`")))?
+                }
+                _ => TmMethod::from_name("primer3").expect("primer3 is a method"),
+            };
+            Cells::Num(per_distinct(
+                seq_col(plan, table, s)?,
+                |q| match upl_seq::tm(q, method, &conditions) {
+                    v if v == upl_seq::tm::PRIMER3_ERROR_TM => f64::NAN,
+                    v => v,
+                },
+            ))
+        }
+        "rna_dna_dg37" => Cells::Num(per_distinct(
+            seq_col(plan, table, s)?,
+            upl_seq::rna_dna_dg37,
+        )),
+        "self_match" => Cells::Int(per_distinct(seq_col(plan, table, s)?, |q| {
+            Some(upl_seq::self_match(q) as i64)
+        })),
+        "matches" => {
+            let Some(Value::Str(text)) = arg(&m.args, "pattern") else {
+                return Err(err("`matches` has no pattern"));
+            };
+            let pattern =
+                Pattern::parse(text).map_err(|e| err(format!("invalid pattern `{text}`: {e}")))?;
+            Cells::Bool(per_distinct(seq_col(plan, table, s)?, |q| {
+                Some(pattern.occurs_in(q))
+            }))
+        }
+        "spread" => {
+            let cols: Vec<&Cells> = m
+                .reads()
+                .iter()
+                .map(|c| {
+                    table.col(*c).ok_or_else(|| {
+                        err(format!(
+                            "`{}` is read before it is measured",
+                            plan.columns[*c].name
+                        ))
+                    })
+                })
+                .collect::<Result<_, _>>()?;
+            if cols.iter().all(|c| matches!(c, Cells::Int(_))) {
+                Cells::Int(
+                    (0..table.rows())
+                        .map(|row| {
+                            let values: Option<Vec<i64>> = cols
+                                .iter()
+                                .map(|c| match c {
+                                    Cells::Int(v) => v[row],
+                                    _ => None,
+                                })
+                                .collect();
+                            values.and_then(|v| upl_seq::spread_int(&v))
+                        })
+                        .collect(),
+                )
+            } else {
+                Cells::Num(
+                    (0..table.rows())
+                        .map(|row| {
+                            let values: Vec<f64> = cols.iter().map(|c| c.num(row)).collect();
+                            upl_seq::spread(&values)
+                        })
+                        .collect(),
+                )
+            }
+        }
+        "start" | "end" => {
+            let Some(Value::Column(c)) = s else {
+                return Err(err("`start`/`end` take the site or a site part"));
+            };
+            let last = m.function == "end";
+            let x = match plan.nodes.first().map(|n| &n.op) {
+                Some(upl_plan::Op::Extract(x)) => x,
+                _ => return Err(err("the plan has no extract node")),
+            };
+            if *c == x.site {
+                table.cols[if last { x.end } else { x.start }]
+                    .clone()
+                    .ok_or_else(|| err("the positions are not available"))?
+            } else {
+                let starts = table
+                    .part_start
+                    .iter()
+                    .find(|(id, _)| id == c)
+                    .map(|(_, v)| v)
+                    .ok_or_else(|| err("`start`/`end` take the site or a site part"))?;
+                let seqs = seq_col(plan, table, s)?;
+                Cells::Int(
+                    starts
+                        .iter()
+                        .zip(seqs)
+                        .map(|(st, q)| Some(if last { st + q.len() as i64 - 1 } else { *st }))
+                        .collect(),
+                )
+            }
+        }
+        other => {
+            return Err(err(format!(
+                "the measurement `{other}` is not available in this executor"
+            )))
+        }
+    };
+    table.cols[m.out] = Some(out);
+    Ok(())
+}
+
+pub(crate) fn operand(plan: &Plan, table: &Table, o: &Operand, row: usize) -> f64 {
+    match o {
+        Operand::Column(c) => table.col(*c).map_or(f64::NAN, |cells| cells.num(row)),
+        Operand::Param(p) => plan.targets[table.target[row]].values[*p]
+            .number()
+            .unwrap_or(f64::NAN),
+        Operand::Number { value, .. } => *value,
+    }
+}
+
+pub fn holds(plan: &Plan, table: &Table, c: &Cond, row: usize) -> bool {
+    match c {
+        Cond::Const(b) => *b,
+        Cond::And(items) => items.iter().all(|i| holds(plan, table, i, row)),
+        Cond::Or(items) => items.iter().any(|i| holds(plan, table, i, row)),
+        Cond::Not(inner) => !holds(plan, table, inner, row),
+        Cond::Compare { lhs, op, rhs } => op.holds(
+            operand(plan, table, lhs, row),
+            operand(plan, table, rhs, row),
+        ),
+        Cond::In { value, low, high } => {
+            let v = operand(plan, table, value, row);
+            Cmp::Le.holds(operand(plan, table, low, row), v)
+                && Cmp::Le.holds(v, operand(plan, table, high, row))
+        }
+        Cond::Test(col) => matches!(table.col(*col), Some(Cells::Bool(v)) if v[row] == Some(true)),
+    }
+}
+
+/// Removes the rows that fail the condition; a comparison on an undefined value is false.
+pub fn filter(plan: &Plan, table: &mut Table, f: &Filter) {
+    let keep: Vec<bool> = (0..table.rows())
+        .map(|row| holds(plan, table, &f.cond, row))
+        .collect();
+    table.retain(&keep);
+}
+
+/// The storage type of a column of the given plan type when an external function fills it.
+pub fn is_int(ty: Type) -> bool {
+    ty == Type::Int
+}

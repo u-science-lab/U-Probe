@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "w_range_step_3",
+  "status": "ok",
+  "message": "281 probes designed for all 1 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:53:28-08:00",
+  "finished_at": "2026-12-14T21:53:28-08:00",
+  "duration_seconds": 0.024,
+  "inputs": {
+    "genome": "ref",
+    "extract_source": "exon",
+    "transcripts": "all",
+    "target_length": [
+      28,
+      32
+    ],
+    "step": 3,
+    "requested_targets": [
+      "seq1"
+    ],
+    "valid_targets": [
+      "seq1"
+    ],
+    "invalid_targets": [],
+    "hybridization": null,
+    "hybridization_conditions": null,
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 1,
+    "valid_targets": 1,
+    "candidate_windows": 287,
+    "probes_constructed": 287,
+    "final_probes": 281,
+    "targets_with_probes": 1
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 287,
+      "after": 281,
+      "removed": 6
+    }
+  ],
+  "targets": {
+    "seq1": {
+      "candidate_windows": 287,
+      "probes_constructed": 287,
+      "after_stage": {
+        "Filters": 281
+      },
+      "final": 281,
+      "requested_probes": null,
+      "top_removal_stage": "Filters",
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 281,
+      "min": 0.2,
+      "median": 0.4483,
+      "max": 0.6667
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "w_range_step_3_20261214_215328.xlsx",
+    "raw_xlsx": null,
+    "tsv": "w_range_step_3_20261214_215328_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

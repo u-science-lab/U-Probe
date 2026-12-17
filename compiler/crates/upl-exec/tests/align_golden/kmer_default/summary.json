@@ -1,0 +1,150 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "kmer_default",
+  "status": "ok",
+  "message": "283 probes designed for all 4 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:54:02-08:00",
+  "finished_at": "2026-12-14T21:54:02-08:00",
+  "duration_seconds": 0.07,
+  "inputs": {
+    "genome": "offt",
+    "extract_source": "mRNA",
+    "transcripts": "all",
+    "target_length": 40,
+    "step": 13,
+    "requested_targets": [
+      "PARA1",
+      "REP1",
+      "STR1",
+      "REP4"
+    ],
+    "valid_targets": [
+      "PARA1",
+      "REP1",
+      "STR1",
+      "REP4"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": null,
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 4,
+    "valid_targets": 4,
+    "candidate_windows": 283,
+    "probes_constructed": 283,
+    "final_probes": 283,
+    "targets_with_probes": 4
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 283,
+      "after": 283,
+      "removed": 0
+    }
+  ],
+  "targets": {
+    "PARA1": {
+      "candidate_windows": 85,
+      "probes_constructed": 85,
+      "after_stage": {
+        "Filters": 85
+      },
+      "final": 85,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "PARA1-201"
+        ]
+      }
+    },
+    "REP1": {
+      "candidate_windows": 68,
+      "probes_constructed": 68,
+      "after_stage": {
+        "Filters": 68
+      },
+      "final": 68,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "REP1-201"
+        ]
+      }
+    },
+    "STR1": {
+      "candidate_windows": 77,
+      "probes_constructed": 77,
+      "after_stage": {
+        "Filters": 77
+      },
+      "final": 77,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "STR1-201"
+        ]
+      }
+    },
+    "REP4": {
+      "candidate_windows": 53,
+      "probes_constructed": 53,
+      "after_stage": {
+        "Filters": 53
+      },
+      "final": 53,
+      "requested_probes": null,
+      "top_removal_stage": null,
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "REP4-201"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 283,
+      "min": 0.25,
+      "median": 0.5,
+      "max": 0.7
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "kmer_default_20261214_215402.xlsx",
+    "raw_xlsx": null,
+    "tsv": "kmer_default_20261214_215402_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

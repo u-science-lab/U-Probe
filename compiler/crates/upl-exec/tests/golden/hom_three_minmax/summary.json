@@ -1,0 +1,251 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "hom_three_minmax",
+  "status": "ok",
+  "message": "28 probes designed for all 2 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:53:37-08:00",
+  "finished_at": "2026-12-14T21:53:37-08:00",
+  "duration_seconds": 0.038,
+  "inputs": {
+    "genome": "ref",
+    "extract_source": "exon",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 1,
+    "requested_targets": [
+      "geneA",
+      "geneB"
+    ],
+    "valid_targets": [
+      "geneA",
+      "geneB"
+    ],
+    "invalid_targets": [],
+    "hybridization": null,
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 50.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.6,
+        "probe_nM": 50.0,
+        "formamide_pct": 0.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 2,
+    "valid_targets": 2,
+    "candidate_windows": 422,
+    "probes_constructed": 422,
+    "final_probes": 28,
+    "targets_with_probes": 2
+  },
+  "stages": [
+    {
+      "stage": "Homogeneity",
+      "before": 422,
+      "after": 28,
+      "removed": 394
+    }
+  ],
+  "targets": {
+    "geneA": {
+      "candidate_windows": 211,
+      "probes_constructed": 211,
+      "after_stage": {
+        "Homogeneity": 14
+      },
+      "final": 14,
+      "requested_probes": 14,
+      "top_removal_stage": "Homogeneity",
+      "transcripts": null
+    },
+    "geneB": {
+      "candidate_windows": 211,
+      "probes_constructed": 211,
+      "after_stage": {
+        "Homogeneity": 14
+      },
+      "final": 14,
+      "requested_probes": 14,
+      "top_removal_stage": "Homogeneity",
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 28,
+      "min": 0.4,
+      "median": 0.45,
+      "max": 0.5
+    },
+    "tm": {
+      "count": 28,
+      "min": 56.5977,
+      "median": 59.6579,
+      "max": 62.4266
+    },
+    "dg": {
+      "count": 28,
+      "min": -35.8785,
+      "median": -32.2285,
+      "max": -29.5785
+    },
+    "sm": {
+      "count": 28,
+      "min": 2.0,
+      "median": 4.0,
+      "max": 8.0
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "hom_three_minmax_20261214_215337.xlsx",
+    "raw_xlsx": null,
+    "tsv": "hom_three_minmax_20261214_215337_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": [],
+  "optimizer": {
+    "homogeneity": {
+      "geneA": {
+        "input_units": 211,
+        "requested_units": 14,
+        "output_units": 14,
+        "shortfall": 0,
+        "normalization": "minmax",
+        "properties": [
+          "tm",
+          "gc",
+          "dg"
+        ],
+        "weights": {
+          "tm": 0.3076923076923077,
+          "gc": 0.6153846153846154,
+          "dg": 0.07692307692307693
+        },
+        "loss": 0.00031159118026152614,
+        "input_attribute_statistics": {
+          "tm": {
+            "mean": 64.09413057384315,
+            "std": 6.294185639721511,
+            "variance": 39.61677286727649,
+            "min": 48.408124689650265,
+            "max": 75.23652336503619
+          },
+          "gc": {
+            "mean": 0.5450236966824645,
+            "std": 0.1444432829788528,
+            "variance": 0.02086386199770895,
+            "min": 0.2,
+            "max": 0.8
+          },
+          "dg": {
+            "mean": -34.73110068642939,
+            "std": 5.6091099167812875,
+            "variance": 31.46211405853418,
+            "min": -41.87849405135831,
+            "max": -20.778494051358308
+          }
+        },
+        "attribute_statistics": {
+          "tm": {
+            "mean": 61.52156757084588,
+            "std": 0.4726761788031244,
+            "variance": 0.22342277000792324,
+            "min": 60.87500525690547,
+            "max": 62.42664168335227
+          },
+          "gc": {
+            "mean": 0.5,
+            "std": 0.0,
+            "variance": 0.0,
+            "min": 0.5,
+            "max": 0.5
+          },
+          "dg": {
+            "mean": -33.94992262278688,
+            "std": 1.1183077594731958,
+            "variance": 1.2506122448979593,
+            "min": -35.87849405135831,
+            "max": -32.37849405135831
+          }
+        }
+      },
+      "geneB": {
+        "input_units": 211,
+        "requested_units": 14,
+        "output_units": 14,
+        "shortfall": 0,
+        "normalization": "minmax",
+        "properties": [
+          "tm",
+          "gc",
+          "dg"
+        ],
+        "weights": {
+          "tm": 0.3076923076923077,
+          "gc": 0.6153846153846154,
+          "dg": 0.07692307692307693
+        },
+        "loss": 0.0001541499524482592,
+        "input_attribute_statistics": {
+          "tm": {
+            "mean": 60.715905555887254,
+            "std": 8.313993523918045,
+            "variance": 69.12248831575118,
+            "min": 49.93782674839241,
+            "max": 80.03336241785746
+          },
+          "gc": {
+            "mean": 0.46066350710900467,
+            "std": 0.17833051182756038,
+            "variance": 0.031801771448679655,
+            "min": 0.2,
+            "max": 0.8666666666666667
+          },
+          "dg": {
+            "mean": -32.43868362481802,
+            "std": 6.867833392641787,
+            "variance": 47.1671355090856,
+            "min": -47.67849405135831,
+            "max": -21.678494051358307
+          }
+        },
+        "attribute_statistics": {
+          "tm": {
+            "mean": 57.54297333348741,
+            "std": 0.4813854729664649,
+            "variance": 0.2317319735831471,
+            "min": 56.59774982308602,
+            "max": 58.44089127275055
+          },
+          "gc": {
+            "mean": 0.4,
+            "std": 0.0,
+            "variance": 0.0,
+            "min": 0.4,
+            "max": 0.4
+          },
+          "dg": {
+            "mean": -30.7784940513583,
+            "std": 0.8141603913585718,
+            "variance": 0.6628571428571427,
+            "min": -32.078494051358305,
+            "max": -29.578494051358305
+          }
+        }
+      }
+    }
+  }
+}

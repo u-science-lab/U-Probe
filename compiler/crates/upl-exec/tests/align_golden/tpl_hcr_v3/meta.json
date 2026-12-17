@@ -1,0 +1,11 @@
+{
+  "exit_code": 0,
+  "seconds": 1.223,
+  "probes_tsv": true,
+  "args": [],
+  "errors": [],
+  "log_warnings": [
+    "@ 12/14/26 21:54:21: 1 target(s) have fewer probes than requested (post_process.equal_space.number_desired); all their passing probes were kept. UNIQ1 13 of 20",
+    "@ 12/14/26 21:54:21: target UNIQ1: only 13 probes passed, fewer than the 20 requested; keeping all of them"
+  ]
+}

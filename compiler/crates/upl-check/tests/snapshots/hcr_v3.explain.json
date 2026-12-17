@@ -1,0 +1,775 @@
+{
+  "after_binding": [
+    {
+      "fact": "reference_available",
+      "subject": "hg38",
+      "text": "reference `hg38` is in the registry and has the sequence and annotation, a transcriptome search index (`mapped_genes`)"
+    },
+    {
+      "fact": "gene_in_annotation",
+      "subject": "GAPDH",
+      "text": "gene `GAPDH` is in the annotation of `hg38`"
+    },
+    {
+      "fact": "gene_transcript",
+      "subject": "GAPDH",
+      "text": "gene `GAPDH` has a `MANE_Select` transcript, or else an `Ensembl_canonical` one"
+    },
+    {
+      "fact": "window_count",
+      "subject": "GAPDH",
+      "text": "the length of `GAPDH`, hence how many windows of 52 nt it has and whether it has any"
+    },
+    {
+      "fact": "gene_in_annotation",
+      "subject": "ACTB",
+      "text": "gene `ACTB` is in the annotation of `hg38`"
+    },
+    {
+      "fact": "gene_transcript",
+      "subject": "ACTB",
+      "text": "gene `ACTB` has a `MANE_Select` transcript, or else an `Ensembl_canonical` one"
+    },
+    {
+      "fact": "window_count",
+      "subject": "ACTB",
+      "text": "the length of `ACTB`, hence how many windows of 52 nt it has and whether it has any"
+    },
+    {
+      "fact": "measurement_values",
+      "subject": "measure",
+      "text": "the value of every measurement (odd_gc, even_gc, odd_tm, even_tm, target_mapped_genes), hence the outcome of every `require` and the result of `select`"
+    }
+  ],
+  "declarations": [
+    {
+      "columns": [
+        {
+          "length": {
+            "max": 18,
+            "min": 18
+          },
+          "name": "init_odd",
+          "type": "seq"
+        },
+        {
+          "length": {
+            "max": 2,
+            "min": 2
+          },
+          "name": "spacer_odd",
+          "type": "seq"
+        },
+        {
+          "length": {
+            "max": 2,
+            "min": 2
+          },
+          "name": "spacer_even",
+          "type": "seq"
+        },
+        {
+          "length": {
+            "max": 18,
+            "min": 18
+          },
+          "name": "init_even",
+          "type": "seq"
+        }
+      ],
+      "from": [
+        "insitu_probe_generator v0.3.2 amplifier table"
+      ],
+      "kind": "table",
+      "name": "amplifier",
+      "rows": [
+        {
+          "cells": [
+            "GAGGAGGGCAGCAAACGG",
+            "AA",
+            "TA",
+            "GAAGAGTCTTCCTTTACG"
+          ],
+          "from": [],
+          "name": "B1"
+        },
+        {
+          "cells": [
+            "CCTCGTAAATCCTCATCA",
+            "AA",
+            "AA",
+            "ATCATCCAGTAAACCGCC"
+          ],
+          "from": [],
+          "name": "B2"
+        }
+      ]
+    },
+    {
+      "args": [
+        {
+          "defaulted": false,
+          "from": [],
+          "name": "temperature",
+          "positional": false,
+          "type": "temperature",
+          "value": "37 C"
+        },
+        {
+          "defaulted": false,
+          "from": [],
+          "name": "sodium",
+          "positional": false,
+          "type": "concentration",
+          "value": "975 mM"
+        },
+        {
+          "defaulted": true,
+          "from": [],
+          "name": "magnesium",
+          "positional": false,
+          "type": "concentration",
+          "value": "0 mM"
+        },
+        {
+          "defaulted": true,
+          "from": [],
+          "name": "dntp",
+          "positional": false,
+          "type": "concentration",
+          "value": "0 mM"
+        },
+        {
+          "defaulted": false,
+          "from": [],
+          "name": "probe",
+          "positional": false,
+          "type": "concentration",
+          "value": "4 nM"
+        },
+        {
+          "defaulted": false,
+          "from": [],
+          "name": "formamide",
+          "positional": false,
+          "type": "float",
+          "value": "30 %"
+        }
+      ],
+      "from": [
+        "Choi 2018, SI S2.1.3-S2.1.4"
+      ],
+      "kind": "conditions",
+      "name": "hyb"
+    },
+    {
+      "args": [
+        {
+          "call": {
+            "args": [
+              {
+                "defaulted": false,
+                "from": [],
+                "name": "transcripts",
+                "positional": false,
+                "type": "enumeration",
+                "value": "mane"
+              }
+            ],
+            "function": "mrna"
+          },
+          "defaulted": false,
+          "from": [
+            "Choi 2018, SI section S4"
+          ],
+          "name": "source",
+          "positional": true,
+          "type": "mrna(...)",
+          "value": "mrna(transcripts: mane)"
+        },
+        {
+          "defaulted": false,
+          "from": [],
+          "name": "length",
+          "positional": false,
+          "type": "length",
+          "value": "52 nt"
+        },
+        {
+          "defaulted": true,
+          "from": [],
+          "name": "step",
+          "positional": false,
+          "type": "length",
+          "value": "1 nt"
+        },
+        {
+          "defaulted": false,
+          "from": [
+            "Choi 2018, SI section S3.2"
+          ],
+          "items": [
+            {
+              "length": {
+                "max": 25,
+                "min": 25
+              },
+              "type": "part specification",
+              "value": "left 25 nt"
+            },
+            {
+              "length": {
+                "max": 2,
+                "min": 2
+              },
+              "type": "part specification",
+              "value": "gap 2 nt"
+            },
+            {
+              "length": {
+                "max": 25,
+                "min": 25
+              },
+              "type": "part specification",
+              "value": "right 25 nt"
+            }
+          ],
+          "name": "parts",
+          "positional": false,
+          "type": "list of part specification",
+          "value": "[left 25 nt, gap 2 nt, right 25 nt]"
+        }
+      ],
+      "from": [],
+      "function": "windows",
+      "kind": "site",
+      "length": {
+        "max": 52,
+        "min": 52
+      },
+      "parts": [
+        {
+          "declared": {
+            "max": 25,
+            "min": 25
+          },
+          "length": {
+            "max": 25,
+            "min": 25
+          },
+          "name": "left"
+        },
+        {
+          "declared": {
+            "max": 2,
+            "min": 2
+          },
+          "length": {
+            "max": 2,
+            "min": 2
+          },
+          "name": "gap"
+        },
+        {
+          "declared": {
+            "max": 25,
+            "min": 25
+          },
+          "length": {
+            "max": 25,
+            "min": 25
+          },
+          "name": "right"
+        }
+      ],
+      "source": "mrna"
+    },
+    {
+      "expr": "rc(site.left)",
+      "from": [],
+      "index_dependent": false,
+      "kind": "part",
+      "length": {
+        "max": 25,
+        "min": 25
+      },
+      "name": "probe_odd_binding",
+      "reads": [],
+      "type": "seq"
+    },
+    {
+      "expr": "rc(site.right)",
+      "from": [],
+      "index_dependent": false,
+      "kind": "part",
+      "length": {
+        "max": 25,
+        "min": 25
+      },
+      "name": "probe_even_binding",
+      "reads": [],
+      "type": "seq"
+    },
+    {
+      "emitted": true,
+      "expr": "amplifier.init_odd + amplifier.spacer_odd + probe_odd_binding",
+      "from": [
+        "Choi 2018, SI section S4.2 probe table headers"
+      ],
+      "index_dependent": false,
+      "kind": "oligo",
+      "length": {
+        "max": 45,
+        "min": 45
+      },
+      "name": "probe_odd",
+      "reads": [
+        "amplifier",
+        "probe_odd_binding"
+      ],
+      "type": "seq"
+    },
+    {
+      "emitted": true,
+      "expr": "probe_even_binding + amplifier.spacer_even + amplifier.init_even",
+      "from": [
+        "Choi 2018, SI section S4.2 probe table headers"
+      ],
+      "index_dependent": false,
+      "kind": "oligo",
+      "length": {
+        "max": 45,
+        "min": 45
+      },
+      "name": "probe_even",
+      "reads": [
+        "probe_even_binding",
+        "amplifier"
+      ],
+      "type": "seq"
+    },
+    {
+      "args": [
+        {
+          "defaulted": false,
+          "from": [],
+          "length": {
+            "max": 25,
+            "min": 25
+          },
+          "name": "s",
+          "positional": true,
+          "type": "seq",
+          "value": "probe_odd_binding"
+        }
+      ],
+      "from": [],
+      "function": "gc",
+      "index_dependent": false,
+      "kind": "measure",
+      "name": "odd_gc",
+      "reads": [
+        "probe_odd_binding"
+      ],
+      "type": "float"
+    },
+    {
+      "args": [
+        {
+          "defaulted": false,
+          "from": [],
+          "length": {
+            "max": 25,
+            "min": 25
+          },
+          "name": "s",
+          "positional": true,
+          "type": "seq",
+          "value": "probe_even_binding"
+        }
+      ],
+      "from": [],
+      "function": "gc",
+      "index_dependent": false,
+      "kind": "measure",
+      "name": "even_gc",
+      "reads": [
+        "probe_even_binding"
+      ],
+      "type": "float"
+    },
+    {
+      "args": [
+        {
+          "defaulted": false,
+          "from": [],
+          "length": {
+            "max": 25,
+            "min": 25
+          },
+          "name": "s",
+          "positional": true,
+          "type": "seq",
+          "value": "probe_odd_binding"
+        },
+        {
+          "defaulted": false,
+          "from": [],
+          "name": "at",
+          "positional": false,
+          "type": "conditions",
+          "value": "hyb"
+        },
+        {
+          "defaulted": true,
+          "from": [],
+          "name": "method",
+          "positional": false,
+          "type": "enumeration",
+          "value": "primer3"
+        }
+      ],
+      "from": [],
+      "function": "tm",
+      "index_dependent": false,
+      "kind": "measure",
+      "name": "odd_tm",
+      "reads": [
+        "probe_odd_binding",
+        "hyb"
+      ],
+      "type": "temperature"
+    },
+    {
+      "args": [
+        {
+          "defaulted": false,
+          "from": [],
+          "length": {
+            "max": 25,
+            "min": 25
+          },
+          "name": "s",
+          "positional": true,
+          "type": "seq",
+          "value": "probe_even_binding"
+        },
+        {
+          "defaulted": false,
+          "from": [],
+          "name": "at",
+          "positional": false,
+          "type": "conditions",
+          "value": "hyb"
+        },
+        {
+          "defaulted": true,
+          "from": [],
+          "name": "method",
+          "positional": false,
+          "type": "enumeration",
+          "value": "primer3"
+        }
+      ],
+      "from": [],
+      "function": "tm",
+      "index_dependent": false,
+      "kind": "measure",
+      "name": "even_tm",
+      "reads": [
+        "probe_even_binding",
+        "hyb"
+      ],
+      "type": "temperature"
+    },
+    {
+      "args": [
+        {
+          "defaulted": false,
+          "from": [],
+          "length": {
+            "max": 52,
+            "min": 52
+          },
+          "name": "s",
+          "positional": true,
+          "type": "seq",
+          "value": "site"
+        },
+        {
+          "defaulted": false,
+          "from": [],
+          "name": "method",
+          "positional": false,
+          "type": "enumeration",
+          "value": "end_to_end"
+        },
+        {
+          "defaulted": false,
+          "from": [],
+          "name": "mismatches",
+          "positional": false,
+          "type": "int",
+          "value": "2"
+        },
+        {
+          "defaulted": false,
+          "from": [],
+          "name": "strand",
+          "positional": false,
+          "type": "enumeration",
+          "value": "sense"
+        },
+        {
+          "defaulted": false,
+          "from": [
+            "Choi 2018"
+          ],
+          "items": [
+            {
+              "length": {
+                "max": 25,
+                "min": 25
+              },
+              "type": "seq",
+              "value": "site.left"
+            },
+            {
+              "length": {
+                "max": 25,
+                "min": 25
+              },
+              "type": "seq",
+              "value": "site.right"
+            }
+          ],
+          "name": "binding",
+          "positional": false,
+          "type": "list of seq",
+          "value": "[site.left, site.right]"
+        },
+        {
+          "defaulted": true,
+          "from": [],
+          "name": "search",
+          "positional": false,
+          "type": "enumeration",
+          "value": "exhaustive"
+        }
+      ],
+      "from": [],
+      "function": "mapped_genes",
+      "index_dependent": false,
+      "kind": "measure",
+      "name": "target_mapped_genes",
+      "reads": [],
+      "type": "int"
+    },
+    {
+      "condition": "target_mapped_genes <= 1",
+      "from": [
+        "U-Probe approximation; not specified by Choi 2018"
+      ],
+      "kind": "require",
+      "reads": [
+        "target_mapped_genes"
+      ]
+    },
+    {
+      "condition": "odd_tm >= 37 C",
+      "from": [
+        "U-Probe"
+      ],
+      "kind": "require",
+      "reads": [
+        "odd_tm"
+      ]
+    },
+    {
+      "condition": "even_tm >= 37 C",
+      "from": [
+        "U-Probe"
+      ],
+      "kind": "require",
+      "reads": [
+        "even_tm"
+      ]
+    },
+    {
+      "kind": "select",
+      "steps": [
+        {
+          "args": [
+            {
+              "defaulted": false,
+              "from": [],
+              "name": "gap",
+              "positional": true,
+              "type": "length",
+              "value": "2 nt"
+            }
+          ],
+          "from": [
+            "Choi 2018 SI probe tables"
+          ],
+          "step": "spacing"
+        },
+        {
+          "args": [
+            {
+              "defaulted": false,
+              "from": [],
+              "name": "count",
+              "positional": true,
+              "type": "int",
+              "value": "20"
+            }
+          ],
+          "from": [
+            "Choi 2018 (20 probe pairs per target)"
+          ],
+          "step": "take_evenly"
+        },
+        {
+          "args": [
+            {
+              "defaulted": false,
+              "from": [],
+              "name": "key",
+              "positional": true,
+              "type": "sort key",
+              "value": "target_mapped_genes ascending"
+            }
+          ],
+          "from": [],
+          "step": "order"
+        }
+      ]
+    },
+    {
+      "kind": "emit",
+      "oligos": [
+        "probe_odd",
+        "probe_even"
+      ]
+    },
+    {
+      "args": [
+        {
+          "defaulted": false,
+          "from": [],
+          "items": [
+            {
+              "type": "measurement of float",
+              "value": "odd_gc"
+            },
+            {
+              "type": "measurement of float",
+              "value": "even_gc"
+            },
+            {
+              "type": "measurement of temperature",
+              "value": "odd_tm"
+            },
+            {
+              "type": "measurement of temperature",
+              "value": "even_tm"
+            },
+            {
+              "type": "measurement of int",
+              "value": "target_mapped_genes"
+            }
+          ],
+          "name": "columns",
+          "positional": false,
+          "type": "list of measurement of float",
+          "value": "[odd_gc, even_gc, odd_tm, even_tm, target_mapped_genes]"
+        },
+        {
+          "defaulted": true,
+          "from": [],
+          "items": [
+            {
+              "type": "enumeration",
+              "value": "count"
+            },
+            {
+              "type": "enumeration",
+              "value": "mean"
+            },
+            {
+              "type": "enumeration",
+              "value": "std"
+            },
+            {
+              "type": "enumeration",
+              "value": "min"
+            },
+            {
+              "type": "enumeration",
+              "value": "max"
+            }
+          ],
+          "name": "stats",
+          "positional": false,
+          "type": "list of enumeration",
+          "value": "[count, mean, std, min, max]"
+        },
+        {
+          "defaulted": false,
+          "from": [],
+          "name": "report",
+          "positional": false,
+          "type": "enumeration",
+          "value": "rna"
+        },
+        {
+          "defaulted": true,
+          "from": [],
+          "name": "embed_raw",
+          "positional": false,
+          "type": "enumeration",
+          "value": "false"
+        }
+      ],
+      "kind": "summary",
+      "written": true
+    }
+  ],
+  "explain_version": 1,
+  "plugins": [],
+  "protocol": {
+    "description": "HCR v3.0 split-initiator probe pairs, 2 x 25 nt with a 2-nt gap (Choi et al. 2018)",
+    "name": "hcr_v3"
+  },
+  "reference": {
+    "from": [],
+    "name": "hg38"
+  },
+  "targets": [
+    {
+      "bindings": [
+        {
+          "row": "B1",
+          "table": "amplifier"
+        }
+      ],
+      "from": [],
+      "kind": "gene",
+      "name": "GAPDH",
+      "sequence": null
+    },
+    {
+      "bindings": [
+        {
+          "row": "B2",
+          "table": "amplifier"
+        }
+      ],
+      "from": [],
+      "kind": "gene",
+      "name": "ACTB",
+      "sequence": null
+    }
+  ]
+}

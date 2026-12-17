@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "f_cross_column",
+  "status": "ok",
+  "message": "148 probes designed for all 1 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-14T21:53:33-08:00",
+  "finished_at": "2026-12-14T21:53:33-08:00",
+  "duration_seconds": 0.039,
+  "inputs": {
+    "genome": "ref",
+    "extract_source": "exon",
+    "transcripts": "all",
+    "target_length": [
+      29,
+      31
+    ],
+    "step": 2,
+    "requested_targets": [
+      "seq1"
+    ],
+    "valid_targets": [
+      "seq1"
+    ],
+    "invalid_targets": [],
+    "hybridization": null,
+    "hybridization_conditions": {
+      "tm": {
+        "na_mM": 50.0,
+        "mg_mM": 0.0,
+        "dntp_mM": 0.6,
+        "probe_nM": 50.0,
+        "formamide_pct": 0.0
+      }
+    },
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 1,
+    "valid_targets": 1,
+    "candidate_windows": 407,
+    "probes_constructed": 407,
+    "final_probes": 148,
+    "targets_with_probes": 1
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 407,
+      "after": 148,
+      "removed": 259
+    }
+  ],
+  "targets": {
+    "seq1": {
+      "candidate_windows": 407,
+      "probes_constructed": 407,
+      "after_stage": {
+        "Filters": 148
+      },
+      "final": 148,
+      "requested_probes": null,
+      "top_removal_stage": "Filters",
+      "transcripts": null
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 148,
+      "min": 0.3103,
+      "median": 0.5517,
+      "max": 0.7097
+    },
+    "tm": {
+      "count": 148,
+      "min": 52.908,
+      "median": 64.2792,
+      "max": 70.9051
+    },
+    "dg": {
+      "count": 148,
+      "min": -39.4785,
+      "median": -34.4785,
+      "max": -24.6785
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "f_cross_column_20261214_215333.xlsx",
+    "raw_xlsx": null,
+    "tsv": "f_cross_column_20261214_215333_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": []
+}

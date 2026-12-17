@@ -1,0 +1,12 @@
+[package]
+name = "upl-plan"
+description = "Design plan IR of the U-Probe compiler: lowering from the checked protocol, optimisation passes, verifier, schedule and printer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+upl-syntax = { path = "../upl-syntax" }
+upl-check = { path = "../upl-check" }
+serde.workspace = true
+serde_json.workspace = true

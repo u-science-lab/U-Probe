@@ -1,0 +1,45 @@
+{
+  "python": "3.12.13",
+  "uprobe": "0.7.0",
+  "uprobe_commit": "1c0e89c6488bc913084fba005b46a9fa7f2b208e",
+  "uprobe_ref": "main, 0.7.0 with #57 and #58",
+  "pandas": "3.0.6",
+  "numpy": "1.26.4",
+  "primer3-py": "2.4.0",
+  "PyYAML": "6.0.4",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "machine": "arm64",
+  "seed": 20261214,
+  "command": "uprobe run -p corpus/NAME.yaml -g TMP/genomes.yaml -o TMP/out/NAME --threads 1",
+  "genomes_yaml": {
+    "ref": {
+      "fasta": "TMP/stub.fa",
+      "gtf": "TMP/stub.gtf",
+      "align_index": []
+    }
+  },
+  "cases": 166,
+  "added_later": {
+    "note": "cases generated after the run above, in this environment; the same environment reproduced the earlier golden files of their groups byte for byte (--check)",
+    "python": "3.11.17",
+    "uprobe": "0.7.0",
+    "uprobe_commit": "1c0e89c6488bc913084fba005b46a9fa7f2b208e",
+    "pandas": "3.0.6",
+    "numpy": "1.26.4",
+    "primer3-py": "2.3.1",
+    "PyYAML": "6.0.3",
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "cases": [
+      "rep_remove_overlap_negative",
+      "rep_tandem_homogeneity",
+      "rep_tandem_negative",
+      "ro_interval_neg_1",
+      "ro_interval_neg_29",
+      "ro_interval_neg_40",
+      "ro_interval_neg_5",
+      "ro_neg_beyond_range",
+      "ro_neg_equal_space",
+      "ro_neg_prefer_range"
+    ]
+  }
+}

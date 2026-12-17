@@ -1,0 +1,8 @@
+[package]
+name = "upl-seq"
+description = "DNA sequence type and native sequence kernels of UPL: composition, base patterns, Tm, RNA/DNA dG"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]

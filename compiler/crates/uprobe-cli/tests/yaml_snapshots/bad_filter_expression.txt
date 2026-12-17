@@ -1,0 +1,11 @@
+exit 1
+--- stdout
+bad_filter_expression.yaml: 1 error(s), 0 warning(s)
+--- stderr
+error[M0002]: post_process.filters.gc: U-Probe fails on the condition `gc >== 0.3 &`: Unsupported operator: >==
+  --> bad_filter_expression.yaml:33:5
+    |
+ 33 |     gc:
+    |     ^^
+
+note: 2 informational note(s) of the YAML translation not shown (--notes)

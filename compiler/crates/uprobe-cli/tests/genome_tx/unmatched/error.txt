@@ -1,0 +1,1 @@
+none of the 5 FASTA records is in the records table; check that the transcript column holds the FASTA record names (the header up to the first space)
