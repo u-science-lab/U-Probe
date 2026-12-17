@@ -251,7 +251,7 @@ impl Index {
     /// [`Index::locate`] for many rows at once, in place: the walks of several rows are
     /// interleaved so that their memory accesses overlap.
     pub(crate) fn locate_many(&self, forward: &Fm, rows: &mut [u64]) {
-        const LANES: usize = 16;
+        const LANES: usize = 32;
         let rate = u64::from(self.info.sa_rate);
         let samples = self.samples();
         for chunk in rows.chunks_mut(LANES) {
@@ -391,11 +391,7 @@ impl Index {
         out.clear();
         let mut f = self.first_fragment(record);
         // The end of the record's bases.
-        let count = self.fragment_count();
-        let mut last = f;
-        while last < count && self.fragment(last).2 == record {
-            last += 1;
-        }
+        let last = self.first_fragment(record + 1);
         if last == f {
             return from;
         }
