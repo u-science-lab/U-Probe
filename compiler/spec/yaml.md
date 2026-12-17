@@ -162,7 +162,7 @@ Same names, same set, same order as 0.7.0. All are produced; none is left out.
 | `<probe>.<part>`, `<probe>` | every part and probe, children before the parent, in YAML order (reverse of `M0031`) |
 | attributes | in YAML order under their YAML names; `<name>_num` and `<name>` for `mapped_sites`; `<name>_off_targets`, `_unexpressed`, `_copies`, `_hit_transcripts` for off-target attributes; then `tm_diff` |
 | `on_target`, `off_target`, `target_ratio` | `avoid_otp` |
-| `n_sites`, `oligo_sites` | when a kept oligo binds several sites of its target |
+| `n_sites`, `oligo_sites` | when a kept oligo binds several sites of its target: the UPL `n_sites` and `sites`. After `remove_overlap` or `equal_space` every row has both (integers); after `cross_hybridization` or `homogeneity` (0.7.0 `collapse_units`) only the merged rows have them and the counts are floats (`16.0`), until `equal_space` fills the others |
 | `probe_index` | when a probe reads `probe_index`: the UPL `index` minus 1 |
 
 ### Cell formats
@@ -194,7 +194,8 @@ table is therefore in two parts, and no column of the UPL table (`summary.md` 2)
    `start`, `end`, `transcript_names`, `n_trans`, `exon_name` / `utr_name`, `target_start`,
    `target_end` (which of them: by source, as for YAML), then for a window layout
    `layout_id` and `target_parts.<p>`, `.length`, `.start`, `.end`, and `n_sites`,
-   `oligo_sites` when a kept oligo binds several sites.
+   `oligo_sites` when a kept oligo binds several sites (the UPL `n_sites` and `sites` are
+   written again in part 2 only where the 0.7.0 cells are empty or floats).
 2. Every column of the UPL table that part 1 does not hold cell for cell, under its UPL
    name, in UPL order, with the UPL cell formats (`summary.md` 2): `index`, `relaxed`,
    `transcripts`, `segment`, `chrom`, `strand`, `genome_start`, `genome_end`, every oligo,
@@ -346,6 +347,27 @@ fetched by either program serves both.
 - **`add NAME --fasta F [--gtf G] [--index-dir D] [--existing-index KIND=PREFIX]...`**
   registers files already on disk (absolute paths), with `--align-index`,
   `--jellyfish/--no-jellyfish`, `--species`, `--description`, `--dry-run`.
+- **`add NAME --transcriptome F --records T`** registers a transcriptome FASTA (one record per
+  transcript, named by its header up to the first space) with a transcript table, as
+  `uprobe genome add --transcriptome` does (`uprobe/core/transcriptome.py`): the same options
+  (`-o/--out` `./genomes`, `--index-dir`, `--existing-index`, `--transcript-column`,
+  `--gene-column`, `--gene-id-column`, `--tag-column`, `--mane-column`,
+  `--canonical-column`, `--unlisted skip|include`, `--align-index`,
+  `--jellyfish/--no-jellyfish` (off), `--species`, `--dry-run`; `--fasta`, `--gtf`,
+  `--description` do not combine with it). The table (TSV, CSV when named `.csv`, gzipped when
+  `.gz`; a `#` or GCT preamble skipped) is read as pandas `read_csv(dtype=str)` reads it; its
+  columns are found by the aliases of 0.7.0, case-insensitively, and a FASTA record matches its
+  table row by name, else by the name without `.N` when that is unique. Written: `<out>/<NAME>/
+  annotation.gtf` (a single-exon, plus-strand transcript per record, with `gene_id` (`_` written
+  `-`), `gene_name`, sorted `tag`s and the CDS when the table has it), `transcript.fa`
+  (`<gene_id>_<record>`) in the index directory and `transcriptome.fa`, a symbolic link to the
+  FASTA; both files byte-identical to 0.7.0's (`tests/genome_tx/`). The entry (`description`,
+  `fasta`, `gtf`, `out`, `align_index`, `jellyfish`, `source`, `species`, `index_dir`,
+  `indexes`) holds the values of 0.7.0's in its key order, and replaces an older entry of the
+  name whole. Indexes in the index directory built from sequences that changed (`*_transcript`
+  and `upl_transcript` from transcript.fa, the others from the FASTA) are deleted; an
+  `--existing-index` must exist, and the records of a Bowtie / Bowtie2 transcriptome index are
+  checked with `<aligner>-inspect -n` (a warning when it is not installed).
 - **`list [-g FILE] [--json]`**: per entry its description, files (`ok` / `MISSING`),
   `index_dir`, the indexes of this compiler (`native`, `native:genome`,
   `bowtie`, `bowtie2`, `bowtie2-genome`: `ready` / `missing`), `jellyfish` and the `source`
@@ -364,7 +386,7 @@ Differences from 0.7.0:
 |---|---|---|
 | Which registry is written | `-g`, default `./genomes.yaml` | `-g`, else `$UPL_GENOMES`, else `./genomes.yaml` when it exists, else the user's registry (created) |
 | `--build-index` | builds every index of `align_index` (`uprobe build-index --all`) | runs `uprobe-upl reference build NAME` on the new entry: its default set, or `--index LIST` (`--index native` builds only the in-process index; `--index` implies `--build-index`), with `--backend` |
-| `add` | `--transcriptome F --records T`: a transcriptome FASTA and a transcript table become a synthetic GTF | registers a genome FASTA and GTF; the transcriptome form is refused (exit 2) with a pointer to `uprobe genome add` |
+| `add --transcriptome` | registry text by `yaml.safe_dump` (long descriptions wrapped, indentless lists); stdout `use \`genome: NAME\``; a failing run can leave `annotation.gtf.tmp` and `transcript.fa.tmp` | the same files and entry values, the text laid out by the compiler's registry writer; stdout `use \`reference NAME\``; temporary files removed on failure; `<aligner>-inspect` looked up in `$UPL_TOOLS_DIR` before `PATH` |
 | Replacing an entry | rewrites the whole file (`yaml.safe_dump`), losing comments | replaces the entry's lines only; nested mappings of the old entry other than `source` are not kept |
 | Close spellings of an unknown species | `difflib` ratio 0.6, plus an Ensembl REST hint about another division | edit-distance similarity 0.6; no REST hint |
 | `latest` with `--mirror` | `VERSION` of the mirror, else Ensembl REST | `VERSION` of the mirror only |

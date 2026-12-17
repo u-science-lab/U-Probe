@@ -479,12 +479,14 @@ pub fn table(plan: &Plan, outcome: &Outcome, spec: &Spec) -> Option<String> {
         }
     }
     if !spec.raw && t.sites.len() == rows && t.sites.iter().any(Option::is_some) {
+        // Started by a unit step (`cross_hybridization`, `take_uniform`): pandas holds a float
+        // column with empty cells for the rows that were not merged.
+        let unfilled = t.sites_unfilled;
         let count: Vec<String> = (0..rows)
-            .map(|r| {
-                t.sites[r]
-                    .as_ref()
-                    .map_or(1, |s| s.len().max(1))
-                    .to_string()
+            .map(|r| match (&t.sites[r], unfilled) {
+                (None, true) => String::new(),
+                (Some(s), true) => format!("{}.0", s.len()),
+                (s, false) => s.as_ref().map_or(1, |s| s.len().max(1)).to_string(),
             })
             .collect();
         let sites: Vec<String> = (0..rows)
@@ -494,6 +496,7 @@ pub fn table(plan: &Plan, outcome: &Outcome, spec: &Spec) -> Option<String> {
                     .map(|(a, b)| format!("{a}-{b}"))
                     .collect::<Vec<_>>()
                     .join(";"),
+                None if unfilled => String::new(),
                 None => format!(
                     "{}-{}",
                     out_start(&upl, r, "start"),
@@ -574,6 +577,7 @@ pub fn table_upl(plan: &Plan, outcome: &Outcome, raw: bool) -> Option<String> {
             "end" => vec!["target_end".into(), "end".into()],
             "segment_start" => vec!["start".into()],
             "segment_end" => vec!["end".into()],
+            "sites" => vec!["oligo_sites".into()],
             _ => match name.strip_prefix("site.") {
                 Some(part) => vec![format!("target_parts.{part}")],
                 None => vec![name.to_string()],

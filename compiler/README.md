@@ -59,8 +59,19 @@ uprobe-upl run -p protocol.yaml -g genomes.yaml -o results
 ```
 uprobe-upl genome fetch -s homo_sapiens -r 116 --index native   # Ensembl FASTA + GTF, verified, registered
 uprobe-upl genome add mylab --fasta genome.fa --gtf genes.gtf     # files already on disk
+uprobe-upl genome add tx --transcriptome tx.fa --records tx.tsv   # transcripts only
 uprobe-upl genome list                                            # entries, files, indexes
 ```
+
+`genome add NAME --transcriptome transcripts.fa --records transcripts.tsv` registers a
+transcriptome FASTA with a transcript table (TSV, or CSV when named `.csv`, optionally
+gzipped) as `uprobe genome add` does: it writes a single-exon synthetic `annotation.gtf`
+carrying the table's gene names, gene ids and MANE_Select / Ensembl_canonical tags, and a
+`transcript.fa` named `<gene_id>_<transcript_id>`, both byte-identical to U-Probe's, so
+`source: mRNA` with `transcripts: mane|canonical` and the transcriptome off-target search work
+as with a genome. Same options as Python (`--out`, `--index-dir`, `--existing-index`, the
+`--*-column` overrides, `--unlisted skip|include`, `--align-index`, `--jellyfish`,
+`--species`, `--dry-run`); the registry entry has Python's keys and values.
 
 The commands of `uprobe genome` (same options, entry format and Ensembl / Ensembl Genomes
 sources; downloads resume, are checked against Ensembl's `CHECKSUMS` and decompressed). They

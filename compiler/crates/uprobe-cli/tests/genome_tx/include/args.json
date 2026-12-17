@@ -1,0 +1,21 @@
+{
+  "args": [
+    "tx",
+    "--transcriptome",
+    "in/tx.fa",
+    "--records",
+    "in/tx.tsv",
+    "--unlisted",
+    "include",
+    "--index-dir",
+    "idx",
+    "--existing-index",
+    "bowtie_transcript=missing/prefix",
+    "--existing-index",
+    "bowtie2_genome=missing/genome",
+    "--align-index",
+    "bowtie",
+    "--no-jellyfish"
+  ],
+  "exit_code": 0
+}

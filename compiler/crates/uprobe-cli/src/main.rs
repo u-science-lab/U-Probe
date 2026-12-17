@@ -13,6 +13,7 @@ mod genome;
 mod lock;
 mod plugin;
 mod report;
+mod transcriptome;
 
 use clap::{Parser, Subcommand};
 use std::io::Write;

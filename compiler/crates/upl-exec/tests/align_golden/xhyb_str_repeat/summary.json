@@ -1,0 +1,171 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "xhyb_str_repeat",
+  "status": "ok",
+  "message": "539 probes designed for all 2 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-16T15:03:21-08:00",
+  "finished_at": "2026-12-16T15:03:55-08:00",
+  "duration_seconds": 34.351,
+  "inputs": {
+    "genome": "offt",
+    "extract_source": "mRNA",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 3,
+    "requested_targets": [
+      "STR1",
+      "UNIQ1"
+    ],
+    "valid_targets": [
+      "STR1",
+      "UNIQ1"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": null,
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 2,
+    "valid_targets": 2,
+    "candidate_windows": 621,
+    "probes_constructed": 621,
+    "final_probes": 539,
+    "targets_with_probes": 2
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 621,
+      "after": 621,
+      "removed": 0
+    },
+    {
+      "stage": "Cross-hybridization",
+      "before": 621,
+      "after": 539,
+      "removed": 82
+    }
+  ],
+  "targets": {
+    "STR1": {
+      "candidate_windows": 340,
+      "probes_constructed": 340,
+      "after_stage": {
+        "Filters": 340,
+        "Cross-hybridization": 286
+      },
+      "final": 286,
+      "requested_probes": null,
+      "top_removal_stage": "Cross-hybridization",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "STR1-201"
+        ]
+      }
+    },
+    "UNIQ1": {
+      "candidate_windows": 281,
+      "probes_constructed": 281,
+      "after_stage": {
+        "Filters": 281,
+        "Cross-hybridization": 253
+      },
+      "final": 253,
+      "requested_probes": null,
+      "top_removal_stage": "Cross-hybridization",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "UNIQ1-201"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 539,
+      "min": 0.1667,
+      "median": 0.5,
+      "max": 0.7333
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "xhyb_str_repeat_20261216_150321.xlsx",
+    "raw_xlsx": null,
+    "tsv": "xhyb_str_repeat_20261216_150321_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": [
+    {
+      "code": "multi_site_oligos",
+      "count": 1,
+      "oligos": [
+        {
+          "target": "STR1",
+          "sequence": "CAGCAGCAGCAGCAGCAGCAGCAGCAGCAG",
+          "n_sites": 16,
+          "sites": [
+            "301-330",
+            "304-333",
+            "307-336",
+            "310-339",
+            "313-342",
+            "316-345",
+            "319-348",
+            "322-351",
+            "325-354",
+            "328-357",
+            "331-360",
+            "334-363",
+            "337-366",
+            "340-369",
+            "343-372",
+            "346-375"
+          ]
+        }
+      ],
+      "message": "1 kept oligo(s) bind several sites of their target (internal repeats). Each is counted once and occupies all its sites for remove_overlap and equal_space; the n_sites and oligo_sites columns of the result table list them."
+    }
+  ],
+  "optimizer": {
+    "cross_hybridization": {
+      "input_units": 606,
+      "output_units": 539,
+      "conflicts_before": 515,
+      "conflicts_after": 0,
+      "allowed_interaction_count": 0,
+      "removed_units": 67,
+      "per_target_counts": {
+        "STR1": {
+          "input_units": 325,
+          "output_units": 286
+        },
+        "UNIQ1": {
+          "input_units": 281,
+          "output_units": 253
+        }
+      }
+    }
+  }
+}

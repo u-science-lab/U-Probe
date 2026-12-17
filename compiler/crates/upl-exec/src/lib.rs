@@ -879,6 +879,7 @@ impl Run<'_> {
                         Some(select::Kept {
                             rows: external::step(plan, &self.table, s, &mut self.plugins)?,
                             sites: None,
+                            units: None,
                         })
                     } else {
                         match s.function.as_str() {
@@ -948,7 +949,15 @@ impl Run<'_> {
                             }
                         }
                     };
-                    if let Some(kept) = kept {
+                    if let Some(mut kept) = kept {
+                        if let Some(units) = kept.units.take() {
+                            let annotated = self.table.sites.iter().any(Option::is_some);
+                            kept.sites =
+                                select::collapse_units(plan, &mut self.table, &units, &kept.rows);
+                            if kept.sites.is_some() && !annotated {
+                                self.table.sites_unfilled = true;
+                            }
+                        }
                         self.table.take(&kept.rows);
                         if let Some(cells) = added {
                             for (column, cells) in s.adds.iter().zip(cells) {
@@ -957,11 +966,18 @@ impl Run<'_> {
                         }
                         if let Some(sites) = kept.sites {
                             self.table.sites = sites;
+                            // `spacing` and `take_evenly` name the site of every kept row.
+                            if matches!(s.function.as_str(), "spacing" | "take_evenly") {
+                                self.table.sites_unfilled = false;
+                            }
                         }
                         // 0.7.0 `oligo_sites.settle`: the annotation exists only while a
                         // kept oligo has several sites.
                         if !self.table.sites.iter().flatten().any(|s| s.len() > 1) {
                             self.table.sites.iter_mut().for_each(|s| *s = None);
+                        }
+                        if self.table.sites.iter().all(Option::is_none) {
+                            self.table.sites_unfilled = false;
                         }
                         if !self.relaxing() {
                             self.record(&s.function, Vec::new(), true, before);

@@ -18,10 +18,10 @@ The YAML protocol is read by the front end with `--profile upl`: the table has t
 
 | Suite | What | Protocols | Exact | Documented difference | Excluded | Other |
 |---|---|---|---|---|---|---|
-| literal | protocols with literal sequence targets | 156 | 146 | 5 | 5 | 0 |
+| literal | protocols with literal sequence targets | 166 | 156 | 5 | 5 | 0 |
 | reference | gene and region targets on FASTA + GTF | 113 | 113 | 0 | 0 | 0 |
-| alignment | Bowtie, Bowtie 2, Jellyfish, RNAfold, blastn; optimisers; the shipped templates | 148 | 148 | 0 | 0 | 0 |
-| **all** | | **417** | **407** | **5** | **5** | **0** |
+| alignment | Bowtie, Bowtie 2, Jellyfish, RNAfold, blastn; optimisers; the shipped templates | 156 | 156 | 0 | 0 | 0 |
+| **all** | | **435** | **425** | **5** | **5** | **0** |
 
 ## 1b. Suites, YAML mode (profile `uprobe`)
 
@@ -31,10 +31,10 @@ other cell; floats differ in their last digits only (asserted within the relativ
 
 | Suite | Protocols | Byte-identical | Float last digits | Largest relative difference | Documented difference | Excluded |
 |---|---|---|---|---|---|---|
-| literal | 156 | 156 | 0 | 0.0e+00 (bound 1e-9) | 0 | 0 |
+| literal | 166 | 166 | 0 | 0.0e+00 (bound 1e-9) | 0 | 0 |
 | reference | 113 | 113 | 0 | 0.0e+00 (bound 1e-9) | 0 | 0 |
-| alignment | 148 | 148 | 0 | 0.0e+00 (bound 1e-9) | 0 | 0 |
-| **all** | **417** | **417** (100.0 %) | **0** | | **0** | **0** |
+| alignment | 156 | 156 | 0 | 0.0e+00 (bound 1e-9) | 0 | 0 |
+| **all** | **435** | **435** (100.0 %) | **0** | | **0** | **0** |
 
 | Suite | Protocol | YAML mode | What |
 |---|---|---|---|
@@ -69,21 +69,21 @@ itself; **not supported**; **not exercised** when no corpus protocol uses it.
 | U-Probe feature | Protocols | Exact | Other | Status |
 |---|---|---|---|---|
 | extract `layout` | 46 | 44 | 2 | exact |
-| extract `length: [min, max]` | 62 | 59 | 3 | exact |
+| extract `length: [min, max]` | 64 | 61 | 3 | exact |
 | extract `mask` | 4 | 4 | 0 | exact |
 | extract `masked` | 10 | 10 | 0 | exact |
 | extract `transcripts: [ids]` | 11 | 11 | 0 | exact |
-| extract `transcripts: all` | 7 | 7 | 0 | exact |
+| extract `transcripts: all` | 9 | 9 | 0 | exact |
 | extract `transcripts: canonical` | 21 | 21 | 0 | exact |
 | extract `transcripts: mane` | 23 | 23 | 0 | exact |
 | extract source `CDS` | 23 | 23 | 0 | exact |
 | extract source `UTR` | 14 | 14 | 0 | exact |
-| extract source `exon` | 157 | 147 | 10 | exact |
-| extract source `genome` | 38 | 38 | 0 | exact |
-| extract source `mRNA` | 185 | 185 | 0 | exact |
-| target: gene name | 226 | 226 | 0 | exact |
-| target: literal sequence | 160 | 150 | 10 | exact |
-| target: region `chr:start-end` | 35 | 35 | 0 | exact |
+| extract source `exon` | 167 | 157 | 10 | exact |
+| extract source `genome` | 39 | 39 | 0 | exact |
+| extract source `mRNA` | 192 | 192 | 0 | exact |
+| target: gene name | 233 | 233 | 0 | exact |
+| target: literal sequence | 170 | 160 | 10 | exact |
+| target: region `chr:start-end` | 36 | 36 | 0 | exact |
 
 ### Probe
 
@@ -100,14 +100,14 @@ itself; **not supported**; **not exercised** when no corpus protocol uses it.
 | Tm method `merfish_design` | 6 | 6 | 0 | exact |
 | Tm method `multi_padlock_design` | 8 | 8 | 0 | exact |
 | Tm method `oligominer` | 7 | 7 | 0 | exact |
-| Tm method `primer3` | 241 | 233 | 8 | exact |
+| Tm method `primer3` | 251 | 243 | 8 | exact |
 | `gene_expression` table | 11 | 11 | 0 | exact |
-| attribute `annealing_temperature` | 254 | 246 | 8 | exact |
+| attribute `annealing_temperature` | 264 | 256 | 8 | exact |
 | attribute `base_fraction` | 17 | 13 | 4 | exact |
 | attribute `blocks` | 0 | 0 | 0 | **not supported**: legacy attribute, removed (PB-40; yaml-mapping.md difference 25) |
 | attribute `difference` | 9 | 6 | 3 | exact |
 | attribute `fold_score` | 18 | 18 | 0 | exact |
-| attribute `gc_content` | 388 | 380 | 8 | exact |
+| attribute `gc_content` | 406 | 398 | 8 | exact |
 | attribute `kmer_count` | 13 | 13 | 0 | exact |
 | attribute `length` | 32 | 30 | 2 | exact |
 | attribute `mapped_genes` | 81 | 81 | 0 | exact |
@@ -115,7 +115,7 @@ itself; **not supported**; **not exercised** when no corpus protocol uses it.
 | attribute `max_homopolymer` | 155 | 147 | 8 | exact |
 | attribute `max_window_count` | 16 | 13 | 3 | exact |
 | attribute `rna_dna_dg37` | 29 | 26 | 3 | exact |
-| attribute `self_match` | 80 | 76 | 4 | exact |
+| attribute `self_match` | 87 | 83 | 4 | exact |
 | attribute-level `hybridization` override | 27 | 27 | 0 | exact |
 | mapped_genes `exempt_copies` | 11 | 11 | 0 | exact |
 | mapped_genes `max_gap` | 2 | 2 | 0 | exact |
@@ -126,8 +126,8 @@ itself; **not supported**; **not exercised** when no corpus protocol uses it.
 
 | U-Probe feature | Protocols | Exact | Other | Status |
 |---|---|---|---|---|
-| filter condition: comparison | 328 | 320 | 8 | exact |
-| filter condition: conjunction `&` | 263 | 259 | 4 | exact |
+| filter condition: comparison | 336 | 328 | 8 | exact |
+| filter condition: conjunction `&` | 271 | 267 | 4 | exact |
 | filter condition: equality | 4 | 4 | 0 | exact |
 | filter key `exclude_patterns` | 10 | 9 | 1 | exact |
 | filter key `target` | 10 | 9 | 1 | exact |
@@ -137,19 +137,20 @@ itself; **not supported**; **not exercised** when no corpus protocol uses it.
 
 | U-Probe feature | Protocols | Exact | Other | Status |
 |---|---|---|---|---|
+| negative `location_interval` (overlapping probes) | 13 | 13 | 0 | exact |
 | step `avoid_otp` | 5 | 5 | 0 | exact |
-| step `equal_space` | 45 | 45 | 0 | exact |
-| step `filters` | 335 | 326 | 9 | exact |
+| step `equal_space` | 47 | 47 | 0 | exact |
+| step `filters` | 343 | 334 | 9 | exact |
 | step `off_target_pool` | 6 | 6 | 0 | exact |
-| step `remove_overlap` | 112 | 109 | 3 | exact |
+| step `remove_overlap` | 125 | 122 | 3 | exact |
 | step `sorts` | 80 | 78 | 2 | exact |
 
 ### Optimiser
 
 | U-Probe feature | Protocols | Exact | Other | Status |
 |---|---|---|---|---|
-| step `cross_hybridization` | 20 | 20 | 0 | exact |
-| step `homogeneity` | 24 | 24 | 0 | exact |
+| step `cross_hybridization` | 23 | 23 | 0 | exact |
+| step `homogeneity` | 26 | 26 | 0 | exact |
 | step `isoform_coverage` | 19 | 19 | 0 | exact |
 
 ### Template
@@ -193,7 +194,7 @@ itself; **not supported**; **not exercised** when no corpus protocol uses it.
 
 ## 5. In brief
 
-Features by status: 2 documented difference, 1 error on both sides, 66 exact, 1 not supported, 2 not supported (rejected by the checker).
+Features by status: 2 documented difference, 1 error on both sides, 67 exact, 1 not supported, 2 not supported (rejected by the checker).
 Not supported: attribute `blocks`; `base_fraction` positions of mixed sign; `difference` of attributes of different kinds.
 Not exercised: none.
 

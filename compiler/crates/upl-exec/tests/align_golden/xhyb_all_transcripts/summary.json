@@ -1,0 +1,142 @@
+{
+  "schema_version": 1,
+  "uprobe_version": "0.7.0",
+  "protocol_name": "xhyb_all_transcripts",
+  "status": "ok",
+  "message": "211 probes designed for all 2 target(s).",
+  "stopped_at": null,
+  "error": null,
+  "started_at": "2026-12-16T15:03:22-08:00",
+  "finished_at": "2026-12-16T15:03:27-08:00",
+  "duration_seconds": 5.279,
+  "inputs": {
+    "genome": "offt",
+    "extract_source": "mRNA",
+    "transcripts": "all",
+    "target_length": 30,
+    "step": 7,
+    "requested_targets": [
+      "ISO1",
+      "ISO2"
+    ],
+    "valid_targets": [
+      "ISO1",
+      "ISO2"
+    ],
+    "invalid_targets": [],
+    "hybridization": {
+      "temperature_c": 37,
+      "na_mM": 390,
+      "mg_mM": 0,
+      "dntp_mM": 0,
+      "probe_nM": 2.6,
+      "formamide_pct": 30
+    },
+    "hybridization_conditions": null,
+    "genome_source": null
+  },
+  "counts": {
+    "requested_targets": 2,
+    "valid_targets": 2,
+    "candidate_windows": 234,
+    "probes_constructed": 234,
+    "final_probes": 211,
+    "targets_with_probes": 2
+  },
+  "stages": [
+    {
+      "stage": "Filters",
+      "before": 234,
+      "after": 234,
+      "removed": 0
+    },
+    {
+      "stage": "Cross-hybridization",
+      "before": 234,
+      "after": 211,
+      "removed": 23
+    }
+  ],
+  "targets": {
+    "ISO1": {
+      "candidate_windows": 117,
+      "probes_constructed": 117,
+      "after_stage": {
+        "Filters": 117,
+        "Cross-hybridization": 112
+      },
+      "final": 112,
+      "requested_probes": null,
+      "top_removal_stage": "Cross-hybridization",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "ISO1-201",
+          "ISO1-202"
+        ]
+      }
+    },
+    "ISO2": {
+      "candidate_windows": 117,
+      "probes_constructed": 117,
+      "after_stage": {
+        "Filters": 117,
+        "Cross-hybridization": 99
+      },
+      "final": 99,
+      "requested_probes": null,
+      "top_removal_stage": "Cross-hybridization",
+      "transcripts": {
+        "selection": "all",
+        "chosen_by": "all",
+        "ids": [
+          "ISO2-201",
+          "ISO2-202"
+        ]
+      }
+    }
+  },
+  "attributes": {
+    "gc": {
+      "count": 211,
+      "min": 0.1667,
+      "median": 0.4667,
+      "max": 0.7
+    }
+  },
+  "off_targets": null,
+  "output_files": {
+    "xlsx": "xhyb_all_transcripts_20261216_150322.xlsx",
+    "raw_xlsx": null,
+    "tsv": "xhyb_all_transcripts_20261216_150322_probes.tsv",
+    "raw_tsv": null,
+    "html": null,
+    "summary": "summary.json"
+  },
+  "flags": {
+    "no_filtered_probes": false,
+    "raw_file": null
+  },
+  "warnings": [],
+  "optimizer": {
+    "cross_hybridization": {
+      "input_units": 234,
+      "output_units": 211,
+      "conflicts_before": 63,
+      "conflicts_after": 0,
+      "allowed_interaction_count": 0,
+      "removed_units": 23,
+      "per_target_counts": {
+        "ISO1": {
+          "input_units": 117,
+          "output_units": 112
+        },
+        "ISO2": {
+          "input_units": 117,
+          "output_units": 99
+        }
+      }
+    }
+  }
+}

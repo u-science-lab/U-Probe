@@ -622,6 +622,20 @@ def selection():
     name = 'ro_two_targets'
     case(name, 'remove_overlap is per target', several(name, 2, 200), extract(30, step=2), attributes,
          {'remove_overlap': {'location_interval': 5}})
+    # A negative location_interval lets kept windows share up to that many bases.
+    for interval in (-1, -5, -29, -40):
+        name = f'ro_interval_neg_{-interval}'
+        case(name, f'remove_overlap, location_interval {interval} (windows may overlap)', one(name), extract(30),
+             attributes, {'remove_overlap': {'location_interval': interval}})
+    name = 'ro_neg_prefer_range'
+    case(name, 'remove_overlap, location_interval -6 with prefer on ranged lengths', one(name),
+         extract([28, 32], step=2), attributes, {'remove_overlap': {'location_interval': -6, 'prefer': 'sm'}})
+    name = 'ro_neg_beyond_range'
+    case(name, 'remove_overlap, location_interval -40 on ranged lengths: several layouts of one start are kept',
+         one(name, 120), extract([28, 32], step=2), attributes, {'remove_overlap': {'location_interval': -40}})
+    name = 'ro_neg_equal_space'
+    case(name, 'remove_overlap with location_interval -10, then equal_space', several(name, 2, 300), extract(30),
+         attributes, {'remove_overlap': {'location_interval': -10}, 'equal_space': {'number_desired': 6}})
 
     name = 'es_global'
     case(name, 'equal_space with a global number_desired', several(name, 2, 300), extract(30), attributes,
@@ -807,6 +821,13 @@ def repeats():
     case('rep_tandem_range', 'a 45-nt unit three times in tandem, ranged lengths; remove_overlap with prefer, equal_space',
          tandem, extract([28, 32], step=2), attributes,
          {'remove_overlap': {'location_interval': 0, 'prefer': 'gc'}, 'equal_space': {'number_desired': 3}})
+    case('rep_remove_overlap_negative', note + 'remove_overlap with location_interval -8', target, extract(30),
+         attributes, {'remove_overlap': {'location_interval': -8}})
+    case('rep_tandem_negative', 'a 45-nt unit three times in tandem; remove_overlap with location_interval -12',
+         tandem, extract(30), attributes, {'remove_overlap': {'location_interval': -12}})
+    case('rep_tandem_homogeneity', 'a 45-nt unit three times in tandem; homogeneity keeps most units, among them '
+         'oligos with two and three sites (n_sites from the unit collapse)', tandem, extract(30), attributes,
+         {'homogeneity': {'properties': {'tm': 1}, 'number_desired': 150, 'random_seed': 4}})
     two = {'geneA': target['seq1'], 'geneB': target['seq1'][60:]}
     case('rep_across_targets', 'the same windows in two targets (not a multi-site oligo); remove_overlap', two, extract(30),
          attributes, {'remove_overlap': {'location_interval': 0}})

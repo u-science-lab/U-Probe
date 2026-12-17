@@ -46,8 +46,11 @@ uprobe-upl reference hg38 -g genomes.yaml     # sequences, genes, transcripts; r
   user's registry when there is none; `-g FILE` to choose). `--soft-masked` for repeats in lower
   case (needed by `genome(masked: drop)`); `--index native` (or `--build-index`) also builds the
   indexes. `uprobe-upl genome add NAME --fasta genome.fa --gtf genes.gtf` registers files already
-  on disk; `uprobe-upl genome list` shows every entry, its files and indexes. The transcriptome
-  form (`--transcriptome tx.fa --records tx.tsv`) is only in Python's `uprobe genome add`. Pin
+  on disk; `uprobe-upl genome list` shows every entry, its files and indexes. For transcript
+  sequences without a genome: `uprobe-upl genome add NAME --transcriptome tx.fa --records tx.tsv`
+  (transcript table with ids and gene names, optional gene ids, MANE/canonical tags, CDS span)
+  writes a single-exon synthetic GTF and `transcript.fa` as `uprobe genome add` does, so
+  `mrna(transcripts: mane)` and the transcriptome off-target search work. Pin
   the release for reproducible work.
 - One-off use without a registry: `reference mine(fasta: "genome.fa", gtf: "genes.gtf")` in the
   protocol (optional `index_dir:`; paths relative to the protocol file). `check` warns `W0016`;

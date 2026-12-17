@@ -512,6 +512,16 @@ fn avoid_otp_groups_targets_and_is_dropped_for_rna() {
 }
 
 #[test]
+fn negative_location_interval_is_an_overlap() {
+    let m = run(&[(
+        "post_process",
+        "post_process:\n  remove_overlap: {location_interval: -5, prefer: gc}",
+    )]);
+    assert!(m.exact, "{}", upl(&m));
+    assert_has(&m, &["spacing(overlap: 5 nt, prefer: gc)"]);
+}
+
+#[test]
 fn nested_templates_and_cross_probe_reads() {
     let m = run(&[(
         "probes",

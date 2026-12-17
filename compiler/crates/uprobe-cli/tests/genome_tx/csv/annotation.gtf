@@ -1,0 +1,10 @@
+ENST00000000001.2	uprobe	transcript	1	120	.	+	.	gene_id "ENSG-A1"; transcript_id "ENST00000000001.2"; gene_name "GENEA"; tag "CCDS"; tag "Ensembl_canonical"; tag "MANE_Select"; tag "basic";
+ENST00000000001.2	uprobe	exon	1	120	.	+	.	gene_id "ENSG-A1"; transcript_id "ENST00000000001.2"; gene_name "GENEA"; tag "CCDS"; tag "Ensembl_canonical"; tag "MANE_Select"; tag "basic";
+ENST00000000001.2	uprobe	CDS	10	99	.	+	0	gene_id "ENSG-A1"; transcript_id "ENST00000000001.2"; gene_name "GENEA"; tag "CCDS"; tag "Ensembl_canonical"; tag "MANE_Select"; tag "basic";
+ENST00000000002.1	uprobe	transcript	1	90	.	+	.	gene_id "ENSG-A1"; transcript_id "ENST00000000002.1"; gene_name "GENEA"; tag ""quoted""; tag "basic";
+ENST00000000002.1	uprobe	exon	1	90	.	+	.	gene_id "ENSG-A1"; transcript_id "ENST00000000002.1"; gene_name "GENEA"; tag ""quoted""; tag "basic";
+ENST00000000003	uprobe	transcript	1	80	.	+	.	gene_id "GENEB"; transcript_id "ENST00000000003"; gene_name "GENEB"; tag "Ensembl_canonical";
+ENST00000000003	uprobe	exon	1	80	.	+	.	gene_id "GENEB"; transcript_id "ENST00000000003"; gene_name "GENEB"; tag "Ensembl_canonical";
+ENST00000000005.3	uprobe	transcript	1	100	.	+	.	gene_id "ENSGC"; transcript_id "ENST00000000005.3"; gene_name "GENEC"; tag "Ensembl_canonical";
+ENST00000000005.3	uprobe	exon	1	100	.	+	.	gene_id "ENSGC"; transcript_id "ENST00000000005.3"; gene_name "GENEC"; tag "Ensembl_canonical";
+ENST00000000005.3	uprobe	CDS	1	30	.	+	0	gene_id "ENSGC"; transcript_id "ENST00000000005.3"; gene_name "GENEC"; tag "Ensembl_canonical";

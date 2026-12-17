@@ -237,7 +237,7 @@ of zero elements.
 | `E0509` | `isoform_coverage` is not the last step | `isoform_coverage` evaluates the final selection and must be the last step |  |
 | `E0510` | invalid base pattern | invalid base pattern: `[` is not a base code (base patterns are not regular expressions) |  |
 | `E0511` | pattern repeat bounds reversed | invalid base pattern: the repeat bounds are reversed |  |
-| `E0512` | select step without the arguments it needs | `take_evenly` needs a count, `per_target`, or both; `by` of `take_best` needs at least one sort key |  |
+| `E0512` | select step without the arguments it needs (also `spacing` with neither or both of `gap` and `overlap`) | `take_evenly` needs a count, `per_target`, or both; `by` of `take_best` needs at least one sort key |  |
 | `E0513` | sample ids do not fit the level | `level: transcripts` needs exactly one id column, found 2 |  |
 | `E0514` | `spread` of fewer than two measurements or of different types | `spread` needs two or more measurements |  |
 | `E0515` | `start`/`end` of something that is not the site or a site part | `start` gives a position on the target: its argument must be `site` or a site part |  |
