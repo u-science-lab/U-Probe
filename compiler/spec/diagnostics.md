@@ -39,7 +39,7 @@ every span carries `start`, `end` and the line and column of both ends (`from`, 
 | `W0001`-`W0099` | warnings | `upl-check` |
 | `W0100`-`W0199` | notes of the plan passes (`plan.md`) | `upl-plan` |
 | `E0520`-`E0527`, `W0012`, `W0104` | `relax` (`upl.md` 16) | `upl-check`, `upl-plan` |
-| `E0530`-`E0534`, `W0017`, `W0018` | `experiment` block and thermodynamic measurements (`upl.md` 18, `thermo.md` 11, 12) | `upl-check` |
+| `E0530`-`E0535`, `W0017`, `W0018` | `experiment` block and thermodynamic measurements (`upl.md` 18, `thermo.md` 11, 12) | `upl-check` |
 | `E0518`, `E0519` | sample files (`upl.md` 13, check 35): need the directory of the protocol file | `upl-front` (constants in `upl-check`) |
 | `E0760`-`E0769`, `W0760`-`W0769` | lock verification (`lock.md`) | `uprobe-upl run --locked`, `lock` |
 | `E0770`-`E0779`, `W0770`-`W0779` | plugin result cache (`extern.md` 7) | `upl-exec`, `uprobe-upl cache` |
@@ -259,6 +259,7 @@ of zero elements.
 | `E0532` | `target:` on `hairpin_dg` or `dimer_dg`, which score DNA strands only. Span: the argument | `hairpin_dg` takes no `target:`: a hairpin is one DNA strand folded on itself, always scored with the DNA/DNA parameters | remove the argument |
 | `E0533` | `expression:` on an off-target measurement with `scope: genome`. Span: the argument | `offtarget_load` with `scope: genome` takes no `expression:`: genome sites are not transcripts that a sample weighs; use `scope: transcriptome` | remove `expression:` or use `scope: transcriptome` |
 | `E0534` | `offtarget_pool(min_value:)` on a measurement without `expression:`. Span: the value | `min_value:` compares the expression of off-target transcripts, but `load` has no `expression:` sample; add one to `load` or leave `min_value:` out | add `expression:` to the measurement |
+| `E0535` | `seed: one_mismatch` with a `seed_floor` below 12 nt on `offtarget_dg`, `offtarget_load` or `specificity` (`thermo.md` 12.4). Span: the `seed_floor` value | `seed: one_mismatch` needs a `seed_floor` of at least 12 nt, not 10 nt: copies of shorter stretches with a substitution occur thousands of times per seed in a transcriptome, and the recall would search most of it for every probe | `seed_floor: 12 nt` or more, or `seed: exact` |
 
 ### Plugins (`E0700`-`E0719`)
 

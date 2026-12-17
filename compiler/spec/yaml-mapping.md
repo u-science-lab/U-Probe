@@ -162,7 +162,9 @@ length has no UPL form (section 2, row 23). The output column `index` is `probe_
 | `scope: transcriptome \| genome` (off-target attributes) | `scope: transcriptome \| genome`; absent: not written (genome for a DNA target, else transcriptome) |
 | `exclude: own_gene \| none` (`offtarget_dg`, `offtarget_load`) | `exclude: none`; `own_gene` is the default and is not written; on `specificity`: `M0002` |
 | `min_bound_pct: N` (off-target attributes) | `min_bound: N %`; same default 1 %; above 0, at most 100 |
-| `scope`, `exclude`, `min_bound_pct` on another attribute | - (unknown option, `M0003`) |
+| `seed: exact \| one_mismatch` (off-target attributes) | `seed: one_mismatch`; `exact` is the default and is not written (`thermo.md` 12.4) |
+| `seed_floor: N` (off-target attributes) | `seed_floor: N nt`; same default 12; a whole number from 10 to 64, from 12 with `seed: one_mismatch` (else `M0002`, `E0535`) |
+| `scope`, `exclude`, `min_bound_pct`, `seed`, `seed_floor` on another attribute | - (unknown option, `M0003`) |
 
 The thermodynamic attributes (`thermo.md` 11) read the probe strand: a sense `target`
 (`target_region`, `target_parts.p`) is written `rc(...)`, the sequence the probe pairs as.

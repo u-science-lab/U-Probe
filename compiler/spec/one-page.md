@@ -113,6 +113,7 @@ offtarget_dg(s, at:, target:, wash?:, scope?: transcriptome | genome, exclude = 
 offtarget_load(s, at:, target:, wash?:, scope?:, exclude = own_gene, expression?: SAMPLE, min_bound = 1 %) -> float
 specificity(s, at:, target:, wash?:, scope?:, expression: SAMPLE, min_bound = 1 %)        -> float 0-1
   sites bound >= min_bound on the native index (thermo.md 12); exclude: own_gene | none
+  all three: seed = exact | one_mismatch, seed_floor = 12 nt (10-64; >= 12 with one_mismatch)
 mapped_genes(s, method: end_to_end | local, mismatches: 0-3 (end_to_end only), strand: sense | antisense | both,
              exempt?: copies(kmer = 30 nt, shared = 0.5), binding?: [site.a, site.b + site.c], max_gap?: L,
              expression?: SAMPLE, search = exhaustive)       -> int (genes with a site, target included)

@@ -1432,18 +1432,89 @@ impl Index {
                 todo_intervals.push((lo, lo + size));
             }
         }
-        self.anchors_of_rows(pattern, s, todo, &todo_intervals, out, None);
+        self.anchors_of_rows(pattern, s, 0, todo, &todo_intervals, out, None);
+    }
+
+    /// [`Index::run_anchors`] with one substitution: every occurrence of each `s`-base window
+    /// of `pattern` with at most one differing base, found by backtracking on the FM-index
+    /// (each window is matched from its right end, branching over the three other bases at
+    /// each position until one substitution is spent). As there, only the occurrences that
+    /// start a stretch on their diagonal are located: an occurrence of window `j` at text
+    /// position `t` whose window `j - 1` also occurs at `t - 1` with at most one substitution
+    /// (the base before agrees with the read, or it differs and window `j` is exact or
+    /// differs only at its last base) is reached from there.
+    fn mismatch_anchors(&self, pattern: &[u8], s: usize, out: &mut Vec<(u32, i64)>) {
+        let length = pattern.len();
+        if s < 2 || s > length {
+            return;
+        }
+        let fm = self.forward();
+        let rows = self.info().bases + 1;
+        let primary = fm.primary;
+        let mut todo: Vec<(u64, usize)> = Vec::new();
+        let mut todo_intervals: Vec<(u64, u64)> = Vec::new();
+        // (lo, size, next window position to match, from the right; the substitution's
+        // position in the window).
+        let mut stack: Vec<(u64, u64, usize, Option<usize>)> = Vec::new();
+        for j in 0..=length - s {
+            let window = &pattern[j..j + s];
+            if window.iter().filter(|&&c| c == N).count() > 1 {
+                continue;
+            }
+            stack.push((0, rows, s, None));
+            while let Some((lo, size, at, sub)) = stack.pop() {
+                if at == 0 {
+                    let before = if j > 0 {
+                        pattern[j - 1] as usize
+                    } else {
+                        N as usize
+                    };
+                    let reached_from_left = |row: u64| {
+                        j > 0
+                            && row != primary
+                            && (fm.symbol(row) == before || sub.is_none() || sub == Some(s - 1))
+                    };
+                    for row in lo..lo + size {
+                        if !reached_from_left(row) {
+                            todo.push((row, j));
+                        }
+                    }
+                    if size >= LINKED_ROWS {
+                        todo_intervals.push((lo, lo + size));
+                    }
+                    continue;
+                }
+                let i = at - 1;
+                let want = window[i] as usize;
+                let (from, to) = (fm.occ(lo), fm.occ(lo + size));
+                for c in 0..4usize {
+                    let n = to[c] - from[c];
+                    if n == 0 {
+                        continue;
+                    }
+                    if c == want {
+                        stack.push((fm.first[c] + from[c], n, i, sub));
+                    } else if sub.is_none() {
+                        stack.push((fm.first[c] + from[c], n, i, Some(i)));
+                    }
+                }
+            }
+        }
+        self.anchors_of_rows(pattern, s, 1, todo, &todo_intervals, out, None);
     }
 
     /// The anchors of the occurrences `todo` (suffix-array row, read offset of the window
     /// that occurs there): their diagonals, each kept on every fragment where the read holds
-    /// an exact run of `s` bases on it. `intervals` are passed to [`Index::locate_linked`].
+    /// a window of `s` bases with at most `mismatches` substitutions on it (an exact run of
+    /// `s` bases for 0). `intervals` are passed to [`Index::locate_linked`].
     /// With `promise`, also per anchor the best score of an ungapped alignment of the read on
     /// its diagonal, when one fragment holds the read's span there (else `i32::MIN`).
+    #[allow(clippy::too_many_arguments)]
     fn anchors_of_rows(
         &self,
         pattern: &[u8],
         s: usize,
+        mismatches: usize,
         mut todo: Vec<(u64, usize)>,
         intervals: &[(u64, u64)],
         out: &mut Vec<(u32, i64)>,
@@ -1517,7 +1588,7 @@ impl Index {
                     break;
                 }
                 let diagonal = offset as i64 + d - start as i64;
-                if self.exact_run(pattern, (start, len, offset), diagonal) >= s {
+                if self.window_run(pattern, (start, len, offset), diagonal, mismatches) >= s {
                     out.push((record, diagonal));
                     if let Some(promise) = promise.as_deref_mut() {
                         promise.push(i32::MIN);
@@ -1547,6 +1618,34 @@ impl Index {
             .collect();
         let mut out = Vec::new();
         self.run_anchors(&pattern, s, &mut out);
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+
+    /// [`Index::exact_runs`] with at most `mismatches` (0 or 1) substitutions: every diagonal
+    /// on which `query` agrees with the forward strand of one record, within one fragment, on
+    /// a stretch of at least `s` bases that differs from it at no more than `mismatches`
+    /// positions (a query letter other than `ACGT` differs from every base). Sorted and
+    /// distinct. Found by backtracking on the FM-index (`Index::mismatch_anchors`). The
+    /// thermodynamic recall seeds with it (`thermo.md` 12.4).
+    pub fn mismatch_runs(&self, query: &[u8], s: usize, mismatches: usize) -> Vec<(u32, i64)> {
+        assert!(mismatches <= 1, "at most one substitution in a seed");
+        if mismatches == 0 {
+            return self.exact_runs(query, s);
+        }
+        let pattern: Vec<u8> = query
+            .iter()
+            .map(|b| match b.to_ascii_uppercase() {
+                b'A' => 0,
+                b'C' => 1,
+                b'G' => 2,
+                b'T' | b'U' => 3,
+                _ => N,
+            })
+            .collect();
+        let mut out = Vec::new();
+        self.mismatch_anchors(&pattern, s, &mut out);
         out.sort_unstable();
         out.dedup();
         out
@@ -1697,19 +1796,35 @@ impl Index {
     }
 
     /// The longest exact run of `pattern` on a diagonal within one fragment.
-    fn exact_run(&self, pattern: &[u8], fragment: (u64, u64, u64), diagonal: i64) -> usize {
+    /// The longest stretch of `pattern` on `diagonal` inside one fragment with at most
+    /// `mismatches` differing bases (the longest exact run for 0).
+    fn window_run(
+        &self,
+        pattern: &[u8],
+        fragment: (u64, u64, u64),
+        diagonal: i64,
+        mismatches: usize,
+    ) -> usize {
         let (start, len, offset) = fragment;
         let from = (offset as i64 - diagonal).max(0) as usize;
         let to = ((offset + len) as i64 - diagonal).clamp(0, pattern.len() as i64) as usize;
-        let (mut run, mut longest) = (0usize, 0usize);
-        for (i, &a) in pattern.iter().enumerate().take(to).skip(from) {
-            let at = start as i64 + (diagonal + i as i64 - offset as i64);
-            if a == self.base(at as u64) {
-                run += 1;
-                longest = longest.max(run);
-            } else {
-                run = 0;
+        if from >= to {
+            return 0;
+        }
+        let differs: Vec<bool> = (from..to)
+            .map(|i| {
+                let at = start as i64 + (diagonal + i as i64 - offset as i64);
+                pattern[i] != self.base(at as u64)
+            })
+            .collect();
+        let (mut left, mut count, mut longest) = (0usize, 0usize, 0usize);
+        for (right, &d) in differs.iter().enumerate() {
+            count += usize::from(d);
+            while count > mismatches {
+                count -= usize::from(differs[left]);
+                left += 1;
             }
+            longest = longest.max(right + 1 - left);
         }
         longest
     }
@@ -1968,6 +2083,7 @@ impl Index {
             self.anchors_of_rows(
                 patterns[k],
                 s,
+                0,
                 plan.rows,
                 &plan.intervals,
                 &mut anchors[k],
@@ -2023,6 +2139,7 @@ impl Index {
             self.anchors_of_rows(
                 patterns[k],
                 s,
+                0,
                 rows,
                 &[],
                 &mut anchors[k],

@@ -10,7 +10,10 @@
 # transcriptome at a larger sample than the laptop's (12.7: 200 probes x 2,000 records, floors
 # 12 and 10), and recall timing for 2,000 probes of 30 nt (RNA targets on the transcriptome's
 # forward strands) and 500 (DNA targets on both genome strands), at the four conditions of
-# recall-bench, seed floors 12 and 16. Not run yet: results go into spec/thermo.md 12.6-12.7.
+# recall-bench, seed floors 12 and 16; then exact against one-mismatch seeds (12.4, 12.7): the
+# brute force once more with seeds exact:12, mm:12, mm:14, mm:16 at 46 C / 30 % and 37 C / 10 %
+# formamide, theta_min 1 % and 50 %, and the timing of one-mismatch seeds on both indexes.
+# Results go into spec/thermo.md 12.6-12.7.
 set -uo pipefail
 W=$SCRATCH/uprobe-parity; SRC=$W/src
 ml purge >/dev/null 2>&1
@@ -42,4 +45,12 @@ for FLOOR in 12 16; do
   echo "== genome, DNA targets (both strands), floor $FLOOR"
   /usr/bin/time -f "%e s wall, %M KB max" $X $GN 500 30 7 --both -p 8 --floor $FLOOR
 done
+echo "== brute force, transcriptome, exact and one-mismatch seeds (200 probes, 2,000 random records)"
+/usr/bin/time -f "%e s wall, %M KB max" $X $TX 200 30 11 -p 8 --brute 2000 --conditions 46:30,37:10 --min-bound 0.01,0.5 --seeds exact:12,mm:12,mm:14,mm:16 > $W/logs/brute_mm.txt 2>&1
+echo "violations: $(grep -c VIOLATION $W/logs/brute_mm.txt)"
+grep -v VIOLATION $W/logs/brute_mm.txt | cut -c1-700
+echo "== transcriptome, RNA targets, one-mismatch seeds"
+/usr/bin/time -f "%e s wall, %M KB max" $X $TX 2000 30 7 -p 8 --conditions 46:30,37:10 --seeds exact:12,mm:14,mm:16
+echo "== genome, DNA targets (both strands), one-mismatch seeds"
+/usr/bin/time -f "%e s wall, %M KB max" $X $GN 500 30 7 --both -p 8 --conditions 46:30,37:10 --seeds exact:12,mm:14,mm:16
 echo "== done $(date)"

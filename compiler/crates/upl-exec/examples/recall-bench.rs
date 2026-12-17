@@ -2,7 +2,13 @@
 //!
 //! ```text
 //! recall-bench INDEX COUNT LENGTH SEED [--both] [-p THREADS] [--floor N] [--min-bound F] [--brute R]
+//!              [--seeds MODES] [--conditions T:FA,...]
 //! ```
+//!
+//! `--seeds` lists the seed modes to run, comma-separated: `exact:N` (exact seeds, floor N) or
+//! `mm:N` (seeds with at most one substitution, floor N); default `exact:FLOOR`.
+//! `--conditions` lists the conditions as `temperature:formamide` (default: the four below for
+//! timing, `37:0,46:30` for `--brute`). `--min-bound` takes a comma-separated list too.
 //!
 //! Draws COUNT probes of LENGTH bases (the reverse complements of random windows of the
 //! reference without `N`, 35-65 % GC; SEED seeds the generator), and recalls the sites of each
@@ -20,11 +26,14 @@
 //! brute-force duplex is at or below dG* with a run of at least `floor` pairs must have been
 //! recalled at that energy (a violation is printed and counted); one with a shorter longest run
 //! is outside the floored envelope and counted as missed, with its energy and bound fraction.
+//! With one-mismatch seeds, the same with "one-mismatch window of `floor` positions" for "run
+//! of `floor` pairs" (`upl_thermo::SeedShape`). The brute force is computed once per record and
+//! probe and compared with every seed mode; the recall time per probe is reported per mode.
 
 use std::collections::BTreeMap;
 use std::time::Instant;
-use upl_exec::offtarget::{dg_threshold, recall};
-use upl_thermo::{Conditions, Model, Spec};
+use upl_exec::offtarget::{dg_threshold, recall, Seeds};
+use upl_thermo::{Conditions, Model, SeedShape, Spec};
 
 struct Row {
     seed: usize,
@@ -56,9 +65,36 @@ fn main() {
     let both = args.iter().any(|a| a == "--both");
     let threads: usize = flag("-p").and_then(|v| v.parse().ok()).unwrap_or(1);
     let floor: usize = flag("--floor").and_then(|v| v.parse().ok()).unwrap_or(12);
-    let theta: f64 = flag("--min-bound")
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(0.01);
+    let thetas: Vec<f64> = flag("--min-bound")
+        .map(|v| {
+            v.split(',')
+                .map(|x| x.parse().expect("--min-bound"))
+                .collect()
+        })
+        .unwrap_or_else(|| vec![0.01]);
+    let modes: Vec<Seeds> = flag("--seeds")
+        .map(|v| {
+            v.split(',')
+                .map(|m| {
+                    let (kind, n) = m.split_once(':').expect("--seeds exact:N,mm:N");
+                    let n: usize = n.parse().expect("--seeds floor");
+                    match kind {
+                        "exact" => Seeds::exact(n),
+                        "mm" => Seeds::one_mismatch(n),
+                        _ => panic!("--seeds: exact:N or mm:N"),
+                    }
+                })
+                .collect()
+        })
+        .unwrap_or_else(|| vec![Seeds::exact(floor)]);
+    let conditions: Option<Vec<(f64, f64)>> = flag("--conditions").map(|v| {
+        v.split(',')
+            .map(|c| {
+                let (t, fa) = c.split_once(':').expect("--conditions T:FA");
+                (t.parse().expect("T"), fa.parse().expect("FA"))
+            })
+            .collect()
+    });
     let mut next = || {
         state = state
             .wrapping_mul(6364136223846793005)
@@ -103,15 +139,30 @@ fn main() {
                 sample.push(rec);
             }
         }
-        brute(&index, &probes, &sample, floor, theta, threads);
+        let conds = conditions.unwrap_or_else(|| vec![(37.0, 0.0), (46.0, 30.0)]);
+        for &theta in &thetas {
+            brute(&index, &probes, &sample, &modes, theta, threads, &conds);
+        }
         return;
     }
+    let conds =
+        conditions.unwrap_or_else(|| vec![(37.0, 0.0), (37.0, 10.0), (37.0, 30.0), (46.0, 30.0)]);
     let spec = if both { Spec::dna() } else { Spec::rna() };
     let model = Model::new(Spec {
         max_loop: 6,
         ..spec
     });
-    for (temp, fa) in [(37.0, 0.0), (37.0, 10.0), (37.0, 30.0), (46.0, 30.0)] {
+    for (&(temp, fa), &theta, &mode) in conds
+        .iter()
+        .flat_map(|c| thetas.iter().map(move |t| (c, t)))
+        .flat_map(|(c, t)| modes.iter().map(move |m| (c, t, m)))
+    {
+        let floor = mode.floor;
+        let kind = if mode.mismatches == 0 {
+            "exact"
+        } else {
+            "one-mismatch"
+        };
         let eng = model
             .at(Conditions {
                 temperature_c: temp,
@@ -136,7 +187,7 @@ fn main() {
                             };
                             let t = Instant::now();
                             let env = eng.envelope(p, dg_max, None).expect("envelope");
-                            let (sites, work) = recall(&index, &[&eng], p, &env, both, floor);
+                            let (sites, work) = recall(&index, &[&eng], p, &env, both, mode);
                             out.push(Row {
                                 seed: work.seed,
                                 truncated: work.truncated,
@@ -162,7 +213,7 @@ fn main() {
         seeds.sort_unstable();
         let mean = |f: fn(&Row) -> f64| rows.iter().map(f).sum::<f64>() / n;
         println!(
-            "T={temp} C FA={fa} % min_bound={theta} dG*={dg_max:.2} floor={floor} {}: {count} \
+            "T={temp} C FA={fa} % min_bound={theta} dG*={dg_max:.2} {kind} seeds floor={floor} {}: {count} \
              probes x {length} nt, {threads} threads: wall {wall:.2} s; per probe mean {:.1} ms, \
              median {:.1} ms, p95 {:.1} ms, max {:.1} ms; seed {}-{} (median {}), truncated \
              {}; diagonals {:.0}, searches {:.0}, sites {:.1}",
@@ -182,76 +233,85 @@ fn main() {
     }
 }
 
-/// The longest run of Watson-Crick columns of a duplex's alignment.
-fn longest_run(d: &upl_thermo::Duplex) -> usize {
-    let (t, b) = (&d.alignment.top, &d.alignment.bottom);
-    let (mut run, mut best) = (0, 0);
-    for c in 0..t.len() {
-        if t[c] < 4 && b[c] < 4 && t[c] + b[c] == 3 {
-            run += 1;
-            best = best.max(run);
-        } else {
-            run = 0;
-        }
-    }
-    best
-}
-
 /// The most stable duplex of `probe` with the forward strand of a whole record (every stretch
-/// without `N`): (dG, longest run of pairs), or (infinity, 0).
+/// without `N`): (dG, its seed shape), or (infinity, nothing).
 fn brute_record(
     eng: &upl_thermo::Engine,
     index: &upl_index::Index,
     r: u32,
     probe: &[u8],
-) -> (f64, usize) {
+) -> (f64, SeedShape) {
     let seq = index.sequence(r, 0, index.record_length(r));
-    let mut best = (f64::INFINITY, 0);
+    let mut best = (f64::INFINITY, SeedShape::default());
     for stretch in seq.split(|b| !b"ACGT".contains(b)) {
         if stretch.is_empty() {
             continue;
         }
         if let Ok(Some(d)) = eng.best_duplex(stretch, probe) {
             if d.energy.dg < best.0 {
-                best = (d.energy.dg, longest_run(&d));
+                best = (d.energy.dg, SeedShape::of(&d));
             }
         }
     }
     best
 }
 
-type Missed = (f64, f64, bool, bool, usize, u32, usize);
+/// A missed pair: dG, theta, record recalled at another site, random record, shape, record,
+/// probe.
+type Missed = (f64, f64, bool, bool, SeedShape, u32, usize);
 
-#[derive(Default)]
+/// One seed mode's results.
+#[derive(Default, Clone)]
 struct Tally {
+    /// Pairs in the floored envelope whose recalled minimum differs from brute force.
+    violations: usize,
+    /// Recalled sites below the brute-force minimum (impossible: a recalled site is a duplex).
+    below: usize,
+    /// Pairs in the envelope outside the floored envelope and not found.
+    missed: Vec<Missed>,
+    /// Pairs in the envelope outside the floored envelope found anyway (a seed of the window).
+    short_found: usize,
+    /// Random-record pairs in the envelope whose record was recalled.
+    random_found: usize,
+    /// Recall time per probe (seconds), seed diagonals, sites, truncated envelopes.
+    times: Vec<f64>,
+    diagonals: usize,
+    sites: usize,
+    truncated: usize,
+}
+
+/// Per condition, over all modes.
+#[derive(Default)]
+struct Pairs {
     /// (record, probe) pairs compared: random records, recalled records.
     random: usize,
     recalled: usize,
     /// Pairs with a brute-force duplex at or below dG*, by longest run (random records).
     envelope_random: BTreeMap<usize, usize>,
-    /// The same among the recalled records not in the random sample.
+    /// The same by longest one-mismatch window.
+    window_random: BTreeMap<usize, usize>,
+    /// By longest run, among the recalled records not in the random sample.
     envelope_recalled: BTreeMap<usize, usize>,
-    /// Pairs in the floored envelope whose recalled minimum differs from brute force.
-    violations: usize,
-    /// Recalled sites below the brute-force minimum (impossible: a recalled site is a duplex).
-    below: usize,
-    /// Pairs in the envelope with a run below the floor not found: (dG, theta, record
-    /// recalled at another site, random record, longest run, record, probe).
-    missed: Vec<Missed>,
-    /// Pairs in the envelope with a run below the floor found anyway (a seed of the window).
-    short_found: usize,
-    /// Random-record pairs in the envelope whose record was recalled.
-    random_found: usize,
-    seconds: f64,
+    modes: Vec<Tally>,
+}
+
+/// The shape length a seed mode needs.
+fn reach(mode: &Seeds, shape: &SeedShape) -> usize {
+    if mode.mismatches == 0 {
+        shape.run
+    } else {
+        shape.mismatch
+    }
 }
 
 fn brute(
     index: &upl_index::Index,
     probes: &[Vec<u8>],
     sample: &[u32],
-    floor: usize,
+    modes: &[Seeds],
     theta: f64,
     threads: usize,
+    conds: &[(f64, f64)],
 ) {
     let sample_bases: u64 = sample.iter().map(|&r| index.record_length(r)).sum();
     let records = index.info().records;
@@ -260,7 +320,7 @@ fn brute(
         max_loop: 6,
         ..Spec::rna()
     });
-    for (temp, fa) in [(37.0, 0.0), (46.0, 30.0)] {
+    for &(temp, fa) in conds {
         let eng = model
             .at(Conditions {
                 temperature_c: temp,
@@ -273,67 +333,96 @@ fn brute(
         let dg_max = dg_threshold(&eng, theta, 2.6e-9);
         let started = Instant::now();
         let next_probe = std::sync::atomic::AtomicUsize::new(0);
-        let tallies: Vec<Tally> = std::thread::scope(|s| {
+        let parts: Vec<Pairs> = std::thread::scope(|s| {
             let handles: Vec<_> = (0..threads.max(1))
                 .map(|_| {
                     s.spawn(|| {
-                        let mut t = Tally::default();
+                        let mut t = Pairs {
+                            modes: vec![Tally::default(); modes.len()],
+                            ..Pairs::default()
+                        };
                         loop {
                             let i = next_probe.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                             let Some(p) = probes.get(i) else {
                                 return t;
                             };
                             let env = eng.envelope(p, dg_max, None).expect("envelope");
-                            let (sites, _) = recall(index, &[&eng], p, &env, false, floor);
-                            let mut found: BTreeMap<u32, f64> = BTreeMap::new();
-                            for site in &sites {
-                                let e = found.entry(site.record).or_insert(f64::INFINITY);
-                                *e = e.min(site.dg[0]);
+                            // Per mode, the lowest recalled energy per record.
+                            let mut found: Vec<BTreeMap<u32, f64>> = Vec::new();
+                            for (k, mode) in modes.iter().enumerate() {
+                                let clock = Instant::now();
+                                let (sites, work) = recall(index, &[&eng], p, &env, false, *mode);
+                                let tally = &mut t.modes[k];
+                                tally.times.push(clock.elapsed().as_secs_f64());
+                                tally.diagonals += work.diagonals;
+                                tally.sites += sites.len();
+                                tally.truncated += usize::from(work.truncated);
+                                let mut map: BTreeMap<u32, f64> = BTreeMap::new();
+                                for site in &sites {
+                                    let e = map.entry(site.record).or_insert(f64::INFINITY);
+                                    *e = e.min(site.dg[0]);
+                                }
+                                found.push(map);
                             }
                             let mut check: Vec<(u32, bool)> =
                                 sample.iter().map(|&r| (r, true)).collect();
-                            check.extend(
-                                found
-                                    .keys()
-                                    .filter(|r| !sample.contains(r))
-                                    .map(|&r| (r, false)),
-                            );
+                            let others: std::collections::BTreeSet<u32> = found
+                                .iter()
+                                .flat_map(|m| m.keys().copied())
+                                .filter(|r| !sample.contains(r))
+                                .collect();
+                            check.extend(others.into_iter().map(|r| (r, false)));
                             for (r, random) in check {
-                                let (dg, run) = brute_record(&eng, index, r, p);
-                                let got = found.get(&r).copied().unwrap_or(f64::INFINITY);
+                                let (dg, shape) = brute_record(&eng, index, r, p);
                                 if random {
                                     t.random += 1;
                                 } else {
                                     t.recalled += 1;
                                 }
-                                if got < dg - 1e-9 {
-                                    t.below += 1;
-                                }
-                                if dg > dg_max {
-                                    continue;
-                                }
-                                let map = if random {
-                                    &mut t.envelope_random
-                                } else {
-                                    &mut t.envelope_recalled
-                                };
-                                *map.entry(run).or_default() += 1;
-                                if random && got.is_finite() {
-                                    t.random_found += 1;
-                                }
-                                if run >= floor {
-                                    if (got - dg).abs() > 1e-9 {
-                                        t.violations += 1;
-                                        eprintln!(
-                                            "VIOLATION probe {} record {r}: brute {dg:.3} run {run}, recall {got:.3}",
-                                            String::from_utf8_lossy(p)
-                                        );
+                                let inside = dg <= dg_max + 1e-9;
+                                if inside {
+                                    if random {
+                                        *t.envelope_random.entry(shape.run).or_default() += 1;
+                                        *t.window_random.entry(shape.mismatch).or_default() += 1;
+                                    } else {
+                                        *t.envelope_recalled.entry(shape.run).or_default() += 1;
                                     }
-                                } else if (got - dg).abs() <= 1e-9 {
-                                    t.short_found += 1;
-                                } else {
-                                    let k = (-dg / eng.rt()).exp() * 2.6e-9;
-                                    t.missed.push((dg, k / (1.0 + k), got.is_finite(), random, run, r, i));
+                                }
+                                for (k, mode) in modes.iter().enumerate() {
+                                    let tally = &mut t.modes[k];
+                                    let got = found[k].get(&r).copied().unwrap_or(f64::INFINITY);
+                                    if got < dg - 1e-9 {
+                                        tally.below += 1;
+                                    }
+                                    if !inside {
+                                        continue;
+                                    }
+                                    if random && got.is_finite() {
+                                        tally.random_found += 1;
+                                    }
+                                    if reach(mode, &shape) >= mode.floor {
+                                        if (got - dg).abs() > 1e-9 {
+                                            tally.violations += 1;
+                                            eprintln!(
+                                                "VIOLATION {mode:?} probe {} record {r}: brute \
+                                                 {dg:.3} {shape:?}, recall {got:.3}",
+                                                String::from_utf8_lossy(p)
+                                            );
+                                        }
+                                    } else if (got - dg).abs() <= 1e-9 {
+                                        tally.short_found += 1;
+                                    } else {
+                                        let k = (-dg / eng.rt()).exp() * 2.6e-9;
+                                        tally.missed.push((
+                                            dg,
+                                            k / (1.0 + k),
+                                            got.is_finite(),
+                                            random,
+                                            shape,
+                                            r,
+                                            i,
+                                        ));
+                                    }
                                 }
                             }
                         }
@@ -345,100 +434,146 @@ fn brute(
                 .map(|h| h.join().expect("thread"))
                 .collect()
         });
-        let mut all = Tally {
-            seconds: started.elapsed().as_secs_f64(),
-            ..Tally::default()
+        let seconds = started.elapsed().as_secs_f64();
+        let mut all = Pairs {
+            modes: vec![Tally::default(); modes.len()],
+            ..Pairs::default()
         };
-        for t in tallies {
+        for t in parts {
             all.random += t.random;
             all.recalled += t.recalled;
             for (k, v) in t.envelope_random {
                 *all.envelope_random.entry(k).or_default() += v;
             }
+            for (k, v) in t.window_random {
+                *all.window_random.entry(k).or_default() += v;
+            }
             for (k, v) in t.envelope_recalled {
                 *all.envelope_recalled.entry(k).or_default() += v;
             }
-            all.violations += t.violations;
-            all.below += t.below;
-            all.missed.extend(t.missed);
-            all.random_found += t.random_found;
-            all.short_found += t.short_found;
+            for (a, b) in all.modes.iter_mut().zip(t.modes) {
+                a.violations += b.violations;
+                a.below += b.below;
+                a.missed.extend(b.missed);
+                a.short_found += b.short_found;
+                a.random_found += b.random_found;
+                a.times.extend(b.times);
+                a.diagonals += b.diagonals;
+                a.sites += b.sites;
+                a.truncated += b.truncated;
+            }
         }
         let in_random: usize = all.envelope_random.values().sum();
-        let floored_random: usize = all
-            .envelope_random
-            .iter()
-            .filter(|(k, _)| **k >= floor)
-            .map(|(_, v)| v)
-            .sum();
         let in_recalled: usize = all.envelope_recalled.values().sum();
-        all.missed.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let missed_random = all.missed.iter().filter(|m| m.3).count();
-        let max_theta = all.missed.iter().map(|m| m.1).fold(0.0, f64::max);
-        let over10 = all.missed.iter().filter(|m| m.1 >= 0.1).count();
-        let over50 = all.missed.iter().filter(|m| m.1 >= 0.5).count();
         println!(
-            "T={temp} C FA={fa} % min_bound={theta} dG*={dg_max:.2} floor={floor}: {} probes; \
-             {} random records ({sample_bases} of {total_bases} bases, {records} records) and \
-             {} other recalled records compared ({:.1} s)",
+            "T={temp} C FA={fa} % min_bound={theta} dG*={dg_max:.2}: {} probes; {} random \
+             records ({sample_bases} of {total_bases} bases, {records} records) and {} other \
+             recalled records compared ({seconds:.1} s)",
             probes.len(),
             sample.len(),
             all.recalled,
-            all.seconds
         );
         println!(
-            "  random records: {} pairs, {in_random} in the envelope (longest run: {:?}), \
-             {floored_random} with a run >= {floor}, {missed_random} below it and not found; {} \
-             of the {in_random} on a recalled record; short runs found anyway (all records): {}",
-            all.random, all.envelope_random, all.random_found, all.short_found
+            "  random records: {} pairs, {in_random} in the envelope; longest run: {:?}; \
+             longest one-mismatch window: {:?}",
+            all.random, all.envelope_random, all.window_random
         );
         println!(
             "  recalled records (not sampled): {} pairs, {in_recalled} in the envelope (longest \
              run: {:?})",
             all.recalled, all.envelope_recalled
         );
-        println!(
-            "  violations (floored envelope, recall != brute force): {}; recalled sites below \
-             brute force: {}",
-            all.violations, all.below
-        );
-        println!(
-            "  missed (run < floor): {} (random-sample estimate for the whole reference: {:.0} \
-             record pairs per probe); theta max {max_theta:.3}, >= 10 %: {over10}, >= 50 %: \
-             {over50}; record recalled anyway (another site): {}; lowest dG {:?}",
-            all.missed.len(),
-            missed_random as f64 / probes.len() as f64 / sample.len() as f64 * records as f64,
-            all.missed.iter().filter(|m| m.2).count(),
-            all.missed
+        let n = probes.len() as f64;
+        for (mode, tally) in modes.iter().zip(all.modes.iter_mut()) {
+            let floor = mode.floor;
+            let (kind, shape_name) = if mode.mismatches == 0 {
+                ("exact", "run")
+            } else {
+                ("one-mismatch", "window")
+            };
+            tally.times.sort_by(f64::total_cmp);
+            let times = &tally.times;
+            let by_shape = if mode.mismatches == 0 {
+                &all.envelope_random
+            } else {
+                &all.window_random
+            };
+            let floored_random: usize = by_shape
                 .iter()
-                .take(5)
-                .map(|m| (m.0 * 100.0).round() / 100.0)
-                .collect::<Vec<_>>()
-        );
-        for m in all.missed.iter().take(3) {
-            let rec = index.sequence(m.5, 0, index.record_length(m.5));
-            let eng_d = eng.best_duplex(
-                &rec.iter()
-                    .copied()
-                    .filter(|b| b"ACGT".contains(b))
-                    .collect::<Vec<u8>>(),
-                &probes[m.6],
+                .filter(|(k, _)| **k >= floor)
+                .map(|(_, v)| v)
+                .sum();
+            tally.missed.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let missed = &tally.missed;
+            let missed_random = missed.iter().filter(|m| m.3).count();
+            let max_theta = missed.iter().map(|m| m.1).fold(0.0, f64::max);
+            let over10 = missed.iter().filter(|m| m.1 >= 0.1).count();
+            let over50 = missed.iter().filter(|m| m.1 >= 0.5).count();
+            // Missed pairs that a one-bulge window of `floor` pairs would have caught.
+            let bulge = missed.iter().filter(|m| m.4.bulge >= floor).count();
+            let bulge_random = missed.iter().filter(|m| m.3 && m.4.bulge >= floor).count();
+            println!(
+                "  [{kind} seeds, floor {floor}] recall per probe (1 thread): mean {:.1} ms, \
+                 median {:.1}, p95 {:.1}, max {:.1}; diagonals {:.0}, sites {:.1}; truncated {}",
+                times.iter().sum::<f64>() / n * 1e3,
+                times[times.len() / 2] * 1e3,
+                times[times.len() * 95 / 100] * 1e3,
+                times[times.len() - 1] * 1e3,
+                tally.diagonals as f64 / n,
+                tally.sites as f64 / n,
+                tally.truncated,
             );
-            if let Ok(Some(d)) = eng_d {
-                let show = |v: &[u8]| {
-                    v.iter()
-                        .map(|&c| b"ACGU-"[c.min(4) as usize] as char)
-                        .collect::<String>()
-                };
-                println!(
-                    "  missed: probe {} record {} dG {:.2} run {}: {} / {}",
-                    String::from_utf8_lossy(&probes[m.6]),
-                    m.5,
-                    m.0,
-                    m.4,
-                    show(&d.alignment.top),
-                    show(&d.alignment.bottom)
+            println!(
+                "    random records: {floored_random} of {in_random} in the envelope with a \
+                 {shape_name} >= {floor}, {missed_random} below it and not found; {} of the \
+                 {in_random} on a recalled record; short {shape_name}s found anyway (all \
+                 records): {}",
+                tally.random_found, tally.short_found
+            );
+            println!(
+                "    violations (floored envelope, recall != brute force): {}; recalled sites \
+                 below brute force: {}",
+                tally.violations, tally.below
+            );
+            println!(
+                "    missed ({shape_name} < floor): {} (random-sample estimate for the whole \
+                 reference: {:.0} record pairs per probe); theta max {max_theta:.3}, >= 10 %: \
+                 {over10}, >= 50 %: {over50}; record recalled anyway (another site): {}; with a \
+                 one-bulge window >= {floor}: {bulge} ({bulge_random} random); lowest dG {:?}",
+                missed.len(),
+                missed_random as f64 / n / sample.len() as f64 * records as f64,
+                missed.iter().filter(|m| m.2).count(),
+                missed
+                    .iter()
+                    .take(5)
+                    .map(|m| (m.0 * 100.0).round() / 100.0)
+                    .collect::<Vec<_>>()
+            );
+            for m in missed.iter().take(2) {
+                let rec = index.sequence(m.5, 0, index.record_length(m.5));
+                let eng_d = eng.best_duplex(
+                    &rec.iter()
+                        .copied()
+                        .filter(|b| b"ACGT".contains(b))
+                        .collect::<Vec<u8>>(),
+                    &probes[m.6],
                 );
+                if let Ok(Some(d)) = eng_d {
+                    let show = |v: &[u8]| {
+                        v.iter()
+                            .map(|&c| b"ACGU-"[c.min(4) as usize] as char)
+                            .collect::<String>()
+                    };
+                    println!(
+                        "    missed: probe {} record {} dG {:.2} {:?}: {} / {}",
+                        String::from_utf8_lossy(&probes[m.6]),
+                        m.5,
+                        m.0,
+                        m.4,
+                        show(&d.alignment.top),
+                        show(&d.alignment.bottom)
+                    );
+                }
             }
         }
     }

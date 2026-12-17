@@ -18,6 +18,17 @@
 //! `max(s, floor)`: complete for every duplex in the envelope that holds a run of `floor`
 //! consecutive pairs, and complete without condition for probes whose `s` is at least the
 //! floor. [`Work::truncated`] says which case a probe is in.
+//!
+//! **One-mismatch seeds** ([`Seeds::mismatches`] 1). The envelope also gives a window length
+//! `w` ([`upl_thermo::Envelope::window`]): every duplex at or below the threshold has `w`
+//! consecutive probe positions paired on one diagonal except for at most one single mismatch,
+//! i.e. the target holds a copy of `w` bases of the probe's reverse complement with at most
+//! one substitution. Seeding with such copies of `max(w, floor)` bases
+//! ([`upl_index::Index::mismatch_runs`]) is complete for every duplex in the envelope that
+//! holds a one-mismatch window of `floor` positions (a run of `floor` pairs, or two runs
+//! joined by one mismatch with `r1 + 1 + r2 >= floor`), and without condition when
+//! `w >= floor`. A seed with a substitution still lies on one diagonal (the duplex's runs on
+//! both sides of the mismatch share it), so the window and its proof are those above.
 
 use upl_index::Index;
 use upl_thermo::{Engine, Envelope};
@@ -40,10 +51,36 @@ pub struct Site {
     pub perfect: bool,
 }
 
+/// How the recall seeds: the shortest seed, and the substitutions a seed may have.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Seeds {
+    /// The shortest seed (module documentation, "Seed floor"; 0: the envelope's).
+    pub floor: usize,
+    /// 0: exact seeds; 1: seeds with at most one substitution.
+    pub mismatches: usize,
+}
+
+impl Seeds {
+    pub fn exact(floor: usize) -> Seeds {
+        Seeds {
+            floor,
+            mismatches: 0,
+        }
+    }
+
+    pub fn one_mismatch(floor: usize) -> Seeds {
+        Seeds {
+            floor,
+            mismatches: 1,
+        }
+    }
+}
+
 /// What a recall did, for reports.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Work {
-    /// The seed length used: the envelope's, raised to the floor.
+    /// The seed length used: the envelope's (its seed, or its window with one-mismatch
+    /// seeds), raised to the floor.
     pub seed: usize,
     /// The envelope's seed was below the floor (module documentation).
     pub truncated: bool,
@@ -74,23 +111,28 @@ fn revcomp(s: &[u8]) -> Vec<u8> {
 /// `engines[0]` is at or below `envelope.dg_max` (`envelope` computed for this probe on
 /// `engines[0]`). With `both`, the reverse strands of the records are targets too (a DNA
 /// target); otherwise only the forward strands (transcripts as RNA). The other engines
-/// (e.g. the wash) score the same windows. Seeds are at least `seed_floor` bases (module
-/// documentation; 0: the envelope's seed). Sorted by record, strand (forward first), start.
+/// (e.g. the wash) score the same windows. Seeds are at least `seeds.floor` bases, exact or
+/// with one substitution (module documentation). Sorted by record, strand (forward first),
+/// start.
 pub fn recall(
     index: &Index,
     engines: &[&Engine],
     probe: &[u8],
     envelope: &Envelope,
     both: bool,
-    seed_floor: usize,
+    seeds: Seeds,
 ) -> (Vec<Site>, Work) {
     let mut work = Work::default();
-    let Some(proven) = envelope.seed else {
+    let proven = match seeds.mismatches {
+        0 => envelope.seed,
+        _ => envelope.window,
+    };
+    let Some(proven) = proven else {
         return (Vec::new(), work);
     };
-    let seed = proven.max(seed_floor);
+    let seed = proven.max(seeds.floor);
     work.seed = seed;
-    work.truncated = proven < seed_floor;
+    work.truncated = proven < seeds.floor;
     let probe: Vec<u8> = probe.iter().map(u8::to_ascii_uppercase).collect();
     let n = probe.len();
     if n == 0 || probe.iter().any(|b| !b"ACGT".contains(b)) {
@@ -106,7 +148,7 @@ pub fn recall(
         // Forward strand: the target holds the probe's reverse complement. Reverse strand:
         // the forward record holds the probe itself.
         let query = if forward { &site_rc } else { &probe };
-        let diagonals = index.exact_runs(query, seed);
+        let diagonals = index.mismatch_runs(query, seed, seeds.mismatches.min(1));
         work.diagonals += diagonals.len();
         for (record, d) in diagonals {
             let length = index.record_length(record) as i64;

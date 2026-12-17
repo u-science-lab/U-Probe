@@ -11,7 +11,7 @@ use upl_align::gtf::GeneTable;
 use upl_align::index::{self, Kind};
 use upl_align::native::Native;
 use upl_align::tools::Tools;
-use upl_exec::offtarget::{dg_threshold, recall};
+use upl_exec::offtarget::{dg_threshold, recall, Seeds};
 use upl_exec::{run, Options, Outcome};
 use upl_thermo::{Conditions, Model, Spec};
 
@@ -160,6 +160,17 @@ type Direct = (String, u64, f64, f64, bool);
 /// The sites of `probe` bound at `min_bound` or more, straight from `upl-thermo` and the
 /// recall (`thermo.md` 12), on the transcriptome or the genome.
 fn direct_sites(probe: &[u8], genome: bool, with_wash: bool, min_bound: f64) -> Vec<Direct> {
+    direct_sites_with(probe, genome, with_wash, min_bound, Seeds::exact(12))
+}
+
+/// [`direct_sites`] with the given seeds.
+fn direct_sites_with(
+    probe: &[u8],
+    genome: bool,
+    with_wash: bool,
+    min_bound: f64,
+    seeds: Seeds,
+) -> Vec<Direct> {
     let reference = reference_of(genomes());
     let kind = if genome {
         Kind::NativeGenome
@@ -183,7 +194,7 @@ fn direct_sites(probe: &[u8], genome: bool, with_wash: bool, min_bound: f64) -> 
     } else {
         vec![&eng]
     };
-    let (sites, _) = recall(index, &engines, probe, &env, genome, 12);
+    let (sites, _) = recall(index, &engines, probe, &env, genome, seeds);
     let hp = |c: Conditions| {
         dna.at(c)
             .unwrap()
@@ -351,6 +362,48 @@ fn transcriptome_values_equal_a_direct_computation() {
         recall[0]
     );
     assert_eq!(recall[0]["measures"].as_array().unwrap().len(), 7);
+}
+
+/// `seed: one_mismatch` and `seed_floor`: the values are those of the recall with those
+/// seeds, never above the exact seeds' (more sites), and the summary says which seeds ran.
+#[test]
+fn one_mismatch_seeds_as_the_recall_with_them() {
+    let src = format!(
+        "{HEAD}experiment {{ target rna hybridize probes at hyb }}
+site = windows(mrna(transcripts: all), length: 30 nt, step: 41 nt)
+oligo probe = rc(site)
+measure od = offtarget_dg(probe, exclude: none)
+measure od_mm = offtarget_dg(probe, exclude: none, seed: one_mismatch)
+measure od_mm16 = offtarget_dg(probe, exclude: none, seed: one_mismatch, seed_floor: 16 nt)
+emit probe
+"
+    );
+    let outcome = go(&src);
+    let (mut checked, mut lower) = (0, 0);
+    for row in rows(&outcome).iter().take(16) {
+        let probe = row["probe"].as_bytes().to_vec();
+        let lowest = |seeds: Seeds| {
+            direct_sites_with(&probe, false, false, 0.01, seeds)
+                .iter()
+                .map(|s| s.2)
+                .fold(0.0, f64::min)
+        };
+        let (exact, mm, mm16) = (num(row, "od"), num(row, "od_mm"), num(row, "od_mm16"));
+        assert!(close(exact, lowest(Seeds::exact(12))), "{row:?}");
+        assert!(close(mm, lowest(Seeds::one_mismatch(12))), "{row:?}");
+        assert!(close(mm16, lowest(Seeds::one_mismatch(16))), "{row:?}");
+        assert!(mm <= exact + 1e-9, "{row:?}");
+        lower += usize::from(mm < exact - 1e-9);
+        checked += 1;
+    }
+    assert!(checked >= 10, "{checked}");
+    eprintln!("one-mismatch seeds: {checked} probes, {lower} with a more stable site");
+    let stats = &outcome.summary["off_targets"]["attributes"];
+    assert_eq!(stats["od"]["seed"], "exact", "{stats}");
+    assert_eq!(stats["od_mm"]["seed"], "one_mismatch");
+    assert_eq!(stats["od_mm"]["seed_floor"], 12);
+    assert_eq!(stats["od_mm16"]["seed_floor"], 16);
+    assert!(stats["od_mm16"]["seed_length"]["min"].as_u64().unwrap() >= 16);
 }
 
 #[test]

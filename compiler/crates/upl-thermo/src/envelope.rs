@@ -14,6 +14,12 @@
 //!
 //! - [`Engine::run_bound`]`(p, r)`: no chain whose consecutive Watson-Crick pairs (stacks
 //!   only) never number more than `r` reaches a lower energy;
+//! - [`Engine::window_bound`]`(p, w)`: no chain whose one-mismatch windows never span more
+//!   than `w` probe positions reaches a lower energy. A one-mismatch window is a run of
+//!   consecutive pairs, or two runs joined by a single mismatch (one unpaired base on each
+//!   strand: the join `(1, 1)`), counted as `r1 + 1 + r2` positions. On both strands it is a
+//!   stretch of consecutive bases, so the target holds a copy of that many bases of the
+//!   probe's reverse complement with at most one substitution;
 //! - the target-gap bound: no chain with more than `g` unpaired target bases (in its loops)
 //!   reaches the threshold.
 //!
@@ -39,6 +45,12 @@ pub struct Envelope {
     /// Watson-Crick pairs, i.e. holds an exact copy of that many bases of the probe's
     /// reverse complement. `None`: no duplex of the probe reaches `dg_max`.
     pub seed: Option<usize>,
+    /// The one-mismatch seed length: every duplex at or below `dg_max` has a window of at
+    /// least this many consecutive probe positions paired on one diagonal with at most one
+    /// single mismatch (two runs joined by a 1 x 1 join, or one run; module documentation),
+    /// i.e. holds a copy of that many bases of the probe's reverse complement with at most
+    /// one substitution. At least `seed`; `None` with `seed`.
+    pub window: Option<usize>,
     /// The most unpaired target bases (summed over all loops) of a duplex at or below
     /// `dg_max`: the target span of such a duplex is at most `probe length + target_gap`.
     pub target_gap: usize,
@@ -48,6 +60,60 @@ pub struct Envelope {
     /// False when the salt model is not the per-stack SantaLucia term, under which the bound
     /// is proven (the reported energy then is not the ranked one).
     pub exact: bool,
+}
+
+/// The seed shapes a duplex holds, from its alignment: the lengths (in probe positions) of
+/// its longest run of consecutive pairs, its longest one-mismatch window (a run, or two runs
+/// joined by a single mismatch: `r1 + 1 + r2`), and its longest one-bulge window (two runs
+/// joined by one unpaired base on one strand only: `r1 + r2` pairs, the probe span
+/// `r1 + r2 + 1` when the bulged base is the probe's). For reports and tests of the recall
+/// (`thermo.md` 12): a duplex is found by exact seeds of `s` when `run >= s`, by
+/// one-mismatch seeds of `s` when `mismatch >= s`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SeedShape {
+    pub run: usize,
+    pub mismatch: usize,
+    pub bulge: usize,
+}
+
+impl SeedShape {
+    pub fn of(d: &crate::Duplex) -> SeedShape {
+        let (t, b) = (&d.alignment.top, &d.alignment.bottom);
+        // Runs of pair columns, with the unpaired bases (top, bottom) before each.
+        let mut runs: Vec<(usize, usize, usize)> = Vec::new();
+        let (mut ut, mut ub) = (0usize, 0usize);
+        let mut c = 0;
+        while c < t.len() {
+            if wc(t[c], b[c]) {
+                let start = c;
+                while c < t.len() && wc(t[c], b[c]) {
+                    c += 1;
+                }
+                runs.push((c - start, ut, ub));
+                (ut, ub) = (0, 0);
+            } else {
+                ut += usize::from(t[c] != crate::GAP);
+                ub += usize::from(b[c] != crate::GAP);
+                c += 1;
+            }
+        }
+        let mut shape = SeedShape::default();
+        for (i, &(r, _, _)) in runs.iter().enumerate() {
+            shape.run = shape.run.max(r);
+            shape.mismatch = shape.mismatch.max(r);
+            shape.bulge = shape.bulge.max(r);
+            if i > 0 {
+                let (q, ut, ub) = (runs[i - 1].0, runs[i].1, runs[i].2);
+                if (ut, ub) == (1, 1) {
+                    shape.mismatch = shape.mismatch.max(q + 1 + r);
+                }
+                if ut + ub == 1 {
+                    shape.bulge = shape.bulge.max(q + r);
+                }
+            }
+        }
+        shape
+    }
 }
 
 /// Per pair of probe positions (l < j, reversed probe), the cheapest join over the free
@@ -247,6 +313,28 @@ impl Engine<'_> {
         Ok(run_bound(&j, max_run.min(b.len()), breaks) + self.formamide_dg())
     }
 
+    /// A lower bound of the free energy (kcal/mol, formamide included) that
+    /// [`Engine::best_duplex`] gives to any duplex of `probe` (5'->3', DNA) with any target in
+    /// which no one-mismatch window (a run of consecutive pairs, or two runs joined by a
+    /// single mismatch, `r1 + 1 + r2` positions; module documentation) spans more than
+    /// `max_window` probe positions and, with `max_breaks`, at most that many joins are not
+    /// stacks. Infinite when `max_window` is 0 or the probe is empty.
+    pub fn window_bound(
+        &self,
+        probe: &[u8],
+        max_window: usize,
+        max_breaks: Option<usize>,
+    ) -> Result<f64, ThermoError> {
+        let mut b = crate::encode(probe)?;
+        b.reverse();
+        if b.is_empty() || max_window == 0 {
+            return Ok(INF);
+        }
+        let j = self.joins(&b);
+        let breaks = max_breaks.map(|k| breaks_cap(Some(k), b.len()));
+        Ok(window_bound(&j, max_window.min(b.len()), breaks) + self.formamide_dg())
+    }
+
     /// The envelope of `probe` (5'->3', DNA) at the threshold `dg_max` (kcal/mol, with the
     /// formamide term), over the duplexes with at most `max_breaks` joins that are not stacks
     /// (all duplexes when `None`): the seed length and target gap of the module
@@ -265,6 +353,7 @@ impl Engine<'_> {
             dg_max,
             dg_min: INF,
             seed: None,
+            window: None,
             target_gap: 0,
             max_breaks,
             exact,
@@ -283,6 +372,22 @@ impl Engine<'_> {
             // The bound falls as runs may grow: the first run length that reaches the
             // threshold is the longest exact run every duplex in the envelope must contain.
             env.seed = (1..=n).find(|&r| run_bound(&j, r, breaks) <= limit);
+            // The window bound falls as windows may grow, is at least the run bound at the
+            // same length (a run is a window), and is `dg_min` at n: the least window that
+            // reaches the threshold lies in [seed, n].
+            if let Some(s) = env.seed {
+                let capped = max_breaks.map(|_| breaks);
+                let (mut lo, mut hi) = (s, n);
+                while lo < hi {
+                    let mid = (lo + hi) / 2;
+                    if window_bound(&j, mid, capped) <= limit {
+                        hi = mid;
+                    } else {
+                        lo = mid + 1;
+                    }
+                }
+                env.window = Some(lo);
+            }
             env.target_gap = target_gap(&j, limit, breaks);
         }
         Ok(env)
@@ -333,6 +438,93 @@ fn run_bound(j: &Joins, cap: usize, breaks: usize) -> f64 {
                     }
                 }
                 let low = (1..=cap).map(|r| f[idx(c, p, e, r)]).fold(INF, f64::min);
+                any[(c * n + p) * nb + e] = low;
+                if low < INF {
+                    best = best.min(low + j.end[c * n + p]);
+                }
+            }
+        }
+    }
+    best
+}
+
+/// The window-capped chain programme ([`Engine::window_bound`]), with at most `breaks` joins
+/// that are not stacks (`None`: any number), without the formamide term. The state of a chain
+/// ending at pair p: its class, its breaks (only when they are capped), the length r of its
+/// last run and q, the length of the run before it when the two are joined by a single
+/// mismatch (0 otherwise). A window is then r, or q + 1 + r, and both stay within `cap`.
+fn window_bound(j: &Joins, cap: usize, breaks: Option<usize>) -> f64 {
+    let (n, nc, w) = (j.n, j.nclass, j.max_loop + 1);
+    let nb = breaks.map_or(1, |b| b + 1);
+    let side = cap + 1;
+    let idx = |c: usize, p: usize, e: usize, r: usize, q: usize| {
+        (((c * n + p) * nb + e) * side + r) * side + q
+    };
+    // `by_run[((c * n + p) * nb + e) * side + r]`: the lowest over q; `any`: over r and q.
+    let mut f = vec![INF; nc * n * nb * side * side];
+    let mut by_run = vec![INF; nc * n * nb * side];
+    let mut any = vec![INF; nc * n * nb];
+    let mut best = INF;
+    for p in 0..n {
+        for c in 0..nc {
+            for e in 0..nb {
+                // A new run starts at p: the chain's first pair, or a join that is not a stack
+                // from a chain with one break fewer (the same state when breaks are not capped).
+                let from_e = match breaks {
+                    None => Some(0),
+                    Some(_) => e.checked_sub(1),
+                };
+                let mut one = if e == 0 { j.start[c * n + p] } else { INF };
+                if let Some(pe) = from_e {
+                    for l in p.saturating_sub(j.max_loop + 1)..p {
+                        let u2 = p - l - 1;
+                        let prev = any[(c * n + l) * nb + pe];
+                        if prev == INF {
+                            continue;
+                        }
+                        for u1 in 0..=j.max_loop - u2 {
+                            if (u1, u2) == (1, 1) {
+                                continue;
+                            }
+                            let v = j.loops[(l * n + p) * w + u1];
+                            if v < INF {
+                                one = one.min(prev + v);
+                            }
+                        }
+                    }
+                    // A single mismatch: the run before it is remembered.
+                    if p >= 2 && j.max_loop >= 2 {
+                        let l = p - 2;
+                        let v = j.loops[(l * n + p) * w + 1];
+                        if v < INF {
+                            for q in 1..=cap.saturating_sub(2) {
+                                let prev = by_run[((c * n + l) * nb + pe) * side + q];
+                                if prev < INF {
+                                    let at = idx(c, p, e, 1, q);
+                                    f[at] = f[at].min(prev + v);
+                                }
+                            }
+                        }
+                    }
+                }
+                let at = idx(c, p, e, 1, 0);
+                f[at] = f[at].min(one);
+                if p > 0 {
+                    for r in 2..=cap {
+                        for q in 0..=cap.saturating_sub(r + 1) {
+                            let prev = f[idx(c, p - 1, e, r - 1, q)];
+                            if prev < INF {
+                                f[idx(c, p, e, r, q)] = prev + j.stack[p];
+                            }
+                        }
+                    }
+                }
+                let mut low = INF;
+                for r in 1..=cap {
+                    let m = (0..side).map(|q| f[idx(c, p, e, r, q)]).fold(INF, f64::min);
+                    by_run[((c * n + p) * nb + e) * side + r] = m;
+                    low = low.min(m);
+                }
                 any[(c * n + p) * nb + e] = low;
                 if low < INF {
                     best = best.min(low + j.end[c * n + p]);
@@ -461,6 +653,7 @@ mod tests {
             Spec::dna(),
         ];
         let mut checked = 0;
+        let mut windows = 0;
         for spec in specs {
             let model = Model::new(spec);
             let rna = spec.target == Target::Rna;
@@ -504,6 +697,9 @@ mod tests {
                         continue;
                     };
                     let run = longest_run(&d);
+                    let shape = SeedShape::of(&d);
+                    assert_eq!(shape.run, run);
+                    let window = shape.mismatch;
                     let k = breaks(&d);
                     for cap in [None, Some(k)] {
                         let bound = eng.run_bound(&probe, run, cap).unwrap();
@@ -512,9 +708,26 @@ mod tests {
                             "{spec:?}: run {run}, bound {bound} > {}",
                             d.energy.dg
                         );
-                        // The envelope at this duplex's energy: its seed fits, its gap covers.
+                        let wb = eng.window_bound(&probe, window, cap).unwrap();
+                        assert!(
+                            wb <= d.energy.dg + 1e-9,
+                            "{spec:?}: window {window}, bound {wb} > {}",
+                            d.energy.dg
+                        );
+                        // A run is a window: capping windows is the stronger restriction.
+                        let rb = eng.run_bound(&probe, window, cap).unwrap();
+                        assert!(wb >= rb - 1e-9, "{wb} < {rb}");
+                        // The envelope at this duplex's energy: its seeds fit, its gap covers.
                         let env = eng.envelope(&probe, d.energy.dg, cap).unwrap();
                         assert!(env.seed.is_some_and(|s| s <= run), "{env:?} run {run}");
+                        assert!(
+                            env.window
+                                .is_some_and(|w| w <= window && w >= env.seed.unwrap()),
+                            "{env:?} window {window}"
+                        );
+                        if window > run {
+                            windows += 1;
+                        }
                         assert!(env.target_gap >= unpaired_target(&d), "{env:?}");
                         assert!(env.dg_min <= d.energy.dg + 1e-9);
                     }
@@ -523,6 +736,8 @@ mod tests {
             }
         }
         assert!(checked > 300, "{checked}");
+        // Duplexes whose one-mismatch window is longer than their longest run.
+        assert!(windows > 50, "{windows}");
     }
 
     /// Exhaustively: every target of up to 7 bases with a 6-base probe.
@@ -543,6 +758,9 @@ mod tests {
             let bounds: Vec<f64> = (0..=6)
                 .map(|r| eng.run_bound(probe, r, None).unwrap())
                 .collect();
+            let wbounds: Vec<f64> = (0..=6)
+                .map(|r| eng.window_bound(probe, r, None).unwrap())
+                .collect();
             for len in 1..=7usize {
                 for code in 0..4usize.pow(len as u32) {
                     let target: Vec<u8> =
@@ -550,12 +768,17 @@ mod tests {
                     if let Some(d) = eng.best_duplex(&target, probe).unwrap() {
                         let run = longest_run(&d);
                         assert!(bounds[run] <= d.energy.dg + 1e-9);
+                        let w = SeedShape::of(&d).mismatch.min(6);
+                        assert!(wbounds[w] <= d.energy.dg + 1e-9);
                     }
                 }
             }
             // The bound falls as runs may grow, and the unconstrained one is reached by the
             // perfect complement within the sampling above.
             assert!(bounds.windows(2).all(|w| w[1] <= w[0] + 1e-12));
+            assert!(wbounds.windows(2).all(|w| w[1] <= w[0] + 1e-12));
+            assert!(wbounds.iter().zip(&bounds).all(|(w, r)| w >= &(r - 1e-12)));
+            assert!((wbounds[6] - bounds[6]).abs() < 1e-9);
         }
     }
 

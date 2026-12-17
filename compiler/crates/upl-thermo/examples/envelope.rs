@@ -35,16 +35,22 @@ fn main() {
                 .unwrap();
             let dg_max = -eng.rt() * (theta / ((1.0 - theta) * 2.6e-9)).ln();
             let mut seeds = std::collections::BTreeMap::<String, usize>::new();
+            let mut windows = std::collections::BTreeMap::<String, usize>::new();
             let mut gaps = 0usize;
+            let started = std::time::Instant::now();
             for p in &probes {
                 let e = eng.envelope(p, dg_max, breaks).unwrap();
                 let key = e.seed.map_or("none".into(), |s| format!("{s:02}"));
                 *seeds.entry(key).or_default() += 1;
+                let key = e.window.map_or("none".into(), |s| format!("{s:02}"));
+                *windows.entry(key).or_default() += 1;
                 gaps = gaps.max(e.target_gap);
             }
             println!(
-                "{} n={n} T={temp} FA={fa}% theta={theta}: dG*={dg_max:.2} seeds {seeds:?} max gap {gaps}",
-                if rna { "rna" } else { "dna" }
+                "{} n={n} T={temp} FA={fa}% theta={theta}: dG*={dg_max:.2} seeds {seeds:?} \
+                 one-mismatch windows {windows:?} max gap {gaps} ({:.2} ms per envelope)",
+                if rna { "rna" } else { "dna" },
+                started.elapsed().as_secs_f64() * 1e3 / probes.len() as f64
             );
         }
     }
