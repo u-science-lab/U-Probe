@@ -46,7 +46,9 @@ tail -4 $O/bt2.err
 grep -v '^MISS' $O/compare.txt | tail -3; grep -c '^MISS' $O/compare.txt; grep '^MISS' $O/compare.txt | head -20
 echo "== search: budgeted (spec/native-local.md 6)"
 /usr/bin/time -f "native budgeted -p 8, cap 100: %e s wall, %U s user, %M KB max" $X local $FMI $O/reads.fa -p 8 --cap 100 --budgeted
-/usr/bin/time -f "bowtie2 -p 8 again: %e s wall, %U s user, %M KB max" bowtie2 -x $BT2 -U $O/reads.fq --no-hd -k 100 --very-sensitive-local -p 8 > /dev/null 2>&1
+# The SAM and bowtie2's own messages are not kept; the timing goes to a file (-o), shown here.
+/usr/bin/time -o $O/bt2_again.time -f "bowtie2 -p 8 again: %e s wall, %U s user, %M KB max" bowtie2 -x $BT2 -U $O/reads.fq --no-hd -k 100 --very-sensitive-local -p 8 > /dev/null 2> $O/bt2_again.err
+cat $O/bt2_again.time
 /usr/bin/time -f "native budgeted -p 8, cap 100, compared: %e s wall, %U s user" $X local $FMI $O/reads.fa -p 8 --cap 100 --budgeted --compare $O/bt2.sam > $O/compare_budgeted.txt 2>&1
 grep -v '^MISS' $O/compare_budgeted.txt | tail -3; echo "budgeted misses: $(grep -c '^MISS' $O/compare_budgeted.txt)"
 echo "== done $(date)"
