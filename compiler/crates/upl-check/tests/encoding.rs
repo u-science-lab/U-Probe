@@ -343,7 +343,8 @@ const CASES: &[Case] = &[
     Case {
         code: codes::PLACEHOLDER,
         src: || {
-            "protocol p\nimport hcr from \"std:encoding\"\ntargets {\n  sequence a = \"ACGTACGTAGCTAGCTAGGATCGATCGTAGCTAGCTAGCATCGATCGACTAGCTAGCATCGAC\" with hcr B1\n}\nexperiment {\n  amplify hcr\n}\nsite = windows(literal(), length: 30 nt)\noligo probe_odd = hcr.odd + hcr.spacer_odd + rc(site)\noligo probe_even = rc(site) + hcr.spacer_even + hcr.even\nemit probe_odd, probe_even\n".to_string()
+            // SABER is the library's placeholder since the HCR hairpins were transcribed.
+            "protocol p\nimport saber from \"std:encoding\"\ntargets {\n  sequence a = \"ACGTACGTAGCTAGCTAGGATCGATCGTAGCTAGCTAGCATCGATCGACTAGCTAGCATCGAC\" with saber TODO\n}\nexperiment {\n  amplify saber\n}\nsite = windows(literal(), length: 30 nt)\noligo probe = rc(site) + \"TTT\" + saber.primer\nemit probe\n".to_string()
         },
     },
     Case {

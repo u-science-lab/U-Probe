@@ -532,8 +532,42 @@ windows, 35-65 % GC; theta_min 1 %, 390 mM Na+, 2.6 nM; RNA targets, forward str
 Index builds on the same machine (`upl-index-bench build -p 8`): mouse transcriptome 14.6 s
 (2.2 GB peak), human transcriptome 24.4 s, mouse genome 128 s (27 GB peak). The time goes to
 probes in repeats (thousands of seed diagonals, each a duplex search over a window of about
-n + 2g bases); every envelope at 1 % is truncated by the floor (12.4). The human genome is
-measured by `tools/thermo_recall.sbatch` (not run yet).
+n + 2g bases); every envelope at 1 % is truncated by the floor (12.4). The human genome and
+the one-mismatch seeds on hg38 are in 12.6.1.
+
+#### 12.6.1 hg38 on Sherlock (`tools/thermo_recall.sbatch`)
+
+Jobs 56136929 (exact seeds) and 56208803 (one-mismatch sections), 2026-12-16/18, one Sherlock
+node, 8 threads, x86-64-v3 build. Human transcriptome and genome GRCh38 (Ensembl 113), theta_min
+1 %, 390 mM Na+, 2.6 nM.
+
+Brute force, 200 probes x 2,000 random transcripts plus every transcript the recall returned:
+**0 violations** of the guarantee (12.2, 12.4) for every seed mode, condition and threshold.
+Missed record pairs per probe (estimate for the whole transcriptome) and the most stable missed
+duplex:
+
+| conditions, theta_min | exact 12 | one-mismatch 12 | one-mismatch 14 | one-mismatch 16 |
+|---|---|---|---|---|
+| 46 C / 30 %, 1 % | 3,117 (-29.5) | 2,037 (-19.6) | 2,847 (-23.4) | 3,281 (-27.5) |
+| 46 C / 30 %, 50 % | 320 (-29.5) | 169 (-19.4) | 244 (-23.4) | 308 (-27.5) |
+| 37 C / 10 %, 1 % | 152,442 (-38.7) | 141,168 (-28.9) | 151,516 (-31.7) | 153,213 (-37.4) |
+| 37 C / 10 %, 50 % | 51,484 (-38.7) | 45,211 (-28.9) | 50,799 (-31.7) | 52,069 (-37.4) |
+
+Recall time per probe (mean, one thread each) and wall on 8 threads:
+
+| reference, probes | conditions | exact 12 | one-mismatch 14 | one-mismatch 16 |
+|---|---|---|---|---|
+| transcriptome, RNA, 2,000 | 46 C / 30 % | 326 ms, 85 s | 618 ms, 156 s | 149 ms, 39 s |
+| same | 37 C / 10 % | 426 ms, 112 s | 808 ms, 204 s | 192 ms, 51 s |
+| genome, DNA both strands, 500 | 46 C / 30 % | 13.8 s, 971 s | 25.9 s, 1,766 s | 12.7 s, 901 s |
+| same | 37 C / 10 % | 17.7 s, 1,238 s | 34.4 s, 2,324 s | 17.0 s, 1,190 s |
+
+The laptop's reading holds at 5x the sample: one-mismatch 12 halves the stringent misses and
+removes the strong diverged repeats; one-mismatch 14 costs about twice exact 12 for a quarter
+fewer misses at 50 %; one-mismatch 16 costs no more than exact 12, misses as many, but its
+strongest miss is 2 kcal/mol weaker. (One-mismatch 12 was not timed here; on the laptop it is
+16-22 times exact 12.) The genome remains slow for any mode: tens of seconds per probe in
+repeats.
 
 In a protocol (12.8, 4 threads, laptop under load, load average 30-40): `offtarget_dg` on the
 6,481 candidates of five smFISH targets (20 nt, 37 C, 10 % formamide) took 85 s, on the 5,745
@@ -735,12 +769,11 @@ Whether the thermodynamic choice gives better images is not measured here: no im
   one-mismatch windows of `seed_floor` positions; at 12 it halves the stringent-condition
   misses for 16-22 times the run time, at 14 it misses about a third fewer than exact seeds of
   12 for twice the time (12.7). The default stays `exact`, 12; the one-mismatch numbers are
-  from 40 probes x 1,000 transcripts on a laptop (`tools/thermo_recall.sbatch` repeats them
-  at 200 x 2,000).
+  from 40 probes x 1,000 transcripts on a laptop, confirmed at 200 x 2,000 on hg38 (12.6.1).
 - **In-sample.** `SEED_FLOOR` 12 and `OFFTARGET_MAX_LOOP` 6 were chosen from the run times of
   12.6 on the same mouse and human references; the same-size cuts of 12.8 are fitted per gene. The energy
   parameters were not fitted on any of these data. The brute-force sample (40 probes x 300
-  transcripts) is small; `tools/thermo_recall.sbatch` repeats it at 200 x 2,000.
+  transcripts) is small; repeated at 200 x 2,000 on hg38 (12.6.1), 0 violations.
 - **One duplex per window, per transcript strand.** `.sites` and loads see one site per
   window (12.3); the brute-force check is per transcript minimum, not per site.
 

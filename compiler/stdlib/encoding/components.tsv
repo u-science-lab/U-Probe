@@ -61,16 +61,16 @@ B5.odd	hcr_initiator_odd	hcr_B5	CTCACTCCCAATCTCTAT	Choi 2014, ACS Nano, doi:10.1
 B5.even	hcr_initiator_even	hcr_B5	CTACCCTACAAATCCAAT	Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (initiator split 18/18 as in Choi 2018)	uprobe/skills/u-probe/references/techniques/hcr-v3.md, amplifier table
 B5.spacer_odd	hcr_spacer_odd	hcr_B5	AA	Choi 2018, Development, doi:10.1242/dev.165753, SI probe tables	uprobe/skills/u-probe/references/techniques/hcr-v3.md, amplifier table
 B5.spacer_even	hcr_spacer_even	hcr_B5	AA	Choi 2018, Development, doi:10.1242/dev.165753, SI probe tables	uprobe/skills/u-probe/references/techniques/hcr-v3.md, amplifier table
-B1.h1	hcr_hairpin_h1	hcr_B1	TODO	Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (TODO: transcribe H1 of B1)
-B1.h2	hcr_hairpin_h2	hcr_B1	TODO	Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (TODO: transcribe H2 of B1)
-B2.h1	hcr_hairpin_h1	hcr_B2	TODO	Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (TODO: transcribe H1 of B2)
-B2.h2	hcr_hairpin_h2	hcr_B2	TODO	Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (TODO: transcribe H2 of B2)
-B3.h1	hcr_hairpin_h1	hcr_B3	TODO	Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (TODO: transcribe H1 of B3)
-B3.h2	hcr_hairpin_h2	hcr_B3	TODO	Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (TODO: transcribe H2 of B3)
-B4.h1	hcr_hairpin_h1	hcr_B4	TODO	Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (TODO: transcribe H1 of B4)
-B4.h2	hcr_hairpin_h2	hcr_B4	TODO	Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (TODO: transcribe H2 of B4)
-B5.h1	hcr_hairpin_h1	hcr_B5	TODO	Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (TODO: transcribe H1 of B5)
-B5.h2	hcr_hairpin_h2	hcr_B5	TODO	Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (TODO: transcribe H2 of B5)
+B1.h1	hcr_hairpin_h1	hcr_B1	CGTAAAGGAAGACTCTTCCCGTTTGCTGCCCTCCTCGCATTCTTTCTTGAGGAGGGCAGCAAACGGGAAGAG	Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (DNA HCR amplifiers; dye modifications omitted)	Choi 2014 SI PDF (PMC4046802, nn405717p_si_001.pdf, p. 43), extracted with pdftotext 2026-12-18
+B1.h2	hcr_hairpin_h2	hcr_B1	GAGGAGGGCAGCAAACGGGAAGAGTCTTCCTTTACGCTCTTCCCGTTTGCTGCCCTCCTCAAGAAAGAATGC	Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (DNA HCR amplifiers; dye modifications omitted)	Choi 2014 SI PDF (PMC4046802, nn405717p_si_001.pdf, p. 43), extracted with pdftotext 2026-12-18
+B2.h1	hcr_hairpin_h1	hcr_B2	GGCGGTTTACTGGATGATTGATGAGGATTTACGAGGAGCTCAGTCCATCCTCGTAAATCCTCATCAATCATC	Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (DNA HCR amplifiers; dye modifications omitted)	Choi 2014 SI PDF (PMC4046802, nn405717p_si_001.pdf, p. 43), extracted with pdftotext 2026-12-18
+B2.h2	hcr_hairpin_h2	hcr_B2	CCTCGTAAATCCTCATCAATCATCCAGTAAACCGCCGATGATTGATGAGGATTTACGAGGATGGACTGAGCT	Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (DNA HCR amplifiers; dye modifications omitted)	Choi 2014 SI PDF (PMC4046802, nn405717p_si_001.pdf, p. 43), extracted with pdftotext 2026-12-18
+B3.h1	hcr_hairpin_h1	hcr_B3	CGGGTTAAAGTTGAGTGGAGATATAGAGGCAGGGACAAAGTCTAATCCGTCCCTGCCTCTATATCTCCACTC	Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (DNA HCR amplifiers; dye modifications omitted)	Choi 2014 SI PDF (PMC4046802, nn405717p_si_001.pdf, p. 43), extracted with pdftotext 2026-12-18
+B3.h2	hcr_hairpin_h2	hcr_B3	GTCCCTGCCTCTATATCTCCACTCAACTTTAACCCGGAGTGGAGATATAGAGGCAGGGACGGATTAGACTTT	Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (DNA HCR amplifiers; dye modifications omitted)	Choi 2014 SI PDF (PMC4046802, nn405717p_si_001.pdf, p. 43), extracted with pdftotext 2026-12-18
+B4.h1	hcr_hairpin_h1	hcr_B4	GAAGCGAATATGGTGAGAGTTGGAGGTAGGTTGAGGCACATTTACAGACCTCAACCTACCTCCAACTCTCAC	Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (DNA HCR amplifiers; dye modifications omitted)	Choi 2014 SI PDF (PMC4046802, nn405717p_si_001.pdf, p. 43), extracted with pdftotext 2026-12-18
+B4.h2	hcr_hairpin_h2	hcr_B4	CCTCAACCTACCTCCAACTCTCACCATATTCGCTTCGTGAGAGTTGGAGGTAGGTTGAGGTCTGTAAATGTG	Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (DNA HCR amplifiers; dye modifications omitted)	Choi 2014 SI PDF (PMC4046802, nn405717p_si_001.pdf, p. 43), extracted with pdftotext 2026-12-18
+B5.h1	hcr_hairpin_h1	hcr_B5	ATTGGATTTGTAGGGTAGATAGAGATTGGGAGTGAGCACTTCATATCACTCACTCCCAATCTCTATCTACCC	Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (DNA HCR amplifiers; dye modifications omitted)	Choi 2014 SI PDF (PMC4046802, nn405717p_si_001.pdf, p. 43), extracted with pdftotext 2026-12-18
+B5.h2	hcr_hairpin_h2	hcr_B5	CTCACTCCCAATCTCTATCTACCCTACAAATCCAATGGGTAGATAGAGATTGGGAGTGAGTGATATGAAGTG	Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (DNA HCR amplifiers; dye modifications omitted)	Choi 2014 SI PDF (PMC4046802, nn405717p_si_001.pdf, p. 43), extracted with pdftotext 2026-12-18
 SABER.primers	saber_primer	saber	TODO	Kishi 2019, Nat Methods, doi:10.1038/s41592-019-0404-0, Supplementary Tables (TODO: transcribe the PER primer set, one row per primer)
 SABER.imagers	saber_imager	saber	TODO	Kishi 2019, Nat Methods, doi:10.1038/s41592-019-0404-0, Supplementary Tables (TODO: transcribe the fluorescent imager oligos, one row per primer)
 SABER.clean_g	saber_hairpin	saber	TODO	Kishi 2019, Nat Methods, doi:10.1038/s41592-019-0404-0, Supplementary Tables (TODO: transcribe the Clean.G hairpin)

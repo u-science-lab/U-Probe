@@ -357,7 +357,7 @@ same form) or `spacing(G nt)`, and may only loosen. Only with the steps `spacing
 
 **Encoding** (`spec/encoding.md`). Readouts and amplifiers come from the standard library,
 `import merfish_moffitt2016, merfish_chen2015, seqfish_takei2025, hcr from "std:encoding"` (no
-file; HCR hairpins and SABER are placeholders: `E0856` until transcribed), or from the user's
+file; SABER sequences are placeholders: `E0856` until transcribed), or from the user's
 table with a component column type (`readout`, `hcr_initiator`, `hcr_hairpin`, `saber_primer`,
 `saber_imager`, `saber_hairpin`, `rca_backbone`) and a `from` (`E0859`). A `codebook` gives every
 target (except `gene X not encoded`) a word; the probe reads `rc(code.readout(index + 1))` (the
