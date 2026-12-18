@@ -25,6 +25,7 @@ pub mod npy;
 pub mod offtarget;
 pub mod optimise;
 mod output;
+pub mod reference_check;
 mod relax;
 pub mod select;
 pub mod table;

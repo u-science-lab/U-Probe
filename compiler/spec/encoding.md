@@ -1,11 +1,12 @@
 # Encoding, amplification and imaging
 
-Status: design of ROADMAP section 5. **Phase A implemented**: the algorithmic core
-(`crates/upl-code`: codes, assignment, blanks, imaging checks, orthogonal sequences) and the
-standard-library data (`stdlib/encoding/components.tsv`). **Phase B, not implemented**: the
-language (`codebook`, `imaging`, `image`, `amplify`, `code.readout(k)`, component types, `import
-... from "std:encoding"`), the outputs (MERlin and starfish codebooks, round lists) and the CLI.
-Nothing in this document is parsed yet; the examples show the intended syntax.
+Status: ROADMAP section 5. **Phase A implemented**: the algorithmic core (`crates/upl-code`:
+codes, assignment, blanks, imaging checks, orthogonal sequences) and the standard-library data
+(`stdlib/encoding/components.tsv`). **Phase B implemented** (2026-12-18): the language
+(`codebook`, `imaging`, `image`, `amplify`, `code.readout(k)`, component types, `not encoded`,
+`import ... from "std:encoding"`; `crates/upl-check/src/encoding.rs`), the outputs (section 8;
+`crates/uprobe-cli/src/encoding.rs`) and the CLI; what differs from the design below is listed
+in section 12.1. Open questions: section 13 (all recommendations adopted; Q1 and Q2 pending).
 
 Decisions of the user (2026-12-16), binding here: code words are balanced by expression when a
 sample is given, else assigned in declaration order (seeded random in templates that reproduce a
@@ -68,13 +69,15 @@ shared run of 12 nt between the Moffitt readouts).
 | `hcr_B1` .. `hcr_B5` | `Bk.odd`, `Bk.even` (18-nt initiator halves), `Bk.spacer_odd`, `Bk.spacer_even` | real | Choi et al. 2018, Development, doi:10.1242/dev.165753 (SI probe tables) and the initiators of Choi et al. 2014, ACS Nano, doi:10.1021/nn405717p, SI S6; B1, B2 from `examples/hcr_v3.upl` (insitu_probe_generator v0.3.2 table), B3-B5 from `uprobe/skills/u-probe/references/techniques/hcr-v3.md` |
 | `hcr_B1` .. `hcr_B5` | `Bk.h1`, `Bk.h2` hairpins | **placeholders** | Choi 2014 SI S6 (to transcribe) |
 | `saber` | `SABER.primers`, `SABER.imagers`, `SABER.clean_g` | **placeholders** | Kishi et al. 2019, Nat Methods, doi:10.1038/s41592-019-0404-0, Supplementary Tables (to transcribe, one row per primer) |
+| `seqfish_takei2025` | `seqFISH_Takei2025_R61` .. (64), 15-nt readout probes, round-major (round 1 pseudocolours 1-16, then round 2, ...) | real | Takei et al. 2025, Nature (DOI to confirm), readout file of the CaiGroup repository `dna-seqfish-plus-multi-omics`, `data/experimental-resource` (cell-culture channel 1); transcribed from `recovery/seqfish_plus_2025_1194gene/readouts.csv`, stored as the reverse complement of the probe-body site listed there (test `takei_readouts_are_the_reverse_complement_of_the_recovery_file`) |
+| `seqfish_eng2019` | `seqFISH_Eng2019` | **placeholder** | Eng et al. 2019, Nature, doi:10.1038/s41586-019-1049-y (to transcribe) |
 
 No sequence was written from memory. The placeholders carry the citation and `TODO`; a protocol
 that uses one is an error (`E0856`) until the row is filled from the primary source. The 36-nt
 initiator of an amplifier is `odd + even` (`stdlib::hcr_initiator`). Not shipped: HCR B6-B20
 (decision 2026-12-16), dyes, RCA backbones (the published ones are technique-specific and stay
-in the templates with their sources), seqFISH+ readouts (Eng 2019's are not in the repository;
-Takei 2025's are, in `recovery/seqfish_plus_2025_1194gene/readouts.csv`: open question 4).
+in the templates with their sources), Eng 2019's seqFISH+ readouts (a placeholder row until
+transcribed; Takei 2025's are shipped, open question 4).
 
 ### 3.2 In UPL (phase B)
 
@@ -90,11 +93,15 @@ import merfish_moffitt2016, hcr from "std:encoding"
 |---|---|---|
 | `merfish_chen2015` | `probe: readout` | `bit1` .. `bit16` |
 | `merfish_moffitt2016` | `probe: readout` | `RS0015` .. `RS0548`, in the bit order of SI Table S1 |
+| `seqfish_takei2025` | `probe: readout` | `R61` .. `R334`, round-major (64) |
+| `seqfish_eng2019` | `probe: readout` | `Eng2019` (placeholder) |
 | `hcr` (`shared`) | `odd: hcr_initiator, spacer_odd: seq, spacer_even: seq, even: hcr_initiator, h1: hcr_hairpin, h2: hcr_hairpin` | `B1` .. `B5` |
 | `saber` (`shared`) | `primer: saber_primer, imager: saber_imager, hairpin: saber_hairpin` | one per primer (placeholder) |
 
 `fmt --explicit` prints the imported rows with their sources, so a protocol can be frozen into a
-self-contained file.
+self-contained file. (Phase B: the library text is `upl_check::encoding::std_library()`, its
+sha256 that of `components.tsv`; `fmt --explicit` keeps the `import` line, as for other
+libraries.) A placeholder cell is `"TODO"`; it is an error only where it is used (`E0856`).
 
 ### 3.3 Patent notices
 
@@ -149,7 +156,9 @@ the lock records the construction, the size, `optimal` and the bound. Sizes (`--
 
 `*` proven optimal. Where the built code is smaller than the best known one, a protocol that
 needs the larger code writes it as a table (4.5) or asks for a shipped table of best codes (open
-question 2). Errors: bits outside 1-64, weight outside 1-bits, distance 0, more than 2^22
+question 2). `binary()` prefers a shipped code of the same shape when it has more words than the
+built one (`stdlib/encoding/codes.tsv`, verified when loaded; `upl_code::best_constant_weight`;
+the file ships no code yet). Errors: bits outside 1-64, weight outside 1-bits, distance 0, more than 2^22
 candidate words (`E0857`); more encoded targets than words (`E0857`, with the size of the code
 and the suggestion to raise bits or lower distance).
 
@@ -163,7 +172,10 @@ sum of the others modulo `colours` (Eng 2019's error-correcting round): two word
 colour) pair; `readouts:` lists one readout per slot, round-major (round 1 colours 1..C, then
 round 2, ...). seqFISH+ runs one code per channel: a protocol with three channels declares three
 codebooks (open question 3) or one codebook with `channels: 3` that deals the genes out to the
-channels in declaration order (recommended, phase B).
+channels in declaration order (adopted): target `i` goes to channel `i mod N`, each channel has
+its own copy of the code and its own assignment and blanks, and `readouts:` lists
+`N x slots` readouts channel-major (channel 1's slots first). `map: sequential` images channel
+`k` of the code in channel `k` of the plan, one slot per round.
 
 ### 4.3 Assignment
 
@@ -253,8 +265,9 @@ imaging merfish_8x2(
 `round: int, channel: int` and one row per slot in slot order (`upl-code::imaging::Imaging`). For
 a pseudocolour code `sequential` gives each (round, colour) its own hybridisation round in one
 channel. For an HCR or SABER multiplex the slots are the amplifiers (`map: {B1: [1, 1], B2: [1,
-2], B3: [1, 3]}` in phase B; open question 5). Channels are names; no spectra (decision
-2026-12-16).
+2], B3: [1, 3]}`, open question 5: keys are rows of the amplifier table; only rows bound by a
+target are checked). Channels are names; no spectra (decision 2026-12-16). `max_spots:` is a
+number of spots per cell (`max_spots: 3000`; the `per cell` of the sketch above is not parsed).
 
 ### 5.1 The `image` line of `experiment`
 
@@ -303,13 +316,13 @@ table has fewer rows than slots is `E0858` too.
 | an amplifier component without its partner (an HCR half without the other half or without both hairpins of its system in `amplify`; a SABER primer without its imager); two halves of different systems in one pair | `E0855` | nothing | `stdlib::check_pairing` |
 | a standard-library placeholder used | `E0856` | nothing | `stdlib::check_pairing` |
 | a code that cannot be built, or fewer words than encoded targets | `E0857` | nothing | `binary::BinaryError`, `AssignError::TooFewWords` |
-| `code.` without a codebook; a readout table with fewer rows than slots | `E0858` | nothing | phase B (checker) |
-| a component table without `from` | `E0859` | nothing | phase B (checker) |
+| `code.` without a codebook; a readout table with fewer rows than slots | `E0858` | nothing | `upl-check::encoding` |
+| a component table without `from` | `E0859` | nothing | `upl-check::encoding` |
 | patent notice (HCR, SABER) | `W0850` | nothing | `ComponentKind::notice` |
 | a slot whose load exceeds 1.5 x the mean load (with a sample) | `W0851` | sample | `check::load_imbalance` |
 | expected spots in a round above `max_spots` (expression x on-bits imaged in the round) | `W0852` | sample, imaging | `Imaging::density_findings` |
 | a target with fewer probes than `min_probes` after selection | `W0853` | run | `check::under_probed` |
-| an auxiliary sequence with a hit in the reference (Bowtie end-to-end, 2 mismatches over its length, or a shared run of `>= 14` nt with an expressed transcript) | `W0610` | reference | phase B (`upl-exec`, existing alignment back ends) |
+| an auxiliary sequence with a hit in the reference (Bowtie end-to-end, 2 mismatches over its length, or a shared run of `>= 14` nt with an expressed transcript) | `W0610` | reference | `upl_exec::reference_check::auxiliary_hits` (exact runs `>= 14` nt with any transcript, either orientation, reported by `run`; Bowtie and expression weighting not yet) |
 
 The thresholds 12 nt (auxiliary vs auxiliary) and 14 nt (auxiliary vs reference) are defaults
 with sources to confirm: Moffitt 2016 required no cross-homology over 11 contiguous nt among
@@ -461,14 +474,49 @@ was a CLI input, not part of a probe design).
 - **A (this change)**: `crates/upl-code` with codes (binary, pseudocolour), assignment, blanks,
   imaging checks, density, under-probed flags, orthogonal sequences and overlaps, the stdlib
   file and its loader with pairing and notices; 35 unit and property tests.
-- **B**: syntax and checker (`codebook`, `imaging`, `image`, `amplify`, component types, `code.`,
-  `std:encoding`, codes `E0850`-`E0859`, `W0850`-`W0853`), the reference check `W0610`, outputs
-  (section 8), `migrate --codebook`, `uprobe-upl generate-readouts`, templates rewritten on
-  codebooks, the skill.
+- **B (done 2026-12-18)**: syntax and checker (`codebook`, `imaging`, `image`, `amplify`,
+  component types, `code.`, `std:encoding`, codes `E0850`-`E0859`, `W0850`-`W0853`), the
+  reference check `W0610`, outputs (section 8), `migrate --codebook`, `uprobe-upl
+  generate-readouts`, examples on codebooks, the skill.
 - **C**: simulation (decoding error rate from the code and the expected spots, ROADMAP 7),
   dye spectra and channel bleed-through, protocol sheets (ROADMAP 6).
 
+### 12.1 Phase B as built
+
+- **Lowering.** The checker lowers a codebook to a table named after it, `NAME(readouts:
+  seq[W])`, one row per encoded target (the readouts of its word in slot order), bound by the
+  target; `NAME.readout(k)` becomes `cycle(NAME.readouts, k)`. Planner and executor see tables
+  and `cycle` only. Tables read only by encoding declarations (readouts, words, maps) and an
+  `experiment` left empty are dropped from the design, so `examples/merfish.upl` lowers to the
+  protocol it replaced (same probes).
+- **Balanced assignment** is computed when the file is read (`upl-front`): a target's
+  expression is the value of the first row of the sample whose `ids` column holds the target's
+  name (missing: 0). Text not read from a file keeps declaration order;
+  `summary.json` `encoding.assignment_applied` says which.
+- **Outputs** are named after the protocol: `PROTOCOL.codebook.merlin.csv` (binary codes
+  only; the `id` column is the target name), `PROTOCOL.codebook.starfish.json` (SpaceTx
+  `version` `0.0.0`), `PROTOCOL.rounds.tsv`, `PROTOCOL.codebook.tsv`. Without an `image` line
+  the default plan of the code is used (binary: one bit per round, one channel). The patent
+  notice goes to `summary.json` `notices`; the order file does not carry it yet.
+- **Pairing (`E0855`)** asks for `amplify TABLE` only when the table declares the partner
+  columns (hairpins, imagers): a lab table of initiators alone (hairpins bought from the
+  supplier) needs none. Split initiators: both halves must be emitted.
+- **`not encoded`** targets take no word; an oligo that reads `code.readout` cannot be built
+  for them (`E0407`, the target binds no codebook row): in v1 they belong to oligos that do not
+  read the codebook.
+- **`table X = orthogonal(...) as readout`** (4.6) is not parsed; `uprobe-upl
+  generate-readouts` writes such a table.
+- **Thresholds.** `max_shared:` of `codebook` (default 12 nt) sets the auxiliary-vs-auxiliary
+  run; the reference check `W0610` uses 14 nt. Both are inferred from Moffitt 2016's 11-nt rule
+  (open question 7).
+
 ## 13. Open questions (recommendation in each)
+
+**Resolved 2026-12-17: the user accepted every recommendation below.** Q3-Q8 are implemented
+(phase B, section 12.1); Q1 (hairpin and SABER sequences) and Q2 (best known code tables) are
+pending with the user: the placeholders and the constructions stay, and `binary()` already
+prefers a shipped code of the same shape when `stdlib/encoding/codes.tsv` holds one.
+
 
 1. **Hairpin and SABER sequences.** H1/H2 of B1-B5 and all SABER sequences are placeholders: they
    are in no file of the repository. Recommendation: transcribe from Choi 2014 SI S6 (or the

@@ -10,9 +10,11 @@
 mod audit;
 mod cache;
 mod conditions;
+mod encoding;
 mod genome;
 mod lock;
 mod plugin;
+mod readouts;
 mod report;
 mod transcriptome;
 
@@ -228,7 +230,17 @@ enum Command {
         /// Print one JSON object: {"output", "diagnostics", "exact"}
         #[arg(long)]
         json: bool,
+        /// When the per-gene readout lists (`encoding.*.readouts`) are drawn from one readout
+        /// set, also write a written codebook: a `readouts` table, the lists as words and a
+        /// `codebook` (`spec/encoding.md` 4.5, 11); a note says when they are not
+        #[arg(long)]
+        codebook: bool,
     },
+    /// Orthogonal readout or barcode sequences, no two sharing a k-mer in either orientation
+    /// (`spec/encoding.md` 4.6, 11; replaces `uprobe generate-barcodes` of 0.7.0): a UPL table
+    /// of type `readout` (or TSV), deterministic for a seed (exit 0; 1 fewer sequences than
+    /// asked exist; 2 usage error)
+    GenerateReadouts(Box<readouts::ReadoutsArgs>),
     /// `reference NAME`: show a reference of the registry (indexes its FASTA, loads its
     /// annotation, prints sizes and timings). `reference build NAME`: build the transcriptome
     /// FASTA and the indexes of the alignment back ends where U-Probe 0.7.0 keeps them
@@ -999,7 +1011,7 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
     let raw_name = name.replace("_probes.tsv", "_raw.tsv");
     let xlsx_name = name.replace("_probes.tsv", ".xlsx");
     let raw_xlsx_name = name.replace("_probes.tsv", "_raw.xlsx");
-    let protocol_json = report::protocol_json(&source, Some(&plan));
+    let mut protocol_json = report::protocol_json(&source, Some(&plan));
     let mut excel_limits = Vec::new();
     let mut raw_files: Vec<String> = Vec::new();
     let mut raw_frame = None;
@@ -1061,6 +1073,16 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
         }
         raw_frame = Some(frame);
     }
+    // The codebook and imaging, for the final workbook and the report (`spec/encoding.md` 8);
+    // the raw workbook is written without them.
+    if let (Some(enc), true) = (
+        source.analysis.as_ref().and_then(|a| a.encoding.as_ref()),
+        reached,
+    ) {
+        for (key, value) in encoding::report(&plan.protocol, enc, &outcome.summary) {
+            protocol_json.set(key, upl_report::J::from_serde(&value));
+        }
+    }
     let final_frame = table
         .as_deref()
         .map(|t| upl_report::Frame::from_tsv(t, report::hint(&source)));
@@ -1117,6 +1139,25 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
     if !excel_limits.is_empty() {
         if let Some(warnings) = outcome.summary["warnings"].as_array_mut() {
             warnings.push(report::excel_warning(excel_limits));
+        }
+    }
+    // The codebook files and the encoding sections of summary.json (`spec/encoding.md` 8).
+    if let (Some(enc), true) = (
+        source.analysis.as_ref().and_then(|a| a.encoding.as_ref()),
+        reached,
+    ) {
+        let (files, log) =
+            encoding::write(&output, &plan.protocol, enc, &mut outcome.summary).map_err(fail)?;
+        for line in log {
+            eprintln!("{line}");
+        }
+        for line in
+            encoding::reference_check(&plan, genomes, path.parent(), enc, &mut outcome.summary)
+        {
+            eprintln!("{line}");
+        }
+        for file in files {
+            eprintln!("wrote {}", file.display());
         }
     }
     let written = outcome
@@ -1192,6 +1233,7 @@ fn migrate(
     output: Option<&Path>,
     genomes: Option<&Path>,
     json: bool,
+    codebook: bool,
 ) -> Result<ExitCode, ExitCode> {
     let src = read(protocol)?;
     // The registry of `run`, when there is one: defaults that depend on the genome entry.
@@ -1202,6 +1244,7 @@ fn migrate(
     let options = upl_migrate::Options {
         genomes: located.as_ref().map(|l| read(&l.path)).transpose()?,
         uprobe: false,
+        codebook,
     };
     let migration = upl_migrate::migrate(&src, &options);
     let name = protocol.display().to_string();
@@ -1372,7 +1415,15 @@ fn main() -> ExitCode {
             output,
             genomes,
             json,
-        } => migrate(protocol, output.as_deref(), genomes.as_deref(), *json),
+            codebook,
+        } => migrate(
+            protocol,
+            output.as_deref(),
+            genomes.as_deref(),
+            *json,
+            *codebook,
+        ),
+        Command::GenerateReadouts(args) => readouts::run(args),
         Command::Plugin { command } => plugin::run(command),
         Command::Cache { command } => cache::run(command),
         Command::Lock { command } => lock::run(command),

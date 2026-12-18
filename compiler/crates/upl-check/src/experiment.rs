@@ -46,6 +46,8 @@ impl Checker<'_> {
                 ExperimentItemKind::Target(_) => (0, "target"),
                 ExperimentItemKind::Hybridize { .. } => (1, "hybridize"),
                 ExperimentItemKind::Wash { .. } => (2, "wash"),
+                // Checked with the codebook (`crate::encoding`).
+                ExperimentItemKind::Image { .. } | ExperimentItemKind::Amplify(_) => continue,
             };
             if let Some(span) = first[slot] {
                 self.error(
@@ -84,6 +86,7 @@ impl Checker<'_> {
                         out.wash = Some((at.name.clone(), item.span));
                     }
                 }
+                ExperimentItemKind::Image { .. } | ExperimentItemKind::Amplify(_) => {}
             }
         }
         if let (Some(span), None) = (first[2], first[1]) {

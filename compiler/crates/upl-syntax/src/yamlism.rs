@@ -272,6 +272,7 @@ impl Parser<'_> {
                 trivia,
                 kind: TargetKind::Gene(name),
                 bindings: Vec::new(),
+                not_encoded: None,
                 from: Vec::new(),
             });
         }

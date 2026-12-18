@@ -783,6 +783,8 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "sha2",
+ "upl-code",
  "upl-syntax",
 ]
 
@@ -914,6 +916,7 @@ dependencies = [
  "serde_json",
  "upl-align",
  "upl-check",
+ "upl-code",
  "upl-exec",
  "upl-front",
  "upl-migrate",

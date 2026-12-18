@@ -1,0 +1,8 @@
+# UPL encoding standard library: shipped constant-weight codes (spec/encoding.md 4.1, open question 2).
+# `binary(bits:, weight:, distance:)` prefers a code of this file with the same shape over the
+# built one when it has more words; the constructions stay the fallback. One row per code:
+# bits, weight, distance, source (the publication or table the words were copied from), words
+# (`;`-separated words, each the `,`-separated 1-based positions of its on-bits). Every code is
+# verified (weight and distance) when the library is loaded. No code is shipped yet: the best known
+# codes of Brouwer's table are to be transcribed with their sources.
+bits	weight	distance	source	words

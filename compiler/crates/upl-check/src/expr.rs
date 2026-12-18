@@ -1322,7 +1322,7 @@ impl Checker<'_> {
         self.table_read(ti, span);
         let column = &self.tables[ti].columns[ci];
         let base_ty = match column.base {
-            ast::BaseType::Seq => Type::Seq,
+            ast::BaseType::Seq | ast::BaseType::Component(_) => Type::Seq,
             ast::BaseType::Int => Type::Int,
             ast::BaseType::Float => Type::Float,
             ast::BaseType::Quantity(unit) => Dim::of(unit).map_or(Type::Float, Type::Quantity),

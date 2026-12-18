@@ -1,0 +1,328 @@
+//! The reference check of the auxiliary sequences of a protocol (`W0610`,
+//! `spec/encoding.md` 7): a readout or component that shares a run of `k` nt or more with a
+//! transcript of the bound reference, in either orientation, could hybridise to that RNA in the
+//! sample. Exact shared k-mers over the transcriptome as the executor extracts it from the GTF
+//! and the FASTA (`upl_align::gtf::write_transcripts`, streamed, no file written); every
+//! transcript is checked (expression is not weighed). Deterministic: the hits come in order of
+//! the longest shared run, then of the transcript in the transcriptome.
+
+use std::collections::{BTreeMap, HashMap};
+use std::path::Path;
+
+use upl_align::gtf::GeneTable;
+use upl_plan::Plan;
+
+/// A transcript sharing a run of at least `k` nt with an auxiliary sequence.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReferenceHit {
+    /// The `transcript.fa` record (`{gene_id}_{transcript_id}`).
+    pub record: String,
+    /// The transcript id.
+    pub transcript: String,
+    /// The gene, as off-target lists write it (its name, else its id).
+    pub gene: String,
+    /// The longest exact run shared, in nt.
+    pub shared: usize,
+    /// Whether the run is shared by the reverse complement of the sequence (the sequence as
+    /// written pairs with the transcript); `false`: the sequence as written occurs in it.
+    pub reverse_complement: bool,
+}
+
+fn base(b: u8) -> Option<u64> {
+    match b {
+        b'A' | b'a' => Some(0),
+        b'C' | b'c' => Some(1),
+        b'G' | b'g' => Some(2),
+        b'T' | b't' | b'U' | b'u' => Some(3),
+        _ => None,
+    }
+}
+
+/// Upper case, `U` as `T`; other letters kept (they match nothing).
+fn normalise(seq: &[u8]) -> Vec<u8> {
+    seq.iter()
+        .map(|b| match b.to_ascii_uppercase() {
+            b'U' => b'T',
+            c => c,
+        })
+        .collect()
+}
+
+fn reverse_complement(seq: &[u8]) -> Vec<u8> {
+    seq.iter()
+        .rev()
+        .map(|b| match b {
+            b'A' => b'T',
+            b'C' => b'G',
+            b'G' => b'C',
+            b'T' => b'A',
+            c => *c,
+        })
+        .collect()
+}
+
+/// Calls `f(start, code)` for each k-mer of only `ACGT`/`U` (2-bit codes, `k <= 32`).
+fn kmers(seq: &[u8], k: usize, mut f: impl FnMut(usize, u64)) {
+    let mask = if k >= 32 {
+        u64::MAX
+    } else {
+        (1u64 << (2 * k)) - 1
+    };
+    let (mut code, mut run) = (0u64, 0usize);
+    for (i, b) in seq.iter().enumerate() {
+        match base(*b) {
+            Some(c) => {
+                code = ((code << 2) | c) & mask;
+                run += 1;
+                if run >= k {
+                    f(i + 1 - k, code);
+                }
+            }
+            None => run = 0,
+        }
+    }
+}
+
+/// Finds the shared runs of `>= k` nt between a set of query sequences and the transcripts
+/// fed to [`SharedKmers::scan`] one by one.
+pub struct SharedKmers {
+    k: usize,
+    /// The query sequences: as written, and their reverse complement (normalised).
+    queries: Vec<[Vec<u8>; 2]>,
+    /// k-mer code -> (query, orientation, start).
+    seeds: HashMap<u64, Vec<(usize, usize, usize)>>,
+    /// (query, transcript order) -> best hit.
+    best: BTreeMap<(usize, usize), ReferenceHit>,
+    scanned: usize,
+}
+
+impl SharedKmers {
+    /// `k` is clamped to 4..=32.
+    pub fn new(queries: &[(String, String)], k: usize) -> SharedKmers {
+        let k = k.clamp(4, 32);
+        let mut seeds: HashMap<u64, Vec<(usize, usize, usize)>> = HashMap::new();
+        let queries: Vec<[Vec<u8>; 2]> = queries
+            .iter()
+            .map(|(_, s)| {
+                let fwd = normalise(s.as_bytes());
+                let rc = reverse_complement(&fwd);
+                [fwd, rc]
+            })
+            .collect();
+        for (q, pair) in queries.iter().enumerate() {
+            for (o, seq) in pair.iter().enumerate() {
+                kmers(seq, k, |start, code| {
+                    seeds.entry(code).or_default().push((q, o, start))
+                });
+            }
+        }
+        SharedKmers {
+            k,
+            queries,
+            seeds,
+            best: BTreeMap::new(),
+            scanned: 0,
+        }
+    }
+
+    /// Looks at one transcript; `gene` and `transcript` label its hits.
+    pub fn scan(&mut self, record: &str, transcript: &str, gene: &str, seq: &[u8]) {
+        let order = self.scanned;
+        self.scanned += 1;
+        if self.seeds.is_empty() {
+            return;
+        }
+        let seq = normalise(seq);
+        let mut found: Vec<(usize, usize, usize)> = Vec::new();
+        kmers(&seq, self.k, |at, code| {
+            if let Some(list) = self.seeds.get(&code) {
+                for &(q, o, start) in list {
+                    // The run along this diagonal, extended both ways.
+                    let query = &self.queries[q][o];
+                    let (mut left, mut right) = (0, self.k);
+                    while left < start && left < at && query[start - left - 1] == seq[at - left - 1]
+                    {
+                        left += 1;
+                    }
+                    while start + right < query.len()
+                        && at + right < seq.len()
+                        && query[start + right] == seq[at + right]
+                    {
+                        right += 1;
+                    }
+                    found.push((q, o, left + right));
+                }
+            }
+        });
+        for (q, o, shared) in found {
+            let better = self.best.get(&(q, order)).is_none_or(|h| shared > h.shared);
+            if better {
+                self.best.insert(
+                    (q, order),
+                    ReferenceHit {
+                        record: record.to_string(),
+                        transcript: transcript.to_string(),
+                        gene: gene.to_string(),
+                        shared,
+                        reverse_complement: o == 1,
+                    },
+                );
+            }
+        }
+    }
+
+    /// The hits of each query, in query order: the longest shared run first, then in order of
+    /// the transcripts scanned.
+    pub fn finish(self) -> Vec<Vec<ReferenceHit>> {
+        let mut out: Vec<Vec<(usize, ReferenceHit)>> = vec![Vec::new(); self.queries.len()];
+        for ((q, order), hit) in self.best {
+            out[q].push((order, hit));
+        }
+        out.into_iter()
+            .map(|mut hits| {
+                hits.sort_by(|a, b| b.1.shared.cmp(&a.1.shared).then(a.0.cmp(&b.0)));
+                hits.into_iter().map(|(_, h)| h).collect()
+            })
+            .collect()
+    }
+}
+
+/// The transcripts (`(record, sequence)`) sharing a run of `>= k` nt with each query
+/// `(name, sequence)`, in either orientation; see [`SharedKmers`]. Gene and transcript ids are
+/// read from the record name (`{gene_id}_{transcript_id}`).
+pub fn shared_kmer_hits(
+    transcripts: &[(String, Vec<u8>)],
+    queries: &[(String, String)],
+    k: usize,
+) -> Vec<Vec<ReferenceHit>> {
+    let mut m = SharedKmers::new(queries, k);
+    for (record, seq) in transcripts {
+        let (gene, transcript) = record.split_once('_').unwrap_or((record, record));
+        m.scan(record, transcript, gene, seq);
+    }
+    m.finish()
+}
+
+/// A `Write` that hands each record of a one-line-per-sequence FASTA to a function.
+struct Records<F: FnMut(&str, &[u8])> {
+    line: Vec<u8>,
+    header: Option<String>,
+    f: F,
+}
+
+impl<F: FnMut(&str, &[u8])> std::io::Write for Records<F> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        for &b in buf {
+            if b != b'\n' {
+                self.line.push(b);
+                continue;
+            }
+            if let Some(name) = self.line.strip_prefix(b">") {
+                self.header = Some(String::from_utf8_lossy(name).into_owned());
+            } else if let Some(name) = self.header.take() {
+                (self.f)(&name, &self.line);
+            }
+            self.line.clear();
+        }
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// `W0610` for a plan: the transcripts of the plan's reference (from its GTF and FASTA, as the
+/// executor extracts them) sharing a run of `>= k` nt with each `(name, sequence)`, in either
+/// orientation; every transcript is checked. `Err`: why the check could not run (no
+/// reference, no GTF, files unreadable).
+pub fn auxiliary_hits(
+    plan: &Plan,
+    genomes: Option<&Path>,
+    base_dir: Option<&Path>,
+    sequences: &[(String, String)],
+    k: usize,
+) -> Result<Vec<Vec<ReferenceHit>>, String> {
+    let resolved =
+        crate::bind::resolve_reference(plan, genomes, base_dir).map_err(|(_, message)| message)?;
+    let entry = &resolved.entry;
+    let fasta_path = entry
+        .fasta
+        .as_ref()
+        .ok_or_else(|| format!("reference `{}` has no `fasta`", entry.name))?;
+    let gtf = entry
+        .gtf
+        .as_ref()
+        .ok_or_else(|| format!("reference `{}` has no `gtf`", entry.name))?;
+    let fasta = upl_ref::Fasta::open(fasta_path).map_err(|e| e.to_string())?;
+    let genes = GeneTable::read(gtf).map_err(|e| e.to_string())?;
+    let mut m = SharedKmers::new(sequences, k);
+    let mut sink = Records {
+        line: Vec::new(),
+        header: None,
+        f: |record: &str, seq: &[u8]| {
+            let key = genes.gene_of(record);
+            m.scan(record, &genes.transcript_id(record), &genes.label(key), seq);
+        },
+    };
+    upl_align::gtf::write_transcripts(gtf, &fasta, &mut sink).map_err(|e| e.to_string())?;
+    drop(sink);
+    Ok(m.finish())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shared_runs_in_either_orientation() {
+        let transcripts = vec![
+            (
+                "G1_T1".to_string(),
+                b"ttttACGTACGGATCCATGCAAGGttttGGGGCCCC".to_vec(),
+            ),
+            ("G2_T2".to_string(), b"AAAAAAAAAAAAAAAAAAAAAAAAA".to_vec()),
+            // The reverse complement of the 16 nt shared with T1, with one mismatch at 9.
+            ("G3_T3".to_string(), b"CCTTGCATTGATCCGTACGT".to_vec()),
+        ];
+        let queries = vec![
+            ("planted".to_string(), "ACGTACGGATCCATGCAAGG".to_string()),
+            ("other".to_string(), "CGCGTATATGCGCATATCGC".to_string()),
+            // Reverse complement of a 14-nt run of T1, in RNA letters.
+            ("rc".to_string(), "uugcauggauccgu".to_string()),
+        ];
+        let hits = shared_kmer_hits(&transcripts, &queries, 14);
+        assert_eq!(hits.len(), 3);
+        // planted: 20 nt with T1 (as written); T3 holds its reverse complement broken by a
+        // mismatch into runs of 8 and 11 nt: no hit.
+        assert_eq!(hits[0].len(), 1);
+        assert_eq!(hits[0][0].transcript, "T1");
+        assert_eq!(hits[0][0].gene, "G1");
+        assert_eq!(hits[0][0].shared, 20);
+        assert!(!hits[0][0].reverse_complement);
+        assert!(hits[1].is_empty());
+        assert_eq!(hits[2].len(), 1);
+        assert_eq!(hits[2][0].transcript, "T1");
+        assert_eq!(hits[2][0].shared, 14);
+        assert!(hits[2][0].reverse_complement);
+        // Below k: no hit.
+        let short = shared_kmer_hits(&transcripts, &queries[2..], 15);
+        assert!(short[0].is_empty());
+    }
+
+    #[test]
+    fn longest_run_first_and_deterministic() {
+        let transcripts = vec![
+            ("A_a".to_string(), b"GGATCCATGCAAGGTT".to_vec()),
+            ("B_b".to_string(), b"ACGTACGGATCCATGCAAGG".to_vec()),
+        ];
+        let queries = vec![("q".to_string(), "ACGTACGGATCCATGCAAGG".to_string())];
+        let hits = shared_kmer_hits(&transcripts, &queries, 14);
+        let order: Vec<_> = hits[0]
+            .iter()
+            .map(|h| (h.gene.as_str(), h.shared))
+            .collect();
+        assert_eq!(order, [("B", 20), ("A", 14)]);
+        assert_eq!(hits, shared_kmer_hits(&transcripts, &queries, 14));
+    }
+}

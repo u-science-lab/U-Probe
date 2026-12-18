@@ -22,10 +22,15 @@ pub fn examples() -> Vec<(String, String)> {
             )
         })
         .collect();
-    // A protocol with imports needs its files: `upl-front` and the command line test it.
-    out.retain(|(_, src)| !src.contains("\nimport "));
+    // A protocol with imports needs its files: `upl-front` and the command line test it. The
+    // standard library `std:encoding` is compiled in.
+    out.retain(|(_, src)| {
+        src.lines()
+            .filter(|l| l.starts_with("import "))
+            .all(|l| l.ends_with("from \"std:encoding\""))
+    });
     out.sort();
-    assert_eq!(out.len(), 10);
+    assert_eq!(out.len(), 12);
     out
 }
 

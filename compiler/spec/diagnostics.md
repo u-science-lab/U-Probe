@@ -46,7 +46,7 @@ every span carries `start`, `end` and the line and column of both ends (`from`, 
 | `E0800`-`E0819`, `W0800`-`W0809` | `import` and libraries; the table of codes is in `import.md` 6 | `upl-check`, `upl-front` |
 | `E0820`-`E0839`, `W0820`-`W0839` | probe audit: findings about given probes (`audit.md` 7; section "Probe audit" below) | `upl-exec::audit`, `uprobe-upl audit` |
 | `E0840`-`E0849`, `W0840`-`W0849` | condition sweep: invalid grids and criteria, notes of the sweep (`conditions.md` 7; section "Condition sweep" below) | `upl-exec::conditions`, `uprobe-upl conditions` |
-| `E0850`-`E0869`, `W0850`-`W0869`, `W0610` | encoding, amplification, imaging (`encoding.md` 7, 9). Reserved: phase A computes the findings in `upl-code` (`check::Finding::code`); the checker reports them from phase B | `upl-code`, then `upl-check`, `upl-exec` |
+| `E0850`-`E0869`, `W0850`-`W0869`, `W0610` | encoding, amplification, imaging (`encoding.md` 7, 9; section "Encoding" below) | `upl-check` (`encoding`), `upl-front` (`W0851`, `W0852`), `uprobe-upl run` (`W0853`, `W0610`) |
 | `M0001`-`M0099` | migration of 0.7.0 protocol YAML | `upl-migrate` |
 
 ## Lexical
@@ -518,6 +518,7 @@ behaviours that UPL does not reproduce") that the code covers.
 | `M0037` | note | `genome` is not carried: every target is a literal sequence and no measurement or step reads the reference, so the UPL needs no `reference` (0.7.0 requires the key even then) | |
 | `M0038` | note | targets reordered: gene and region targets are written before the literal sequences, the order 0.7.0 extracts them in whatever the order of `targets` | |
 | `M0039` | warning | `mask` without `masked: drop` is not read by 0.7.0 and is dropped (UPL: `E0505`) | |
+| `M0040` | note | `migrate --codebook`: the per-target `readouts` lists were written as a written codebook (`encoding.md` 4.5, 11), or why not (lists of different lengths, a repeated readout, two targets with the same readouts) | |
 | `M0099` | error | the generated UPL does not pass `check`; the checker's message is quoted. This is how limits that need static lengths are caught (a slice beyond the window, a modification position beyond the oligo, a target kind that does not fit the source) | 11, 22 |
 
 Rows 1-32 of `yaml-mapping.md` section 2 are all covered: 1 `M0011`; 2 `M0003`; 3 `M0004`,
@@ -552,3 +553,28 @@ the command (exit 2) and are printed as `error[CODE]: message`; the notes are in
 | `W0847` | off-target genes absent from the sample count as not expressed | `3 off-target gene(s) of GAPDH are absent from the sample` |
 | `W0848` | a target not expressed in the sample: its off-targets count at equal abundance | ``target `X` is not listed in the sample`` |
 | `W0849` | no point is feasible with the copies of a target counted, some would without | `the copies of GAPDH decide: 40 grid point(s) would meet the criteria without them` |
+
+### Encoding (`upl-check::encoding`, `E0850`-`E0869`, `W0850`-`W0869`, `W0610`)
+
+The codebook, imaging and component checks of `encoding.md` 7. The constants are in
+`upl_check::encoding::codes`. `W0851` and `W0852` need the expression of the sample of
+`assign: balanced(...)` and are reported when the file is read (`upl-front`); `W0853` and
+`W0610` after the design, by `uprobe-upl run`.
+
+| Code | Meaning | Example |
+|---|---|---|
+| `E0850` | words of a written codebook closer than its `distance:`, or of unequal weight. Span: the second word's row | words `a` (110000) and `b` (101000) are at distance 2; the codebook declares distance 4 |
+| `E0851` | two slots of the code, or two amplifiers, imaged in one round and channel. Span: the `image` line | bits 3 and 11 are both imaged in round 2, channel `Cy5`: their spots cannot be told apart; map one of them to another round or channel |
+| `E0852` | a slot some word uses, or an amplifier a target binds, that the imaging plan does not image | `B2` (bound by `b`) is not in the map of `three`; add `B2: [round, channel]` |
+| `E0853` | a slot mapped to a round or channel the plan does not have; `channels:` of a dealt codebook and of the plan differ | bit 5 is mapped to round 3, channel 1, but `plan` has 2 rounds and 2 channels; raise `rounds:` or change the map |
+| `E0854` | two readouts of used slots share, or can pair over, `max_shared:` nt (default 12, inferred from the 11-nt rule of Moffitt 2016). Span: the codebook name | readouts `r2` and `r3` share a run of 20 nt (at most 11 allowed, `max_shared:`): a readout probe could bind the wrong site; use another readout set or state a limit with its source |
+| `E0855` | an HCR initiator half emitted without the other half; an initiator (SABER primer) whose table declares hairpins (imagers) that no `amplify` adds | `amp.odd` is emitted but `amp.even`, the other half of the split initiator, is not |
+| `E0856` | a standard-library (or `TODO`) placeholder that an oligo, `amplify` or the codebook's readouts use | `B1.h1` is a placeholder in std:encoding v1 (Choi 2014, SI S6): its sequence has not been transcribed; give the hcr hairpin in a table with its source |
+| `E0857` | a code that cannot be built, or fewer words than encoded targets (per channel) | 3 encoded targets but `binary(bits: 4, weight: 2, distance: 4)` has 2 words; use more bits or rounds, a smaller distance, more channels, or mark controls `not encoded` |
+| `E0858` | `NAME.readout(k)` without a codebook `NAME` with readouts; a readouts table with fewer rows than slots | `other.readout(...)` needs a codebook named `other` (`codebook other(...)`); the protocol declares `code` |
+| `E0859` | a table with a component column (`readout`, `hcr_initiator`, ...) and no `from`. Span: the table name | table `ro` holds components (readout) but has no `from`: the provenance of an auxiliary sequence is what the lab checks before ordering it |
+| `W0850` | patent notice, once per family (HCR, SABER), where a component of the family is emitted or amplified; copied into `summary.json` (`notices`) | notice: HCR (hybridization chain reaction) is subject to patents of the California Institute of Technology; ... |
+| `W0851` | slots whose expression load exceeds 1.5 x the mean slot load (balanced assignment) | bit 1 (100.0), bit 2 (100.0) carry an expression load above 1.5 x the mean slot load 42.5 |
+| `W0852` | expected spots per cell in a round above the plan's `max_spots:` | expected spots per cell above `max_spots` 50 in round 1 (200): `PARA1` carry most |
+| `W0853` | an encoded target with fewer probes than `min_probes:` (default: the `take` of `select`) after the design | `INS` has 12 probes (fewer than 24): it keeps word 0001001000100100 but will be detected less often |
+| `W0610` | an auxiliary sequence (readout of a used slot, component cell of a bound row) sharing a run of at least 14 nt with a transcript of the reference | readout `RS0015` shares 16 nt with transcript `X` (gene `Y`) |

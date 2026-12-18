@@ -1,5 +1,6 @@
 // MERFISH encoding probes: a 30-nt target region with three 20-nt readout sequences.
-// Translation of uprobe/templates/merfish.yaml (U-Probe 0.7.0).
+// Translation of uprobe/templates/merfish.yaml (U-Probe 0.7.0), written with a codebook
+// (compiler/spec/encoding.md 10.1).
 // Citations:
 //   Moffitt et al. 2016, PNAS, doi:10.1073/pnas.1612826113
 //   Chen et al. 2015, Science, doi:10.1126/science.aaa6090
@@ -8,18 +9,19 @@
 
 protocol merfish_encoding "MERFISH encoding probes, 30-nt target region with three 20-nt readouts (Moffitt et al. 2016)"
 
+import merfish_moffitt2016 from "std:encoding"
+
 reference hg38
 
 targets {
-  gene GAPDH with code GAPDH
+  gene GAPDH
 }
 
-// The readout probes of the gene's 4 on-bits (example assignment: RS0015, RS0083, RS0095, RS0109).
-table code(readouts: seq[4]) {
-  GAPDH = [
-    ["ATCCTCCTTCAATACATCCC", "ACACTACCACCATTTCCTAT", "ACTCCACTACTACTCACTCT", "ACCCTCTAACTTCCATCACA"]
-  ]
-} from "Moffitt 2016, Table S1"
+// The 16-bit MHD4 code (140 words); bit k is read by row k of the Moffitt 2016 readouts. In
+// declaration order GAPDH takes the first word, bits 1-4: RS0015, RS0083, RS0095, RS0109. The
+// 139 words no target takes are written to the codebooks as blanks.
+codebook code(binary(bits: 16, weight: 4, distance: 4), readouts: merfish_moffitt2016)
+  from "Chen 2015 (MHD4 code); Moffitt 2016, Table S1 (readouts)"
 
 // Encoding-probe hybridization: 2x SSC (390 mM Na+), 30 % formamide, 37 C.
 // No measurement of this protocol reads `hyb`; it documents the experiment.
@@ -29,6 +31,14 @@ conditions hyb(temperature: 37 C, sodium: 390 mM, formamide: 30 %)
 // The design conditions of the published 66-76 C window, not the buffer.
 conditions window(sodium: 300 mM, probe: 5 nM) from "Moffitt 2016, SI Methods"
 
+// Two colours, two bits per round (Moffitt 2016).
+imaging two_colour(rounds: 8, channels: ["Cy5", "Alexa750"], map: sequential)
+  from "Moffitt 2016, two-colour imaging"
+
+experiment {
+  image code with two_colour
+}
+
 site = windows(
   mrna(transcripts: mane) from "Chen 2015, Methods; Moffitt and Zhuang 2016",
   length: 30 nt from "Moffitt 2016, Fig. S1 legend"
@@ -36,17 +46,18 @@ site = windows(
 
 part encoding_probe_binding = rc(site)
 
-// The probe with index k (1, 2, ... along the RNA) carries readouts k+1, k+2 and k+3, counted
-// cyclically over the gene's 4, so the 4 combinations of 3 readouts rotate (0.7.0: probe_index
-// = k - 1 and readouts[(probe_index + c) % 4], the same elements). The two N runs are PLACEHOLDERS: the 20-nt forward PCR primer and the
-// reverse complement of the 20-nt reverse PCR primer.
+// The probe with index k (1, 2, ... along the RNA) carries the readouts of on-bits k+1, k+2
+// and k+3, counted cyclically over the gene's 4, so the 4 combinations of 3 readouts rotate
+// (0.7.0: probe_index = k - 1 and readouts[(probe_index + c) % 4], the same elements). The two
+// N runs are PLACEHOLDERS: the 20-nt forward PCR primer and the reverse complement of the 20-nt
+// reverse PCR primer.
 oligo encoding_probe = "NNNNNNNNNNNNNNNNNNNN"
   + "A"
-  + rc(cycle(code.readouts, index + 1))
+  + rc(code.readout(index + 1))
   + encoding_probe_binding
   + "A"
-  + rc(cycle(code.readouts, index + 2))
-  + rc(cycle(code.readouts, index + 3))
+  + rc(code.readout(index + 2))
+  + rc(code.readout(index + 3))
   + "NNNNNNNNNNNNNNNNNNNN"
   from "ZhuangLab library_design_example.m" from "Moffitt 2016, SI Methods"
 

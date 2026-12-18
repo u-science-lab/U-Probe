@@ -33,7 +33,9 @@ mod rng;
 pub mod stdlib;
 
 pub use assign::{assign, select_blanks, AssignError, Assignment, Order};
-pub use binary::{constant_weight, johnson_bound, BinaryError, Construction, Search};
+pub use binary::{
+    best_constant_weight, constant_weight, johnson_bound, BinaryError, Construction, Search,
+};
 pub use check::{distance_violations, slot_loads, under_probed, Finding};
 pub use code::{Code, Kind};
 pub use imaging::Imaging;

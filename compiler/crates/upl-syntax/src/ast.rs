@@ -196,6 +196,10 @@ pub enum DeclKind {
     Summary(Summary),
     Relax(Relax),
     Experiment(Experiment),
+    /// `codebook NAME(...) [from]` (`spec/encoding.md` 4; `codebook` is a contextual word).
+    Codebook(Record),
+    /// `imaging NAME(...) [from]` (`spec/encoding.md` 5; `imaging` is a contextual word).
+    Imaging(Record),
 }
 
 impl DeclKind {
@@ -220,6 +224,8 @@ impl DeclKind {
             DeclKind::Summary(_) => "summary",
             DeclKind::Relax(_) => "relax",
             DeclKind::Experiment(_) => "experiment",
+            DeclKind::Codebook(_) => "codebook",
+            DeclKind::Imaging(_) => "imaging",
         }
     }
 
@@ -232,7 +238,9 @@ impl DeclKind {
             DeclKind::Reference(_) => 2,
             DeclKind::Targets(_) => 4,
             DeclKind::Table(_) => 6,
+            DeclKind::Codebook(_) => 7,
             DeclKind::Conditions(_) => 8,
+            DeclKind::Imaging(_) => 9,
             DeclKind::Sample(_) => 10,
             DeclKind::Experiment(_) => 11,
             DeclKind::Site(_) => 12,
@@ -253,7 +261,11 @@ impl DeclKind {
         match self {
             DeclKind::Reference(d) => &d.from,
             DeclKind::Table(d) => &d.from,
-            DeclKind::Conditions(d) | DeclKind::Sample(d) | DeclKind::Modify(d) => &d.from,
+            DeclKind::Conditions(d)
+            | DeclKind::Sample(d)
+            | DeclKind::Modify(d)
+            | DeclKind::Codebook(d)
+            | DeclKind::Imaging(d) => &d.from,
             DeclKind::Site(d) => &d.from,
             DeclKind::Part(d) | DeclKind::Oligo(d) => &d.from,
             DeclKind::Measure(d) => &d.from,
@@ -425,6 +437,9 @@ pub struct Target {
     pub kind: TargetKind,
     /// `with TABLE ROW` bindings, in source order.
     pub bindings: Vec<Binding>,
+    /// `not encoded`: the target has probes but no code word (`spec/encoding.md` 4).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub not_encoded: Option<Span>,
     pub from: Vec<From>,
 }
 
@@ -480,6 +495,55 @@ pub enum BaseType {
     Float,
     /// A quantity column: plain numbers in this unit (`min_tm: C`).
     Quantity(Unit),
+    /// A component column (`spec/encoding.md` 2): a subtype of `seq`.
+    Component(Component),
+}
+
+/// The type of a component column (`spec/encoding.md` 2): a sequence with a role.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum Component {
+    Readout,
+    HcrInitiator,
+    HcrHairpin,
+    SaberPrimer,
+    SaberImager,
+    SaberHairpin,
+    RcaBackbone,
+}
+
+impl Component {
+    pub const ALL: [Component; 7] = [
+        Component::Readout,
+        Component::HcrInitiator,
+        Component::HcrHairpin,
+        Component::SaberPrimer,
+        Component::SaberImager,
+        Component::SaberHairpin,
+        Component::RcaBackbone,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Component::Readout => "readout",
+            Component::HcrInitiator => "hcr_initiator",
+            Component::HcrHairpin => "hcr_hairpin",
+            Component::SaberPrimer => "saber_primer",
+            Component::SaberImager => "saber_imager",
+            Component::SaberHairpin => "saber_hairpin",
+            Component::RcaBackbone => "rca_backbone",
+        }
+    }
+
+    /// The amplifier family of the type (`hcr`, `saber`), for the patent notice.
+    pub fn family(self) -> Option<&'static str> {
+        match self {
+            Component::HcrInitiator | Component::HcrHairpin => Some("hcr"),
+            Component::SaberPrimer | Component::SaberImager | Component::SaberHairpin => {
+                Some("saber")
+            }
+            Component::Readout | Component::RcaBackbone => None,
+        }
+    }
 }
 
 impl BaseType {
@@ -489,6 +553,7 @@ impl BaseType {
             BaseType::Int => "int",
             BaseType::Float => "float",
             BaseType::Quantity(unit) => unit.as_str(),
+            BaseType::Component(c) => c.as_str(),
         }
     }
 }
@@ -633,6 +698,11 @@ pub enum ExperimentItemKind {
     Hybridize { subject: Ident, at: Ident },
     /// `wash at CONDITIONS`.
     Wash { at: Ident },
+    /// `image NAME with IMAGING`: NAME is a codebook or an amplifier table
+    /// (`spec/encoding.md` 5.1).
+    Image { subject: Ident, with: Ident },
+    /// `amplify TABLE`: the amplifier table whose hairpins or imagers the experiment adds.
+    Amplify(Ident),
 }
 
 /// `"emit" IDENT { "," IDENT }`.

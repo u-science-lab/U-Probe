@@ -427,6 +427,8 @@ fn decl_doc(kind: &DeclKind) -> Doc {
         DeclKind::Conditions(d) => record_doc("conditions", d, &mut out),
         DeclKind::Sample(d) => record_doc("sample", d, &mut out),
         DeclKind::Modify(d) => record_doc("modify", d, &mut out),
+        DeclKind::Codebook(d) => record_doc("codebook", d, &mut out),
+        DeclKind::Imaging(d) => record_doc("imaging", d, &mut out),
         DeclKind::Site(d) => {
             out.push(text("site = "));
             out.push(call_doc(&d.call));
@@ -497,6 +499,9 @@ fn target_doc(t: &Target) -> Doc {
     for b in &t.bindings {
         s.push_str(&format!(" with {} {}", b.table.name, name(&b.row)));
     }
+    if t.not_encoded.is_some() {
+        s.push_str(" not encoded");
+    }
     out.push(text(s));
     from_tail(&t.from, false, &mut out);
     trailing(&t.trivia, &mut out);
@@ -512,6 +517,10 @@ fn experiment_item_doc(i: &ExperimentItem) -> Doc {
             format!("hybridize {} at {}", subject.name, at.name)
         }
         ExperimentItemKind::Wash { at } => format!("wash at {}", at.name),
+        ExperimentItemKind::Image { subject, with } => {
+            format!("image {} with {}", subject.name, with.name)
+        }
+        ExperimentItemKind::Amplify(t) => format!("amplify {}", t.name),
     }));
     trailing(&i.trivia, &mut out);
     Doc::Concat(out)

@@ -208,13 +208,24 @@ mod tests {
     fn library_parses_and_counts() {
         let lib = library();
         let count = |k| lib.iter().filter(|c| c.kind == k).count();
-        assert_eq!(count(ComponentKind::ReadoutProbe), 32);
+        // 16 Chen 2015, 16 Moffitt 2016, 64 Takei 2025, the Eng 2019 placeholder.
+        assert_eq!(count(ComponentKind::ReadoutProbe), 97);
         assert_eq!(count(ComponentKind::HcrInitiatorOdd), 5);
         assert_eq!(count(ComponentKind::HcrHairpinH1), 5);
-        // Every readout is 20 nt (Moffitt 2016) or 30 nt (Chen 2015).
+        // Every readout is 20 nt (Moffitt 2016), 30 nt (Chen 2015) or 15 nt (Takei 2025).
         for c in lib.iter().filter(|c| c.kind == ComponentKind::ReadoutProbe) {
-            let n = c.sequence.as_ref().unwrap().len();
-            assert!(n == 20 || n == 30, "{}", c.name);
+            let Some(s) = &c.sequence else {
+                assert_eq!(c.system, "seqfish_eng2019");
+                continue;
+            };
+            let n = s.len();
+            let expected = match c.system.as_str() {
+                "merfish_moffitt2016" => 20,
+                "merfish_chen2015" => 30,
+                "seqfish_takei2025" => 15,
+                other => panic!("unexpected readout system {other}"),
+            };
+            assert_eq!(n, expected, "{}", c.name);
         }
         // No B6-B20 (decision 2026-12-16).
         assert!(lib.iter().all(|c| !c.system.starts_with("hcr_B")
@@ -247,6 +258,33 @@ mod tests {
         // Moffitt 2016: no cross-homology over 11 contiguous nt between readouts (SI).
         let o = overlaps(&rs, 12);
         assert!(o.is_empty(), "{o:?}");
+    }
+
+    #[test]
+    fn takei_readouts_are_the_reverse_complement_of_the_recovery_file() {
+        // recovery/seqfish_plus_2025_1194gene/readouts.csv lists the probe-body sites; the
+        // library stores the readout probes (spec/encoding.md 2).
+        let csv = include_str!("../../../../recovery/seqfish_plus_2025_1194gene/readouts.csv");
+        let mut rows: Vec<(u32, u32, &str, &str)> = csv
+            .lines()
+            .skip(1)
+            .map(|l| {
+                let f: Vec<&str> = l.split(',').collect();
+                (f[2].parse().unwrap(), f[3].parse().unwrap(), f[0], f[1])
+            })
+            .collect();
+        rows.sort();
+        let lib: Vec<&Component> = library()
+            .iter()
+            .filter(|c| c.system == "seqfish_takei2025")
+            .collect();
+        assert_eq!(lib.len(), 64);
+        for (c, (_, _, id, site)) in lib.iter().zip(&rows) {
+            assert_eq!(c.name, format!("seqFISH_Takei2025_{id}"));
+            let rc =
+                String::from_utf8(crate::orthogonal::reverse_complement(site.as_bytes())).unwrap();
+            assert_eq!(c.sequence.as_deref(), Some(rc.as_str()));
+        }
     }
 
     #[test]

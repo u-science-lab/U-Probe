@@ -438,7 +438,7 @@ impl Lowerer<'_> {
         let tb = &p.tables[table];
         let col = &tb.columns[column];
         let (ty, scale) = match col.base {
-            BaseType::Seq => (Type::Seq, 1.0),
+            BaseType::Seq | BaseType::Component(_) => (Type::Seq, 1.0),
             BaseType::Int => (Type::Int, 1.0),
             BaseType::Float => (Type::Float, 1.0),
             BaseType::Quantity(u) => (

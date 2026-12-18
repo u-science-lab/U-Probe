@@ -1,0 +1,92 @@
+// seqFISH+ primary probes with a pseudocolour codebook (compiler/spec/encoding.md 10.2): four
+// barcoding rounds of 16 pseudocolours in one channel, read by the 64 readouts of Takei et al.
+// 2025 (std:encoding `seqfish_takei2025`, round-major). The probe body is that of
+// examples/seqfish_plus.upl.
+// Citations:
+//   Eng et al. 2019, Nature, doi:10.1038/s41586-019-1049-y
+//   Takei et al. 2025, Nature (readouts; CaiGroup dna-seqfish-plus-multi-omics repository)
+//   Lohoff et al. 2022, Nature Biotechnology (seqFISH probe sequences), doi:10.1038/s41587-021-01006-2
+
+protocol seqfish_plus_codebook "seqFISH+ primary probes, 4 rounds x 16 pseudocolours, Takei 2025 readouts"
+
+import seqfish_takei2025 from "std:encoding"
+
+reference hg38
+
+targets {
+  gene GAPDH
+  gene ACTB
+  gene MKI67
+}
+
+// 16^4 = 65536 words; the papers' assignments were random and are not published: a seeded
+// shuffle stands in for them. Unused words are written to the codebooks as blanks (32 kept).
+codebook code(
+  pseudocolour(rounds: 4, colours: 16),
+  readouts: seqfish_takei2025,
+  assign: seeded(2025),
+  blanks: 32
+) from "Takei 2025 (4 barcoding rounds x 16 pseudocolours, channel 1)"
+
+// 2x SSC = 390 mM Na+; about 1 nM per probe.
+conditions hyb(
+  temperature: 37 C,
+  sodium: 390 mM,
+  probe: 1 nM from "Cai lab seqFISH+ protocol",
+  formamide: 40 %
+) from "Eng 2019, Methods"
+
+// Each pseudocolour is its own hybridisation in the one channel: 64 rounds.
+imaging channel_1(rounds: 64, channels: ["Alexa647"], map: sequential, max_spots: 1500)
+  from "Eng 2019, Methods"
+
+experiment {
+  image code with channel_1
+}
+
+site = windows(
+  cds(transcripts: mane) from "Eng 2019, Methods; Eng 2017 (RNA SPOTs), Methods",
+  length: 28 nt from "Eng 2019, Methods"
+)
+
+part primary_probe_binding = rc(site)
+
+// The readouts of rounds I-IV shift by one slot per probe, as in examples/seqfish_plus.upl.
+oligo primary_probe = "GTCTTATCATGTGCCTTTCCT"
+  + rc(code.readout(index))
+  + "T"
+  + rc(code.readout(index + 1))
+  + "T"
+  + primary_probe_binding
+  + "T"
+  + rc(code.readout(index + 2))
+  + "T"
+  + rc(code.readout(index + 3))
+  + "CCCTATAGTGAGTCGTATTA"
+  from "Lohoff 2022, Supplementary Table 1A" from "Eng 2019, Methods and Fig. 1a"
+
+measure target_gc = gc(site)
+measure binding_tm = tm(primary_probe_binding, at: hyb)
+measure target_mapped_genes = mapped_genes(
+  site,
+  method: end_to_end,
+  mismatches: 2,
+  strand: sense,
+  exempt: copies(kmer: 30 nt, shared: 0.5) from "U-Probe"
+)
+// Runs of 5 or more identical bases.
+measure homopolymers = matches(site, "A{5}|T{5}|C{5}|G{5}")
+
+require target_gc in 0.45 .. 0.65 from "Eng 2019, Methods"
+require not homopolymers from "Eng 2019, Methods"
+require target_mapped_genes <= 1 from "U-Probe approximation of Eng 2019"
+
+select {
+  spacing(2 nt) from "Eng 2017 (RNA SPOTs), doi:10.1038/nmeth.4500"
+  take_evenly(24) from "Eng 2019, Methods (24 primary probes per gene)"
+  order(target_mapped_genes ascending)
+}
+
+emit primary_probe
+
+summary(columns: [target_gc, binding_tm, target_mapped_genes], report: rna)
