@@ -309,7 +309,7 @@ table has fewer rows than slots is `E0858` too.
 | a slot whose load exceeds 1.5 x the mean load (with a sample) | `W0851` | sample | `check::load_imbalance` |
 | expected spots in a round above `max_spots` (expression x on-bits imaged in the round) | `W0852` | sample, imaging | `Imaging::density_findings` |
 | a target with fewer probes than `min_probes` after selection | `W0853` | run | `check::under_probed` |
-| an auxiliary sequence with a hit in the reference (Bowtie end-to-end, 2 mismatches over its length, or a shared run of `>= 14` nt with an expressed transcript) | `W0610` | reference | phase B (`upl-exec`, existing alignment back ends) |
+| an auxiliary sequence with a hit in the reference (Bowtie end-to-end, 2 mismatches over its length, or a shared run of `>= 14` nt with an expressed transcript) | `W0610` | reference | `upl_exec::reference_check::auxiliary_hits` (exact runs `>= 14` nt with any transcript, either orientation, reported by `run`; Bowtie and expression weighting not yet) |
 
 The thresholds 12 nt (auxiliary vs auxiliary) and 14 nt (auxiliary vs reference) are defaults
 with sources to confirm: Moffitt 2016 required no cross-homology over 11 contiguous nt among
