@@ -2508,7 +2508,7 @@ pub fn std_library() -> String {
             quote(&source)
         ));
     }
-    out.push_str("} from \"Choi 2018, Development, doi:10.1242/dev.165753; Choi 2014, ACS Nano, doi:10.1021/nn405717p (std:encoding; hairpins are placeholders)\"\n");
+    out.push_str("} from \"Choi 2018, Development, doi:10.1242/dev.165753; Choi 2014, ACS Nano, doi:10.1021/nn405717p (std:encoding)\"\n");
     // SABER: placeholders.
     let saber: Vec<_> = lib.iter().filter(|c| c.system == "saber").collect();
     if !saber.is_empty() {

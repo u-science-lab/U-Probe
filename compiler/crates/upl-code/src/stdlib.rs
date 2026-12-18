@@ -247,6 +247,35 @@ mod tests {
     }
 
     #[test]
+    fn hcr_hairpins_pair_with_their_initiator() {
+        // Choi 2014 SI S6: H2 begins with the initiator I1, H1 with its reverse complement (the
+        // toehold and stem I1 opens); both hairpins are 72 nt. A transcription error in either
+        // hairpin, or a hairpin filed under the wrong amplifier, breaks one of these.
+        let rc = |s: &str| -> String {
+            s.bytes()
+                .rev()
+                .map(|b| match b {
+                    b'A' => 'T',
+                    b'C' => 'G',
+                    b'G' => 'C',
+                    b'T' => 'A',
+                    other => other as char,
+                })
+                .collect()
+        };
+        for b in ["B1", "B2", "B3", "B4", "B5"] {
+            let i1 = hcr_initiator(b).unwrap();
+            let h1 = get(&format!("{b}.h1")).unwrap().sequence.clone().unwrap();
+            let h2 = get(&format!("{b}.h2")).unwrap().sequence.clone().unwrap();
+            assert_eq!((h1.len(), h2.len()), (72, 72), "{b}");
+            assert_eq!(h1[..36], rc(&i1), "{b}: H1 must open on I1");
+            assert_eq!(h2[..36], i1, "{b}: H2 must begin with I1");
+            // H1's 3' half is the second initiator I2; H2's 3' half is its reverse complement.
+            assert_eq!(h2[36..], rc(&h1[36..]), "{b}");
+        }
+    }
+
+    #[test]
     fn readouts_are_distinct_and_moffitt_set_is_orthogonal() {
         use crate::orthogonal::overlaps;
         let rs: Vec<&[u8]> = library()
@@ -301,16 +330,19 @@ mod tests {
         );
         let h1 = get("B1.h1").unwrap();
         let h2 = get("B1.h2").unwrap();
-        let f = check_pairing(&[b1o, b1e, h1, h2]);
-        // Complete, but the hairpins are placeholders.
+        // Complete: initiator halves and both hairpins (Choi 2014 SI S6).
+        assert_eq!(check_pairing(&[b1o, b1e, h1, h2]), vec![]);
+        // SABER sequences are still placeholders (Kishi 2019 Supplementary Table 1).
+        let primers = get("SABER.primers").unwrap();
+        let imagers = get("SABER.imagers").unwrap();
         assert_eq!(
-            f,
+            check_pairing(&[primers, imagers]),
             vec![
                 Pairing::Placeholder {
-                    name: "B1.h1".into()
+                    name: "SABER.primers".into()
                 },
                 Pairing::Placeholder {
-                    name: "B1.h2".into()
+                    name: "SABER.imagers".into()
                 }
             ]
         );

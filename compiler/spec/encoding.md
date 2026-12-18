@@ -67,7 +67,7 @@ shared run of 12 nt between the Moffitt readouts).
 | `merfish_chen2015` | `MERFISH_Chen2015_bit1` .. `bit16`, 30-nt readout probes (3' Cy5 in the paper) | real | Chen et al. 2015, Science, doi:10.1126/science.aaa6090, readout probe table; transcribed from `fish-methods-corpus/MERFISH/probes.md` |
 | `merfish_moffitt2016` | `RS0015` .. `RS0548` (16), 20-nt readout probes | real | Moffitt et al. 2016, PNAS, doi:10.1073/pnas.1612826113, SI Table S1; same corpus file and `uprobe/templates/merfish.yaml` |
 | `hcr_B1` .. `hcr_B5` | `Bk.odd`, `Bk.even` (18-nt initiator halves), `Bk.spacer_odd`, `Bk.spacer_even` | real | Choi et al. 2018, Development, doi:10.1242/dev.165753 (SI probe tables) and the initiators of Choi et al. 2014, ACS Nano, doi:10.1021/nn405717p, SI S6; B1, B2 from `examples/hcr_v3.upl` (insitu_probe_generator v0.3.2 table), B3-B5 from `uprobe/skills/u-probe/references/techniques/hcr-v3.md` |
-| `hcr_B1` .. `hcr_B5` | `Bk.h1`, `Bk.h2` hairpins | **placeholders** | Choi 2014 SI S6 (to transcribe) |
+| `hcr_B1` .. `hcr_B5` | `Bk.h1`, `Bk.h2` hairpins (72 nt, dye modifications omitted) | real | Choi et al. 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (p. 43 of the PMC copy, PMC4046802), extracted from the PDF's text layer; test `hcr_hairpins_pair_with_their_initiator` (H1 opens on I1, H2 begins with I1, H2's 3' half is the reverse complement of H1's) |
 | `saber` | `SABER.primers`, `SABER.imagers`, `SABER.clean_g` | **placeholders** | Kishi et al. 2019, Nat Methods, doi:10.1038/s41592-019-0404-0, Supplementary Tables (to transcribe, one row per primer) |
 | `seqfish_takei2025` | `seqFISH_Takei2025_R61` .. (64), 15-nt readout probes, round-major (round 1 pseudocolours 1-16, then round 2, ...) | real | Takei et al. 2025, Nature (DOI to confirm), readout file of the CaiGroup repository `dna-seqfish-plus-multi-omics`, `data/experimental-resource` (cell-culture channel 1); transcribed from `recovery/seqfish_plus_2025_1194gene/readouts.csv`, stored as the reverse complement of the probe-body site listed there (test `takei_readouts_are_the_reverse_complement_of_the_recovery_file`) |
 | `seqfish_eng2019` | `seqFISH_Eng2019` | **placeholder** | Eng et al. 2019, Nature, doi:10.1038/s41586-019-1049-y (to transcribe) |
@@ -355,7 +355,7 @@ messages follow `diagnostics.md` (what, where, the fix). Examples:
 | `E0850` | words `GAPDH` (1000100001000010) and `ACTB` (1000100001000100) are at distance 2; the codebook declares distance 4 |
 | `E0851` | bits 3 and 11 are both imaged in round 2, channel `Cy5`: their spots cannot be told apart; map one of them to another round or channel |
 | `E0855` | `hcr.odd` of B2 is emitted but the experiment does not add the B2 hairpins: add `amplify hcr` (with B2 bound by a target) |
-| `E0856` | `B1.h1` is a placeholder in std:encoding v1 (Choi 2014, SI S6): its sequence has not been transcribed; give the hairpin in a table with its source |
+| `E0856` | `SABER.primers` is a placeholder in std:encoding v1 (Kishi 2019, Supplementary Table 1): its sequence has not been transcribed; give the primers in a table with their source |
 | `E0857` | 160 encoded targets but `binary(bits: 16, weight: 4, distance: 4)` has 140 words; use 18 bits (172 words) or distance 2 |
 | `W0852` | round 3 is expected to show 4200 spots per cell (above `max_spots` 3000): genes `MALAT1`, `ACTB` carry most; balance with a sample or move them to a non-barcoded round |
 | `W0853` | `INS` has 12 probes (fewer than 24): it keeps word 0001001000100100 but will be detected less often |
@@ -518,8 +518,13 @@ pending with the user: the placeholders and the constructions stay, and `binary(
 prefers a shipped code of the same shape when `stdlib/encoding/codes.tsv` holds one.
 
 
-1. **Hairpin and SABER sequences.** H1/H2 of B1-B5 and all SABER sequences are placeholders: they
-   are in no file of the repository. Recommendation: transcribe from Choi 2014 SI S6 (or the
+1. **Hairpin and SABER sequences.** *Hairpins resolved 2026-12-18:* H1/H2 of B1-B5 taken from the
+   text layer of Choi 2014 SI S6 (no retyping), checked against the initiators already in the
+   library and by `hcr_hairpins_pair_with_their_initiator`. *SABER still open:* Kishi 2019 lists
+   primers, hairpins and branches in Supplementary Table 1, a spreadsheet on the publisher's site
+   that is not in the PMC copy (its supplementary protocols give only the hairpin rule
+   `A(primer)GGGCCTTTTGGCCC(rc primer)T(rc primer)`). Original text: H1/H2 of B1-B5 and all SABER
+   sequences are placeholders: they are in no file of the repository. Recommendation: transcribe from Choi 2014 SI S6 (or the
    Molecular Instruments sheets cited by Choi 2018) and Kishi 2019 Supplementary Tables by a
    person with the PDFs, two people checking each row, and add a test of the published lengths
    and of the hairpin/initiator complementarity (H1 must contain the reverse complement of the
