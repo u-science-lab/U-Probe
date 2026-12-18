@@ -902,7 +902,12 @@ impl<'a> Checker<'a> {
             });
             columns.push(hir::Column {
                 name: c.name.name.clone(),
-                base: c.ty.base,
+                // A component column is a `seq` column for everything after the encoding
+                // checks (`spec/encoding.md` 2).
+                base: match c.ty.base {
+                    BaseType::Component(_) => BaseType::Seq,
+                    other => other,
+                },
                 count,
                 len: None,
             });
@@ -1772,6 +1777,8 @@ pub struct Checked {
     pub protocol: Option<hir::Protocol>,
     /// Defaulted arguments, for `fmt --explicit`.
     pub(crate) inserts: Vec<Insert>,
+    /// The encoding declarations (`spec/encoding.md`), checked and lowered.
+    pub encoding: Option<crate::encoding::Encoding>,
 }
 
 /// Checks a file that parsed without errors and passed `check_structure`.
@@ -1785,6 +1792,9 @@ pub fn check(file: &ast::File) -> Checked {
 /// the 5th from the end; `E0208` otherwise) and a `spread` of measurements of different
 /// types (the difference of the plain numbers, with warning `W0011`; `E0514` otherwise).
 pub fn check_dialect(file: &ast::File, python: bool) -> Checked {
+    // Codebooks, imaging plans and component tables are checked and lowered to tables first.
+    let lowered = crate::encoding::lower(file);
+    let file = lowered.file.as_ref().unwrap_or(file);
     let mut c = Checker {
         python,
         diags: Vec::new(),
@@ -1817,6 +1827,14 @@ pub fn check_dialect(file: &ast::File, python: bool) -> Checked {
     };
     let mut protocol = c.run(file);
     let mut diagnostics = c.diags;
+    diagnostics.extend(lowered.diagnostics);
+    for table in &lowered.consumed {
+        let read = format!("`{table}`");
+        diagnostics.retain(|d| {
+            !(d.code == codes::UNUSED_TABLE || d.code == codes::UNUSED_ROW)
+                || !d.message.contains(&read)
+        });
+    }
     let ok = !upl_syntax::diagnostic::has_errors(&diagnostics);
     let relax = crate::relax::check(
         file,
@@ -1844,6 +1862,7 @@ pub fn check_dialect(file: &ast::File, python: bool) -> Checked {
         diagnostics,
         protocol: protocol.filter(|_| ok),
         inserts: c.inserts,
+        encoding: lowered.encoding,
     }
 }
 

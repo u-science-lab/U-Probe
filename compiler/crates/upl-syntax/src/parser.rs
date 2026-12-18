@@ -142,7 +142,9 @@ impl Parser<'_> {
     fn at_decl_start(&self) -> bool {
         match self.kind() {
             TokenKind::Eof => true,
-            TokenKind::Ident => self.at_import() || self.at_relax() || self.at_experiment(),
+            TokenKind::Ident => {
+                self.at_import() || self.at_relax() || self.at_experiment() || self.at_encoding()
+            }
             // `table: ...` is a keyword misused as an argument name, not a declaration.
             TokenKind::Kw(_) if self.kind_at(1) == &TokenKind::Colon => false,
             TokenKind::Kw(Kw::Protocol) => true,
@@ -167,10 +169,22 @@ impl Parser<'_> {
             && self.kind_at(1) == &TokenKind::LBrace
     }
 
+    /// True at `codebook NAME (` or `imaging NAME (`: the contextual start of an encoding
+    /// declaration (`spec/encoding.md` 4, 5).
+    fn at_encoding(&self) -> bool {
+        self.kind() == &TokenKind::Ident
+            && matches!(self.text(self.span()), "codebook" | "imaging")
+            && self.kind_at(1) == &TokenKind::Ident
+            && self.kind_at(2) == &TokenKind::LParen
+    }
+
     /// True at the first word of a line of an `experiment` block.
     fn at_experiment_item(&self) -> bool {
         self.kind() == &TokenKind::Ident
-            && matches!(self.text(self.span()), "target" | "hybridize" | "wash")
+            && matches!(
+                self.text(self.span()),
+                "target" | "hybridize" | "wash" | "image" | "amplify"
+            )
     }
 
     /// `"experiment" "{" { ExperimentItem } "}"`.
@@ -184,7 +198,10 @@ impl Parser<'_> {
                 self.bump();
                 break dangling;
             } else if self.at_decl_start() && !self.at_experiment_item() {
-                self.unclosed_brace(open, "`target`, `hybridize ... at ...` or `wash at ...`");
+                self.unclosed_brace(
+                    open,
+                    "`target`, `hybridize ... at ...`, `wash at ...`, `image ... with ...` or `amplify ...`",
+                );
                 return Err(());
             } else {
                 match self.experiment_item() {
@@ -205,7 +222,7 @@ impl Parser<'_> {
     fn experiment_item(&mut self) -> PResult<ExperimentItem> {
         let item = self.begin();
         if !self.at_experiment_item() {
-            self.expected("`target`, `hybridize`, `wash` or `}`");
+            self.expected("`target`, `hybridize`, `wash`, `image`, `amplify` or `}`");
             return Err(());
         }
         let word = self.text(self.span()).to_string();
@@ -221,6 +238,18 @@ impl Parser<'_> {
                     at: self.ident(conditions)?,
                 }
             }
+            "image" => {
+                let subject = self.ident("the name of a codebook or an amplifier table")?;
+                if self.eat(&TokenKind::Kw(Kw::With)).is_none() {
+                    self.expected("`with` and the name of an `imaging` declaration");
+                    return Err(());
+                }
+                ExperimentItemKind::Image {
+                    subject,
+                    with: self.ident("the name of an `imaging` declaration")?,
+                }
+            }
+            "amplify" => ExperimentItemKind::Amplify(self.ident("the name of an amplifier table")?),
             _ => {
                 self.word("at", "`at` and the conditions of the wash")?;
                 ExperimentItemKind::Wash {
@@ -718,6 +747,22 @@ impl Parser<'_> {
                 kind,
             });
         }
+        if self.at_encoding() {
+            let codebook = self.text(self.span()) == "codebook";
+            self.bump();
+            let kind = if codebook {
+                DeclKind::Codebook(self.record("a name for the codebook")?)
+            } else {
+                DeclKind::Imaging(self.record("a name for the imaging plan")?)
+            };
+            let (trivia, span) = self.finish(item, true);
+            return Ok(Decl {
+                span,
+                trivia,
+                blank_before,
+                kind,
+            });
+        }
         if self.at_relax() {
             let kind = DeclKind::Relax(self.relax()?);
             let (trivia, span) = self.finish(item, true);
@@ -920,6 +965,16 @@ impl Parser<'_> {
                 row,
             });
         }
+        // `not encoded` (`encoded` is a contextual word).
+        let mut not_encoded = None;
+        if self.at_kw(Kw::Not)
+            && self.kind_at(1) == &TokenKind::Ident
+            && self.text(self.toks[(self.pos + 1).min(self.toks.len() - 1)].span) == "encoded"
+        {
+            let start = self.bump();
+            let end = self.bump();
+            not_encoded = Some(start.to(end));
+        }
         let from = self.froms()?;
         let (trivia, span) = self.finish(item, true);
         Ok(Target {
@@ -927,6 +982,7 @@ impl Parser<'_> {
             trivia,
             kind,
             bindings,
+            not_encoded,
             from,
         })
     }
@@ -1000,12 +1056,18 @@ impl Parser<'_> {
             (TokenKind::Ident, word) => Unit::ALL
                 .into_iter()
                 .find(|u| u.as_str() == word)
-                .map(BaseType::Quantity),
+                .map(BaseType::Quantity)
+                .or_else(|| {
+                    Component::ALL
+                        .into_iter()
+                        .find(|c| c.as_str() == word)
+                        .map(BaseType::Component)
+                }),
             _ => None,
         };
         let Some(base) = base else {
             let message = format!(
-                "expected a column type (`seq`, `int`, `float` or a unit such as `nt` or `C`), found {}",
+                "expected a column type (`seq`, `int`, `float`, a unit such as `nt` or `C`, or a component type such as `readout`), found {}",
                 self.found()
             );
             self.error(codes::BAD_COLUMN_TYPE, ty_span, message);
@@ -1811,6 +1873,7 @@ pub fn check_structure(file: &File) -> Vec<Diagnostic> {
         "summary",
         "relax",
         "experiment",
+        "codebook",
     ];
     let required = ["targets", "site", "emit"];
     for keyword in single {

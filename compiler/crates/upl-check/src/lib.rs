@@ -19,6 +19,7 @@
 pub mod builtins;
 mod check;
 pub mod codes;
+pub mod encoding;
 mod experiment;
 pub mod explain;
 mod explicit;
@@ -43,6 +44,9 @@ pub struct Analysis {
     /// The resolved protocol; `None` when there is an error.
     pub protocol: Option<hir::Protocol>,
     checked: Option<Checked>,
+    /// The codebook, imaging plans and notices (`spec/encoding.md`); `None` when the protocol
+    /// uses none.
+    pub encoding: Option<encoding::Encoding>,
     /// The imported files and names (`spec/import.md`); empty without `import`.
     pub imports: import::Imports,
     /// The file is a library (`library NAME`): it is checked, and has no protocol.
@@ -69,6 +73,7 @@ pub fn analyze_dialect(src: &str, python: bool) -> Analysis {
             diagnostics: parsed.diagnostics,
             protocol: None,
             checked: None,
+            encoding: None,
             imports: import::Imports::default(),
             library: false,
         };
@@ -84,6 +89,7 @@ pub fn analyze_dialect(src: &str, python: bool) -> Analysis {
     diagnostics.sort_by_key(|d| (d.span.start, d.span.end));
     Analysis {
         protocol: checked.protocol.clone().filter(|_| structure_ok),
+        encoding: checked.encoding.clone(),
         file: parsed.file,
         diagnostics,
         checked: Some(checked),

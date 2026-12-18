@@ -57,6 +57,149 @@ pub enum Construction {
     Exact,
     /// `d > 2w`: one word.
     Single,
+    /// A code of the standard library (`stdlib/encoding/codes.tsv`): `row` is its row, 0-based.
+    Shipped {
+        row: u32,
+    },
+}
+
+/// The shipped codes, compiled in (`spec/encoding.md` 4.1, open question 2).
+pub const SHIPPED_CODES_TSV: &str = include_str!("../../../stdlib/encoding/codes.tsv");
+
+/// A code of the shipped table.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShippedCode {
+    pub bits: u32,
+    pub weight: u32,
+    pub distance: u32,
+    pub source: String,
+    /// Sorted 0-based on-bits of each word.
+    pub words: Vec<Vec<u32>>,
+}
+
+/// Parses a table of shipped codes (the format of `codes.tsv`); every code is verified.
+pub fn parse_shipped(text: &str) -> Result<Vec<ShippedCode>, String> {
+    let mut lines = text
+        .lines()
+        .enumerate()
+        .filter(|(_, l)| !l.starts_with('#') && !l.trim().is_empty());
+    let (_, header) = lines.next().ok_or("empty table")?;
+    if header != "bits\tweight\tdistance\tsource\twords" {
+        return Err(format!("unexpected header: {header}"));
+    }
+    let mut out = Vec::new();
+    for (i, l) in lines {
+        let line = i + 1;
+        let f: Vec<&str> = l.split('\t').collect();
+        if f.len() != 5 {
+            return Err(format!("line {line}: {} fields, expected 5", f.len()));
+        }
+        let num = |s: &str| {
+            s.trim()
+                .parse::<u32>()
+                .map_err(|_| format!("line {line}: `{s}` is not a number"))
+        };
+        let (bits, weight, distance) = (num(f[0])?, num(f[1])?, num(f[2])?);
+        if f[3].trim().is_empty() {
+            return Err(format!("line {line}: no source"));
+        }
+        let mut words = Vec::new();
+        for w in f[4].split(';') {
+            let mut slots = Vec::new();
+            for b in w.split(',') {
+                let b = num(b)?;
+                if b == 0 || b > bits {
+                    return Err(format!("line {line}: bit {b} outside 1..{bits}"));
+                }
+                slots.push(b - 1);
+            }
+            slots.sort_unstable();
+            slots.dedup();
+            if slots.len() != weight as usize {
+                return Err(format!(
+                    "line {line}: a word of weight {}, expected {weight}",
+                    slots.len()
+                ));
+            }
+            words.push(slots);
+        }
+        let code = Code {
+            kind: Kind::Binary { bits, weight },
+            words: words.clone(),
+            distance,
+        };
+        if let Some((got, a, b)) = code.min_distance() {
+            if got < distance {
+                return Err(format!(
+                    "line {line}: words {} and {} are at distance {got} < {distance}",
+                    a + 1,
+                    b + 1
+                ));
+            }
+        }
+        out.push(ShippedCode {
+            bits,
+            weight,
+            distance,
+            source: f[3].trim().to_string(),
+            words,
+        });
+    }
+    Ok(out)
+}
+
+/// The compiled-in shipped codes.
+pub fn shipped_codes() -> &'static [ShippedCode] {
+    static CODES: std::sync::OnceLock<Vec<ShippedCode>> = std::sync::OnceLock::new();
+    CODES.get_or_init(|| parse_shipped(SHIPPED_CODES_TSV).expect("the shipped code table parses"))
+}
+
+/// The largest shipped code of this shape, with its row, if any.
+pub fn shipped(bits: u32, weight: u32, distance: u32) -> Option<(usize, &'static ShippedCode)> {
+    shipped_in(shipped_codes(), bits, weight, distance)
+}
+
+fn shipped_in(
+    table: &[ShippedCode],
+    bits: u32,
+    weight: u32,
+    distance: u32,
+) -> Option<(usize, &ShippedCode)> {
+    table
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c.bits == bits && c.weight == weight && c.distance == distance)
+        .max_by_key(|(i, c)| (c.words.len(), std::cmp::Reverse(*i)))
+}
+
+/// [`constant_weight`], or the shipped code of the same shape when it has more words
+/// (`spec/encoding.md` 4.1): what `binary(...)` of a protocol uses.
+pub fn best_constant_weight(
+    bits: u32,
+    weight: u32,
+    distance: u32,
+    search: Search,
+) -> Result<BinaryCode, BinaryError> {
+    Ok(prefer_shipped(
+        constant_weight(bits, weight, distance, search)?,
+        shipped(bits, weight, distance),
+    ))
+}
+
+fn prefer_shipped(built: BinaryCode, shipped: Option<(usize, &ShippedCode)>) -> BinaryCode {
+    match shipped {
+        Some((row, s)) if s.words.len() > built.code.len() => BinaryCode {
+            optimal: s.words.len() as u64 >= built.upper_bound,
+            upper_bound: built.upper_bound,
+            construction: Construction::Shipped { row: row as u32 },
+            code: Code {
+                kind: built.code.kind,
+                words: s.words.clone(),
+                distance: built.code.distance,
+            },
+        },
+        _ => built,
+    }
 }
 
 /// A constant-weight code and how it was built.
@@ -410,6 +553,33 @@ mod tests {
     fn size(n: u32, d: u32, w: u32) -> (usize, bool) {
         let c = constant_weight(n, w, d, Search::default()).unwrap();
         (c.code.len(), c.optimal)
+    }
+
+    #[test]
+    fn a_larger_shipped_code_is_preferred() {
+        assert!(shipped_codes().iter().all(|c| !c.words.is_empty()));
+        let header = "bits\tweight\tdistance\tsource\twords\n";
+        // A table with the same size as the built code is not preferred.
+        let built = constant_weight(6, 2, 4, Search::default()).unwrap();
+        assert_eq!(built.code.len(), 3);
+        let table = parse_shipped(&format!("{header}6\t2\t4\ttest\t1,2;3,4;5,6\n")).unwrap();
+        let kept = prefer_shipped(built.clone(), shipped_in(&table, 6, 2, 4));
+        assert_eq!(kept.construction, built.construction);
+        // A table whose words are too close is refused.
+        assert!(parse_shipped(&format!("{header}6\t2\t4\ttest\t1,2;1,3\n"))
+            .unwrap_err()
+            .contains("distance 2 < 4"));
+        // A shipped code larger than the built one is taken.
+        let big = parse_shipped(&format!(
+            "{header}6\t2\t2\ttest\t1,2;1,3;1,4;1,5;1,6;2,3;2,4;2,5;2,6;3,4;3,5;3,6;4,5;4,6;5,6\n"
+        ))
+        .unwrap();
+        let mut b = constant_weight(6, 2, 2, Search::default()).unwrap();
+        b.code.words.truncate(3);
+        let took = prefer_shipped(b, shipped_in(&big, 6, 2, 2));
+        assert_eq!(took.construction, Construction::Shipped { row: 0 });
+        assert_eq!(took.code.len(), 15);
+        assert!(took.optimal);
     }
 
     #[test]
