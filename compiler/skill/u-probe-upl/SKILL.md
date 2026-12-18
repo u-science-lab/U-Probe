@@ -303,6 +303,8 @@ reference search is used. At most one each of `reference`, `targets`, `site`, `s
 | relax | `relax when count < N { level { require m in 0.35 .. 0.65 } level { spacing(1 nt) } }` |
 | emit, summary | `emit a, b`; `summary(columns: [m1, m2], stats = [count, mean, std, min, max], report = none \| rna \| dna)` |
 | import | `import readout, hyb from "lab/common.upl"` (a file starting with `library NAME`; tables, conditions, constant parts, extern blocks) |
+| codebook | `codebook code(binary(bits: 16, weight: 4, distance: 4) \| pseudocolour(rounds: 4, colours: 16, parity?: true) \| words: TABLE, readouts: TABLE, assign = declaration \| seeded(N) \| balanced(SAMPLE), blanks = all \| N, min_probes = take of select, channels = 1, distance?: N, max_shared = 12 nt) from "..."`; one per protocol; probes read `code.readout(k)` |
+| imaging | `imaging plan(rounds: 8, channels: ["Cy5", "Alexa750"], map: sequential \| TABLE(round: int, channel: int) \| {B1: [1, 1], ...}, max_spots?: 3000)`; tied by `experiment { image code with plan }` or `image AMPLIFIER_TABLE with plan` |
 | extern | `extern demo { measure gc_skew(s: seq) -> float  step thin(by: measure, keep_every: int, seed: int) }`, called as `demo.gc_skew(site)` in `measure`, `demo.thin(...)` in `select` |
 
 `name = value` above is a default and may be omitted; `name?` may be omitted (feature off);
@@ -352,6 +354,21 @@ still short with level 2 (cumulative, at most 8). A level restates, one per line
 is a simple bound on one measurement (`m <= v`, `m >= v`, `m in a .. b`; it replaces the one of the
 same form) or `spacing(G nt)`, and may only loosen. Only with the steps `spacing`, `take_evenly`,
 `take_best`, `order`, `isoform_coverage`.
+
+**Encoding** (`spec/encoding.md`). Readouts and amplifiers come from the standard library,
+`import merfish_moffitt2016, merfish_chen2015, seqfish_takei2025, hcr from "std:encoding"` (no
+file; HCR hairpins and SABER are placeholders: `E0856` until transcribed), or from the user's
+table with a component column type (`readout`, `hcr_initiator`, `hcr_hairpin`, `saber_primer`,
+`saber_imager`, `saber_hairpin`, `rca_backbone`) and a `from` (`E0859`). A `codebook` gives every
+target (except `gene X not encoded`) a word; the probe reads `rc(code.readout(index + 1))` (the
+readout of the word's k-th slot, cyclically) and the target needs no `with`. `check` reports
+code size (`E0857`), imaging conflicts (`E0851`-`E0853`), readout cross-homology (`E0854`), HCR
+pairing (`E0855`) and the HCR/SABER patent notice (`W0850`); with `balanced(SAMPLE)` the words
+are assigned by expression when the file is read (`W0851`, `W0852`). `run` writes
+`PROTOCOL.codebook.merlin.csv`, `.codebook.starfish.json`, `.rounds.tsv` (readout probes to
+order per round), `.codebook.tsv` and `summary.json` `encoding`; `W0853` flags targets with
+fewer probes than `min_probes`. Examples: `examples/merfish.upl`, `seqfish_plus_codebook.upl`,
+`hcr_multiplex.upl`.
 
 **extern.** A plugin is a program the user registered (`uprobe-upl plugin add NAME -- COMMAND`);
 `uprobe-upl plugin describe NAME` prints the `extern NAME { ... }` block to paste, and
