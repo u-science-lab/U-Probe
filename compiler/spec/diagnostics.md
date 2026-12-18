@@ -518,6 +518,7 @@ behaviours that UPL does not reproduce") that the code covers.
 | `M0037` | note | `genome` is not carried: every target is a literal sequence and no measurement or step reads the reference, so the UPL needs no `reference` (0.7.0 requires the key even then) | |
 | `M0038` | note | targets reordered: gene and region targets are written before the literal sequences, the order 0.7.0 extracts them in whatever the order of `targets` | |
 | `M0039` | warning | `mask` without `masked: drop` is not read by 0.7.0 and is dropped (UPL: `E0505`) | |
+| `M0040` | note | `migrate --codebook`: the per-target `readouts` lists were written as a written codebook (`encoding.md` 4.5, 11), or why not (lists of different lengths, a repeated readout, two targets with the same readouts) | |
 | `M0099` | error | the generated UPL does not pass `check`; the checker's message is quoted. This is how limits that need static lengths are caught (a slice beyond the window, a modification position beyond the oligo, a target kind that does not fit the source) | 11, 22 |
 
 Rows 1-32 of `yaml-mapping.md` section 2 are all covered: 1 `M0011`; 2 `M0003`; 3 `M0004`,

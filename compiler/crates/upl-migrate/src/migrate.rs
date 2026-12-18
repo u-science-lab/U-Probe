@@ -119,6 +119,8 @@ pub(crate) struct Col {
     pub ty: ColTy,
     /// One rendered cell per target, in target order.
     pub cells: Vec<String>,
+    /// For a list column: the sequences of each target's list (`migrate --codebook`).
+    pub lists: Vec<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -202,6 +204,8 @@ pub(crate) struct Mig<'a> {
     pub reference: Decl,
     pub target_decls: Vec<Decl>,
     pub table_decl: Option<Decl>,
+    /// `migrate --codebook`: the words and readouts tables and the written codebook.
+    pub codebook_decls: Vec<Decl>,
     pub conditions: Vec<Decl>,
     pub sample_decl: Option<Decl>,
     /// The `experiment` block (thermodynamic extension).
@@ -219,6 +223,8 @@ pub(crate) struct Mig<'a> {
     pub renamed_columns: Vec<String>,
     /// `Options::uprobe`.
     pub uprobe: bool,
+    /// `Options::codebook`.
+    pub codebook: bool,
     /// Attribute columns of 0.7.0 in order: (0.7.0 name, UPL name).
     pub py_attributes: Vec<(String, String)>,
     pub py_mapped_sites: Vec<String>,
@@ -1022,6 +1028,7 @@ impl<'a> Mig<'a> {
             let path = format!("encoding.*.{key}");
             let mut ty: Option<ColTy> = None;
             let mut cells = Vec::new();
+            let mut lists: Vec<Vec<String>> = Vec::new();
             let mut problem: Option<String> = None;
             for (t, row) in self.targets.clone().iter().zip(&rows) {
                 let Some(cell) = row.and_then(|r| r.get(&key)) else {
@@ -1044,9 +1051,13 @@ impl<'a> Mig<'a> {
                     },
                     Val::Seq(items) => {
                         let mut seqs = Vec::new();
+                        let mut raw = Vec::new();
                         for item in items {
                             match item.as_str().map(|s| self.seq_text(s, &cpath, item.line)) {
-                                Some(Ok(seq)) => seqs.push(quote(&seq)),
+                                Some(Ok(seq)) => {
+                                    seqs.push(quote(&seq));
+                                    raw.push(seq);
+                                }
                                 _ => {
                                     problem = Some(format!("the list of target `{}` holds a value that is not a sequence", t.name));
                                     break;
@@ -1056,6 +1067,7 @@ impl<'a> Mig<'a> {
                         if problem.is_some() {
                             break;
                         }
+                        lists.push(raw);
                         (ColTy::SeqList(seqs.len()), format!("[{}]", seqs.join(", ")))
                     }
                     _ => {
@@ -1114,6 +1126,7 @@ impl<'a> Mig<'a> {
                         upl,
                         ty,
                         cells,
+                        lists,
                     });
                 }
                 (problem, _) => {
@@ -1126,6 +1139,130 @@ impl<'a> Mig<'a> {
             self.table = Some(table);
         }
         Ok(())
+    }
+
+    /// `migrate --codebook` (`spec/encoding.md` 11): the readouts of all targets' lists,
+    /// deduplicated in first-seen order, are the readout set; each list is a word over it (bit
+    /// `i` set when readout `i` is in the list). Written when every target has a list of one
+    /// length without repeats and the words differ; otherwise a note says why and nothing is
+    /// added. The probes keep reading the encoding table.
+    fn written_codebook(&mut self, table: &Table) {
+        const PATH: &str = "encoding.*.readouts";
+        let line = self.root.key_line("encoding");
+        let col = table
+            .cols
+            .iter()
+            .find(|c| c.yaml == "readouts" && matches!(c.ty, ColTy::SeqList(_)));
+        let Some(col) = col else {
+            let why = match table.dropped.get("readouts") {
+                Some(why) => why.clone(),
+                None => "the encoding table has no `readouts` lists".to_string(),
+            };
+            self.note(
+                "M0040",
+                PATH,
+                line,
+                format!("--codebook: no codebook is written: {why}"),
+            );
+            return;
+        };
+        let mut set: Vec<String> = Vec::new();
+        for list in &col.lists {
+            for r in list {
+                if !set.contains(r) {
+                    set.push(r.clone());
+                }
+            }
+        }
+        let mut words: Vec<Vec<u8>> = Vec::new();
+        for (t, list) in self.targets.iter().zip(&col.lists) {
+            let mut bits = vec![0u8; set.len()];
+            for r in list {
+                let i = set.iter().position(|s| s == r).expect("in the set");
+                bits[i] += 1;
+            }
+            if bits.iter().any(|&b| b > 1) {
+                let why = format!(
+                    "the readouts of target `{}` repeat a readout, so its list is not a set of on-bits (placeholders?)",
+                    t.name
+                );
+                self.note(
+                    "M0040",
+                    PATH,
+                    line,
+                    format!("--codebook: no codebook is written: {why}"),
+                );
+                return;
+            }
+            words.push(bits);
+        }
+        let mut distance: Option<usize> = None;
+        for i in 0..words.len() {
+            for j in i + 1..words.len() {
+                let d = words[i]
+                    .iter()
+                    .zip(&words[j])
+                    .filter(|(a, b)| a != b)
+                    .count();
+                if d == 0 {
+                    let why = format!(
+                        "targets `{}` and `{}` have the same readouts",
+                        self.targets[i].name, self.targets[j].name
+                    );
+                    self.note(
+                        "M0040",
+                        PATH,
+                        line,
+                        format!("--codebook: no codebook is written: {why}"),
+                    );
+                    return;
+                }
+                distance = Some(distance.map_or(d, |m: usize| m.min(d)));
+            }
+        }
+        // One word: any two distinct words of one weight are at distance 2 at least.
+        let distance = distance.unwrap_or(2);
+        let source = "U-Probe 0.7.0 protocol, encoding.*.readouts";
+        let words_name = self.fresh("words");
+        let readouts_name = self.fresh("readouts");
+        let code_name = self.fresh("code");
+        let mut text = format!("table {words_name}(bits: int[{}]) {{\n", set.len());
+        for (t, w) in self.targets.iter().zip(&words) {
+            let bits: Vec<String> = w.iter().map(u8::to_string).collect();
+            text.push_str(&format!(
+                "  {} = [[{}]]\n",
+                name_tok(&t.name),
+                bits.join(", ")
+            ));
+        }
+        text.push('}');
+        let mut decl = Decl::new(PATH, text);
+        decl.from.push(source.to_string());
+        self.codebook_decls.push(decl);
+        let mut text = format!("table {readouts_name}(probe: readout) {{\n");
+        for (i, r) in set.iter().enumerate() {
+            text.push_str(&format!("  R{} = [{}]\n", i + 1, quote(r)));
+        }
+        text.push('}');
+        let mut decl = Decl::new(PATH, text);
+        decl.from.push(source.to_string());
+        self.codebook_decls.push(decl);
+        self.codebook_decls.push(Decl::new(
+            PATH,
+            format!(
+                "codebook {code_name}(words: {words_name}, distance: {distance}, readouts: {readouts_name})"
+            ),
+        ));
+        self.note(
+            "M0040",
+            PATH,
+            line,
+            format!(
+                "--codebook: the {} readouts of the lists are table `{readouts_name}`, the lists the words of codebook `{code_name}` (distance {distance}); the probes keep reading `{}`",
+                set.len(),
+                table.name
+            ),
+        );
     }
 
     /// Writes the table and the target list once it is known which columns are read.
@@ -1171,6 +1308,9 @@ impl<'a> Mig<'a> {
             }
             text.push('}');
             self.table_decl = Some(Decl::new("encoding", text));
+        }
+        if self.codebook {
+            self.written_codebook(&table);
         }
         for t in self.targets.clone() {
             let mut text = match &t.kind {
@@ -2009,6 +2149,7 @@ pub fn migrate(yaml_text: &str, options: &Options) -> Migration {
         reference: Decl::default(),
         target_decls: Vec::new(),
         table_decl: None,
+        codebook_decls: Vec::new(),
         conditions: Vec::new(),
         sample_decl: None,
         experiment_decl: None,
@@ -2024,6 +2165,7 @@ pub fn migrate(yaml_text: &str, options: &Options) -> Migration {
         summary: None,
         renamed_columns: Vec::new(),
         uprobe: options.uprobe,
+        codebook: options.codebook,
         py_attributes: Vec::new(),
         py_mapped_sites: Vec::new(),
         py_literals: Vec::new(),

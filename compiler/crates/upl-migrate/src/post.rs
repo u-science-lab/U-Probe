@@ -2826,6 +2826,7 @@ impl Mig<'_> {
         for d in self
             .table_decl
             .iter()
+            .chain(&self.codebook_decls)
             .chain(&self.conditions)
             .chain(&self.sample_decl)
             .chain(&self.experiment_decl)
