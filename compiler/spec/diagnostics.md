@@ -539,6 +539,8 @@ the command (exit 2) and are printed as `error[CODE]: message`; the notes are in
 | `E0842` | more than 20,000 grid points | `the grid has 1010101 points (at most 20000)` |
 | `E0843` | a criterion outside its range | `--on-fraction: 1.2 is outside (0, 100 %]` |
 | `E0844` | `--wash` or `--declared` does not parse | --wash: temperature and sodium are required |
+| `E0845` | the expression sample cannot be used | `--sample absent.tsv: neither a sample of the protocol nor a file` |
+| `E0846` | the wash sweep lacks its fixed hybridisation, or varies the probe concentration | `the wash sweep takes one probe concentration (the hybridisation's)` |
 | `W0840` | no grid point meets the criteria | no recommendation |
 | `W0841` | the declared conditions lie outside the grid | `(temperature 25 C)` |
 | `W0842` | no off-target reference, or probes without a target | the off-target criterion is not applied |
@@ -546,3 +548,6 @@ the command (exit 2) and are printed as `error[CODE]: message`; the notes are in
 | `W0844` | the binding region is the whole given sequence | no binding column and not placed |
 | `W0845` | a sequence with letters outside `ACGT` | its values are undefined |
 | `W0846` | the feasible range reaches the edge of the grid | widen `--temperature` |
+| `W0847` | off-target genes absent from the sample count as not expressed | `3 off-target gene(s) of GAPDH are absent from the sample` |
+| `W0848` | a target not expressed in the sample: its off-targets count at equal abundance | ``target `X` is not listed in the sample`` |
+| `W0849` | no point is feasible with the copies of a target counted, some would without | `the copies of GAPDH decide: 40 grid point(s) would meet the criteria without them` |

@@ -144,7 +144,7 @@ type GenomeSite = (String, u64, u64);
 
 /// A gene expression table (0.7.0 `gene_expression.ExpressionTable`).
 #[derive(Debug)]
-struct Expression {
+pub struct Expression {
     transcripts: bool,
     values: HashMap<String, f64>,
     /// Transcript ids without version; `None` where two listed ids share one.
@@ -200,7 +200,7 @@ fn transcript_key(value: &str) -> &str {
 }
 
 impl Expression {
-    fn load(sample: &[(String, Value)], base: Option<&Path>) -> Result<Expression, RunError> {
+    pub fn load(sample: &[(String, Value)], base: Option<&Path>) -> Result<Expression, RunError> {
         let fail = |m: String| RunError::new(EXPRESSION_TABLE, m);
         let text_of = |name: &str| match field(sample, name) {
             Some(Value::Str(s)) => s.clone(),
@@ -288,15 +288,25 @@ impl Expression {
         })
     }
 
+    /// The sample is per transcript (`level: transcripts`).
+    pub fn per_transcript(&self) -> bool {
+        self.transcripts
+    }
+
+    /// The number of identifiers the table lists.
+    pub fn identifiers(&self) -> usize {
+        self.values.len()
+    }
+
     /// The value of a gene by id (version stripped), then by name.
-    fn value(&self, key: &str, name: Option<&str>) -> Option<f64> {
+    pub fn value(&self, key: &str, name: Option<&str>) -> Option<f64> {
         self.values
             .get(&normalize_gene_id(key))
             .or_else(|| name.and_then(|n| self.values.get(n.trim())))
             .copied()
     }
 
-    fn transcript_value(&self, id: &str) -> Option<f64> {
+    pub fn transcript_value(&self, id: &str) -> Option<f64> {
         let id = transcript_key(id);
         self.values
             .get(id)

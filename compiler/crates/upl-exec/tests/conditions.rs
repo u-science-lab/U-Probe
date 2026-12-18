@@ -8,7 +8,11 @@
 //!   record and strand, overlapping span) at least as stable, on random references with
 //!   planted sites, seeds from the envelope (no floor) and with a floor, RNA and DNA targets;
 //! - the formamide term does not change the most stable duplex (the sweep's shortcut);
-//! - the result does not depend on the number of threads.
+//! - the result does not depend on the number of threads;
+//! - with a sample, the weighted load of one probe times the target's abundance equals
+//!   `offtarget_load(expression:)` (gene- and transcript-level);
+//! - the copies of a target are reported and split out, counted unless asked;
+//! - the wash sweep equals the design's measurements with that wash.
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -17,7 +21,10 @@ use upl_align::gtf::GeneTable;
 use upl_align::index::{self, Kind};
 use upl_align::native::Native;
 use upl_align::tools::Tools;
-use upl_exec::conditions::{self, Criteria, Grid, OffTargets, Settings, SweepProbe};
+use upl_exec::align::Expression;
+use upl_exec::conditions::{
+    self, Abundance, Criteria, Dimers, Grid, OffTargets, Settings, Stage, SweepProbe,
+};
 use upl_exec::offtarget::{dg_threshold, recall, Seeds};
 use upl_exec::{run, Options};
 use upl_thermo::{Conditions, Model, Spec, Target};
@@ -60,11 +67,15 @@ reference offt
 targets { gene PARA1 gene UNIQ1 }
 conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 2 nM, formamide: 20 %)
 conditions hyb_wash(temperature: 47 C, sodium: 75 mM, probe: 2 nM, formamide: 20 %)
+sample genes(file: "refs/offt/expr_genes.tsv", ids: ["gene_id"], value: "TPM", min_value: 0)
+sample tx(file: "refs/offt/expr_tx.tsv", ids: ["Name"], value: "TPM", min_value: 0, level: transcripts)
 experiment { target rna hybridize probe at hyb WASH }
 site = windows(mrna(transcripts: all), length: 30 nt, step: 37 nt)
 oligo probe = rc(site)
 measure on = bound_fraction(probe)
 measure ol = offtarget_load(probe)
+measure olg = offtarget_load(probe, expression: genes)
+measure olt = offtarget_load(probe, expression: tx)
 measure hp = hairpin_dg(probe)
 emit probe
 "#;
@@ -139,11 +150,12 @@ fn grid() -> Grid {
 fn settings(wash: Option<Conditions>, threads: usize) -> Settings {
     Settings {
         target: Target::Rna,
-        wash,
+        stage: Stage::Hybridisation,
+        fixed: wash,
         min_bound: 0.01,
         seeds: Seeds::exact(12),
         criteria: Criteria::default(),
-        dimers: true,
+        dimers: Dimers::Whole,
         copies: None,
         // With a wash, every grid point is recalled at its own threshold.
         exact_recall: wash.is_some(),
@@ -168,6 +180,7 @@ fn sweep_of(rows: &[Row], wash: Option<Conditions>, threads: usize) -> condition
         gene_of: &gene_of,
         own_keys: &own_keys,
         exempt: &|_| false,
+        abundance: None,
     };
     let probes: Vec<SweepProbe> = rows
         .iter()
@@ -250,6 +263,215 @@ fn sweep_equals_the_measurements() {
 #[test]
 fn sweep_equals_the_measurements_with_a_wash() {
     compare(true);
+}
+
+fn probes_of(rows: &[Row]) -> Vec<SweepProbe> {
+    rows.iter()
+        .map(|r| SweepProbe {
+            name: format!("{}_{}", r["target"], r["index"]),
+            target: r["target"].clone(),
+            binding: r["probe"].as_bytes().to_vec(),
+            oligo: r["probe"].as_bytes().to_vec(),
+        })
+        .collect()
+}
+
+/// A sweep on `offt` with any grid, settings and sample (the CLI's weights: a record's
+/// transcript or gene value; a target's summed over its gene keys or their transcripts).
+fn sweep_with(
+    probes: &[SweepProbe],
+    grid: &Grid,
+    declared: Option<Conditions>,
+    settings: &Settings,
+    sample: Option<&Expression>,
+) -> Result<conditions::Sweep, conditions::SweepError> {
+    let reference = reference_of(genomes());
+    let native = Native::open(&reference.path(Kind::NativeTranscript)).unwrap();
+    let index = native.index();
+    let genes = GeneTable::read(reference.gtf.as_ref().unwrap()).unwrap();
+    let gene_of = |r: u32| genes.gene_of(&index.record_name(r)).to_string();
+    let own_keys = |t: &str| -> BTreeSet<String> { genes.target_keys(t) };
+    let name = |key: &str| genes.names.get(key).cloned().flatten();
+    let record = |r: u32| {
+        let e = sample?;
+        e.transcript_value(&genes.transcript_id(&index.record_name(r)))
+    };
+    let gene = |key: &str| sample?.value(key, name(key).as_deref());
+    let target = |t: &str| -> Option<f64> {
+        let e = sample?;
+        let keys: Vec<String> = genes
+            .target_keys(t)
+            .into_iter()
+            .filter(|k| genes.names.contains_key(k))
+            .collect();
+        let values: Vec<f64> = if e.per_transcript() {
+            keys.iter()
+                .flat_map(|k| genes.gene_transcripts(k))
+                .filter_map(|id| e.transcript_value(id))
+                .collect()
+        } else {
+            keys.iter().filter_map(|k| gene(k)).collect()
+        };
+        (!values.is_empty()).then(|| values.iter().sum())
+    };
+    let off = OffTargets {
+        index,
+        genome: false,
+        gene_of: &gene_of,
+        own_keys: &own_keys,
+        exempt: &|_| false,
+        abundance: sample.map(|e| Abundance {
+            transcripts: e.per_transcript(),
+            record: &record,
+            gene: &gene,
+            target: &target,
+        }),
+    };
+    conditions::sweep(probes, grid, declared, settings, Some(&off))
+}
+
+fn sample(file: &str, id: &str, transcripts: bool) -> Expression {
+    use upl_plan::Value;
+    let mut fields = vec![
+        ("file".to_string(), Value::Str(format!("refs/offt/{file}"))),
+        ("ids".to_string(), Value::List(vec![Value::Str(id.into())])),
+        ("value".to_string(), Value::Str("TPM".into())),
+    ];
+    if transcripts {
+        fields.push(("level".into(), Value::Word("transcripts".into())));
+    }
+    Expression::load(&fields, Some(&root())).unwrap()
+}
+
+fn one_point() -> Grid {
+    Grid {
+        temperature: vec![37.0],
+        formamide: vec![20.0],
+        sodium: vec![390.0],
+        probe: vec![2.0],
+        magnesium_m: 0.0,
+        dntp_m: 0.0,
+    }
+}
+
+/// One probe per sweep: the target's weighted load times the target's abundance is the
+/// probe's `offtarget_load(expression:)`, per gene and per transcript; without a sample it is
+/// `offtarget_load`.
+#[test]
+fn expression_weights_are_the_samples_of_offtarget_load() {
+    let rows = design(false);
+    let genes_sample = sample("expr_genes.tsv", "gene_id", false);
+    let tx_sample = sample("expr_tx.tsv", "Name", true);
+    let s = settings(None, 1);
+    let mut weighted = 0;
+    for row in &rows {
+        let probes = probes_of(std::slice::from_ref(row));
+        for (e, column) in [
+            (None, "ol"),
+            (Some(&genes_sample), "olg"),
+            (Some(&tx_sample), "olt"),
+        ] {
+            let sweep = sweep_with(&probes, &one_point(), None, &s, e).unwrap();
+            let want: f64 = row[column].parse().unwrap();
+            let t = &sweep.points[0].targets[0];
+            let x = match e {
+                None => 1.0,
+                Some(_) => {
+                    assert!(
+                        sweep.notes.iter().all(|n| n.0 != "W0848"),
+                        "{:?}",
+                        sweep.notes
+                    );
+                    sweep.abundance[0].1.unwrap()
+                }
+            };
+            assert!(
+                close(t.off_load * x, want),
+                "{column} {}: {} x {x} vs {want}",
+                row["probe"],
+                t.off_load
+            );
+            weighted += usize::from(e.is_some() && want > 0.0);
+        }
+    }
+    assert!(weighted > 0, "no weighted load");
+}
+
+/// Copies are detected without `--copies` and counted; the ratios with and without them are
+/// both reported, and `copies` only changes which one the criterion takes.
+#[test]
+fn copies_are_reported_and_counted_unless_asked() {
+    let rows = design(false);
+    let probes = probes_of(&rows);
+    let counted = sweep_with(&probes, &grid(), Some(hyb()), &settings(None, 2), None).unwrap();
+    let para: Vec<&String> = counted
+        .copies
+        .iter()
+        .filter(|(t, _)| t == "PARA1")
+        .flat_map(|(_, g)| g)
+        .collect();
+    assert!(!para.is_empty(), "{:?}", counted.copies);
+    let mut s = settings(None, 2);
+    s.copies = Some(conditions::COPY_SHARE);
+    let left_out = sweep_with(&probes, &grid(), Some(hyb()), &s, None).unwrap();
+    assert_eq!(counted.copies, left_out.copies);
+    let mut split = 0;
+    for (a, b) in counted.points.iter().zip(&left_out.points) {
+        for (x, y) in a.targets.iter().zip(&b.targets) {
+            assert!(close(x.off_ratio, x.off_ratio_copies));
+            assert!(close(y.off_ratio, y.off_ratio_no_copies));
+            assert!(close(x.off_ratio_copies, y.off_ratio_copies));
+            assert!(close(x.off_ratio_no_copies, y.off_ratio_no_copies));
+            assert!(x.off_ratio_no_copies <= x.off_ratio_copies + 1e-12);
+            split += usize::from(x.off_ratio_no_copies < x.off_ratio_copies);
+            if x.target == "UNIQ1" {
+                assert!(!x.off_worst_copy);
+            }
+        }
+        assert_eq!(a.feasible_no_copies, b.feasible);
+    }
+    assert!(split > 0, "the copies never decide the worst gene");
+}
+
+/// The wash sweep: the hybridisation fixed, the wash varied; at the design's wash its values
+/// are the design's (one recall at the hybridisation, scored at each wash).
+#[test]
+fn wash_sweep_equals_the_measurements_with_that_wash() {
+    let rows = design(true);
+    let probes = probes_of(&rows);
+    let g = Grid {
+        temperature: vec![42.0, 47.0, 52.0],
+        formamide: vec![10.0, 20.0],
+        sodium: vec![75.0],
+        probe: vec![2.0],
+        magnesium_m: 0.0,
+        dntp_m: 0.0,
+    };
+    let mut s = settings(Some(hyb()), 2);
+    s.stage = Stage::Wash;
+    s.exact_recall = false;
+    let sweep = sweep_with(&probes, &g, Some(wash()), &s, None).unwrap();
+    let at = g.point([1, 1, 0, 0]);
+    let mut with_load = 0;
+    for point in [&sweep.points[at], sweep.declared.as_ref().unwrap()] {
+        for (row, p) in rows.iter().zip(&point.probes) {
+            let on: f64 = row["on"].parse().unwrap();
+            let ol: f64 = row["ol"].parse().unwrap();
+            assert!(close(p.on, on), "on {} vs {on}", p.on);
+            assert!(close(p.off_load, ol), "load {} vs {ol}", p.off_load);
+            with_load += usize::from(ol > 0.0);
+        }
+    }
+    assert!(with_load > 0);
+    // A stricter wash strips at least as much.
+    for p in 0..rows.len() {
+        let on = |t: usize| sweep.points[g.point([t, 0, 0, 0])].probes[p].on;
+        assert!(on(0) >= on(1) - 1e-12 && on(1) >= on(2) - 1e-12);
+    }
+    // Without the fixed hybridisation, or with several probe concentrations: refused.
+    s.fixed = None;
+    let e = sweep_with(&probes, &g, None, &s, None).unwrap_err();
+    assert_eq!(e.code, conditions::BAD_MODE);
 }
 
 // ---------------------------------------------------------------------------------------------

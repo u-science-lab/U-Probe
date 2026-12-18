@@ -213,6 +213,16 @@ pub fn declared_conditions(p: &Protocol) -> Vec<Value> {
         .collect()
 }
 
+/// The `sample` declarations of a protocol as values (`Value::Record` named), in source
+/// order, read or not by a measurement: for `uprobe-upl conditions --sample NAME`.
+pub fn declared_samples(p: &Protocol) -> Vec<Value> {
+    let mut lw = lowerer(p);
+    p.samples
+        .iter()
+        .filter_map(|r| lw.record("sample", r).ok())
+        .collect()
+}
+
 fn lowerer(p: &Protocol) -> Lowerer<'_> {
     let targets = p
         .targets

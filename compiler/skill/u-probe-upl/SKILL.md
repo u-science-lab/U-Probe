@@ -200,8 +200,9 @@ margin and protocol line (`references/upl/audit.md`).
 To choose hybridisation conditions for a probe set (or to check the protocol's), run
 `uprobe-upl conditions PROBES -p protocol.upl -g genomes.yaml -o cond`: a grid of temperature,
 formamide, salt and probe concentration, on-target binding against off-target and dimer load,
-the conditions with the widest margin and where the declared ones fall. Model-based, thresholds
-uncalibrated: a range for a pilot experiment (`references/upl/conditions.md`).
+the conditions with the widest margin and where the declared ones fall (`--sample` weights
+off-targets by the cells' expression; `--sweep wash` varies the wash instead). Model-based,
+thresholds uncalibrated: a range for a pilot experiment (`references/upl/conditions.md`).
 
 ### 9. Too few probes: change the selection, not the rules
 

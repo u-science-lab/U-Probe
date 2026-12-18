@@ -12,7 +12,8 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use upl_exec::conditions::{
-    self as sweep, Axis, Criteria, Grid, OffTargets, Point, Settings, Sweep, SweepError, SweepProbe,
+    self as sweep, Abundance, Axis, Criteria, Dimers, Grid, OffTargets, Point, Settings, Stage,
+    Sweep, SweepError, SweepProbe,
 };
 use upl_exec::offtarget::Seeds;
 use upl_thermo::{Conditions, Target};
@@ -86,8 +87,13 @@ pub struct ConditionsArgs {
     /// Mg2+, mM, fixed
     #[arg(long, default_value_t = 0.0)]
     pub magnesium: f64,
-    /// The wash, fixed while the hybridisation varies, as the fields of a UPL `conditions`
-    /// declaration [default: the protocol's `wash`]
+    /// Which stage the grid varies: `hyb` (the hybridisation, the wash fixed) or `wash` (the
+    /// wash, the hybridisation fixed at the declared conditions)
+    #[arg(long, value_parser = ["hyb", "wash"], default_value = "hyb")]
+    pub sweep: String,
+    /// The wash, as the fields of a UPL `conditions` declaration [default: the protocol's
+    /// `wash`]: fixed while the hybridisation varies; with `--sweep wash`, the wash placed on
+    /// the curves
     #[arg(long)]
     pub wash: Option<String>,
     /// Ignore the protocol's wash
@@ -126,14 +132,32 @@ pub struct ConditionsArgs {
     /// against the gene name and the gene key
     #[arg(long, num_args = 1..)]
     pub exempt: Vec<String>,
-    /// Off-target genes on which at least this share of a target's probes have a site with
-    /// at most 2 unpaired probe bases are copies of the target (pseudogenes, haplotype copies): listed,
-    /// not counted, %; 0 (the default) counts every gene
+    /// Leave out the copies of a target: the off-target genes on which at least this share of
+    /// its probes have a site with at most 2 unpaired probe bases (pseudogenes, haplotype
+    /// copies), %. 0 (the default) counts them; they are reported either way (detected at 50
+    /// %), with the off-target ratio without them
     #[arg(long, default_value_t = 0.0)]
     pub copies: f64,
-    /// Do not measure dimers between the oligos
+    /// Which strands the dimer criterion pairs: the binding regions, the whole oligos
+    /// (readouts and flanks included), or none
+    #[arg(long, value_parser = ["binding", "whole", "none"], default_value = "binding")]
+    pub dimers: String,
+    /// Do not measure dimers (`--dimers none`)
     #[arg(long)]
     pub no_dimers: bool,
+    /// The expression sample that weights the off-target genes by their abundance relative
+    /// to the target's: the name of a protocol `sample`, or an expression table (TSV/CSV,
+    /// gzip; per transcript with a `transcript_id` or `Name` column, else per gene by
+    /// `gene_id`/`gene_symbol`/`gene_name`) [default: the sample of the protocol's
+    /// off-target measurement]
+    #[arg(long, value_name = "NAME|FILE")]
+    pub sample: Option<String>,
+    /// The value column of a `--sample` table [default: `tpm`, `TPM`, `value`]
+    #[arg(long, requires = "sample")]
+    pub sample_value: Option<String>,
+    /// Ignore the protocol's sample: every off-target gene at the target's abundance
+    #[arg(long, conflicts_with = "sample")]
+    pub no_sample: bool,
     /// Threads
     #[arg(short, long, default_value_t = 1)]
     pub threads: usize,
@@ -233,6 +257,136 @@ fn read_genes(path: &Path) -> Result<std::collections::HashMap<String, String>, 
         .collect())
 }
 
+/// The expression sample of the sweep and how it is named: `--sample NAME` (a protocol
+/// `sample`) or `--sample FILE` (columns detected from the header), else the sample of the
+/// protocol's off-target measurement (`expression:`), else the protocol's only `sample`. The
+/// table is read as the executor reads a protocol's (`upl_exec::align::Expression`).
+fn load_sample(
+    args: &ConditionsArgs,
+    info: &sweep::FromPlan,
+    declared: &[upl_plan::Value],
+    protocol_dir: Option<&Path>,
+) -> Result<Option<(upl_exec::align::Expression, String)>, ExitCode> {
+    use upl_plan::Value;
+    let bad = |m: String| {
+        sweep_error(SweepError {
+            code: sweep::BAD_SAMPLE,
+            message: m,
+        })
+    };
+    let named = |name: &str| {
+        declared.iter().find_map(|v| match v {
+            Value::Record {
+                name: Some(n),
+                fields,
+                ..
+            } if n == name => Some(fields.clone()),
+            _ => None,
+        })
+    };
+    let (fields, base, shown) = match &args.sample {
+        Some(text) => match named(text) {
+            Some(fields) => (
+                fields,
+                protocol_dir,
+                format!("sample `{text}` of the protocol"),
+            ),
+            None => {
+                let path = Path::new(text);
+                if !path.exists() {
+                    return Err(bad(format!(
+                        "--sample {text}: neither a sample of the protocol nor a file"
+                    )));
+                }
+                let content = upl_ref::read_table_text(path)
+                    .map_err(|e| bad(format!("--sample {text}: {e}")))?;
+                let header: Vec<String> = content
+                    .lines()
+                    .find(|l| !l.starts_with('#'))
+                    .unwrap_or("")
+                    .split(if text.to_lowercase().contains(".csv") {
+                        ','
+                    } else {
+                        '\t'
+                    })
+                    .map(|c| c.trim().trim_matches('"').to_string())
+                    .collect();
+                let has = |c: &str| header.iter().any(|h| h == c);
+                let value = match &args.sample_value {
+                    Some(v) => v.clone(),
+                    None => ["tpm", "TPM", "value", "Value"]
+                        .into_iter()
+                        .find(|c| has(c))
+                        .map(String::from)
+                        .ok_or_else(|| {
+                            bad(format!(
+                                "--sample {text}: no `tpm` or `value` column (--sample-value); \
+                                 columns: {}",
+                                header.join(", ")
+                            ))
+                        })?,
+                };
+                let transcript = ["transcript_id", "Name", "transcript"]
+                    .into_iter()
+                    .find(|c| has(c));
+                let ids: Vec<Value> = match transcript {
+                    Some(c) => vec![Value::Str(c.into())],
+                    None => {
+                        let genes: Vec<Value> = ["gene_id", "gene_symbol", "gene_name", "gene"]
+                            .into_iter()
+                            .filter(|c| has(c))
+                            .map(|c| Value::Str(c.into()))
+                            .collect();
+                        if genes.is_empty() {
+                            vec![Value::Str(header.first().cloned().unwrap_or_default())]
+                        } else {
+                            genes
+                        }
+                    }
+                };
+                let mut fields = vec![
+                    ("file".to_string(), Value::Str(text.clone())),
+                    ("ids".to_string(), Value::List(ids)),
+                    ("value".to_string(), Value::Str(value)),
+                ];
+                if transcript.is_some() {
+                    fields.push(("level".into(), Value::Word("transcripts".into())));
+                }
+                (fields, None, format!("file {text}"))
+            }
+        },
+        None => match &info.sample {
+            Some((name, fields)) => (
+                fields.clone(),
+                protocol_dir,
+                format!("sample `{name}` of the protocol"),
+            ),
+            // The protocol's only `sample`, read by a count measurement or by none.
+            None => match declared {
+                [Value::Record {
+                    name: Some(name),
+                    fields,
+                    ..
+                }] => (
+                    fields.clone(),
+                    protocol_dir,
+                    format!("sample `{name}` of the protocol"),
+                ),
+                _ => return Ok(None),
+            },
+        },
+    };
+    let table = upl_exec::align::Expression::load(&fields, base)
+        .map_err(|e| bad(format!("{shown}: {}", e.message)))?;
+    let level = if table.per_transcript() {
+        "transcripts"
+    } else {
+        "genes"
+    };
+    let shown = format!("{shown} ({level}, {} identifiers)", table.identifiers());
+    Ok(Some((table, shown)))
+}
+
 pub fn run(args: &ConditionsArgs) -> Result<ExitCode, ExitCode> {
     let started = std::time::Instant::now();
     let input = cli_audit::read_input(&args.probes)?;
@@ -268,6 +422,8 @@ pub fn run(args: &ConditionsArgs) -> Result<ExitCode, ExitCode> {
     let mut info = sweep::FromPlan::default();
     let mut protocol_name: Option<String> = None;
     let mut plan_and_source = None;
+    let mut protocol_samples: Vec<upl_plan::Value> = Vec::new();
+    let mut protocol_dir: Option<PathBuf> = None;
     let (mut emitted, mut parts): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
     if let Some(path) = &args.protocol {
         let source = crate::load(path, &front, Some("upl"), genomes)?;
@@ -283,6 +439,8 @@ pub fn run(args: &ConditionsArgs) -> Result<ExitCode, ExitCode> {
             plan.reference_files = None;
         }
         info = sweep::from_plan(&plan, &upl_plan::declared_conditions(protocol));
+        protocol_samples = upl_plan::declared_samples(protocol);
+        protocol_dir = path.parent().map(Path::to_path_buf);
         emitted = info.oligos.clone();
         parts = plan
             .columns
@@ -407,11 +565,11 @@ pub fn run(args: &ConditionsArgs) -> Result<ExitCode, ExitCode> {
         Some(_) => Target::Rna,
         None => info.target.unwrap_or(Target::Rna),
     };
-    let mut declared = match &args.declared {
+    let hyb = match &args.declared {
         Some(text) => Some(parse_fields(text, "--declared").map_err(sweep_error)?),
         None => info.hyb,
     };
-    let declared_from = match &args.declared {
+    let hyb_from = match &args.declared {
         Some(_) => Some("--declared".to_string()),
         None => info.hyb_from.clone(),
     };
@@ -423,29 +581,54 @@ pub fn run(args: &ConditionsArgs) -> Result<ExitCode, ExitCode> {
             None => info.wash,
         }
     };
+    let wash_from = match &args.wash {
+        Some(_) => Some("--wash".to_string()),
+        None => Some("measurement".to_string()),
+    };
+    // The varying stage's declared conditions (on the curves) and the fixed stage.
+    let stage = if args.sweep == "wash" {
+        Stage::Wash
+    } else {
+        Stage::Hybridisation
+    };
+    let (mut declared, declared_from, mut fixed) = match stage {
+        Stage::Hybridisation => (hyb, hyb_from, wash),
+        Stage::Wash => (wash, wash.and(wash_from), hyb),
+    };
+    if stage == Stage::Wash && fixed.is_none() {
+        return Err(sweep_error(SweepError {
+            code: sweep::BAD_MODE,
+            message: "--sweep wash holds the hybridisation fixed: give it (--declared, or a \
+                      protocol with hybridisation conditions)"
+                .into(),
+        }));
+    }
     // The grid.
     let axis = |text: &str, a: Axis| sweep::parse_axis(text, a).map_err(sweep_error);
-    let default_of = |c: Option<&Conditions>, a: Axis, fallback: f64| -> String {
-        c.map(|c| sweep::axis_value(c, a))
-            .filter(|v: &f64| v.is_finite())
+    let default_of = |c: &[Option<&Conditions>], a: Axis, fallback: f64| -> String {
+        c.iter()
+            .flatten()
+            .map(|c| sweep::axis_value(c, a))
+            .find(|v: &f64| v.is_finite())
             .unwrap_or(fallback)
             .to_string()
     };
+    // The probe concentration is the hybridisation's in both stages.
+    let probe_from = [hyb.as_ref()];
     let grid = Grid {
         temperature: axis(&args.temperature, Axis::Temperature)?,
         formamide: axis(&args.formamide, Axis::Formamide)?,
         sodium: axis(
-            &args
-                .sodium
-                .clone()
-                .unwrap_or_else(|| default_of(declared.as_ref(), Axis::Sodium, 390.0)),
+            &args.sodium.clone().unwrap_or_else(|| {
+                default_of(&[declared.as_ref(), hyb.as_ref()], Axis::Sodium, 390.0)
+            }),
             Axis::Sodium,
         )?,
         probe: axis(
             &args
                 .probe_conc
                 .clone()
-                .unwrap_or_else(|| default_of(declared.as_ref(), Axis::Probe, 2.6)),
+                .unwrap_or_else(|| default_of(&probe_from, Axis::Probe, 2.6)),
             Axis::Probe,
         )?,
         magnesium_m: args.magnesium * 1e-3,
@@ -458,16 +641,16 @@ pub fn run(args: &ConditionsArgs) -> Result<ExitCode, ExitCode> {
             c.strand_m = grid.probe[0] * 1e-9;
         }
     };
-    let mut wash = wash;
     if let Some(c) = declared.as_mut() {
         fill(c);
     }
-    if let Some(c) = wash.as_mut() {
+    if let Some(c) = fixed.as_mut() {
         fill(c);
     }
     let settings = Settings {
         target,
-        wash,
+        stage,
+        fixed,
         min_bound: percent(args.min_bound),
         seeds: match args.seed.as_str() {
             "one_mismatch" => Seeds::one_mismatch(args.seed_floor),
@@ -479,7 +662,11 @@ pub fn run(args: &ConditionsArgs) -> Result<ExitCode, ExitCode> {
             max_off_ratio: percent(args.max_off_ratio),
             max_dimer: percent(args.max_dimer),
         },
-        dimers: !args.no_dimers,
+        dimers: match (args.no_dimers, args.dimers.as_str()) {
+            (true, _) | (_, "none") => Dimers::None,
+            (_, "whole") => Dimers::Whole,
+            _ => Dimers::Binding,
+        },
         copies: (args.copies > 0.0).then(|| percent(args.copies)),
         threads: args.threads,
         exact_recall: args.exact_recall,
@@ -594,12 +781,74 @@ pub fn run(args: &ConditionsArgs) -> Result<ExitCode, ExitCode> {
             hit(key) || label.as_deref().is_some_and(hit)
         })
     };
+    // The expression sample (`conditions.md` 3.1).
+    let sample = if args.no_sample || index.is_none() {
+        None
+    } else {
+        load_sample(args, &info, &protocol_samples, protocol_dir.as_deref())?
+    };
+    let record_value = |r: u32| -> Option<f64> {
+        let (e, index) = (&sample.as_ref()?.0, index?);
+        let name = index.record_name(r);
+        let id = match &genes_table {
+            Some(t) => t.transcript_id(&name),
+            None => name.into_owned(),
+        };
+        e.transcript_value(&id)
+    };
+    let gene_value = |key: &str| -> Option<f64> {
+        let e = &sample.as_ref()?.0;
+        let name = genes_table
+            .as_ref()
+            .and_then(|t| t.names.get(key).cloned().flatten());
+        e.value(key, name.as_deref())
+    };
+    // A target's abundance: its gene keys' values (per transcript: summed over their
+    // transcripts); `None` when the sample lists none of them.
+    let target_value = |t: &str| -> Option<f64> {
+        let e = &sample.as_ref()?.0;
+        let values: Vec<f64> = match (&genes_table, &genes_tsv) {
+            (Some(table), _) => {
+                let keys: Vec<String> = table
+                    .target_keys(t)
+                    .into_iter()
+                    .filter(|k| table.names.contains_key(k))
+                    .collect();
+                if e.per_transcript() {
+                    keys.iter()
+                        .flat_map(|k| table.gene_transcripts(k))
+                        .filter_map(|id| e.transcript_value(id))
+                        .collect()
+                } else {
+                    keys.iter().filter_map(|k| gene_value(k)).collect()
+                }
+            }
+            (None, Some(map)) if e.per_transcript() => {
+                let mut ids: Vec<&String> = map
+                    .iter()
+                    .filter(|(_, g)| g.as_str() == t)
+                    .map(|(r, _)| r)
+                    .collect();
+                ids.sort();
+                ids.iter().filter_map(|id| e.transcript_value(id)).collect()
+            }
+            _ if e.per_transcript() => Vec::new(),
+            _ => gene_value(t).into_iter().collect(),
+        };
+        (!values.is_empty()).then(|| values.iter().sum())
+    };
     let off = index.map(|index| OffTargets {
         index,
         genome,
         gene_of: &gene_of,
         own_keys: &own_keys,
         exempt: &exempt,
+        abundance: sample.as_ref().map(|(e, _)| Abundance {
+            transcripts: e.per_transcript(),
+            record: &record_value,
+            gene: &gene_value,
+            target: &target_value,
+        }),
     });
     if off.is_some() && probes.iter().any(|p| p.target.is_empty()) {
         notes.push((
@@ -620,7 +869,13 @@ pub fn run(args: &ConditionsArgs) -> Result<ExitCode, ExitCode> {
         }
         let points = result.points.iter_mut().chain(result.declared.iter_mut());
         for t in points.flat_map(|p| p.targets.iter_mut()) {
-            if let Some(g) = t.off_worst_gene.as_mut() {
+            for g in [
+                t.off_worst_gene.as_mut(),
+                t.off_worst_gene_no_copies.as_mut(),
+            ]
+            .into_iter()
+            .flatten()
+            {
                 *g = table.label(g);
             }
         }
@@ -636,6 +891,7 @@ pub fn run(args: &ConditionsArgs) -> Result<ExitCode, ExitCode> {
         declared_from,
         settings: settings.clone(),
         exempt: args.exempt.clone(),
+        sample: sample.as_ref().map(|(_, shown)| shown.clone()),
     };
     let text = render_text(&result, &probes, &what);
     let json = render_json(&result, &probes, &what);
@@ -690,7 +946,58 @@ struct Described {
     declared_from: Option<String>,
     settings: Settings,
     exempt: Vec<String>,
+    /// The expression sample, described; `None`: equal abundance.
+    sample: Option<String>,
 }
+
+fn stage_name(stage: Stage) -> &'static str {
+    match stage {
+        Stage::Hybridisation => "hybridisation",
+        Stage::Wash => "wash",
+    }
+}
+
+fn dimers_name(d: Dimers) -> &'static str {
+    match d {
+        Dimers::None => "none",
+        Dimers::Binding => "binding",
+        Dimers::Whole => "whole",
+    }
+}
+
+/// A margin of `r` C-equivalents per axis of several values, in the axis' units.
+fn margin_text(r: f64, grid: &Grid) -> String {
+    let parts: Vec<String> = Axis::ALL
+        .iter()
+        .filter(|a| grid.values(**a).len() > 1)
+        .map(|a| match a {
+            Axis::Temperature => format!("+/-{} C", num(a.extent(r), 1)),
+            Axis::Formamide => format!("+/-{} % formamide", num(a.extent(r), 1)),
+            Axis::Sodium => format!("x/{} Na+", num(a.extent(r), 2)),
+            Axis::Probe => format!("x/{} probe", num(a.extent(r), 2)),
+        })
+        .collect();
+    format!(
+        "{} C-equivalents ({})",
+        num(r, 2),
+        if parts.is_empty() {
+            "no axis varies".into()
+        } else {
+            parts.join(", ")
+        }
+    )
+}
+
+/// What the scale of the margin is (`conditions.md` 5).
+const MARGIN_RULE: &str = "margin: the distance to the nearest infeasible grid cell or the \
+grid's edge in C-equivalents (1 C; 0.4 C per % formamide; 11 C per tenfold Na+; 3 C per \
+tenfold probe); recommended: among the margins within the grid's resolution (half its widest \
+step) of the largest, the point nearest the declared conditions, else the middle";
+
+/// What the off-target recall shares (`conditions.md` 4).
+const RECALL_NOTE: &str = "one recall per temperature and Na+ at the loosest threshold of their \
+points (a lower bound of each point's own recall); the declared conditions at their own; \
+--exact-recall recalls every point at its own";
 
 /// A number for text: up to `d` decimals, trailing zeros dropped.
 fn num(v: f64, d: usize) -> String {
@@ -773,13 +1080,24 @@ fn criteria_text(s: &Settings, off: bool, exempt: &[String]) -> String {
         if !exempt.is_empty() {
             let _ = write!(out, ", not counting {}", exempt.join(", "));
         }
+        if s.copies.is_some() {
+            let _ = write!(out, ", not counting the copies of the target");
+        }
     }
-    if s.dimers {
-        let _ = write!(
-            out,
-            "; dimers: no pair of oligos bound above {}",
-            pct(c.max_dimer)
-        );
+    match s.dimers {
+        Dimers::None => {}
+        d => {
+            let _ = write!(
+                out,
+                "; dimers: no pair of {} bound above {}",
+                if d == Dimers::Binding {
+                    "binding regions"
+                } else {
+                    "whole oligos"
+                },
+                pct(c.max_dimer)
+            );
+        }
     }
     out
 }
@@ -788,7 +1106,7 @@ const CAVEAT: &str = "Model-based (nearest-neighbour two-state model, no target 
 accessibility): the thresholds are uncalibrated defaults. Use the range to plan a pilot \
 experiment; it does not replace one.";
 
-fn point_lines(out: &mut String, p: &Point, indent: &str) {
+fn point_lines(out: &mut String, p: &Point, indent: &str, weighted: bool) {
     for t in &p.targets {
         let name = if t.target.is_empty() {
             "(no target)"
@@ -805,12 +1123,27 @@ fn point_lines(out: &mut String, p: &Point, indent: &str) {
         if !t.off_ratio.is_nan() {
             let _ = write!(
                 out,
-                "; off-target ratio {} (worst {}: {} probes per molecule; signal {})",
+                "; off-target ratio {} (worst {}{}: {} probes per {}; signal {})",
                 pct(t.off_ratio),
                 t.off_worst_gene.as_deref().unwrap_or("-"),
+                if t.off_worst_copy { " [copy]" } else { "" },
                 num(t.off_worst, 2),
+                if weighted {
+                    "target molecule"
+                } else {
+                    "molecule"
+                },
                 num(t.signal, 1)
             );
+            if t.off_ratio_copies != t.off_ratio_no_copies {
+                let _ = write!(
+                    out,
+                    "; with copies {}, without {} (worst {})",
+                    pct(t.off_ratio_copies),
+                    pct(t.off_ratio_no_copies),
+                    t.off_worst_gene_no_copies.as_deref().unwrap_or("-")
+                );
+            }
         }
         if !t.fails.is_empty() {
             let _ = write!(out, "; fails: {}", t.fails.join(", "));
@@ -852,16 +1185,58 @@ fn render_text(s: &Sweep, probes: &[SweepProbe], what: &Described) -> String {
         axis_text(g, Axis::Probe),
         g.len()
     );
-    if let Some(w) = &what.settings.wash {
-        let _ = writeln!(out, "wash (fixed): {}", conditions_text(w));
-    }
+    let weighted = s.abundance.iter().any(|(_, x)| x.is_some_and(|x| x > 0.0));
+    let st = what.settings.stage;
+    let _ = writeln!(
+        out,
+        "varies: the {}{}",
+        stage_name(st),
+        match (st, &what.settings.fixed) {
+            (Stage::Hybridisation, Some(w)) => format!("; wash fixed: {}", conditions_text(w)),
+            (Stage::Hybridisation, None) => "; no wash".into(),
+            (Stage::Wash, Some(h)) => format!("; hybridisation fixed: {}", conditions_text(h)),
+            (Stage::Wash, None) => String::new(),
+        }
+    );
     match (&what.reference, &s.recall) {
         (Some(r), Some(stats)) => {
             let _ = writeln!(
                 out,
-                "off-targets: {r}; recall of {} probe(s), {} truncated by the seed floor",
-                stats.probes, stats.truncated
+                "off-targets: {r}; recall of {} probe(s), {} truncated by the seed floor; {}",
+                stats.probes,
+                stats.truncated,
+                match (st, what.settings.exact_recall) {
+                    (Stage::Wash, _) => "one recall at the fixed hybridisation, scored at \
+                                         every wash"
+                        .to_string(),
+                    (_, true) => "every point recalled at its own threshold".to_string(),
+                    _ => RECALL_NOTE.to_string(),
+                }
             );
+            match &what.sample {
+                Some(sample) => {
+                    let values: Vec<String> = s
+                        .abundance
+                        .iter()
+                        .map(|(t, x)| {
+                            format!("{t} {}", x.map_or("not listed".into(), |x| num(x, 3)))
+                        })
+                        .collect();
+                    let _ = writeln!(
+                        out,
+                        "abundance: {sample}; off-target genes weighted by their value over \
+                         the target's ({})",
+                        values.join(", ")
+                    );
+                }
+                None => {
+                    let _ = writeln!(
+                        out,
+                        "abundance: no sample: every off-target gene counts as abundant as the \
+                         target (--sample weights them)"
+                    );
+                }
+            }
         }
         _ => {
             let _ = writeln!(out, "off-targets: not measured (no reference)");
@@ -870,7 +1245,12 @@ fn render_text(s: &Sweep, probes: &[SweepProbe], what: &Described) -> String {
     for (t, genes) in &s.copies {
         let _ = writeln!(
             out,
-            "copies of {t} (not counted; --copies): {}",
+            "copies of {t} ({}): {}",
+            if what.settings.copies.is_some() {
+                "not counted; --copies"
+            } else {
+                "counted; --copies leaves them out"
+            },
             genes.join(", ")
         );
     }
@@ -885,13 +1265,39 @@ fn render_text(s: &Sweep, probes: &[SweepProbe], what: &Described) -> String {
             let p = &s.points[r.point];
             let _ = writeln!(
                 out,
-                "recommended: {} (margin: {} grid step(s) on every axis; {} of {} points \
-                 feasible)",
+                "recommended: {} (margin {}{}; {} of {} points feasible{})",
                 conditions_text(&p.conditions),
-                r.radius,
+                margin_text(r.radius, &s.grid),
+                if r.widest > r.radius + 1e-9 {
+                    format!(
+                        "; the largest, {}, is within the resolution {}",
+                        num(r.widest, 2),
+                        num(r.resolution, 2)
+                    )
+                } else {
+                    String::new()
+                },
                 r.feasible_points,
-                s.points.len()
+                s.points.len(),
+                if what.settings.copies.is_none() && !s.copies.is_empty() {
+                    format!(", {} without the copies", r.feasible_points_no_copies)
+                } else {
+                    String::new()
+                }
             );
+            let room: Vec<String> = r
+                .room
+                .iter()
+                .map(|(a, d)| match a {
+                    Axis::Sodium | Axis::Probe => {
+                        format!("{} x/{}", a.name(), num(a.extent(*d), 2))
+                    }
+                    _ => format!("{} +/-{} {}", a.name(), num(a.extent(*d), 1), a.unit()),
+                })
+                .collect();
+            if !room.is_empty() {
+                let _ = writeln!(out, "  room along each axis alone: {}", room.join(", "));
+            }
             for range in &r.ranges {
                 let _ = writeln!(
                     out,
@@ -907,7 +1313,7 @@ fn render_text(s: &Sweep, probes: &[SweepProbe], what: &Described) -> String {
                     }
                 );
             }
-            point_lines(&mut out, p, "  ");
+            point_lines(&mut out, p, "  ", weighted);
         }
         None => {
             let _ = writeln!(out, "recommended: none (no grid point meets the criteria)");
@@ -933,7 +1339,7 @@ fn render_text(s: &Sweep, probes: &[SweepProbe], what: &Described) -> String {
                 None => "",
             }
         );
-        point_lines(&mut out, d, "  ");
+        point_lines(&mut out, d, "  ", weighted);
     }
     if !s.notes.is_empty() {
         out.push('\n');
@@ -942,6 +1348,7 @@ fn render_text(s: &Sweep, probes: &[SweepProbe], what: &Described) -> String {
         }
     }
     out.push('\n');
+    let _ = writeln!(out, "{MARGIN_RULE}.");
     let _ = writeln!(out, "{CAVEAT}");
     out
 }
@@ -960,7 +1367,8 @@ fn point_json(p: &Point) -> Value {
     json!({
         "conditions": conditions_json(&p.conditions),
         "feasible": p.feasible,
-        "radius": p.radius,
+        "radius": p.radius.map(jnum),
+        "feasible_no_copies": p.feasible_no_copies,
         "dimer_max": jnum(p.dimer_max),
         "dimer_pairs": p.dimer_pairs,
         "targets": p.targets.iter().map(|t| json!({
@@ -972,7 +1380,11 @@ fn point_json(p: &Point) -> Value {
             "off_load": jnum(t.off_load),
             "off_worst": jnum(t.off_worst),
             "off_worst_gene": t.off_worst_gene,
+            "off_worst_copy": t.off_worst_copy,
             "off_ratio": jnum(t.off_ratio),
+            "off_ratio_copies": jnum(t.off_ratio_copies),
+            "off_ratio_no_copies": jnum(t.off_ratio_no_copies),
+            "off_worst_gene_no_copies": t.off_worst_gene_no_copies,
             "fails": t.fails,
         })).collect::<Vec<_>>(),
     })
@@ -997,7 +1409,7 @@ fn probes_json(p: &Point, probes: &[SweepProbe]) -> Value {
 fn render_json(s: &Sweep, probes: &[SweepProbe], what: &Described) -> Value {
     let c = what.settings.criteria;
     json!({
-        "conditions_version": 1,
+        "conditions_version": 2,
         "probes_file": what.probes_file,
         "protocol": what.protocol,
         "reference": what.reference,
@@ -1005,6 +1417,10 @@ fn render_json(s: &Sweep, probes: &[SweepProbe], what: &Described) -> Value {
         "probes": probes.len(),
         "targets": s.targets,
         "copies": s.copies.iter().map(|(t, g)| json!({"target": t, "genes": g})).collect::<Vec<_>>(),
+        "copies_counted": what.settings.copies.is_none(),
+        "stage": stage_name(what.settings.stage),
+        "sample": what.sample,
+        "abundance": s.abundance.iter().map(|(t, x)| json!({"target": t, "value": x.map(jnum)})).collect::<Vec<_>>(),
         "grid": {
             "temperature_c": s.grid.temperature,
             "formamide_pct": s.grid.formamide,
@@ -1012,7 +1428,7 @@ fn render_json(s: &Sweep, probes: &[SweepProbe], what: &Described) -> Value {
             "probe_nm": s.grid.probe,
             "magnesium_mm": s.grid.magnesium_m * 1e3,
         },
-        "wash": what.settings.wash.as_ref().map(conditions_json),
+        "fixed": what.settings.fixed.as_ref().map(conditions_json),
         "criteria": {
             "calibrated": false,
             "on_bound": c.on_bound,
@@ -1023,7 +1439,8 @@ fn render_json(s: &Sweep, probes: &[SweepProbe], what: &Described) -> Value {
             "exempt": what.exempt,
             "copies": what.settings.copies,
             "off_target_applied": s.recall.is_some(),
-            "dimers_applied": what.settings.dimers,
+            "dimers_applied": what.settings.dimers != Dimers::None,
+            "dimers": dimers_name(what.settings.dimers),
         },
         "recall": s.recall.as_ref().map(|r| json!({
             "probes": r.probes, "truncated": r.truncated, "energy_keys": r.energy_keys,
@@ -1031,12 +1448,25 @@ fn render_json(s: &Sweep, probes: &[SweepProbe], what: &Described) -> Value {
             "seed": match what.settings.seeds.mismatches { 0 => "exact", _ => "one_mismatch" },
             "seed_floor": what.settings.seeds.floor,
             "exact": what.settings.exact_recall,
+            "shared": what.settings.stage == Stage::Hybridisation && !what.settings.exact_recall,
         })),
         "recommended": s.recommended.as_ref().map(|r| json!({
             "conditions": conditions_json(&s.points[r.point].conditions),
             "point": r.point,
-            "radius": r.radius,
+            "radius": jnum(r.radius),
+            "widest": jnum(r.widest),
+            "resolution": jnum(r.resolution),
+            "margin": Axis::ALL.iter().filter(|a| s.grid.values(**a).len() > 1)
+                .map(|a| (a.name().to_string(), jnum(a.extent(r.radius))))
+                .collect::<serde_json::Map<String, Value>>(),
+            "room": r.room.iter()
+                .map(|(a, d)| (a.name().to_string(), jnum(a.extent(*d))))
+                .collect::<serde_json::Map<String, Value>>(),
+            "margin_scale": Axis::ALL.iter()
+                .map(|a| (a.name().to_string(), json!(a.scale())))
+                .collect::<serde_json::Map<String, Value>>(),
             "feasible_points": r.feasible_points,
+            "feasible_points_no_copies": r.feasible_points_no_copies,
             "ranges": r.ranges.iter().map(|x| json!({
                 "axis": x.axis.name(), "unit": x.axis.unit(),
                 "low": jnum(x.low), "high": jnum(x.high),
@@ -1070,8 +1500,9 @@ fn tsv_cell(v: f64) -> String {
 fn render_tsv(s: &Sweep) -> String {
     let mut out = String::from(
         "point\ttemperature_c\tformamide_pct\tsodium_mm\tprobe_nm\ttarget\tprobes\ton_median\t\
-         on_fraction\tsignal\toff_load\toff_worst\toff_worst_gene\toff_ratio\tdimer_max\t\
-         dimer_pairs\tfeasible\tradius\tfails\trecommended\n",
+         on_fraction\tsignal\toff_load\toff_worst\toff_worst_gene\toff_worst_copy\toff_ratio\t\
+         off_ratio_copies\toff_ratio_no_copies\tdimer_max\tdimer_pairs\tfeasible\t\
+         feasible_no_copies\tradius\tfails\trecommended\n",
     );
     let rec = s.recommended.as_ref().map(|r| r.point);
     let rows = s
@@ -1089,7 +1520,7 @@ fn render_tsv(s: &Sweep) -> String {
         for t in &p.targets {
             let _ = writeln!(
                 out,
-                "{label}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+                "{label}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
                 num(c.temperature_c, 4),
                 num(c.formamide_pct, 4),
                 num(c.monovalent_m * 1e3, 4),
@@ -1102,11 +1533,15 @@ fn render_tsv(s: &Sweep) -> String {
                 tsv_cell(t.off_load),
                 tsv_cell(t.off_worst),
                 t.off_worst_gene.as_deref().unwrap_or(""),
+                t.off_worst_copy,
                 tsv_cell(t.off_ratio),
+                tsv_cell(t.off_ratio_copies),
+                tsv_cell(t.off_ratio_no_copies),
                 tsv_cell(p.dimer_max),
                 p.dimer_pairs,
                 p.feasible,
-                p.radius.map(|r| r.to_string()).unwrap_or_default(),
+                p.feasible_no_copies,
+                p.radius.map(tsv_cell).unwrap_or_default(),
                 t.fails.join(","),
                 recommended
             );
@@ -1333,9 +1768,8 @@ fn map_chart(s: &Sweep, max_dimer: f64) -> String {
         .points
         .iter()
         .filter_map(|p| p.radius)
-        .max()
-        .unwrap_or(0)
-        .max(1);
+        .fold(0.0, f64::max)
+        .max(1e-9);
     let mut svg = format!(
         "<svg viewBox=\"0 0 {w} {h}\" width=\"{w}\" height=\"{h}\" role=\"img\" \
          aria-label=\"feasible region\"><text x=\"{l}\" y=\"18\" class=\"title\">Feasible \
@@ -1355,7 +1789,10 @@ fn map_chart(s: &Sweep, max_dimer: f64) -> String {
             let p = &s.points[g.point([ti, fi, na, pr])];
             let xx = l + cw * ti as f64;
             let fill = match p.radius {
-                Some(r) => RAMP[(r * (RAMP.len() - 1) / max_r).min(RAMP.len() - 1)],
+                Some(r) => {
+                    RAMP[((r / max_r * (RAMP.len() - 1) as f64).round() as usize)
+                        .min(RAMP.len() - 1)]
+                }
                 None => "#efefef",
             };
             let fails: Vec<&str> = p
@@ -1376,7 +1813,7 @@ fn map_chart(s: &Sweep, max_dimer: f64) -> String {
                 num(g.temperature[ti], 2),
                 num(g.formamide[fi], 2),
                 match p.radius {
-                    Some(r) => format!("feasible, margin {r}"),
+                    Some(r) => format!("feasible, margin {} C-eq", num(r, 2)),
                     None => format!("fails {}", fails.join(", ")),
                 }
             );
@@ -1479,7 +1916,7 @@ fn render_html(s: &Sweep, what: &Described) -> String {
             declared_t,
         ));
     }
-    if what.settings.dimers {
+    if what.settings.dimers != Dimers::None {
         charts.push(line_chart(
             s,
             "Largest dimer bound fraction",
@@ -1490,8 +1927,8 @@ fn render_html(s: &Sweep, what: &Described) -> String {
     }
     let mut table = String::from(
         "<table><tr><th></th><th>conditions</th><th>target</th><th>on-target median</th>\
-         <th>bound</th><th>off-target ratio</th><th>worst off-target gene</th><th>dimer max</th>\
-         <th>meets criteria</th></tr>",
+         <th>bound</th><th>off-target ratio</th><th>worst off-target gene</th>\
+         <th>ratio with copies / without</th><th>dimer max</th><th>meets criteria</th></tr>",
     );
     let rows = s
         .recommended
@@ -1504,13 +1941,16 @@ fn render_html(s: &Sweep, what: &Described) -> String {
             let _ = write!(
                 table,
                 "<tr><td>{label}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td>\
-                 <td>{}</td><td>{}</td><td>{}</td></tr>",
+                 <td>{}{}</td><td>{} / {}</td><td>{}</td><td>{}</td></tr>",
                 esc(&conditions_text(&p.conditions)),
                 esc(&t.target),
                 pct(t.on_median),
                 pct(t.on_fraction),
                 pct(t.off_ratio),
                 esc(t.off_worst_gene.as_deref().unwrap_or("-")),
+                if t.off_worst_copy { " (copy)" } else { "" },
+                pct(t.off_ratio_copies),
+                pct(t.off_ratio_no_copies),
                 pct(p.dimer_max),
                 if p.feasible { "yes" } else { "no" }
             );
@@ -1556,19 +1996,28 @@ fn render_html(s: &Sweep, what: &Described) -> String {
          table{{border-collapse:collapse;font-size:13px}}td,th{{border-bottom:1px solid #e5e5e5;padding:4px 8px;text-align:left}}\
          .caveat{{background:#f6f6f6;padding:8px 12px;border-left:3px solid #666}}\
          </style></head><body>\
-         <h1>Hybridisation conditions of {}</h1>\
+         <h1>{} conditions of {}</h1>\
          <p class=\"caveat\">{}</p>\
          <p>Criteria: {}. Curves at {} mM Na+ and {} nM probe; one line per formamide \
          value (lighter: less formamide). The square outline marks the recommended point, \
          the cross the declared conditions. Hover a point or cell for its values.</p>\
-         <p>Recommended ranges: {}</p>\
+         <p>Varies: the {}. {}. Recommended ranges: {}</p>\
          <div class=\"charts\">{}</div><h2>Recommended and declared</h2>{}\
          <h2>Notes</h2><ul>{}</ul><p>Every grid point: conditions.tsv.</p></body></html>\n",
+        match what.settings.stage {
+            Stage::Hybridisation => "Hybridisation",
+            Stage::Wash => "Wash",
+        },
         esc(&what.probes_file),
         esc(CAVEAT),
         esc(&criteria_text(&what.settings, s.recall.is_some(), &what.exempt)),
         num(s.grid.sodium[na], 4),
         num(s.grid.probe[pr], 4),
+        stage_name(what.settings.stage),
+        esc(&match &s.recommended {
+            Some(r) => format!("Margin {}", margin_text(r.radius, &s.grid)),
+            None => "No recommendation".into(),
+        }),
         esc(&ranges),
         charts.join(""),
         table,
