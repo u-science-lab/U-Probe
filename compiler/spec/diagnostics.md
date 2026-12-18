@@ -46,6 +46,7 @@ every span carries `start`, `end` and the line and column of both ends (`from`, 
 | `E0800`-`E0819`, `W0800`-`W0809` | `import` and libraries; the table of codes is in `import.md` 6 | `upl-check`, `upl-front` |
 | `E0820`-`E0839`, `W0820`-`W0839` | probe audit: findings about given probes (`audit.md` 7; section "Probe audit" below) | `upl-exec::audit`, `uprobe-upl audit` |
 | `E0840`-`E0849`, `W0840`-`W0849` | condition sweep: invalid grids and criteria, notes of the sweep (`conditions.md` 7; section "Condition sweep" below) | `upl-exec::conditions`, `uprobe-upl conditions` |
+| `E0850`-`E0869`, `W0850`-`W0869`, `W0610` | encoding, amplification, imaging (`encoding.md` 7, 9). Reserved: phase A computes the findings in `upl-code` (`check::Finding::code`); the checker reports them from phase B | `upl-code`, then `upl-check`, `upl-exec` |
 | `M0001`-`M0099` | migration of 0.7.0 protocol YAML | `upl-migrate` |
 
 ## Lexical
