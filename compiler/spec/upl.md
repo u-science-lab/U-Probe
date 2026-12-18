@@ -1027,4 +1027,4 @@ the wash. `bound_fraction` with `wash` is the smaller of the two fractions; `dim
 `wash` counts a pair as a conflict only when its bound fraction reaches `max_bound` under both
 conditions. `duplex_dg`, `hairpin_dg` and `dimer_dg` are values at `at` alone. The model, the
 parameter sets and the approximations are in `thermo.md`; each run records them in the lock
-file (`lock.md`). An `image` line (encoding-design 5.4) is a later phase and is not parsed.
+file (`lock.md`). An `image` line (`encoding.md` 5.1) is a later phase and is not parsed.

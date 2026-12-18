@@ -88,7 +88,17 @@ expression weighting, copies, sweeping the wash (`spec/conditions.md` 9).
 
 ## 5. Encoding, amplification, imaging — *paper*
 
-Design in progress. Typed components with provenance (readouts, HCR v3 initiators and
+Design: `spec/encoding.md`. Phase A done 2026-12-17: `crates/upl-code` (constant-weight codes
+with verified distance, exact for small codes and optimal for the 16-bit MHD4 code of 140
+words; pseudocolour codes with parity; expression-balanced, declaration-order and seeded
+assignment; blanks; imaging map, channel conflicts, spots per round; under-probed flags;
+orthogonal auxiliary sequences replacing seqwalk; the standard-library loader with pairing and
+patent notices) and `stdlib/encoding/components.tsv` (MERFISH readouts of Chen 2015 and Moffitt
+2016, HCR B1-B5 initiator halves and spacers; HCR hairpins and SABER are placeholders with
+citations, to transcribe). Phase B next: syntax and checker, outputs, CLI (`encoding.md` 12).
+Open questions for the user: `encoding.md` 13.
+
+Typed components with provenance (readouts, HCR v3 initiators and
 hairpins, SABER, RCA backbones, dyes) in a standard library built from published sequences;
 `codebook` (constant-weight codes with minimum distance, seqFISH pseudocolour, blanks,
 assignment balanced by expression); `imaging` (rounds, channels, bit mapping); probe parts

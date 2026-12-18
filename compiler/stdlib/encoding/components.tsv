@@ -1,0 +1,76 @@
+# UPL encoding standard library, version 1 (spec/encoding.md 3).
+# Columns: name, kind, system, sequence (5'->3'), source (primary publication), transcribed (where the
+# sequence was copied from in this repository). A sequence TODO is a placeholder: the component is
+# declared with its citation but has no sequence yet; using it is an error (E0856) until it is filled
+# from the primary source. No sequence here was written from memory.
+# Kinds: readout_probe (the dye-labelled probe; encoding probes carry its reverse complement),
+# hcr_initiator_odd / hcr_initiator_even (the 18-nt halves of a split initiator, Choi 2018),
+# hcr_spacer_odd / hcr_spacer_even (the spacers between half and binding region in the Choi 2018
+# probe sets), hcr_hairpin_h1 / hcr_hairpin_h2, saber_primer, saber_imager, saber_hairpin.
+# Notices: hcr and saber print the patent notice of spec/encoding.md 3.3 when used.
+name	kind	system	sequence	source	transcribed
+MERFISH_Chen2015_bit1	readout_probe	merfish_chen2015	CGCAACGCTTGGGACGGTTCCAATCGGATC	Chen 2015, Science, doi:10.1126/science.aaa6090, Methods, readout probe table (3' Cy5)	fish-methods-corpus/MERFISH/probes.md, Readout System, bit 1
+MERFISH_Chen2015_bit2	readout_probe	merfish_chen2015	CGAATGCTCTGGCCTCGAACGAACGATAGC	Chen 2015, Science, doi:10.1126/science.aaa6090, Methods, readout probe table (3' Cy5)	fish-methods-corpus/MERFISH/probes.md, Readout System, bit 2
+MERFISH_Chen2015_bit3	readout_probe	merfish_chen2015	ACAAATCCGACCAGATCGGACGATCATGGG	Chen 2015, Science, doi:10.1126/science.aaa6090, Methods, readout probe table (3' Cy5)	fish-methods-corpus/MERFISH/probes.md, Readout System, bit 3
+MERFISH_Chen2015_bit4	readout_probe	merfish_chen2015	CAAGTATGCAGCGCGATTGACCGTCTCGTT	Chen 2015, Science, doi:10.1126/science.aaa6090, Methods, readout probe table (3' Cy5)	fish-methods-corpus/MERFISH/probes.md, Readout System, bit 4
+MERFISH_Chen2015_bit5	readout_probe	merfish_chen2015	GCGGGAAGCACGTGGATTAGGGCATCGACC	Chen 2015, Science, doi:10.1126/science.aaa6090, Methods, readout probe table (3' Cy5)	fish-methods-corpus/MERFISH/probes.md, Readout System, bit 5
+MERFISH_Chen2015_bit6	readout_probe	merfish_chen2015	AAGTCGTACGCCGATGCGCAGCAATTCACT	Chen 2015, Science, doi:10.1126/science.aaa6090, Methods, readout probe table (3' Cy5)	fish-methods-corpus/MERFISH/probes.md, Readout System, bit 6
+MERFISH_Chen2015_bit7	readout_probe	merfish_chen2015	CGAAACATCGGCCACGGTCCCGTTGAACTT	Chen 2015, Science, doi:10.1126/science.aaa6090, Methods, readout probe table (3' Cy5)	fish-methods-corpus/MERFISH/probes.md, Readout System, bit 7
+MERFISH_Chen2015_bit8	readout_probe	merfish_chen2015	ACGAATCCACCGTCCAGCGCGTCAAACAGA	Chen 2015, Science, doi:10.1126/science.aaa6090, Methods, readout probe table (3' Cy5)	fish-methods-corpus/MERFISH/probes.md, Readout System, bit 8
+MERFISH_Chen2015_bit9	readout_probe	merfish_chen2015	CGCGAAATCCCCGTAACGAGCGTCCCTTGC	Chen 2015, Science, doi:10.1126/science.aaa6090, Methods, readout probe table (3' Cy5)	fish-methods-corpus/MERFISH/probes.md, Readout System, bit 9
+MERFISH_Chen2015_bit10	readout_probe	merfish_chen2015	GCATGAGTTGCCTGGCGTTGCGACGACTAA	Chen 2015, Science, doi:10.1126/science.aaa6090, Methods, readout probe table (3' Cy5)	fish-methods-corpus/MERFISH/probes.md, Readout System, bit 10
+MERFISH_Chen2015_bit11	readout_probe	merfish_chen2015	CCGTCGTCTCCGGTCCACCGTTGCGCTTAC	Chen 2015, Science, doi:10.1126/science.aaa6090, Methods, readout probe table (3' Cy5)	fish-methods-corpus/MERFISH/probes.md, Readout System, bit 11
+MERFISH_Chen2015_bit12	readout_probe	merfish_chen2015	GGCCAATGGCCCAGGTCCGTCACGCAATTT	Chen 2015, Science, doi:10.1126/science.aaa6090, Methods, readout probe table (3' Cy5)	fish-methods-corpus/MERFISH/probes.md, Readout System, bit 12
+MERFISH_Chen2015_bit13	readout_probe	merfish_chen2015	TTGATCGAATCGGAGCGTAGCGGAATCTGC	Chen 2015, Science, doi:10.1126/science.aaa6090, Methods, readout probe table (3' Cy5)	fish-methods-corpus/MERFISH/probes.md, Readout System, bit 13
+MERFISH_Chen2015_bit14	readout_probe	merfish_chen2015	CGCGCGGATCCGCTTGTCGGGAACGGATAC	Chen 2015, Science, doi:10.1126/science.aaa6090, Methods, readout probe table (3' Cy5)	fish-methods-corpus/MERFISH/probes.md, Readout System, bit 14
+MERFISH_Chen2015_bit15	readout_probe	merfish_chen2015	GCCTCGATTACGACGGATGTAATTCGGCCG	Chen 2015, Science, doi:10.1126/science.aaa6090, Methods, readout probe table (3' Cy5)	fish-methods-corpus/MERFISH/probes.md, Readout System, bit 15
+MERFISH_Chen2015_bit16	readout_probe	merfish_chen2015	GCCCGTATTCCCGCTTGCGAGTAGGGCAAT	Chen 2015, Science, doi:10.1126/science.aaa6090, Methods, readout probe table (3' Cy5)	fish-methods-corpus/MERFISH/probes.md, Readout System, bit 16
+RS0015	readout_probe	merfish_moffitt2016	ATCCTCCTTCAATACATCCC	Moffitt 2016, PNAS, doi:10.1073/pnas.1612826113, SI Table S1	fish-methods-corpus/MERFISH/probes.md, V02 table, bit 1; uprobe/templates/merfish.yaml
+RS0083	readout_probe	merfish_moffitt2016	ACACTACCACCATTTCCTAT	Moffitt 2016, PNAS, doi:10.1073/pnas.1612826113, SI Table S1	fish-methods-corpus/MERFISH/probes.md, V02 table, bit 2; uprobe/templates/merfish.yaml
+RS0095	readout_probe	merfish_moffitt2016	ACTCCACTACTACTCACTCT	Moffitt 2016, PNAS, doi:10.1073/pnas.1612826113, SI Table S1	fish-methods-corpus/MERFISH/probes.md, V02 table, bit 3; uprobe/templates/merfish.yaml
+RS0109	readout_probe	merfish_moffitt2016	ACCCTCTAACTTCCATCACA	Moffitt 2016, PNAS, doi:10.1073/pnas.1612826113, SI Table S1	fish-methods-corpus/MERFISH/probes.md, V02 table, bit 4; uprobe/templates/merfish.yaml
+RS0175	readout_probe	merfish_moffitt2016	ACCACAACCCATTCCTTTCA	Moffitt 2016, PNAS, doi:10.1073/pnas.1612826113, SI Table S1	fish-methods-corpus/MERFISH/probes.md, V02 table, bit 5
+RS0237	readout_probe	merfish_moffitt2016	TTTCTACCACTAATCAACCC	Moffitt 2016, PNAS, doi:10.1073/pnas.1612826113, SI Table S1	fish-methods-corpus/MERFISH/probes.md, V02 table, bit 6
+RS0247	readout_probe	merfish_moffitt2016	ACCCTTTACAAACACACCCT	Moffitt 2016, PNAS, doi:10.1073/pnas.1612826113, SI Table S1	fish-methods-corpus/MERFISH/probes.md, V02 table, bit 7
+RS0255	readout_probe	merfish_moffitt2016	TCCTATTCTCAACCTAACCT	Moffitt 2016, PNAS, doi:10.1073/pnas.1612826113, SI Table S1	fish-methods-corpus/MERFISH/probes.md, V02 table, bit 8
+RS0307	readout_probe	merfish_moffitt2016	TATCCTTCAATCCCTCCACA	Moffitt 2016, PNAS, doi:10.1073/pnas.1612826113, SI Table S1	fish-methods-corpus/MERFISH/probes.md, V02 table, bit 9
+RS0332	readout_probe	merfish_moffitt2016	ACATTACACCTCATTCTCCC	Moffitt 2016, PNAS, doi:10.1073/pnas.1612826113, SI Table S1	fish-methods-corpus/MERFISH/probes.md, V02 table, bit 10
+RS0343	readout_probe	merfish_moffitt2016	TTTACTCCCTACACCTCCAA	Moffitt 2016, PNAS, doi:10.1073/pnas.1612826113, SI Table S1	fish-methods-corpus/MERFISH/probes.md, V02 table, bit 11
+RS0384	readout_probe	merfish_moffitt2016	TTCTCCCTCTATCAACTCTA	Moffitt 2016, PNAS, doi:10.1073/pnas.1612826113, SI Table S1	fish-methods-corpus/MERFISH/probes.md, V02 table, bit 12
+RS0406	readout_probe	merfish_moffitt2016	ACCCTTACTACTACATCATC	Moffitt 2016, PNAS, doi:10.1073/pnas.1612826113, SI Table S1	fish-methods-corpus/MERFISH/probes.md, V02 table, bit 13
+RS0451	readout_probe	merfish_moffitt2016	TCCTAACAACCAACTACTCC	Moffitt 2016, PNAS, doi:10.1073/pnas.1612826113, SI Table S1	fish-methods-corpus/MERFISH/probes.md, V02 table, bit 14
+RS0468	readout_probe	merfish_moffitt2016	TCTATCATTACCCTCCTCCT	Moffitt 2016, PNAS, doi:10.1073/pnas.1612826113, SI Table S1	fish-methods-corpus/MERFISH/probes.md, V02 table, bit 15
+RS0548	readout_probe	merfish_moffitt2016	TATTCACCTTACAAACCCTC	Moffitt 2016, PNAS, doi:10.1073/pnas.1612826113, SI Table S1	fish-methods-corpus/MERFISH/probes.md, V02 table, bit 16
+B1.odd	hcr_initiator_odd	hcr_B1	GAGGAGGGCAGCAAACGG	Choi 2018, Development, doi:10.1242/dev.165753, SI probe tables; initiator of Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6	compiler/examples/hcr_v3.upl (insitu_probe_generator v0.3.2 amplifier table); uprobe/templates/hcr_v3.yaml
+B1.even	hcr_initiator_even	hcr_B1	GAAGAGTCTTCCTTTACG	Choi 2018, Development, doi:10.1242/dev.165753, SI probe tables; initiator of Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6	compiler/examples/hcr_v3.upl (insitu_probe_generator v0.3.2 amplifier table); uprobe/templates/hcr_v3.yaml
+B1.spacer_odd	hcr_spacer_odd	hcr_B1	AA	Choi 2018, Development, doi:10.1242/dev.165753, SI probe tables	compiler/examples/hcr_v3.upl
+B1.spacer_even	hcr_spacer_even	hcr_B1	TA	Choi 2018, Development, doi:10.1242/dev.165753, SI probe tables	compiler/examples/hcr_v3.upl
+B2.odd	hcr_initiator_odd	hcr_B2	CCTCGTAAATCCTCATCA	Choi 2018, Development, doi:10.1242/dev.165753, SI probe tables; initiator of Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6	compiler/examples/hcr_v3.upl (insitu_probe_generator v0.3.2 amplifier table); uprobe/templates/hcr_v3.yaml
+B2.even	hcr_initiator_even	hcr_B2	ATCATCCAGTAAACCGCC	Choi 2018, Development, doi:10.1242/dev.165753, SI probe tables; initiator of Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6	compiler/examples/hcr_v3.upl (insitu_probe_generator v0.3.2 amplifier table); uprobe/templates/hcr_v3.yaml
+B2.spacer_odd	hcr_spacer_odd	hcr_B2	AA	Choi 2018, Development, doi:10.1242/dev.165753, SI probe tables	compiler/examples/hcr_v3.upl
+B2.spacer_even	hcr_spacer_even	hcr_B2	AA	Choi 2018, Development, doi:10.1242/dev.165753, SI probe tables	compiler/examples/hcr_v3.upl
+B3.odd	hcr_initiator_odd	hcr_B3	GTCCCTGCCTCTATATCT	Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (initiator split 18/18 as in Choi 2018)	uprobe/skills/u-probe/references/techniques/hcr-v3.md, amplifier table
+B3.even	hcr_initiator_even	hcr_B3	CCACTCAACTTTAACCCG	Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (initiator split 18/18 as in Choi 2018)	uprobe/skills/u-probe/references/techniques/hcr-v3.md, amplifier table
+B3.spacer_odd	hcr_spacer_odd	hcr_B3	TT	Choi 2018, Development, doi:10.1242/dev.165753, SI probe tables	uprobe/skills/u-probe/references/techniques/hcr-v3.md, amplifier table
+B3.spacer_even	hcr_spacer_even	hcr_B3	TT	Choi 2018, Development, doi:10.1242/dev.165753, SI probe tables	uprobe/skills/u-probe/references/techniques/hcr-v3.md, amplifier table
+B4.odd	hcr_initiator_odd	hcr_B4	CCTCAACCTACCTCCAAC	Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (initiator split 18/18 as in Choi 2018)	uprobe/skills/u-probe/references/techniques/hcr-v3.md, amplifier table
+B4.even	hcr_initiator_even	hcr_B4	TCTCACCATATTCGCTTC	Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (initiator split 18/18 as in Choi 2018)	uprobe/skills/u-probe/references/techniques/hcr-v3.md, amplifier table
+B4.spacer_odd	hcr_spacer_odd	hcr_B4	AA	Choi 2018, Development, doi:10.1242/dev.165753, SI probe tables	uprobe/skills/u-probe/references/techniques/hcr-v3.md, amplifier table
+B4.spacer_even	hcr_spacer_even	hcr_B4	AT	Choi 2018, Development, doi:10.1242/dev.165753, SI probe tables	uprobe/skills/u-probe/references/techniques/hcr-v3.md, amplifier table
+B5.odd	hcr_initiator_odd	hcr_B5	CTCACTCCCAATCTCTAT	Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (initiator split 18/18 as in Choi 2018)	uprobe/skills/u-probe/references/techniques/hcr-v3.md, amplifier table
+B5.even	hcr_initiator_even	hcr_B5	CTACCCTACAAATCCAAT	Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (initiator split 18/18 as in Choi 2018)	uprobe/skills/u-probe/references/techniques/hcr-v3.md, amplifier table
+B5.spacer_odd	hcr_spacer_odd	hcr_B5	AA	Choi 2018, Development, doi:10.1242/dev.165753, SI probe tables	uprobe/skills/u-probe/references/techniques/hcr-v3.md, amplifier table
+B5.spacer_even	hcr_spacer_even	hcr_B5	AA	Choi 2018, Development, doi:10.1242/dev.165753, SI probe tables	uprobe/skills/u-probe/references/techniques/hcr-v3.md, amplifier table
+B1.h1	hcr_hairpin_h1	hcr_B1	TODO	Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (TODO: transcribe H1 of B1)
+B1.h2	hcr_hairpin_h2	hcr_B1	TODO	Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (TODO: transcribe H2 of B1)
+B2.h1	hcr_hairpin_h1	hcr_B2	TODO	Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (TODO: transcribe H1 of B2)
+B2.h2	hcr_hairpin_h2	hcr_B2	TODO	Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (TODO: transcribe H2 of B2)
+B3.h1	hcr_hairpin_h1	hcr_B3	TODO	Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (TODO: transcribe H1 of B3)
+B3.h2	hcr_hairpin_h2	hcr_B3	TODO	Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (TODO: transcribe H2 of B3)
+B4.h1	hcr_hairpin_h1	hcr_B4	TODO	Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (TODO: transcribe H1 of B4)
+B4.h2	hcr_hairpin_h2	hcr_B4	TODO	Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (TODO: transcribe H2 of B4)
+B5.h1	hcr_hairpin_h1	hcr_B5	TODO	Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (TODO: transcribe H1 of B5)
+B5.h2	hcr_hairpin_h2	hcr_B5	TODO	Choi 2014, ACS Nano, doi:10.1021/nn405717p, SI S6 (TODO: transcribe H2 of B5)
+SABER.primers	saber_primer	saber	TODO	Kishi 2019, Nat Methods, doi:10.1038/s41592-019-0404-0, Supplementary Tables (TODO: transcribe the PER primer set, one row per primer)
+SABER.imagers	saber_imager	saber	TODO	Kishi 2019, Nat Methods, doi:10.1038/s41592-019-0404-0, Supplementary Tables (TODO: transcribe the fluorescent imager oligos, one row per primer)
+SABER.clean_g	saber_hairpin	saber	TODO	Kishi 2019, Nat Methods, doi:10.1038/s41592-019-0404-0, Supplementary Tables (TODO: transcribe the Clean.G hairpin)
