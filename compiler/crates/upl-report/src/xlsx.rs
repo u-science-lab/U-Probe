@@ -172,7 +172,144 @@ pub fn workbook(
             .autofilter(0, 0, table.len() as u32, (ncols - 1) as u16)
             .map_err(fail)?;
     }
+    // A UPL run with a codebook (not the `encoding` of a 0.7.0 YAML protocol).
+    if let Some(encoding) = protocol.get("upl_encoding") {
+        encoding_sheets(&mut book, encoding, protocol.get("upl_amplifiers")).map_err(fail)?;
+    }
     book.save_to_buffer().map_err(fail)
+}
+
+/// Columns whose cells are numbers when they read as one.
+const NUMERIC: [&str; 5] = ["channel", "expression", "probes", "round", "rounds"];
+
+/// Writes a table (`columns`, rows of cells as text) from `row`; returns the next free row.
+fn write_table(
+    sheet: &mut rust_xlsxwriter::Worksheet,
+    row: u32,
+    columns: &[String],
+    rows: &[Vec<String>],
+) -> Result<u32, rust_xlsxwriter::XlsxError> {
+    let border = Color::RGB(0xBBC7D2);
+    let header = Format::new()
+        .set_bold()
+        .set_font_color(Color::RGB(0x25313C))
+        .set_background_color(Color::RGB(0xE9EEF3))
+        .set_border(FormatBorder::Thin)
+        .set_border_color(border);
+    let body = Format::new()
+        .set_align(FormatAlign::VerticalCenter)
+        .set_border(FormatBorder::Thin)
+        .set_border_color(border);
+    let sequence = body.clone().set_font_name("Consolas");
+    for (c, name) in columns.iter().enumerate() {
+        sheet.write_string_with_format(row, c as u16, name, &header)?;
+    }
+    for (r, cells) in rows.iter().enumerate() {
+        let r = row + 1 + r as u32;
+        for (c, cell) in cells.iter().enumerate() {
+            let col = c as u16;
+            let name = columns.get(c).map_or("", String::as_str);
+            let number = cell.parse::<f64>().ok().filter(|f| f.is_finite());
+            match number {
+                _ if cell.is_empty() => sheet.write_blank(r, col, &body)?,
+                Some(f) if NUMERIC.contains(&name) => {
+                    sheet.write_number_with_format(r, col, f, &body)?
+                }
+                _ if name == "readout_probe" => {
+                    sheet.write_string_with_format(r, col, cell, &sequence)?
+                }
+                _ => sheet.write_string_with_format(r, col, cell, &body)?,
+            };
+        }
+    }
+    Ok(row + 1 + rows.len() as u32)
+}
+
+/// `{"columns": [...], "rows": [[...]]}` as written by the run.
+fn table_of(j: Option<&J>) -> (Vec<String>, Vec<Vec<String>>) {
+    let Some(j) = j else {
+        return (Vec::new(), Vec::new());
+    };
+    let columns = j
+        .get("columns")
+        .map(J::items)
+        .unwrap_or_default()
+        .iter()
+        .map(J::py_str)
+        .collect();
+    let rows = j
+        .get("rows")
+        .map(J::items)
+        .unwrap_or_default()
+        .iter()
+        .map(|r| r.items().iter().map(J::py_str).collect())
+        .collect();
+    (columns, rows)
+}
+
+/// The sheets `codebook` (as `PROTOCOL.codebook.tsv`) and `imaging` (as `PROTOCOL.rounds.tsv`,
+/// then the amplifier imaging plans) of a protocol with a codebook (`spec/encoding.md` 8).
+fn encoding_sheets(
+    book: &mut Workbook,
+    encoding: &J,
+    amplifiers: Option<&J>,
+) -> Result<(), rust_xlsxwriter::XlsxError> {
+    let widths = |sheet: &mut rust_xlsxwriter::Worksheet, columns: &[String]| {
+        for (c, name) in columns.iter().enumerate() {
+            let width = match name.as_str() {
+                "readout_probe" => 34.0,
+                "word" | "slots" | "readouts" | "targets" => 27.0,
+                _ => 14.0,
+            };
+            sheet.set_column_width(c as u16, width)?;
+        }
+        Ok::<(), rust_xlsxwriter::XlsxError>(())
+    };
+    let (columns, rows) = table_of(encoding.at(&["tables", "codebook"]));
+    let sheet = book.add_worksheet();
+    sheet.set_name("codebook")?;
+    sheet.set_freeze_panes(1, 0)?;
+    sheet.set_screen_gridlines(false);
+    widths(sheet, &columns)?;
+    write_table(sheet, 0, &columns, &rows)?;
+    if !columns.is_empty() {
+        sheet.autofilter(0, 0, rows.len() as u32, (columns.len() - 1) as u16)?;
+    }
+    let (columns, rows) = table_of(encoding.at(&["tables", "rounds"]));
+    let sheet = book.add_worksheet();
+    sheet.set_name("imaging")?;
+    sheet.set_freeze_panes(1, 0)?;
+    sheet.set_screen_gridlines(false);
+    widths(sheet, &columns)?;
+    let mut next = write_table(sheet, 0, &columns, &rows)?;
+    let plans = amplifiers.map(J::items).unwrap_or_default();
+    if !plans.is_empty() {
+        let columns: Vec<String> = ["table", "plan", "target", "amplifier", "round", "channel"]
+            .map(String::from)
+            .to_vec();
+        let mut rows = Vec::new();
+        for plan in plans {
+            let cell = |j: Option<&J>| {
+                j.filter(|v| **v != J::Null)
+                    .map_or(String::new(), J::py_str)
+            };
+            for t in plan.get("targets").map(J::items).unwrap_or_default() {
+                rows.push(vec![
+                    cell(plan.get("table")),
+                    cell(plan.get("plan")),
+                    cell(t.get("target")),
+                    cell(t.get("amplifier")),
+                    cell(t.get("round")),
+                    cell(t.get("channel")),
+                ]);
+            }
+        }
+        next += 1;
+        let title = Format::new().set_bold();
+        sheet.write_string_with_format(next, 0, "amplifier imaging", &title)?;
+        write_table(sheet, next + 1, &columns, &rows)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

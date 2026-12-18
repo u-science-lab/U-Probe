@@ -1000,7 +1000,7 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
     let raw_name = name.replace("_probes.tsv", "_raw.tsv");
     let xlsx_name = name.replace("_probes.tsv", ".xlsx");
     let raw_xlsx_name = name.replace("_probes.tsv", "_raw.xlsx");
-    let protocol_json = report::protocol_json(&source, Some(&plan));
+    let mut protocol_json = report::protocol_json(&source, Some(&plan));
     let mut excel_limits = Vec::new();
     let mut raw_files: Vec<String> = Vec::new();
     let mut raw_frame = None;
@@ -1061,6 +1061,16 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
             }
         }
         raw_frame = Some(frame);
+    }
+    // The codebook and imaging, for the final workbook and the report (`spec/encoding.md` 8);
+    // the raw workbook is written without them.
+    if let (Some(enc), true) = (
+        source.analysis.as_ref().and_then(|a| a.encoding.as_ref()),
+        reached,
+    ) {
+        for (key, value) in encoding::report(&plan.protocol, enc, &outcome.summary) {
+            protocol_json.set(key, upl_report::J::from_serde(&value));
+        }
     }
     let final_frame = table
         .as_deref()

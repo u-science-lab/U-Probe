@@ -643,17 +643,188 @@ pub fn page(data: &J) -> String {
         .replace('<', "\\u003c")
         .replace('>', "\\u003e");
     let optimized = data.get("optimizer").is_some();
+    let mut sections = String::new();
+    if optimized {
+        sections.push_str("<section id=\"optimization\"></section>\n");
+    }
+    if let Some(p) = data.get("protocol") {
+        sections.push_str(&codebook_section(p));
+    }
     PAGE.replace("$optimizer_css", if optimized { OPTIMIZER_CSS } else { "" })
-        .replace(
-            "$optimizer_section",
-            if optimized {
-                "<section id=\"optimization\"></section>\n"
-            } else {
-                ""
-            },
-        )
+        .replace("$optimizer_section", &sections)
         .replace("$optimizer_js", if optimized { OPTIMIZER_JS } else { "" })
         .replace("$payload", &payload)
+}
+
+/// Text escaped for HTML.
+fn esc(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+/// A scalar for the page: `-` for null or absent, numbers as Python prints them.
+fn shown(value: Option<&J>) -> String {
+    match value {
+        None | Some(J::Null) => "-".into(),
+        Some(J::Bool(true)) => "yes".into(),
+        Some(J::Bool(false)) => "no".into(),
+        Some(J::Float(f)) => format!("{:.3}", f)
+            .trim_end_matches('0')
+            .trim_end_matches('.')
+            .to_string(),
+        Some(J::Arr(items)) => items
+            .iter()
+            .map(|i| shown(Some(i)))
+            .collect::<Vec<_>>()
+            .join(", "),
+        Some(v) => v.py_str(),
+    }
+}
+
+/// An HTML table of `{"columns", "rows"}`, the rows `keep` accepts.
+fn html_table(table: Option<&J>, keep: impl Fn(&[J]) -> bool) -> String {
+    let Some(table) = table else {
+        return String::new();
+    };
+    let columns = table.get("columns").map(J::items).unwrap_or_default();
+    let mut out = String::from("<div class=\"scroll\"><table><thead><tr>");
+    for c in columns {
+        out.push_str(&format!("<th>{}</th>", esc(&c.py_str())));
+    }
+    out.push_str("</tr></thead><tbody>");
+    for row in table.get("rows").map(J::items).unwrap_or_default() {
+        if !keep(row.items()) {
+            continue;
+        }
+        out.push_str("<tr>");
+        for (c, cell) in row.items().iter().enumerate() {
+            let mono = matches!(
+                columns.get(c).and_then(J::as_str),
+                Some("word" | "readout_probe")
+            );
+            out.push_str(&format!(
+                "<td{}>{}</td>",
+                if mono { " class=\"mono-cell\"" } else { "" },
+                esc(&cell.py_str())
+            ));
+        }
+        out.push_str("</tr>");
+    }
+    out.push_str("</tbody></table></div>");
+    out
+}
+
+/// The Codebook section of a protocol with a codebook (`protocol.upl_encoding`, as the run
+/// puts it): the code, its assignment and load, the notices, and the targets' words; empty
+/// without one.
+pub fn codebook_section(protocol: &J) -> String {
+    let Some(e) = protocol.get("upl_encoding") else {
+        return String::new();
+    };
+    let kind = match e.get("kind") {
+        Some(k) => match k.get("type").and_then(J::as_str) {
+            Some("binary") => format!(
+                "binary, {} bits, weight {}",
+                shown(k.get("bits")),
+                shown(k.get("weight"))
+            ),
+            Some("pseudocolour") => format!(
+                "pseudocolour, {} rounds, {} colours{}",
+                shown(k.get("rounds")),
+                shown(k.get("colours")),
+                if k.get("parity") == Some(&J::Bool(true)) {
+                    ", parity"
+                } else {
+                    ""
+                }
+            ),
+            _ => "-".into(),
+        },
+        None => "-".into(),
+    };
+    let targets = e.get("targets").map(J::items).unwrap_or_default().len();
+    let blanks = e.get("blanks").map(J::items).unwrap_or_default().len();
+    let size = format!(
+        "{} words ({} targets, {} blanks)",
+        shown(e.get("size")),
+        targets,
+        blanks
+    );
+    let optimal = match (e.get("optimal"), e.get("johnson_bound")) {
+        (Some(J::Bool(true)), _) => "yes".to_string(),
+        (Some(J::Bool(false)), Some(b)) if *b != J::Null => {
+            format!("no (Johnson bound {})", shown(Some(b)))
+        }
+        (o, _) => shown(o),
+    };
+    let imaging = e.get("imaging");
+    let imaging_text = match imaging {
+        Some(i) => format!(
+            "{}{} rounds, channels {}",
+            i.get("plan")
+                .and_then(J::as_str)
+                .map_or(String::new(), |p| format!("{p}: ")),
+            shown(i.get("rounds")),
+            shown(i.get("channels"))
+        ),
+        None => "-".into(),
+    };
+    let facts = [
+        ("Code", kind),
+        ("Construction", shown(e.get("construction"))),
+        ("Size", size),
+        ("Optimal", optimal),
+        ("Minimum distance", shown(e.get("distance"))),
+        ("Assignment", shown(e.get("assignment"))),
+        ("Blanks", blanks.to_string()),
+        ("Max load", shown(e.get("max_load"))),
+        ("Spots per round", shown(e.get("spots_per_round"))),
+        ("Imaging", imaging_text),
+    ];
+    let mut out = format!(
+        "<section class=\"panel\" id=\"codebook\"><div class=\"head\"><h2>Codebook</h2>\
+         <span class=\"muted\">{}</span></div><div class=\"quality\">",
+        esc(&shown(e.get("codebook")))
+    );
+    for (label, value) in facts {
+        out.push_str(&format!(
+            "<div><span class=\"muted\">{label}</span><b>{}</b></div>",
+            esc(&value)
+        ));
+    }
+    out.push_str("</div>");
+    let notices = protocol
+        .get("upl_notices")
+        .map(J::items)
+        .unwrap_or_default();
+    if !notices.is_empty() {
+        out.push_str("<div class=\"notice\"><strong>Notices</strong><ul>");
+        for n in notices {
+            out.push_str(&format!(
+                "<li>{} ({}): {}</li>",
+                esc(&shown(n.get("code"))),
+                esc(&shown(n.get("family"))),
+                esc(&shown(n.get("text")))
+            ));
+        }
+        out.push_str("</ul></div>");
+    }
+    let flags = e
+        .at(&["tables", "codebook", "columns"])
+        .map(J::items)
+        .unwrap_or_default()
+        .iter()
+        .position(|c| c.as_str() == Some("flags"));
+    out.push_str(&html_table(e.at(&["tables", "codebook"]), |row| {
+        flags.is_none_or(|i| row.get(i).and_then(J::as_str) != Some("blank"))
+    }));
+    out.push_str(&format!(
+        "<p class=\"muted\">{blanks} blank words are not listed here; the workbook's \
+         <code>codebook</code> sheet and the codebook files list every word.</p></section>\n"
+    ));
+    out
 }
 
 #[cfg(test)]

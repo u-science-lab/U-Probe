@@ -262,6 +262,66 @@ pub fn probes(summary: &Value) -> HashMap<String, usize> {
         .unwrap_or_default()
 }
 
+/// The notices (`W0850`) of `summary.json`.
+fn notices(enc: &Encoding) -> Value {
+    json!(enc
+        .notices
+        .iter()
+        .map(|(family, text)| json!({"code": "W0850", "family": family, "text": text}))
+        .collect::<Vec<_>>())
+}
+
+/// The codebook files, `(name, content)`, in the order they are written.
+fn files(cb: &Codebook, protocol: &str, probes: &HashMap<String, usize>) -> Vec<(String, String)> {
+    let mut files: Vec<(String, String)> = Vec::new();
+    if let Some(text) = merlin(cb, protocol) {
+        files.push((format!("{protocol}.codebook.merlin.csv"), text));
+    }
+    files.push((
+        format!("{protocol}.codebook.starfish.json"),
+        format!("{:#}\n", starfish(cb)),
+    ));
+    files.push((format!("{protocol}.rounds.tsv"), rounds(cb)));
+    files.push((format!("{protocol}.codebook.tsv"), table(cb, probes)));
+    files
+}
+
+/// A TSV table as `{"columns": [...], "rows": [[...], ...]}`, every cell a string.
+fn tsv_json(text: &str) -> Value {
+    let mut lines = text.lines().map(|l| l.split('\t').collect::<Vec<_>>());
+    let columns = lines.next().unwrap_or_default();
+    json!({"columns": columns, "rows": lines.collect::<Vec<_>>()})
+}
+
+/// What the workbook and the HTML report show of the encoding, as entries of the protocol
+/// they read: `upl_encoding` (the `summary.json` section `encoding`, plus the tables of
+/// `PROTOCOL.codebook.tsv` and `PROTOCOL.rounds.tsv` under `tables`), `upl_notices` and
+/// `upl_amplifiers`, each when the run has it (prefixed: a 0.7.0 YAML protocol has an
+/// `encoding` of its own). `summary` gives the final probes per target.
+pub fn report(protocol: &str, enc: &Encoding, summary: &Value) -> Vec<(&'static str, Value)> {
+    let mut out = Vec::new();
+    if let Some(cb) = &enc.codebook {
+        let probes = probes(summary);
+        let names: Vec<String> = files(cb, protocol, &probes)
+            .into_iter()
+            .map(|(n, _)| n)
+            .collect();
+        let mut section = section(cb, &probes, &names);
+        section["tables"] = json!({
+            "codebook": tsv_json(&table(cb, &probes)),
+            "rounds": tsv_json(&rounds(cb)),
+        });
+        out.push(("upl_encoding", section));
+    }
+    if !enc.notices.is_empty() {
+        out.push(("upl_notices", notices(enc)));
+    }
+    if !enc.amplifiers.is_empty() {
+        out.push(("upl_amplifiers", json!(amplifiers(enc))));
+    }
+    out
+}
+
 /// Writes the codebook files next to the probe table and fills `summary["encoding"]`,
 /// `summary["notices"]`; returns the files written and the `W0853` lines for the log.
 pub fn write(
@@ -274,11 +334,7 @@ pub fn write(
     let mut written = Vec::new();
     let mut log = Vec::new();
     if !enc.notices.is_empty() {
-        summary["notices"] = json!(enc
-            .notices
-            .iter()
-            .map(|(family, text)| json!({"code": "W0850", "family": family, "text": text}))
-            .collect::<Vec<_>>());
+        summary["notices"] = notices(enc);
     }
     if !enc.amplifiers.is_empty() {
         summary["amplifiers"] = json!(amplifiers(enc));
@@ -287,16 +343,7 @@ pub fn write(
         return Ok((written, log));
     };
     std::fs::create_dir_all(dir).map_err(|e| format!("cannot write {}: {e}", dir.display()))?;
-    let mut files: Vec<(String, String)> = Vec::new();
-    if let Some(text) = merlin(cb, protocol) {
-        files.push((format!("{protocol}.codebook.merlin.csv"), text));
-    }
-    files.push((
-        format!("{protocol}.codebook.starfish.json"),
-        format!("{:#}\n", starfish(cb)),
-    ));
-    files.push((format!("{protocol}.rounds.tsv"), rounds(cb)));
-    files.push((format!("{protocol}.codebook.tsv"), table(cb, &probes)));
+    let files = files(cb, protocol, &probes);
     for (name, text) in &files {
         let path = dir.join(name);
         std::fs::write(&path, text).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
