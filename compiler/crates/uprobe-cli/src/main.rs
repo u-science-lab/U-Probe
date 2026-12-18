@@ -1151,6 +1151,11 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
         for line in log {
             eprintln!("{line}");
         }
+        for line in
+            encoding::reference_check(&plan, genomes, path.parent(), enc, &mut outcome.summary)
+        {
+            eprintln!("{line}");
+        }
         for file in files {
             eprintln!("wrote {}", file.display());
         }

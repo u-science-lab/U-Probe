@@ -370,3 +370,76 @@ pub fn write(
     }
     Ok((written, log))
 }
+
+/// `W0610` (`spec/encoding.md` 7): the auxiliary sequences of the protocol sharing a run of
+/// `>= MAX_SHARED_REFERENCE` nt with a transcript of the reference, in either orientation
+/// (`upl_exec::reference_check::auxiliary_hits`). Appends one entry per sequence with hits to
+/// `summary["warnings"]` and returns the lines for the log; never fails the run (a check that
+/// cannot run gives a `note:` line). Nothing when the protocol has no auxiliary sequence.
+pub fn reference_check(
+    plan: &upl_plan::Plan,
+    genomes: Option<&Path>,
+    base_dir: Option<&Path>,
+    enc: &Encoding,
+    summary: &mut Value,
+) -> Vec<String> {
+    use upl_check::encoding::MAX_SHARED_REFERENCE as K;
+    if enc.auxiliary.is_empty() {
+        return Vec::new();
+    }
+    let hits =
+        match upl_exec::reference_check::auxiliary_hits(plan, genomes, base_dir, &enc.auxiliary, K)
+        {
+            Ok(hits) => hits,
+            Err(e) => {
+                return vec![format!(
+                "note: the auxiliary sequences were not checked against the reference (W0610): {e}"
+            )]
+            }
+        };
+    let reference = plan.reference.as_deref().unwrap_or("");
+    let orientation = |rc: bool| {
+        if rc {
+            "reverse complement"
+        } else {
+            "as written"
+        }
+    };
+    let mut log = Vec::new();
+    for ((name, _), hits) in enc.auxiliary.iter().zip(hits) {
+        let Some(first) = hits.first() else {
+            continue;
+        };
+        let what = match &enc.codebook {
+            Some(cb) if cb.readouts.iter().any(|r| r.name == *name) => "readout",
+            _ => "auxiliary sequence",
+        };
+        let more = match hits.len() {
+            1 => String::new(),
+            n => format!(" and {} more transcripts", n - 1),
+        };
+        log.push(format!(
+            "warning[W0610]: {what} `{name}` shares {} nt with transcript {} (gene {}, {}){more}: it could bind that RNA in the sample; every transcript of reference `{reference}` was checked for exact runs of {K} nt or more in either orientation (default threshold, inferred from Moffitt 2016's 11-nt rule; expression not weighed); use another sequence",
+            first.shared,
+            first.transcript,
+            first.gene,
+            orientation(first.reverse_complement),
+        ));
+        if let Some(warnings) = summary["warnings"].as_array_mut() {
+            let hits: Vec<Value> = hits
+                .iter()
+                .map(|h| {
+                    json!({
+                        "transcript": h.transcript,
+                        "gene": h.gene,
+                        "shared": h.shared,
+                        "orientation": orientation(h.reverse_complement),
+                    })
+                })
+                .collect();
+            warnings
+                .push(json!({"code": "W0610", "sequence": name, "max_shared": K, "hits": hits}));
+        }
+    }
+    log
+}
