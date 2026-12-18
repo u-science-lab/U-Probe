@@ -29,7 +29,7 @@ has no counterpart; the reason is in section 2.
 | `meta.parameter_sources` | `from "..."` on the value; comments for explanations |
 | `meta.*` (other) | comments: the `meta` block at the top of the file holds every key and value |
 | `species`, `probe_type`, `probe_name`, `probetype` | - (the HTTP task API is a non-goal) |
-| `barcode_generation` | - (non-goal of the first version) |
+| `barcode_generation` | - in a protocol (`M0032`); the `uprobe generate-barcodes` input is read by `uprobe-upl generate-readouts --config` (`encoding.md` 4.6, 11) |
 
 ### targets
 
@@ -68,7 +68,13 @@ has no counterpart; the reason is in section 2.
 | `encoding[target]['k'][(probe_index + c) % n]`, `n` the list length | `cycle(TABLE.k, index + c)` |
 
 `migrate` writes one table named `encoding` with one row per target; hand-written files may
-share rows between targets (`hcr_v3.upl`).
+share rows between targets (`hcr_v3.upl`). With `migrate --codebook`, per-target `readouts`
+lists drawn from one readout set are also written as a written codebook (`encoding.md` 4.5,
+11): a `words` table (one 0/1 word per target over the readouts in first-seen order), a
+`readouts` table (`probe: readout`) and `codebook code(words:, distance:, readouts:)` with the
+minimum pairwise distance (2 for one word); the probes keep reading `encoding`. Lists of
+different lengths, a repeated readout or two targets with the same readouts give a note
+(`M0040`) and nothing more.
 
 ### probes and expressions
 

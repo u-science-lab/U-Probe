@@ -194,6 +194,7 @@ pub fn load_text(name: &str, text: &str, format: Format, options: &Options) -> S
                 &upl_migrate::Options {
                     genomes: options.genomes.clone(),
                     uprobe: profile == Profile::Uprobe,
+                    codebook: false,
                 },
             );
             source.yaml = upl_migrate::yaml::parse(text).ok();

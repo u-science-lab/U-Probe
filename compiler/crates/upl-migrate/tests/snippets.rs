@@ -1073,6 +1073,7 @@ fn missing_attributes_are_generated_for_rna() {
     let options = Options {
         genomes: Some("hg38: {fasta: a.fa, align_index: [bowtie2]}".into()),
         uprobe: false,
+        codebook: false,
     };
     let m = migrate(&doc(&sections), &options);
     assert_has(

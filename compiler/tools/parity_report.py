@@ -366,7 +366,12 @@ def main():
               '`summary.json`, and genome download (`genome_fetch.py`). Index building during `run` is compared for',
               'the shipped templates (`tpl_*`, `work_*`) and `kmer_locus_only`, which start from an empty index',
               'directory; the other alignment protocols run on indexes built ahead (`align.md` 3). The x86-64',
-              'evaluation order of Tm (`kernels.md` 1.1) is not covered: the goldens are made on macOS arm64.', '']
+              'evaluation order of Tm (`kernels.md` 1.1) is not covered: the goldens are made on macOS arm64.', '',
+              'Parity exception (`encoding.md` 4.6, open question 8): `uprobe generate-barcodes` called seqwalk;',
+              '`uprobe-upl generate-readouts` generates natively with the same guarantee (no two sequences share a',
+              'k-mer, reverse complements included; the same `k` search, GC limits and patterns) but other sequences,',
+              'deterministic for a seed. The 0.7.0 output was never pinned by a test and depended on the seqwalk',
+              'version; the native sets are checked by their guarantee (`crates/uprobe-cli/tests/generate_readouts.rs`).', '']
     text = '\n'.join(lines)
     if args.check:
         if not OUT.exists() or OUT.read_text() != text:

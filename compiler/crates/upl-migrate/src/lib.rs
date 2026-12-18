@@ -70,6 +70,11 @@ pub struct Options {
     /// a probe gets a name (0.7.0 writes one column per part) and the automatic `tm_diff`
     /// column is always declared.
     pub uprobe: bool,
+    /// `migrate --codebook`: when the per-target readout lists (`encoding.*.readouts`) are
+    /// drawn from one readout set, also write that set as a `readouts` table, the lists as the
+    /// words of a written codebook and the `codebook` (`spec/encoding.md` 4.5, 11). The probe
+    /// expressions keep reading the encoding table.
+    pub codebook: bool,
 }
 
 /// The columns 0.7.0 writes for the protocol, in its order, each with the UPL column that

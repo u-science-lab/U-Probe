@@ -14,6 +14,7 @@ mod encoding;
 mod genome;
 mod lock;
 mod plugin;
+mod readouts;
 mod report;
 mod transcriptome;
 
@@ -229,7 +230,17 @@ enum Command {
         /// Print one JSON object: {"output", "diagnostics", "exact"}
         #[arg(long)]
         json: bool,
+        /// When the per-gene readout lists (`encoding.*.readouts`) are drawn from one readout
+        /// set, also write a written codebook: a `readouts` table, the lists as words and a
+        /// `codebook` (`spec/encoding.md` 4.5, 11); a note says when they are not
+        #[arg(long)]
+        codebook: bool,
     },
+    /// Orthogonal readout or barcode sequences, no two sharing a k-mer in either orientation
+    /// (`spec/encoding.md` 4.6, 11; replaces `uprobe generate-barcodes` of 0.7.0): a UPL table
+    /// of type `readout` (or TSV), deterministic for a seed (exit 0; 1 fewer sequences than
+    /// asked exist; 2 usage error)
+    GenerateReadouts(Box<readouts::ReadoutsArgs>),
     /// `reference NAME`: show a reference of the registry (indexes its FASTA, loads its
     /// annotation, prints sizes and timings). `reference build NAME`: build the transcriptome
     /// FASTA and the indexes of the alignment back ends where U-Probe 0.7.0 keeps them
@@ -1217,6 +1228,7 @@ fn migrate(
     output: Option<&Path>,
     genomes: Option<&Path>,
     json: bool,
+    codebook: bool,
 ) -> Result<ExitCode, ExitCode> {
     let src = read(protocol)?;
     // The registry of `run`, when there is one: defaults that depend on the genome entry.
@@ -1227,6 +1239,7 @@ fn migrate(
     let options = upl_migrate::Options {
         genomes: located.as_ref().map(|l| read(&l.path)).transpose()?,
         uprobe: false,
+        codebook,
     };
     let migration = upl_migrate::migrate(&src, &options);
     let name = protocol.display().to_string();
@@ -1397,7 +1410,15 @@ fn main() -> ExitCode {
             output,
             genomes,
             json,
-        } => migrate(protocol, output.as_deref(), genomes.as_deref(), *json),
+            codebook,
+        } => migrate(
+            protocol,
+            output.as_deref(),
+            genomes.as_deref(),
+            *json,
+            *codebook,
+        ),
+        Command::GenerateReadouts(args) => readouts::run(args),
         Command::Plugin { command } => plugin::run(command),
         Command::Cache { command } => cache::run(command),
         Command::Lock { command } => lock::run(command),
