@@ -12,6 +12,7 @@
 //! vocabulary; migration diagnostics (`M0001`...) are ordinary errors and warnings of the
 //! YAML file. `compiler/spec/yaml.md` states what is supported.
 
+mod encoding;
 mod import;
 mod locate;
 mod samples;
@@ -157,6 +158,7 @@ pub fn load(path: &Path, options: &Options) -> Result<Source, String> {
     source.detected = detected;
     import::attach(&mut source, path);
     samples::attach(&mut source, path);
+    encoding::attach(&mut source, path);
     Ok(source)
 }
 

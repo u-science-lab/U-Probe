@@ -10,6 +10,7 @@
 mod audit;
 mod cache;
 mod conditions;
+mod encoding;
 mod genome;
 mod lock;
 mod plugin;
@@ -1117,6 +1118,20 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
     if !excel_limits.is_empty() {
         if let Some(warnings) = outcome.summary["warnings"].as_array_mut() {
             warnings.push(report::excel_warning(excel_limits));
+        }
+    }
+    // The codebook files and the encoding sections of summary.json (`spec/encoding.md` 8).
+    if let (Some(enc), true) = (
+        source.analysis.as_ref().and_then(|a| a.encoding.as_ref()),
+        reached,
+    ) {
+        let (files, log) =
+            encoding::write(&output, &plan.protocol, enc, &mut outcome.summary).map_err(fail)?;
+        for line in log {
+            eprintln!("{line}");
+        }
+        for file in files {
+            eprintln!("wrote {}", file.display());
         }
     }
     let written = outcome

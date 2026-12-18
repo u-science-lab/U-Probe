@@ -916,6 +916,7 @@ dependencies = [
  "serde_json",
  "upl-align",
  "upl-check",
+ "upl-code",
  "upl-exec",
  "upl-front",
  "upl-migrate",

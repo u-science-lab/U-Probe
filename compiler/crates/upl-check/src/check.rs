@@ -1828,6 +1828,10 @@ pub fn check_dialect(file: &ast::File, python: bool) -> Checked {
     let mut protocol = c.run(file);
     let mut diagnostics = c.diags;
     diagnostics.extend(lowered.diagnostics);
+    for sample in &lowered.samples {
+        let read = format!("sample `{sample}`");
+        diagnostics.retain(|d| d.code != codes::UNUSED_SAMPLE || !d.message.contains(&read));
+    }
     for table in &lowered.consumed {
         let read = format!("`{table}`");
         diagnostics.retain(|d| {

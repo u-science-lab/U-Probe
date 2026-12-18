@@ -168,6 +168,8 @@ pub struct ImagingPlan {
 pub struct Codebook {
     pub name: String,
     pub span: Span,
+    /// The name in `codebook NAME(...)`: where its diagnostics point.
+    pub name_span: Span,
     pub from: Vec<String>,
     /// The code of one channel.
     pub code: Code,
@@ -335,58 +337,84 @@ impl Codebook {
         }
     }
 
-    /// `W0851` and `W0852`, once the expression is known.
+    /// `W0851` and `W0852`, once the expression is known: one warning each, listing the
+    /// slots or rounds concerned.
     pub fn sample_findings(&self) -> Vec<Diagnostic> {
         let mut out = Vec::new();
         if let Some(loads) = self.loads() {
-            for f in upl_code::check::load_imbalance(&loads, LOAD_FACTOR) {
-                if let upl_code::Finding::LoadImbalance { slot, load, mean } = f {
-                    out.push(Diagnostic::warning(
-                        codes::LOAD,
-                        self.span,
-                        format!(
-                            "slot {} ({}) carries an expression load of {load:.1}, more than {LOAD_FACTOR} x the mean {mean:.1}: its spots will be brighter or denser than the others'; the assignment is a local optimum of the balance, a larger code or fewer highly expressed targets lowers it",
-                            slot + 1,
-                            self.slot_name(slot),
-                        ),
-                    ));
-                }
+            let heavy: Vec<(u32, f64, f64)> = upl_code::check::load_imbalance(&loads, LOAD_FACTOR)
+                .into_iter()
+                .filter_map(|f| match f {
+                    upl_code::Finding::LoadImbalance { slot, load, mean } => {
+                        Some((slot, load, mean))
+                    }
+                    _ => None,
+                })
+                .collect();
+            if let Some(&(_, _, mean)) = heavy.first() {
+                let listed: Vec<String> = heavy
+                    .iter()
+                    .take(5)
+                    .map(|(s, load, _)| format!("{} ({load:.1})", self.slot_name(*s)))
+                    .collect();
+                let more = if heavy.len() > 5 {
+                    format!(" and {} more", heavy.len() - 5)
+                } else {
+                    String::new()
+                };
+                out.push(Diagnostic::warning(
+                    codes::LOAD,
+                    self.name_span,
+                    format!(
+                        "{}{more} carry an expression load above {LOAD_FACTOR} x the mean slot load {mean:.1}: their spots will be brighter or denser than the others'; a larger code, or the highly expressed targets `not encoded`, lowers it",
+                        listed.join(", ")
+                    ),
+                ));
             }
         }
         if let (Some(spots), Some(limit)) = (
             self.spots_per_round(),
             self.imaging.as_ref().and_then(|i| i.max_spots),
         ) {
-            for (r, &n) in spots.iter().enumerate() {
-                if n > limit {
-                    let mut carriers: Vec<(&str, f64)> = self
-                        .targets
+            let im = &self.imaging.as_ref().unwrap().map;
+            let crowded: Vec<(usize, f64)> = spots
+                .iter()
+                .copied()
+                .enumerate()
+                .filter(|(_, n)| *n > limit)
+                .collect();
+            if !crowded.is_empty() {
+                let mut carriers: Vec<(&str, f64)> =
+                    self.targets
                         .iter()
                         .filter(|t| {
-                            let im = &self.imaging.as_ref().unwrap().map;
                             self.global_slots(t.channel, t.word).iter().any(|&s| {
-                                im.map.get(s as usize).copied().flatten().map(|x| x.0)
-                                    == Some(r as u32 + 1)
+                                im.map.get(s as usize).copied().flatten().is_some_and(|x| {
+                                    crowded.iter().any(|(r, _)| x.0 == *r as u32 + 1)
+                                })
                             })
                         })
                         .map(|t| (t.name.as_str(), t.expression.unwrap_or(0.0)))
                         .collect();
-                    carriers.sort_by(|a, b| b.1.total_cmp(&a.1));
-                    let names: Vec<String> = carriers
-                        .iter()
-                        .take(3)
-                        .map(|c| format!("`{}`", c.0))
-                        .collect();
-                    out.push(Diagnostic::warning(
-                        codes::DENSITY,
-                        self.span,
-                        format!(
-                            "round {} is expected to show {n:.0} spots per cell (above `max_spots` {limit}): {} carry most; balance with a sample or move them to a non-barcoded round",
-                            r + 1,
-                            names.join(", ")
-                        ),
-                    ));
-                }
+                carriers.sort_by(|a, b| b.1.total_cmp(&a.1));
+                let names: Vec<String> = carriers
+                    .iter()
+                    .take(3)
+                    .map(|c| format!("`{}`", c.0))
+                    .collect();
+                let rounds: Vec<String> = crowded
+                    .iter()
+                    .map(|(r, n)| format!("round {} ({n:.0})", r + 1))
+                    .collect();
+                out.push(Diagnostic::warning(
+                    codes::DENSITY,
+                    self.name_span,
+                    format!(
+                        "expected spots per cell above `max_spots` {limit} in {}: {} carry most; balance with a sample, or image them in a round of their own (`not encoded`)",
+                        rounds.join(", "),
+                        names.join(", ")
+                    ),
+                ));
             }
         }
         out
@@ -457,6 +485,8 @@ pub(crate) struct Lowered {
     pub diagnostics: Vec<Diagnostic>,
     /// Tables read by the encoding declarations: not reported unused (`W0003`).
     pub consumed: Vec<String>,
+    /// Samples read by `balanced(...)`: not reported unused (`W0004`).
+    pub samples: Vec<String>,
 }
 
 /// Whether the file uses any encoding construct.
@@ -799,6 +829,7 @@ pub(crate) fn lower(file: &ast::File) -> Lowered {
             encoding: None,
             diagnostics: Vec::new(),
             consumed: Vec::new(),
+            samples: Vec::new(),
         };
     }
     let mut lw = Lowering {
@@ -924,6 +955,13 @@ pub(crate) fn lower(file: &ast::File) -> Lowered {
             }
         }
     }
+    let samples: Vec<String> = cb
+        .iter()
+        .filter_map(|c| match &c.assign {
+            Assign::Balanced { sample, .. } => Some(sample.clone()),
+            _ => None,
+        })
+        .collect();
     encoding.codebook = cb;
 
     // The main checker sees neither the encoding declarations nor the experiment lines.
@@ -959,9 +997,7 @@ pub(crate) fn lower(file: &ast::File) -> Lowered {
         }
     }
     out.decls.retain(|d| match &d.kind {
-        DeclKind::Table(t) => {
-            !lw.consumed.contains(&t.name.name) || read.contains(&t.name.name)
-        }
+        DeclKind::Table(t) => !lw.consumed.contains(&t.name.name) || read.contains(&t.name.name),
         _ => true,
     });
     lw.diags.sort_by_key(|d| (d.span.start, d.span.end));
@@ -970,6 +1006,7 @@ pub(crate) fn lower(file: &ast::File) -> Lowered {
         encoding: Some(encoding),
         diagnostics: lw.diags,
         consumed: lw.consumed,
+        samples,
     }
 }
 
@@ -1724,6 +1761,7 @@ fn build_codebook(lw: &mut Lowering<'_>, decl: &ast::Decl, r: &ast::Record) -> O
     let mut cb = Codebook {
         name: r.name.name.clone(),
         span: decl.span,
+        name_span: r.name.span,
         from: r.from.iter().map(|f| f.source.value.clone()).collect(),
         code,
         construction,
@@ -2387,7 +2425,7 @@ fn orthogonality(lw: &mut Lowering<'_>, cb: &Codebook) {
         };
         lw.error(
             codes::NOT_ORTHOGONAL,
-            cb.span,
+            cb.name_span,
             format!(
                 "{what} (at most {} allowed, `max_shared:`): a readout probe could bind the wrong site; use another readout set or state a limit with its source",
                 cb.max_shared - 1
