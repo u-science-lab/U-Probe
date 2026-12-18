@@ -25,7 +25,7 @@ fn examples() -> Vec<(String, String)> {
             .all(|l| l.ends_with("from \"std:encoding\""))
     });
     out.sort();
-    assert_eq!(out.len(), 10);
+    assert_eq!(out.len(), 12);
     out
 }
 
@@ -41,6 +41,8 @@ fn explain(name: &str, src: &str) -> Value {
                 && d.code == "W0001"
                 && d.message.contains("`fold_score`"))
         })
+        // The patent notice of HCR is expected where HCR components are emitted.
+        .filter(|d| !(name.starts_with("hcr_multiplex") && d.code == "W0850"))
         .cloned()
         .collect();
     assert!(

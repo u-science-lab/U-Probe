@@ -30,7 +30,7 @@ pub fn examples() -> Vec<(String, String)> {
             .all(|l| l.ends_with("from \"std:encoding\""))
     });
     out.sort();
-    assert_eq!(out.len(), 10);
+    assert_eq!(out.len(), 12);
     out
 }
 

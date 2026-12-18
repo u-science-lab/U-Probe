@@ -1044,7 +1044,7 @@ fn component_reads(
 /// for the main checker).
 fn components(lw: &mut Lowering<'_>, out: &mut ast::File, encoding: &mut Encoding) {
     let reads = component_reads(lw.file, &lw.tables);
-    let amplified: Vec<String> = lw
+    let amplified: Vec<(String, Span)> = lw
         .file
         .decls
         .iter()
@@ -1054,7 +1054,7 @@ fn components(lw: &mut Lowering<'_>, out: &mut ast::File, encoding: &mut Encodin
         })
         .flatten()
         .filter_map(|i| match &i.kind {
-            ExperimentItemKind::Amplify(t) => Some(t.name.clone()),
+            ExperimentItemKind::Amplify(t) => Some((t.name.clone(), i.span)),
             _ => None,
         })
         .collect();
@@ -1100,7 +1100,7 @@ fn components(lw: &mut Lowering<'_>, out: &mut ast::File, encoding: &mut Encodin
                 .find(|(tb, col, _)| *tb == t.name.name && col == column)
                 .map(|r| r.2);
             // `amplify` adds the hairpins and imagers of the bound rows.
-            let added = amplified.contains(&t.name.name)
+            let added = amplified.iter().any(|(n, _)| *n == t.name.name)
                 && matches!(
                     kind,
                     Component::HcrHairpin | Component::SaberImager | Component::SaberHairpin
@@ -1123,12 +1123,25 @@ fn components(lw: &mut Lowering<'_>, out: &mut ast::File, encoding: &mut Encodin
                 }
                 let used = (read.is_some() || added) && bound.iter().any(|b| b == row.name.text());
                 if used {
-                    let at = read.unwrap_or(row.name.span());
-                    let source = row
-                        .from
-                        .first()
-                        .or(t.from.first())
-                        .map_or(String::new(), |f| format!(" ({})", f.source.value));
+                    let at = read
+                        .or_else(|| {
+                            amplified
+                                .iter()
+                                .find(|(n, _)| *n == t.name.name)
+                                .map(|a| a.1)
+                        })
+                        .unwrap_or(row.name.span());
+                    // The source of the component itself when it is a library row.
+                    let library = upl_code::stdlib::get(&format!("{}.{column}", row.name.text()))
+                        .map(|c| c.source.clone());
+                    let source = library
+                        .or_else(|| {
+                            row.from
+                                .first()
+                                .or(t.from.first())
+                                .map(|f| f.source.value.clone())
+                        })
+                        .map_or(String::new(), |f| format!(" ({f})"));
                     lw.diags.push(Diagnostic::error(
                         codes::PLACEHOLDER,
                         at,
@@ -1652,7 +1665,7 @@ fn build_codebook(lw: &mut Lowering<'_>, decl: &ast::Decl, r: &ast::Record) -> O
         targets.sort_by_key(|t| order.iter().position(|n| *n == t.name));
     }
     // A written code: distance and weight among all its words.
-    if written.is_some() {
+    if let Some(table) = written {
         let all: Vec<usize> = (0..code.len()).collect();
         let mut count = 0;
         for f in upl_code::distance_violations(&code, &all, code.distance) {
@@ -1667,7 +1680,6 @@ fn build_codebook(lw: &mut Lowering<'_>, decl: &ast::Decl, r: &ast::Record) -> O
                 if count > 5 {
                     continue;
                 }
-                let table = written.unwrap();
                 let (ra, rb) = (&table.rows[a], &table.rows[b]);
                 lw.diags.push(
                     Diagnostic::error(
