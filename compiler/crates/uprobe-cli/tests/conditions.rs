@@ -119,7 +119,7 @@ fn a_design_table_and_placed_oligos_give_the_design_values() {
     assert_eq!(ran.code, 0, "{}\n{}", ran.stdout, ran.stderr);
     assert!(ran.stdout.contains("recommended: "), "{}", ran.stdout);
     let report = json(&dir.join("c1/conditions.json"));
-    assert_eq!(report["conditions_version"], 1);
+    assert_eq!(report["conditions_version"], 2);
     assert_eq!(report["criteria"]["calibrated"], false);
     assert_eq!(report["target_type"], "rna");
     assert_eq!(report["points"].as_array().unwrap().len(), 7 * 5);
@@ -235,6 +235,7 @@ fn invalid_grids_and_conditions_are_refused() {
         ),
         (vec!["--on-fraction", "120"], "E0843"),
         (vec!["--wash", "temperature: 42 C"], "E0844"),
+        (vec!["--sweep", "wash"], "E0846"),
     ] {
         let mut all = vec!["conditions", "probes.fa"];
         all.extend(args.iter().copied());
@@ -243,6 +244,123 @@ fn invalid_grids_and_conditions_are_refused() {
         assert!(
             ran.stderr.contains(&format!("error[{code}]")),
             "{args:?}: {}",
+            ran.stderr
+        );
+    }
+}
+
+/// A sample weights the off-targets (the target's abundance reported); `--sweep wash` varies
+/// the wash with the hybridisation fixed; dimers pair the binding regions unless `--dimers
+/// whole`; a sample that is not there, or a wash sweep with several probe concentrations, is
+/// refused.
+#[test]
+fn sample_wash_sweep_and_dimers() {
+    let dir = scratch("modes");
+    design(&dir);
+    let table = here().join("../upl-exec/tests/refs/offt/expr_genes.tsv");
+    let table = table.to_str().unwrap();
+    let base = [
+        "conditions",
+        "out/uniq_probes.tsv",
+        "-p",
+        "p.upl",
+        "--format",
+        "json",
+    ];
+    let report = |extra: &[&str]| -> Value {
+        let mut args: Vec<&str> = base.to_vec();
+        args.extend(GRID);
+        args.extend(extra);
+        let ran = run_in(&dir, &args);
+        assert!(ran.code <= 1, "{extra:?}: {}", ran.stderr);
+        serde_json::from_str(&ran.stdout).unwrap()
+    };
+    let plain = report(&[]);
+    assert_eq!(plain["conditions_version"], 2);
+    assert!(plain["sample"].is_null());
+    assert_eq!(plain["criteria"]["dimers"], "binding");
+    assert_eq!(plain["stage"], "hybridisation");
+    let weighted = report(&["--sample", table]);
+    assert!(
+        weighted["sample"].as_str().unwrap().contains("genes"),
+        "{}",
+        weighted["sample"]
+    );
+    assert_eq!(weighted["abundance"][0]["target"], "UNIQ1");
+    assert_eq!(weighted["abundance"][0]["value"], 60.0);
+    // ISO2 (50.2 TPM) against UNIQ1 (60): when ISO2 is the worst gene of both, the weighted
+    // ratio is the plain one x 50.2 / 60.
+    let target = |r: &Value| r["declared"]["measured"]["targets"][0].clone();
+    let (a, b) = (target(&plain), target(&weighted));
+    assert_eq!(a["off_worst_gene"], "ISO2", "{a}");
+    if b["off_worst_gene"] == "ISO2" {
+        let (x, y) = (
+            a["off_ratio"].as_f64().unwrap(),
+            b["off_ratio"].as_f64().unwrap(),
+        );
+        assert!((y - x * 50.2 / 60.0).abs() < 1e-6 * (1.0 + x), "{x} {y}");
+    }
+    // The protocol's sample: named by --sample, or its only one taken; --no-sample drops it.
+    let with_sample = PROTOCOL.replace(
+        "experiment {",
+        &format!(
+            "sample genes(file: \"{table}\", ids: [\"gene_id\"], value: \"TPM\", min_value: 0)\nexperiment {{"
+        ),
+    );
+    std::fs::write(dir.join("p2.upl"), with_sample).unwrap();
+    for extra in [&["--sample", "genes"][..], &[]] {
+        let mut args = vec![
+            "conditions",
+            "out/uniq_probes.tsv",
+            "-p",
+            "p2.upl",
+            "--format",
+            "json",
+        ];
+        args.extend(GRID);
+        args.extend(extra);
+        let ran = run_in(&dir, &args);
+        assert!(ran.code <= 1, "{}", ran.stderr);
+        let r: Value = serde_json::from_str(&ran.stdout).unwrap();
+        assert!(
+            r["sample"].as_str().unwrap().contains("sample `genes`"),
+            "{}",
+            r["sample"]
+        );
+        assert_eq!(r["abundance"][0]["value"], 60.0);
+    }
+    let mut args = vec!["conditions", "out/uniq_probes.tsv", "-p", "p2.upl"];
+    args.extend(["--format", "json", "--no-sample"]);
+    args.extend(GRID);
+    let r: Value = serde_json::from_str(&run_in(&dir, &args).stdout).unwrap();
+    assert!(r["sample"].is_null());
+    let whole = report(&["--dimers", "whole"]);
+    let dimer = |r: &Value| r["declared"]["measured"]["dimer_max"].as_f64().unwrap();
+    assert_eq!(whole["criteria"]["dimers"], "whole");
+    assert!(dimer(&whole) >= dimer(&plain) - 1e-12);
+    let wash = report(&[
+        "--sweep",
+        "wash",
+        "--wash",
+        "temperature: 47 C, sodium: 75 mM, formamide: 20 %",
+        "--sodium",
+        "75",
+    ]);
+    assert_eq!(wash["stage"], "wash");
+    assert_eq!(wash["declared"]["from"], "--wash");
+    assert_eq!(wash["fixed"]["temperature_c"], 37.0);
+    assert_eq!(wash["grid"]["sodium_mm"][0], 75.0);
+    for (extra, code) in [
+        (vec!["--sample", "absent.tsv"], "E0845"),
+        (vec!["--sweep", "wash", "--probe-conc", "1,2"], "E0846"),
+    ] {
+        let mut args: Vec<&str> = base.to_vec();
+        args.extend(extra.iter().copied());
+        let ran = run_in(&dir, &args);
+        assert_eq!(ran.code, 2, "{extra:?}: {}", ran.stderr);
+        assert!(
+            ran.stderr.contains(&format!("error[{code}]")),
+            "{}",
             ran.stderr
         );
     }

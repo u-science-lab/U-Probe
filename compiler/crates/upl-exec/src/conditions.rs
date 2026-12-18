@@ -11,9 +11,14 @@
 //! - off-target: the sites of the recall of `thermo.md` 12 and the load of `offtarget_load`
 //!   ([`crate::align::recall::gene_terms`]), with the recall run once for the whole grid
 //!   (section 4 of the specification);
-//! - dimers: the bound fraction of the most stable DNA/DNA duplex of each pair of oligos, as
-//!   `dimer_limit`;
+//! - dimers: the bound fraction of the most stable DNA/DNA duplex of each pair of binding
+//!   regions (or whole oligos), as `dimer_limit`;
 //! - the oligo's hairpin (`hairpin_dg`).
+//!
+//! With an expression sample the off-target genes are weighted by their abundance relative to
+//! the target's; the copies of a target are detected and reported, counted unless asked. The
+//! grid varies the hybridisation with the wash fixed, or the wash with the hybridisation
+//! fixed ([`Stage`]). The margin is a distance in C-equivalents ([`Axis::scale`]).
 //!
 //! **Formamide.** The formamide term of the model (Yilmaz 2012) is one constant per duplex at
 //! given conditions, the same for every alignment, so the most stable duplex of two strands
@@ -52,6 +57,16 @@ pub const WHOLE_SEQUENCE: &str = "W0844";
 pub const NOT_ACGT: &str = "W0845";
 /// The feasible region reaches the edge of the grid.
 pub const AT_EDGE: &str = "W0846";
+/// The expression sample cannot be used (unreadable, no listed gene, a genome reference).
+pub const BAD_SAMPLE: &str = "E0845";
+/// The wash sweep lacks the hybridisation it holds fixed, or varies the probe concentration.
+pub const BAD_MODE: &str = "E0846";
+/// Off-target genes absent from the sample: counted as not expressed.
+pub const ABSENT_FROM_SAMPLE: &str = "W0847";
+/// A target not expressed in the sample: its off-targets count at equal abundance.
+pub const TARGET_NOT_EXPRESSED: &str = "W0848";
+/// No point meets the criteria with the copies of a target counted, some would without.
+pub const COPIES_DOMINATE: &str = "W0849";
 
 /// The diagnostic codes of the sweep and their meaning.
 pub const CODES: &[(&str, &str)] = &[
@@ -60,6 +75,23 @@ pub const CODES: &[(&str, &str)] = &[
     (GRID_TOO_LARGE, "too many grid points"),
     (BAD_CRITERION, "a criterion outside its range"),
     (BAD_WASH, "the wash conditions do not parse"),
+    (BAD_SAMPLE, "the expression sample cannot be used"),
+    (
+        BAD_MODE,
+        "the wash sweep lacks its fixed hybridisation or varies the probe concentration",
+    ),
+    (
+        ABSENT_FROM_SAMPLE,
+        "off-target genes absent from the sample count as not expressed",
+    ),
+    (
+        TARGET_NOT_EXPRESSED,
+        "a target not expressed in the sample: equal abundance",
+    ),
+    (
+        COPIES_DOMINATE,
+        "no point is feasible with the copies of a target counted",
+    ),
     (NO_FEASIBLE, "no grid point meets the criteria"),
     (
         DECLARED_OUTSIDE,
@@ -132,6 +164,44 @@ impl Axis {
             Axis::Formamide => "%",
             Axis::Sodium => "mM",
             Axis::Probe => "nM",
+        }
+    }
+
+    /// The axis is measured in tenfold changes (decades) for the margin, not linearly.
+    pub fn logarithmic(self) -> bool {
+        matches!(self, Axis::Sodium | Axis::Probe)
+    }
+
+    /// The scale of the margin (`conditions.md` 5): C-equivalents per unit of the axis (per
+    /// C, per % formamide, per tenfold of sodium or probe concentration), the shift of the
+    /// model's on-target midpoint (theta = 0.5) per unit for 20- to 30-mers (midpoints 46-77
+    /// C at 10 %, 390 mM, 2.6 nM): formamide 0.22-0.49 C per %, sodium 9-15 C per tenfold, probe 2-4 C per
+    /// tenfold; rounded to a 20-mer's.
+    pub fn scale(self) -> f64 {
+        match self {
+            Axis::Temperature => 1.0,
+            Axis::Formamide => 0.4,
+            Axis::Sodium => 11.0,
+            Axis::Probe => 3.0,
+        }
+    }
+
+    /// The position of a value on the margin's scale (C-equivalents).
+    pub fn scaled(self, v: f64) -> f64 {
+        if self.logarithmic() {
+            self.scale() * v.max(1e-300).log10()
+        } else {
+            self.scale() * v
+        }
+    }
+
+    /// A margin of `r` C-equivalents in the axis' units: C and % for temperature and
+    /// formamide (plus or minus), a fold factor for sodium and probe (times or divided by).
+    pub fn extent(self, r: f64) -> f64 {
+        if self.logarithmic() {
+            10f64.powf(r / self.scale())
+        } else {
+            r / self.scale()
         }
     }
 
@@ -382,23 +452,66 @@ pub struct OffTargets<'a> {
     /// Gene keys whose sites count neither as the target's nor as off-target (copies the
     /// user accepts, such as unexpressed pseudogenes; `--exempt`).
     pub exempt: &'a dyn Fn(&str) -> bool,
+    /// The expression sample that weights the off-target genes (`conditions.md` 3.1); `None`:
+    /// equal abundance. Transcriptome only.
+    pub abundance: Option<Abundance<'a>>,
 }
+
+/// The values of an expression sample (TPM or any linear abundance): `None` for an
+/// identifier the sample does not list.
+pub struct Abundance<'a> {
+    /// The sample is per transcript (else per gene).
+    pub transcripts: bool,
+    /// Per transcript: the value of a record's transcript.
+    pub record: &'a dyn Fn(u32) -> Option<f64>,
+    /// Per gene: the value of a gene key.
+    pub gene: &'a dyn Fn(&str) -> Option<f64>,
+    /// The abundance of a target (its gene, or the sum over its transcripts); `None`: not
+    /// listed.
+    pub target: &'a dyn Fn(&str) -> Option<f64>,
+}
+
+/// Which stage the grid varies (`conditions.md` 3.2); the other is held fixed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stage {
+    Hybridisation,
+    Wash,
+}
+
+/// Which strands the dimer criterion pairs (`conditions.md` 3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Dimers {
+    /// No dimers measured.
+    None,
+    /// The binding regions (default).
+    Binding,
+    /// The whole oligos (readouts, flanks).
+    Whole,
+}
+
+/// The share of a target's probes that makes an off-target gene a copy of the target when
+/// `Settings::copies` does not say (detection for the report; the copies are counted).
+pub const COPY_SHARE: f64 = 0.5;
 
 /// How the sweep measures.
 #[derive(Debug, Clone)]
 pub struct Settings {
     /// The probe/target duplex model.
     pub target: Target,
-    /// The wash, held fixed while the hybridisation varies.
-    pub wash: Option<Conditions>,
+    /// The stage the grid varies.
+    pub stage: Stage,
+    /// The other stage, held fixed: the wash when the hybridisation varies (optional), the
+    /// hybridisation when the wash varies. Bound = min(theta at the point, theta here).
+    pub fixed: Option<Conditions>,
     /// The occupancy floor of the off-target sites (`min_bound`).
     pub min_bound: f64,
     pub seeds: Seeds,
     pub criteria: Criteria,
-    pub dimers: bool,
+    pub dimers: Dimers,
     /// Off-target genes on which at least this fraction of a target's probes have a site
-    /// with at most [`COPY_MISMATCHES`] unpaired probe bases are copies of the target (pseudogenes, haplotype copies, transcripts
-    /// that contain it): listed, not counted. `None`: every gene counts.
+    /// with at most [`COPY_MISMATCHES`] unpaired probe bases are copies of the target
+    /// (pseudogenes, haplotype copies, transcripts that contain it): not counted by the
+    /// criterion. `None`: copies are detected at [`COPY_SHARE`] and counted.
     pub copies: Option<f64>,
     /// Recall every grid point at its own threshold (as `offtarget_load` at those
     /// conditions) instead of once per temperature and salt at the loosest (`conditions.md`
@@ -433,14 +546,24 @@ pub struct TargetAt {
     /// Expected probes bound per target molecule: the sum of the on-target fractions.
     pub signal: f64,
     /// The off-target load of the target's probes as one pool (`offtarget_load` over the
-    /// pooled sites): expected probes bound to off-target molecules, summed over genes.
+    /// pooled sites): expected probes bound to off-target molecules, summed over genes; with a
+    /// sample, each gene weighted by its abundance relative to the target's. As the criterion
+    /// counts it (copies included unless `Settings::copies`).
     pub off_load: f64,
     /// The largest per-gene term of `off_load`: expected probes on one molecule of the worst
-    /// off-target gene, and that gene.
+    /// off-target gene (with a sample: on its molecules per target molecule), and that gene.
     pub off_worst: f64,
     pub off_worst_gene: Option<String>,
-    /// `off_worst / signal` (NaN without a reference; infinite without signal).
+    /// The worst gene is a copy of the target.
+    pub off_worst_copy: bool,
+    /// `off_worst / signal` (NaN without a reference; infinite without signal): the
+    /// criterion's.
     pub off_ratio: f64,
+    /// The ratio with the copies of the target counted, and without them (the worst gene
+    /// that is not a copy); one of them is `off_ratio`.
+    pub off_ratio_copies: f64,
+    pub off_ratio_no_copies: f64,
+    pub off_worst_gene_no_copies: Option<String>,
     /// The criteria this target fails here: `on`, `off`.
     pub fails: Vec<&'static str>,
 }
@@ -455,9 +578,11 @@ pub struct Point {
     pub dimer_max: f64,
     pub dimer_pairs: usize,
     pub feasible: bool,
-    /// Feasible: the largest r such that every grid point within r steps on every axis is
-    /// feasible, the ball inside the grid (`conditions.md` 5).
-    pub radius: Option<usize>,
+    /// Feasible with the copies of the targets not counted.
+    pub feasible_no_copies: bool,
+    /// Feasible: the margin, C-equivalents (`conditions.md` 5): the distance, in the scaled
+    /// maximum norm, to the nearest infeasible grid cell or the grid's edge.
+    pub radius: Option<f64>,
 }
 
 /// The contiguous feasible run of one axis through the recommended point.
@@ -474,10 +599,20 @@ pub struct Range {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Recommendation {
     pub point: usize,
-    pub radius: usize,
+    /// The margin, C-equivalents ([`Axis::extent`] converts it per axis).
+    pub radius: f64,
+    /// The largest margin of the grid, and the resolution within which margins are not told
+    /// apart (`conditions.md` 5).
+    pub widest: f64,
+    pub resolution: f64,
+    /// Per axis with more than one value: the distance along that axis alone to the nearest
+    /// infeasible cell or the edge, C-equivalents (the tie-break of `conditions.md` 5).
+    pub room: Vec<(Axis, f64)>,
     /// Per axis with more than one value.
     pub ranges: Vec<Range>,
     pub feasible_points: usize,
+    /// Grid points feasible with the copies of the targets not counted.
+    pub feasible_points_no_copies: usize,
 }
 
 /// What the recall did over the probes.
@@ -509,8 +644,13 @@ pub struct Sweep {
     pub recall: Option<RecallStats>,
     /// The targets, in first-seen order of the probes.
     pub targets: Vec<String>,
-    /// Per target, the off-target genes taken as its copies (gene keys; `Settings::copies`).
+    /// Per target, the off-target genes detected as its copies (gene keys;
+    /// `Settings::copies`, else [`COPY_SHARE`]); not counted only with `Settings::copies`.
     pub copies: Vec<(String, Vec<String>)>,
+    /// Per target, its abundance in the sample (`None`: not listed); empty without a sample.
+    pub abundance: Vec<(String, Option<f64>)>,
+    /// Grid points feasible with the copies not counted.
+    pub feasible_no_copies: usize,
     /// Notes: code and message.
     pub notes: Vec<(&'static str, String)>,
     pub seconds: f64,
@@ -558,6 +698,29 @@ pub fn sweep(
     grid.check()?;
     settings.criteria.check()?;
     let threads = settings.threads.max(1);
+    if settings.stage == Stage::Wash {
+        if settings.fixed.is_none() {
+            return Err(fail(
+                BAD_MODE,
+                "the wash sweep holds the hybridisation fixed: give it (--declared, or the \
+                 protocol's conditions)",
+            ));
+        }
+        if grid.probe.len() > 1 {
+            return Err(fail(
+                BAD_MODE,
+                "the wash sweep takes one probe concentration (the hybridisation's)",
+            ));
+        }
+    }
+    if let Some(off) = off {
+        if off.genome && off.abundance.is_some() {
+            return Err(fail(
+                BAD_SAMPLE,
+                "an expression sample weights transcripts: not with a genome (DNA target)",
+            ));
+        }
+    }
     let mut notes: Vec<(&'static str, String)> = Vec::new();
     // Every hybridisation condition measured: the grid, then the declared one.
     let mut conds: Vec<Conditions> = (0..grid.len()).map(|i| grid.conditions(i)).collect();
@@ -586,7 +749,7 @@ pub fn sweep(
     let dna = Model::new(Spec::dna());
     let off_model = Model::new(model_spec(settings.target));
     // Validate every condition once (the engines refuse what the equations do not accept).
-    for c in conds.iter().chain(settings.wash.iter()) {
+    for c in conds.iter().chain(settings.fixed.iter()) {
         engine(&on_model, *c)?;
     }
     for p in probes {
@@ -603,7 +766,7 @@ pub fn sweep(
 
     // On-target bound fraction: the measurement itself, at every condition.
     let on: Vec<Vec<f64>> = {
-        let wash = settings.wash;
+        let wash = settings.fixed;
         let rows: Vec<Result<Vec<f64>, SweepError>> = par_map(&conds, threads, |c| {
             let e = engine(&on_model, *c)?;
             let d = engine(&dna, *c)?;
@@ -639,7 +802,7 @@ pub fn sweep(
         });
         rows.into_iter().unzip()
     };
-    let hp_binding_wash: Vec<f64> = match settings.wash {
+    let hp_binding_wash: Vec<f64> = match settings.fixed {
         Some(w) => {
             let d = engine(&dna, w)?;
             probes
@@ -691,22 +854,41 @@ pub fn sweep(
             }
             let mut sets: Vec<(usize, f64)> = limits.iter().copied().enumerate().collect();
             sets.extend(own_sets);
-            let wash_engine = match settings.wash {
+            let wash_engine = match settings.fixed {
                 Some(w) => Some(engine(&off_model, w)?),
                 None => None,
             };
             let (index, genome) = (off.index, off.genome);
-            let per_probe: Vec<(Vec<KeySites>, Work)> = par_map(probes, threads, |p| {
-                recall_grid(
-                    index,
-                    &key_engines,
-                    wash_engine.as_ref(),
-                    &sets,
-                    &p.binding,
-                    genome,
-                    settings.seeds,
-                )
-            });
+            let per_probe: Vec<(Vec<KeySites>, Work)> = match (settings.stage, &wash_engine) {
+                // The wash sweep: one recall at the fixed hybridisation's own threshold, every
+                // site scored at every wash key (`conditions.md` 3.2).
+                (Stage::Wash, Some(hyb)) => {
+                    let h = settings.fixed.expect("checked");
+                    let limit = dg_threshold(hyb, settings.min_bound, h.strand_m);
+                    par_map(probes, threads, |p| {
+                        recall_wash(
+                            index,
+                            hyb,
+                            limit,
+                            &key_engines,
+                            &p.binding,
+                            genome,
+                            settings.seeds,
+                        )
+                    })
+                }
+                _ => par_map(probes, threads, |p| {
+                    recall_grid(
+                        index,
+                        &key_engines,
+                        wash_engine.as_ref(),
+                        &sets,
+                        &p.binding,
+                        genome,
+                        settings.seeds,
+                    )
+                }),
+            };
             let mut stats = RecallStats {
                 probes: probes.len(),
                 energy_keys: keys.len(),
@@ -716,7 +898,11 @@ pub fn sweep(
                 stats.truncated += usize::from(w.truncated);
                 stats.diagonals += w.diagonals;
                 stats.windows += w.windows;
-                stats.sites += s.iter().map(Vec::len).sum::<usize>();
+                stats.sites += match settings.stage {
+                    // The same sites under every key.
+                    Stage::Wash => s.first().map_or(0, Vec::len),
+                    Stage::Hybridisation => s.iter().map(Vec::len).sum::<usize>(),
+                };
                 for k in &s {
                     for site in k {
                         genes.entry(site.0).or_default();
@@ -747,15 +933,21 @@ pub fn sweep(
         }
     }
 
-    // Dimers: the most stable duplex of every pair of distinct oligos, per energy key.
+    // Dimers: the most stable duplex of every pair of distinct strands (the binding regions,
+    // or the whole oligos), per energy key.
     let mut distinct: Vec<Vec<u8>> = Vec::new();
     let mut oligo_of: Vec<Option<usize>> = Vec::new();
     for p in probes {
-        if !settings.dimers || !acgt(&p.oligo) {
+        let strand = match settings.dimers {
+            Dimers::None => None,
+            Dimers::Binding => Some(&p.binding),
+            Dimers::Whole => Some(&p.oligo),
+        };
+        let Some(strand) = strand.filter(|s| acgt(s)) else {
             oligo_of.push(None);
             continue;
-        }
-        let s = p.oligo.to_ascii_uppercase();
+        };
+        let s = strand.to_ascii_uppercase();
         let at = distinct.iter().position(|d| *d == s).unwrap_or_else(|| {
             distinct.push(s);
             distinct.len() - 1
@@ -779,7 +971,7 @@ pub fn sweep(
             let e = engine(&dna, *c)?;
             dimer_dg.push(par_map(&pairs, threads, |p| dg_of(&e, *p)));
         }
-        if let Some(w) = settings.wash {
+        if let Some(w) = settings.fixed {
             let e = engine(&dna, w)?;
             dimer_wash = par_map(&pairs, threads, |p| dg_of(&e, *p));
         }
@@ -792,7 +984,7 @@ pub fn sweep(
             targets.push(p.target.clone());
         }
     }
-    let mut own: Vec<BTreeSet<String>> = match off {
+    let own: Vec<BTreeSet<String>> = match off {
         Some(off) => targets.iter().map(|t| (off.own_keys)(t)).collect(),
         None => Vec::new(),
     };
@@ -801,11 +993,13 @@ pub fn sweep(
         .map(|p| targets.iter().position(|t| *t == p.target).expect("listed"))
         .collect();
     // Copies of a target (`conditions.md` 3): off-target genes on which at least the
-    // fraction `copies` of the target's probes have a site with at most COPY_MISMATCHES
-    // unpaired probe bases, in any set.
-    // They are listed and not counted, as the target's own.
+    // fraction `copies` (else COPY_SHARE) of the target's probes have a site with at most
+    // COPY_MISMATCHES unpaired probe bases, in any set. Always listed; not counted by the
+    // criterion only with `copies`.
     let mut copies: Vec<(String, Vec<String>)> = Vec::new();
-    if let (Some(fraction), Some(false)) = (settings.copies, off.map(|o| o.genome)) {
+    let mut copy_genes: Vec<BTreeSet<String>> = vec![BTreeSet::new(); targets.len()];
+    let fraction = settings.copies.unwrap_or(COPY_SHARE);
+    if off.is_some_and(|o| !o.genome) {
         for (t, name) in targets.iter().enumerate() {
             let members: Vec<usize> = (0..probes.len()).filter(|p| target_of[*p] == t).collect();
             let mut count: BTreeMap<&String, usize> = BTreeMap::new();
@@ -827,9 +1021,75 @@ pub fn sweep(
                 .map(|(g, _)| g.clone())
                 .collect();
             if !found.is_empty() {
-                own[t].extend(found.iter().cloned());
+                copy_genes[t].extend(found.iter().cloned());
                 copies.push((name.clone(), found));
             }
+        }
+    }
+
+    // Expression weights (`conditions.md` 3.1): per recalled record its value (per transcript,
+    // or its gene's), per target its abundance; a target without a positive abundance keeps
+    // equal abundance.
+    let mut abundance: Vec<(String, Option<f64>)> = Vec::new();
+    let mut record_value: BTreeMap<u32, f64> = BTreeMap::new();
+    let mut relative: Vec<Option<f64>> = vec![None; targets.len()];
+    if let Some(a) = off.and_then(|o| o.abundance.as_ref()) {
+        let mut absent: BTreeMap<usize, BTreeSet<&String>> = BTreeMap::new();
+        let mut gene_value: BTreeMap<&String, Option<f64>> = BTreeMap::new();
+        let mut hit: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); targets.len()];
+        for (p, s) in sites.iter().enumerate() {
+            hit[target_of[p]].extend(s.iter().flatten().map(|site| site.0));
+        }
+        for (r, g) in &genes {
+            let v = if a.transcripts {
+                (a.record)(*r)
+            } else {
+                *gene_value.entry(g).or_insert_with(|| (a.gene)(g))
+            };
+            record_value.insert(*r, v.unwrap_or(0.0));
+            if v.is_none() && !exempt.contains(r) {
+                for (t, keys) in own.iter().enumerate() {
+                    if hit[t].contains(r) && !keys.contains(g) {
+                        absent.entry(t).or_default().insert(g);
+                    }
+                }
+            }
+        }
+        for (t, name) in targets.iter().enumerate() {
+            let x = (a.target)(name);
+            abundance.push((name.clone(), x));
+            match x {
+                Some(x) if x > 0.0 => relative[t] = Some(x),
+                _ => notes.push((
+                    TARGET_NOT_EXPRESSED,
+                    format!(
+                        "target `{name}` is {} in the sample: its off-target genes count at \
+                         equal abundance",
+                        if x.is_some() { "at 0" } else { "not listed" }
+                    ),
+                )),
+            }
+        }
+        for (t, genes) in absent {
+            if relative[t].is_none() {
+                continue;
+            }
+            let shown: Vec<&str> = genes.iter().take(5).map(|g| g.as_str()).collect();
+            notes.push((
+                ABSENT_FROM_SAMPLE,
+                format!(
+                    "{} off-target gene(s) of `{}` are absent from the sample and count as not \
+                     expressed ({}{})",
+                    genes.len(),
+                    targets[t],
+                    shown.join(", "),
+                    if genes.len() > shown.len() {
+                        ", ..."
+                    } else {
+                        ""
+                    }
+                ),
+            ));
         }
     }
 
@@ -846,6 +1106,12 @@ pub fn sweep(
         exempt: &exempt,
         off_genome: off.map(|o| o.genome),
         own: &own,
+        copy_genes: &copy_genes,
+        transcripts: off
+            .and_then(|o| o.abundance.as_ref())
+            .is_some_and(|a| a.transcripts),
+        record_value: &record_value,
+        relative: &relative,
         targets: &targets,
         target_of: &target_of,
         oligo_of: &oligo_of,
@@ -856,7 +1122,10 @@ pub fn sweep(
     let indices: Vec<usize> = (0..conds.len()).collect();
     let mut measured: Vec<Point> = par_map(&indices, threads, |&i| {
         // The recall set of a grid point is its key's; the declared conditions' is the last.
-        let set = if settings.exact_recall {
+        let set = if settings.stage == Stage::Wash {
+            // One recall at the fixed hybridisation, scored per wash key.
+            key_index(&conds[i])
+        } else if settings.exact_recall {
             keys.len() + i
         } else if i < grid.len() {
             key_index(&conds[i])
@@ -869,13 +1138,28 @@ pub fn sweep(
     let mut points = measured;
     radii(grid, &mut points);
     let recommended = recommend(grid, &points, declared.as_ref());
+    let feasible_no_copies = points.iter().filter(|p| p.feasible_no_copies).count();
     match &recommended {
-        None => notes.push((
-            NO_FEASIBLE,
-            "no grid point meets the criteria: no recommendation (see the curves for the \
-             nearest points)"
-                .into(),
-        )),
+        None => {
+            notes.push((
+                NO_FEASIBLE,
+                "no grid point meets the criteria: no recommendation (see the curves for the \
+                 nearest points)"
+                    .into(),
+            ));
+            if feasible_no_copies > 0 && settings.copies.is_none() {
+                let targets: Vec<&str> = copies.iter().map(|(t, _)| t.as_str()).collect();
+                notes.push((
+                    COPIES_DOMINATE,
+                    format!(
+                        "the copies of {} decide: {feasible_no_copies} grid point(s) would \
+                         meet the criteria without them (listed under copies); --copies or \
+                         --exempt leave them out when they are harmless (e.g. not expressed)",
+                        targets.join(", ")
+                    ),
+                ));
+            }
+        }
         Some(r) => {
             for range in &r.ranges {
                 if range.at_low_edge || range.at_high_edge {
@@ -946,6 +1230,8 @@ pub fn sweep(
         recall,
         targets,
         copies,
+        abundance,
+        feasible_no_copies,
         notes,
         seconds: started.elapsed().as_secs_f64(),
     })
@@ -1018,6 +1304,60 @@ pub fn recall_grid(
     (out, work)
 }
 
+/// The wash sweep's recall of one probe (`conditions.md` 3.2): the sites at or below `limit`
+/// under the fixed hybridisation's engine `hyb` (its own threshold and envelope, as
+/// [`crate::offtarget::recall`] at those conditions), each scored at every wash key
+/// (`keys`, at 0 % formamide). Per key the same sites, with the key's energy first and the
+/// hybridisation's second (the order of [`KeySites`]: the varying stage, then the fixed).
+pub fn recall_wash(
+    index: &Index,
+    hyb: &Engine,
+    limit: f64,
+    keys: &[Engine],
+    probe: &[u8],
+    genome: bool,
+    seeds: Seeds,
+) -> (Vec<KeySites>, Work) {
+    let mut out: Vec<KeySites> = vec![Vec::new(); keys.len()];
+    if !acgt(probe) {
+        return (out, Work::default());
+    }
+    let probe = probe.to_ascii_uppercase();
+    let Ok(env) = hyb.envelope(&probe, limit, None) else {
+        return (out, Work::default());
+    };
+    let proven = match seeds.mismatches {
+        0 => env.seed,
+        _ => env.window,
+    };
+    let Some(proven) = proven else {
+        return (out, Work::default());
+    };
+    let engines: Vec<&Engine> = std::iter::once(hyb).chain(keys.iter()).collect();
+    let set = RecallSet {
+        engines: &engines,
+        dg_max: limit,
+        proven,
+        target_gap: env.target_gap,
+    };
+    let (found, work) = recall_sets(index, &[set], &probe, genome, seeds);
+    for s in found.into_iter().flatten() {
+        let near = s.pairs + COPY_MISMATCHES >= probe.len();
+        for (k, list) in out.iter_mut().enumerate() {
+            list.push((
+                s.record,
+                s.forward,
+                s.start,
+                s.dg[1 + k],
+                s.dg[0],
+                s.perfect,
+                near,
+            ));
+        }
+    }
+    (out, work)
+}
+
 /// What every point reads.
 struct PointCtx<'a> {
     probes: &'a [SweepProbe],
@@ -1032,6 +1372,14 @@ struct PointCtx<'a> {
     exempt: &'a BTreeSet<u32>,
     off_genome: Option<bool>,
     own: &'a [BTreeSet<String>],
+    /// Per target, the genes detected as its copies.
+    copy_genes: &'a [BTreeSet<String>],
+    /// The sample is per transcript.
+    transcripts: bool,
+    /// The sample's value of each recalled record (its transcript's or its gene's).
+    record_value: &'a BTreeMap<u32, f64>,
+    /// Per target, its abundance when the weights apply (a sample, a positive abundance).
+    relative: &'a [Option<f64>],
     targets: &'a [String],
     target_of: &'a [usize],
     oligo_of: &'a [Option<usize>],
@@ -1049,10 +1397,56 @@ fn median(v: &mut [f64]) -> f64 {
     }
 }
 
+/// `worst / signal`: NaN without a reference, infinite without signal and some load.
+fn ratio(worst: f64, signal: f64) -> f64 {
+    if worst.is_nan() {
+        f64::NAN
+    } else if signal > 0.0 {
+        worst / signal
+    } else if worst > 0.0 {
+        f64::INFINITY
+    } else {
+        0.0
+    }
+}
+
 impl PointCtx<'_> {
+    /// The per-gene terms of a target's pooled per-record sums (`conditions.md` 3.1): without
+    /// weights, per gene the largest summed theta of one of its transcripts; with a gene-level
+    /// sample that term times the gene's value over the target's; with a transcript-level
+    /// sample, per gene the sum over its transcripts of the summed theta times the
+    /// transcript's value over the target's.
+    fn terms(&self, t: usize, pooled: &BTreeMap<u32, f64>) -> BTreeMap<String, f64> {
+        let gene = |r: u32| self.genes[&r].clone();
+        match self.relative[t] {
+            None => gene_terms(pooled, gene),
+            Some(x) if self.transcripts => {
+                let mut out: BTreeMap<String, f64> = BTreeMap::new();
+                for (r, sum) in pooled {
+                    *out.entry(gene(*r)).or_insert(0.0) += self.record_value[r] / x * sum;
+                }
+                out
+            }
+            Some(x) => {
+                let mut value: BTreeMap<String, f64> = BTreeMap::new();
+                for r in pooled.keys() {
+                    value.insert(gene(*r), self.record_value[r]);
+                }
+                gene_terms(pooled, gene)
+                    .into_iter()
+                    .map(|(g, v)| {
+                        let w = value[&g] / x;
+                        (g, w * v)
+                    })
+                    .collect()
+            }
+        }
+    }
+
     fn point(&self, i: usize, c: &Conditions, k: usize, set: usize) -> Point {
         let s = self.settings;
         let crit = s.criteria;
+        let exclude_copies = s.copies.is_some();
         let theta = |dg: f64, hp: f64, at: &Conditions| {
             bound_fraction(dg, hp, at.temperature_c, at.strand_m)
         };
@@ -1069,7 +1463,7 @@ impl PointCtx<'_> {
             })
             .collect();
         // Off-target: the kept sites of each probe, own and off-target, and the pooled
-        // per-record sums of each target.
+        // per-record sums of each target (copies included; they are split at the target).
         let mut pooled: Vec<BTreeMap<u32, f64>> = vec![BTreeMap::new(); self.targets.len()];
         let mut pooled_genome = vec![0.0; self.targets.len()];
         if let Some(genome) = self.off_genome {
@@ -1082,7 +1476,7 @@ impl PointCtx<'_> {
                 let mut designed = false;
                 for &(record, _, _, dg0, dg_wash, perfect, _) in &probe_sites[set] {
                     let mut th = theta(dg0 + self.fa[i], hp, c);
-                    if let Some(w) = &s.wash {
+                    if let Some(w) = &s.fixed {
                         th = th.min(theta(dg_wash, self.hp_binding_wash[p], w));
                     }
                     if th < s.min_bound || self.exempt.contains(&record) {
@@ -1098,6 +1492,12 @@ impl PointCtx<'_> {
                     if mine {
                         continue;
                     }
+                    if !genome {
+                        *pooled[t].entry(record).or_insert(0.0) += th;
+                        if exclude_copies && self.copy_genes[t].contains(&self.genes[&record]) {
+                            continue;
+                        }
+                    }
                     best = best.max(th);
                     total += th;
                     *per_record.entry(record).or_insert(0.0) += th;
@@ -1106,9 +1506,6 @@ impl PointCtx<'_> {
                     pooled_genome[t] += total;
                     total
                 } else {
-                    for (r, v) in &per_record {
-                        *pooled[t].entry(*r).or_insert(0.0) += v;
-                    }
                     gene_terms(&per_record, |r| self.genes[&r].clone())
                         .values()
                         .sum()
@@ -1123,7 +1520,7 @@ impl PointCtx<'_> {
         let mut per_oligo: BTreeMap<usize, f64> = BTreeMap::new();
         for (n, &(a, b)) in self.pairs.iter().enumerate() {
             let mut th = theta(self.dimer_dg[k][n] + self.fa[i], 0.0, c);
-            if let Some(w) = &s.wash {
+            if let Some(w) = &s.fixed {
                 th = th.min(theta(self.dimer_wash[n], 0.0, w));
             }
             dimer_max = dimer_max.max(th);
@@ -1138,6 +1535,7 @@ impl PointCtx<'_> {
         }
         // Targets.
         let mut targets = Vec::new();
+        let mut feasible_no_copies = dimer_max <= crit.max_dimer + 1e-12;
         for (t, name) in self.targets.iter().enumerate() {
             let mine: Vec<usize> = (0..probes.len())
                 .filter(|p| self.target_of[*p] == t)
@@ -1147,38 +1545,51 @@ impl PointCtx<'_> {
             let signal: f64 = defined.iter().sum();
             let bound = defined.iter().filter(|v| **v >= crit.on_bound).count();
             let on_fraction = bound as f64 / mine.len().max(1) as f64;
-            let (off_load, off_worst, off_worst_gene) = match self.off_genome {
-                None => (f64::NAN, f64::NAN, None),
-                Some(true) => (pooled_genome[t], pooled_genome[t], None),
+            // (load, worst, worst gene) with the copies counted and without them.
+            type Off = (f64, f64, Option<String>);
+            let (all, no_copies): (Off, Off) = match self.off_genome {
+                None => ((f64::NAN, f64::NAN, None), (f64::NAN, f64::NAN, None)),
+                Some(true) => {
+                    let g = (pooled_genome[t], pooled_genome[t], None);
+                    (g.clone(), g)
+                }
                 Some(false) => {
-                    let terms = gene_terms(&pooled[t], |r| self.genes[&r].clone());
-                    let worst = terms
-                        .iter()
-                        .max_by(|a, b| a.1.total_cmp(b.1).then_with(|| b.0.cmp(a.0)));
-                    (
-                        terms.values().sum(),
-                        worst.map_or(0.0, |w| *w.1),
-                        worst.map(|w| w.0.clone()),
-                    )
+                    let terms = self.terms(t, &pooled[t]);
+                    let summary = |copies: bool| -> Off {
+                        let kept = terms
+                            .iter()
+                            .filter(|(g, _)| copies || !self.copy_genes[t].contains(*g));
+                        let worst = kept
+                            .clone()
+                            .max_by(|a, b| a.1.total_cmp(b.1).then_with(|| b.0.cmp(a.0)));
+                        (
+                            kept.map(|(_, v)| *v).sum(),
+                            worst.map_or(0.0, |w| *w.1),
+                            worst.map(|w| w.0.clone()),
+                        )
+                    };
+                    (summary(true), summary(false))
                 }
             };
-            let off_ratio = if off_worst.is_nan() {
-                f64::NAN
-            } else if signal > 0.0 {
-                off_worst / signal
-            } else if off_worst > 0.0 {
-                f64::INFINITY
+            let off_ratio_copies = ratio(all.1, signal);
+            let off_ratio_no_copies = ratio(no_copies.1, signal);
+            let (off_load, off_worst, off_worst_gene) = if exclude_copies {
+                no_copies.clone()
             } else {
-                0.0
+                all
             };
+            let off_ratio = ratio(off_worst, signal);
+            let on_fails = on_fraction + 1e-12 < crit.on_fraction;
             let mut fails = Vec::new();
-            if on_fraction + 1e-12 < crit.on_fraction {
+            if on_fails {
                 fails.push("on");
             }
             // NaN (no reference) fails nothing; infinite (no signal, some load) fails.
             if off_ratio > crit.max_off_ratio + 1e-12 {
                 fails.push("off");
             }
+            let off_fails_no_copies = off_ratio_no_copies > crit.max_off_ratio + 1e-12;
+            feasible_no_copies &= !on_fails && !off_fails_no_copies;
             targets.push(TargetAt {
                 target: name.clone(),
                 probes: mine.len(),
@@ -1187,8 +1598,14 @@ impl PointCtx<'_> {
                 signal,
                 off_load,
                 off_worst,
+                off_worst_copy: off_worst_gene
+                    .as_ref()
+                    .is_some_and(|g| self.copy_genes[t].contains(g)),
                 off_worst_gene,
                 off_ratio,
+                off_ratio_copies,
+                off_ratio_no_copies,
+                off_worst_gene_no_copies: no_copies.2,
                 fails,
             });
         }
@@ -1201,89 +1618,178 @@ impl PointCtx<'_> {
             dimer_max,
             dimer_pairs,
             feasible,
+            feasible_no_copies,
             radius: None,
         }
     }
 }
 
-/// The radius of every feasible point (`conditions.md` 5): the largest r such that every grid
-/// point within r steps on every axis is feasible. Beyond the grid nothing is known: a ball
-/// that leaves the grid on an axis of several values is not feasible, so a point on the
-/// grid's edge has radius 0.
+/// The grid on the margin's scale: per axis its values in C-equivalents ([`Axis::scaled`])
+/// and the boundaries between the cells of neighbouring values (midpoints).
+struct Scaled {
+    u: Vec<Vec<f64>>,
+}
+
+impl Scaled {
+    fn of(grid: &Grid) -> Scaled {
+        Scaled {
+            u: Axis::ALL
+                .iter()
+                .map(|a| grid.values(*a).iter().map(|v| a.scaled(*v)).collect())
+                .collect(),
+        }
+    }
+
+    /// The distance along axis `k` from the value `i` to the cell of the value `j`: 0 for the
+    /// same value, else to the midpoint between `j` and its neighbour towards `i`.
+    fn to_cell(&self, k: usize, i: usize, j: usize) -> f64 {
+        let u = &self.u[k];
+        match j.cmp(&i) {
+            std::cmp::Ordering::Equal => 0.0,
+            std::cmp::Ordering::Greater => (u[j - 1] + u[j]) / 2.0 - u[i],
+            std::cmp::Ordering::Less => u[i] - (u[j] + u[j + 1]) / 2.0,
+        }
+    }
+
+    /// The distance along axis `k` from the value `i` to the nearer end of the axis (an axis
+    /// of one value has no end: infinite).
+    fn to_edge(&self, k: usize, i: usize) -> f64 {
+        let u = &self.u[k];
+        if u.len() < 2 {
+            return f64::INFINITY;
+        }
+        (u[i] - u[0]).min(u[u.len() - 1] - u[i])
+    }
+}
+
+/// The margin of every feasible point (`conditions.md` 5): the distance in C-equivalents, in
+/// the maximum norm over the axes, to the nearest infeasible grid cell (a value's cell
+/// reaches halfway to its neighbours) or to the grid's edge on an axis of several values.
+/// Beyond the grid nothing is known, so a point on the edge has margin 0; a grid whose axes
+/// all have one value gives 0.
 fn radii(grid: &Grid, points: &mut [Point]) {
-    let feasible: Vec<bool> = points.iter().map(|p| p.feasible).collect();
-    let dims: Vec<usize> = Axis::ALL.iter().map(|a| grid.values(*a).len()).collect();
-    let largest = dims.iter().copied().max().unwrap_or(1);
+    let scaled = Scaled::of(grid);
+    let infeasible: Vec<[usize; 4]> = points
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| !p.feasible)
+        .map(|(i, _)| grid.position(i))
+        .collect();
     for (i, point) in points.iter_mut().enumerate() {
         if !point.feasible {
             continue;
         }
         let at = grid.position(i);
-        let mut r = 0;
-        'grow: while r < largest {
-            let next = r + 1;
-            if (0..4).any(|k| dims[k] > 1 && (at[k] < next || at[k] + next > dims[k] - 1)) {
-                break;
-            }
-            // Every point of the ball of radius `next` (single-valued axes stay put).
-            let lo: Vec<usize> = (0..4).map(|k| at[k].saturating_sub(next)).collect();
-            let hi: Vec<usize> = (0..4).map(|k| (at[k] + next).min(dims[k] - 1)).collect();
-            let mut pos = [lo[0], lo[1], lo[2], lo[3]];
-            loop {
-                if !feasible[grid.point(pos)] {
-                    break 'grow;
-                }
-                let mut k = 0;
-                loop {
-                    if k == 4 {
-                        r = next;
-                        continue 'grow;
-                    }
-                    if pos[k] < hi[k] {
-                        pos[k] += 1;
-                        break;
-                    }
-                    pos[k] = lo[k];
-                    k += 1;
-                }
-            }
+        let mut r = (0..4)
+            .map(|k| scaled.to_edge(k, at[k]))
+            .fold(f64::INFINITY, f64::min);
+        if r.is_infinite() {
+            r = 0.0;
+        }
+        for y in &infeasible {
+            let d = (0..4)
+                .map(|k| scaled.to_cell(k, at[k], y[k]))
+                .fold(0.0, f64::max);
+            r = r.min(d);
         }
         point.radius = Some(r);
     }
 }
 
-/// The feasible point of the largest radius; ties: nearest the declared conditions (in grid
-/// steps), then the first in grid order.
+/// Per axis of several values, the distance along that axis alone from `at` to the nearest
+/// infeasible cell or the edge (C-equivalents).
+fn room(grid: &Grid, scaled: &Scaled, points: &[Point], at: [usize; 4]) -> Vec<(Axis, f64)> {
+    let mut out = Vec::new();
+    for (k, a) in Axis::ALL.iter().enumerate() {
+        let n = grid.values(*a).len();
+        if n < 2 {
+            continue;
+        }
+        let mut d = scaled.to_edge(k, at[k]);
+        for j in 0..n {
+            let mut pos = at;
+            pos[k] = j;
+            if !points[grid.point(pos)].feasible {
+                d = d.min(scaled.to_cell(k, at[k], j));
+            }
+        }
+        out.push((*a, d));
+    }
+    out
+}
+
+/// Margins within this many C-equivalents are equal (rounding).
+const MARGIN_TIE: f64 = 1e-6;
+
+impl Scaled {
+    /// The resolution of a margin: half the widest step of an axis of several values, in
+    /// C-equivalents (where the boundary falls between two grid values is not known closer);
+    /// 0 when no axis varies.
+    fn resolution(&self) -> f64 {
+        self.u
+            .iter()
+            .flat_map(|u| u.windows(2).map(|w| (w[1] - w[0]) / 2.0))
+            .fold(0.0, f64::max)
+    }
+}
+
+/// The recommended point (`conditions.md` 5): among the feasible points whose margin is within
+/// the grid's resolution ([`Scaled::resolution`]) of the largest, the one nearest the declared
+/// conditions (in C-equivalents: the least change from the protocol on a ridge of equal
+/// margins); without declared conditions, or equally near, the one nearest the centroid of
+/// those points (the middle of the widest region); then the first in grid order. The
+/// resolution makes the choice independent of the step sizes: margins that differ by less
+/// than where a boundary falls between grid values are not told apart.
 fn recommend(
     grid: &Grid,
     points: &[Point],
     declared: Option<&Conditions>,
 ) -> Option<Recommendation> {
-    let steps = |i: usize| -> f64 {
-        let Some(d) = declared else { return 0.0 };
-        let c = grid.conditions(i);
-        Axis::ALL
-            .iter()
-            .map(|a| {
-                let vals = grid.values(*a);
-                let step = if vals.len() > 1 {
-                    (vals[vals.len() - 1] - vals[0]) / (vals.len() - 1) as f64
-                } else {
-                    1.0
-                };
-                ((axis_value(&c, *a) - axis_value(d, *a)) / step).powi(2)
-            })
-            .sum()
+    let scaled = Scaled::of(grid);
+    let at_scale = |c: &Conditions| -> [f64; 4] {
+        let mut u = [0.0; 4];
+        for (k, a) in Axis::ALL.iter().enumerate() {
+            u[k] = a.scaled(axis_value(c, *a));
+        }
+        u
     };
-    let best = points
+    let between =
+        |a: &[f64; 4], b: &[f64; 4]| -> f64 { (0..4).map(|k| (a[k] - b[k]).powi(2)).sum() };
+    let feasible: Vec<usize> = (0..points.len()).filter(|i| points[*i].feasible).collect();
+    let widest = feasible
         .iter()
-        .enumerate()
-        .filter(|(_, p)| p.feasible)
-        .min_by(|(i, a), (j, b)| {
-            b.radius
-                .cmp(&a.radius)
-                .then_with(|| steps(*i).total_cmp(&steps(*j)))
-                .then_with(|| i.cmp(j))
+        .filter_map(|i| points[*i].radius)
+        .fold(f64::NEG_INFINITY, f64::max);
+    let tied: Vec<(usize, [f64; 4])> = feasible
+        .iter()
+        .copied()
+        .filter(|i| points[*i].radius.unwrap_or(0.0) >= widest - scaled.resolution() - MARGIN_TIE)
+        .map(|i| (i, at_scale(&grid.conditions(i))))
+        .collect();
+    let mut centroid = [0.0; 4];
+    for (_, u) in &tied {
+        for k in 0..4 {
+            centroid[k] += u[k] / tied.len() as f64;
+        }
+    }
+    let declared = declared.map(at_scale);
+    let best = tied
+        .iter()
+        .map(|(i, u)| {
+            let to_declared = declared.as_ref().map_or(0.0, |d| between(u, d));
+            (*i, to_declared, between(u, &centroid))
+        })
+        .min_by(|a, b| {
+            let near = |x: f64, y: f64| {
+                if (x - y).abs() <= MARGIN_TIE {
+                    std::cmp::Ordering::Equal
+                } else {
+                    x.total_cmp(&y)
+                }
+            };
+            near(a.1, b.1)
+                .then_with(|| near(a.2, b.2))
+                .then_with(|| a.0.cmp(&b.0))
         })?
         .0;
     let at = grid.position(best);
@@ -1315,9 +1821,13 @@ fn recommend(
     }
     Some(Recommendation {
         point: best,
-        radius: points[best].radius.unwrap_or(0),
+        radius: points[best].radius.unwrap_or(0.0),
+        widest,
+        resolution: scaled.resolution(),
+        room: room(grid, &scaled, points, at),
         ranges,
-        feasible_points: points.iter().filter(|p| p.feasible).count(),
+        feasible_points: feasible.len(),
+        feasible_points_no_copies: points.iter().filter(|p| p.feasible_no_copies).count(),
     })
 }
 
@@ -1341,6 +1851,9 @@ pub struct FromPlan {
     pub wash: Option<Conditions>,
     /// Where `hyb` comes from: `measurement` or `declaration <name>`.
     pub hyb_from: Option<String>,
+    /// The expression sample of the first thermodynamic measurement that has one
+    /// (`expression:`): its name and fields.
+    pub sample: Option<(String, Vec<(String, upl_plan::Value)>)>,
 }
 
 /// Reads [`FromPlan`] from a plan and the protocol's `conditions` declarations
@@ -1416,6 +1929,11 @@ pub fn from_plan(plan: &upl_plan::Plan, declared: &[upl_plan::Value]) -> FromPla
         }
         if out.wash.is_none() {
             out.wash = record(crate::eval::arg(a, "wash"));
+        }
+        if out.sample.is_none() {
+            if let Some(Value::Record { name, fields, .. }) = crate::eval::arg(a, "expression") {
+                out.sample = Some((name.clone().unwrap_or_default(), fields.clone()));
+            }
         }
     }
     if out.target.is_none() {
@@ -1516,13 +2034,15 @@ mod tests {
         (0..g.len())
             .map(|i| {
                 let p = g.position(i);
+                let ok = feasible(p[0], p[1]);
                 Point {
                     conditions: g.conditions(i),
                     probes: Vec::new(),
                     targets: Vec::new(),
                     dimer_max: 0.0,
                     dimer_pairs: 0,
-                    feasible: feasible(p[0], p[1]),
+                    feasible: ok,
+                    feasible_no_copies: ok,
                     radius: None,
                 }
             })
@@ -1530,48 +2050,49 @@ mod tests {
     }
 
     #[test]
+    fn margin_scales() {
+        // Formamide 0.4 C per %, sodium 11 C and probe 3 C per tenfold.
+        assert!((Axis::Formamide.extent(4.0) - 10.0).abs() < 1e-12);
+        assert!((Axis::Sodium.extent(11.0) - 10.0).abs() < 1e-12);
+        assert!((Axis::Probe.scaled(26.0) - Axis::Probe.scaled(2.6) - 3.0).abs() < 1e-12);
+        assert!((Axis::Temperature.extent(2.5) - 2.5).abs() < 1e-12);
+    }
+
+    #[test]
     fn objective_widest_margin() {
-        // Temperature 30..39 (10), formamide 0..25 (6). Feasible: a band of temperatures
-        // 32..38 at every formamide, except a hole at (35, 10 %).
+        // Temperature 30..39 by 1 C, formamide 0..25 by 5 % (2 C-equivalents). Feasible: a
+        // band of temperatures 32..38 at every formamide, except a hole at (35, 10 %).
         let g = grid(10, 6);
         let mut ps = points(&g, |t, f| (2..=8).contains(&t) && !(t == 5 && f == 2));
         radii(&g, &mut ps);
         let r = |t: usize, f: usize| ps[g.point([t, f, 0, 0])].radius;
         assert_eq!(r(0, 0), None);
         assert_eq!(r(5, 2), None);
-        // On the edge of the grid (formamide 0 or 25 %, or the band's edge): 0.
-        assert_eq!(r(2, 1), Some(0));
-        assert_eq!(r(5, 5), Some(0));
-        assert_eq!(r(4, 0), Some(0));
-        // (33, 5 %): 32..34 C x 0..10 % is feasible and misses the hole; 2 steps would
-        // leave the grid.
-        assert_eq!(r(3, 1), Some(1));
-        // Next to the hole: 0.
-        assert_eq!(r(4, 2), Some(0));
-        // The largest radius is 1; ties go to the first in grid order.
+        // On the edge of the grid (formamide 0 or 25 %): 0.
+        assert_eq!(r(5, 5), Some(0.0));
+        assert_eq!(r(4, 0), Some(0.0));
+        // On the band's edge (32 C): halfway to the infeasible 31 C.
+        assert_eq!(r(2, 1), Some(0.5));
+        // (33 C, 5 %): 1.5 C to the cell of 31 C and of the hole (34.5 C).
+        assert_eq!(r(3, 1), Some(1.5));
+        // Next to the hole: halfway.
+        assert_eq!(r(4, 2), Some(0.5));
+        let widest = ps.iter().filter_map(|p| p.radius).fold(0.0, f64::max);
         let rec = recommend(&g, &ps, None).unwrap();
-        assert_eq!(rec.radius, 1);
-        assert_eq!(g.position(rec.point), [3, 1, 0, 0]);
+        // Within the resolution (half the widest step: 5 % = 2 C-equivalents) of the widest.
+        assert_eq!(Scaled::of(&g).resolution(), 1.0);
+        assert!(rec.radius >= widest - 1.0);
+        assert!(ps[rec.point].feasible);
         let t = rec
             .ranges
             .iter()
             .find(|x| x.axis == Axis::Temperature)
             .unwrap();
-        assert_eq!(
-            (t.low, t.high, t.at_low_edge, t.at_high_edge),
-            (32.0, 38.0, false, false)
-        );
-        let f = rec
-            .ranges
-            .iter()
-            .find(|x| x.axis == Axis::Formamide)
-            .unwrap();
-        assert_eq!(
-            (f.low, f.high, f.at_low_edge, f.at_high_edge),
-            (0.0, 25.0, true, true)
-        );
+        assert!(!t.at_low_edge && !t.at_high_edge);
         assert_eq!(rec.ranges.len(), 2, "single-valued axes have no range");
-        // A tie on radius goes to the point nearest the declared conditions.
+        // Everything feasible: the middle of the grid is 4 C-equivalents from every edge (34 or
+        // 35 C, 10 or 15 %); within the resolution (3 or more), the point nearest the declared
+        // conditions (37.2 C, 10 %): 36 C, 10 %.
         let mut flat = points(&g, |_, _| true);
         radii(&g, &mut flat);
         let declared = Conditions {
@@ -1580,11 +2101,111 @@ mod tests {
             ..g.conditions(0)
         };
         let rec = recommend(&g, &flat, Some(&declared)).unwrap();
-        assert_eq!(rec.radius, 2);
-        assert_eq!(g.position(rec.point), [7, 2, 0, 0]);
+        assert_eq!(rec.radius, 3.0);
+        assert_eq!(g.position(rec.point), [6, 2, 0, 0]);
+        assert_eq!(
+            rec.room,
+            vec![(Axis::Temperature, 3.0), (Axis::Formamide, 4.0)]
+        );
+        // Without declared conditions: the centroid of those points, the middle.
+        let rec = recommend(&g, &flat, None).unwrap();
+        assert_eq!(rec.radius, 4.0);
         // Nothing feasible: no recommendation.
         let none = points(&g, |_, _| false);
         assert!(recommend(&g, &none, None).is_none());
+    }
+
+    fn grid_of(temperature: Vec<f64>, formamide: Vec<f64>) -> Grid {
+        Grid {
+            temperature,
+            formamide,
+            sodium: vec![390.0],
+            probe: vec![2.6],
+            magnesium_m: 0.0,
+            dntp_m: 0.0,
+        }
+    }
+
+    fn one() -> Grid {
+        grid_of(vec![37.0], vec![10.0])
+    }
+
+    fn steps(from: f64, to: f64, step: f64) -> Vec<f64> {
+        let n = ((to - from) / step).round() as usize;
+        (0..=n).map(|i| from + i as f64 * step).collect()
+    }
+
+    /// The recommendation does not depend on the step sizes: on a feasible region given in
+    /// physical units (a box, a diagonal limit, a region open to the grid's edge), the coarse
+    /// recommendation is the coarse grid point nearest the fine one or its neighbour, and the
+    /// margins differ by at most one coarse step.
+    #[test]
+    fn refining_the_grid_keeps_the_recommendation() {
+        type Region = Box<dyn Fn(f64, f64) -> bool>;
+        let regions: Vec<(&str, Region)> = vec![
+            (
+                "box",
+                Box::new(|t, f| (41.0..=53.0).contains(&t) && (12.0..=44.0).contains(&f)),
+            ),
+            (
+                "diagonal",
+                Box::new(|t, f| t >= 38.0 && t + 0.4 * f <= 60.0 && f <= 40.0),
+            ),
+            (
+                "open to the edge",
+                Box::new(|t, f| (44.0..=52.0).contains(&t) && f >= 20.0),
+            ),
+        ];
+        let protocol = Conditions {
+            temperature_c: 37.0,
+            formamide_pct: 10.0,
+            ..one().conditions(0)
+        };
+        for ((name, region), declared) in regions
+            .iter()
+            .flat_map(|r| [(r, None), (r, Some(protocol))])
+        {
+            let at = |g: &Grid| {
+                let mut ps: Vec<Point> = (0..g.len())
+                    .map(|i| {
+                        let c = g.conditions(i);
+                        let ok = region(c.temperature_c, c.formamide_pct);
+                        Point {
+                            conditions: c,
+                            probes: Vec::new(),
+                            targets: Vec::new(),
+                            dimer_max: 0.0,
+                            dimer_pairs: 0,
+                            feasible: ok,
+                            feasible_no_copies: ok,
+                            radius: None,
+                        }
+                    })
+                    .collect();
+                radii(g, &mut ps);
+                let r = recommend(g, &ps, declared.as_ref()).unwrap();
+                let c = g.conditions(r.point);
+                (c.temperature_c, c.formamide_pct, r.radius)
+            };
+            let coarse = at(&grid_of(steps(30.0, 70.0, 2.0), steps(0.0, 50.0, 5.0)));
+            for (dt, df) in [(1.0, 2.5), (0.5, 1.0), (0.25, 0.5)] {
+                let fine = at(&grid_of(steps(30.0, 70.0, dt), steps(0.0, 50.0, df)));
+                // The coarse point is the coarse grid point nearest the fine recommendation
+                // or one of its neighbours (one coarse step on each axis).
+                let snap = |v: f64, step: f64| (v / step).round() * step;
+                assert!(
+                    (coarse.0 - snap(fine.0, 2.0)).abs() <= 2.0 + 1e-9
+                        && (coarse.1 - snap(fine.1, 5.0)).abs() <= 5.0 + 1e-9,
+                    "{name} {declared:?}: coarse {coarse:?}, fine ({dt} C, {df} %) {fine:?}"
+                );
+                // One coarse step (2 C; 5 % = 2 C-equivalents): half a step from where the
+                // point falls between grid values, half from where the boundary does.
+                assert!(
+                    (coarse.2 - fine.2).abs() <= 2.0 + 1e-9,
+                    "{name}: coarse {coarse:?}, fine {fine:?}"
+                );
+            }
+        }
     }
 
     #[test]
