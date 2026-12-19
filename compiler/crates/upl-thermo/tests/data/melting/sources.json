@@ -1,0 +1,31 @@
+{
+  "bi034621r": {
+    "source_and_licence": "Biochemistry 10.1021/bi034621r.s001 (Figshare CC BY-NC 4.0). DNA with complementary DNA.",
+    "method": [
+      "pdftotext -layout, sequence-led lines, Table S-2 DSC, measured Tm1 at Ct1 and measured 69 mM at Ct 180. Omit adjusted Tm0 and predictions."
+    ],
+    "url": "https://ndownloader.figshare.com/files/5183944",
+    "sha256": "4ccbea59d4109d5529489287645ecf03884e072dbc8e1e3fa51006be9b2e0929",
+    "tsv_sha256": "0bfa3a2a9a377e7412089745530c586db8710744f9780937aacfc8a0c753b036"
+  },
+  "bi702363u": {
+    "source_and_licence": "Biochemistry 10.1021/bi702363u.s001 (Figshare CC BY-NC 4.0). DNA with complementary DNA.",
+    "method": [
+      "pdftotext -layout, sequence-led lines, Table S1, reference plus all seven Mg columns. Mono in Mg buffers approximated by Tris/2 (Eq. 3).",
+      "S2 all Buffer 2 experimental Tm, join wrapped sequences and carry forward blanks. Mon+ as printed (M to mM)."
+    ],
+    "url": "https://ndownloader.figshare.com/files/3581361",
+    "sha256": "99c2b334c9e1999cd2295f5b60ac389ee6a00af4f0260236f0b7366e63d7fc31",
+    "tsv_sha256": "df9644f7fc91ba0c789aaad7abae43ec932b466ff5d3dd5db82380c060df58d1"
+  },
+  "formamide": {
+    "source_and_licence": "US20110117554A1 Table 2, published patent application (no DOI or explicit reuse licence found).",
+    "method": [
+      "HTML table text, unmodified pairs only, columns 0/25/50 percent. Strand 1 then strand 2.",
+      "Assume 1.5 uM each, 100 mM added NaCl. RNA shown with U. Complementary DNA implicit."
+    ],
+    "url": "https://patents.google.com/patent/US20110117554A1/en",
+    "sha256": "2fa2317d697df6cf467dafb9d5d86794b81f2217ebe4062012141423ab5da8b1",
+    "tsv_sha256": "7cf1333b0356c46b75e7e7756abe2d07594b3834924fb5e023c6276c2218ad73"
+  }
+}
