@@ -65,7 +65,7 @@ tm(&e, 1e-6); bound_fraction(d.energy.dg, h.energy.dg, 37.0, 1e-6);
 | single bulges | Tanaka 2004 (40 contexts; SH2004 Eq. 13 for the rest), or Eq. 13 throughout |
 | loops | SantaLucia & Hicks 2004 Table 4 (bulge, internal, hairpin loop initiation; Jacobson-Stockmayer beyond the table), Eq. 12 asymmetry, triloop/tetraloop bonuses |
 | salt | SantaLucia 1998 / SH2004 (0.368 ln[Na+] per stack), or Owczarzy 2004 Eq. 22 + 2008 Eq. 16 (Mg2+, free Mg2+ after dNTP chelation) |
-| formamide | Yilmaz 2012 m = 0.173 (M3, default) or 0.522 (M1) kcal/mol per % |
+| formamide | Yilmaz 2012 m = 0.173 (M3, default) or 0.522 (M1) kcal/mol per %. Optional `FormamideModel::SolutionTm` uses 0.287232 from the section 14.4 solution Tm-shift fit (US20110117554A1 Table 2 and Sen & Nielsen 2007 Table S5) |
 
 The RNA/DNA default is the set that best fits the measured Watkins 2011 duplexes (section 7,
 asserted by a test). Hybrid bulges and internal loops use the DNA loop values (flag
@@ -850,7 +850,7 @@ The attributed CC BY 4.0 `hybrid.tsv` carries its own source metadata.
 
 The benchmark runs offline, lists missing panels on stderr and writes metrics on
 stdout. With no cache it covers 142 hybrid measurements including section 7.
-The full run covers 974 measured Tm values, including 142 with dG37. Only the
+The full run covers 982 measured Tm values, including 149 with dG37. Only the
 measured columns enter the benchmark. It evaluates the reported alignment directly
 and does not test sequence search or bound fractions in cells.
 
@@ -1009,11 +1009,61 @@ Here the salt model is L. The TSV also compares O and the other stack sets.
 | FA-H | S3-L-M1 | 25 | 2 | 13.04 / 13.09 / -13.04 / 14.17 | 12.50 / 12.53 / -12.50 / 13.31 |
 | FA-H | S3-L-M1 | 50 | 2 | 29.04 / 29.05 / -29.04 / 29.85 | 28.50 / 28.52 / -28.50 / 29.62 |
 
-**Retain M3 only as a flagged approximation.** At 50% the measured drops are
-33 °C for DNA and 29 and 28 °C for the hybrids. M3 underestimates those drops
-by 14.41 °C for DNA and 9.61 °C on average for hybrids. Across nonzero levels
-M1 overshoots instead (shift MAE 17.57 and 20.50 °C versus 10.56 and 8.08 °C).
-Halving Ct changes M3 shift MAE by only 0.04 °C for each chemistry. One sequence
-pair without a 10% measurement cannot justify a replacement slope. Measure
-multiple lengths, GC fractions and buffers before calibrating a solution term
-or interpreting high-formamide predictions quantitatively. No defaults changed.
+At 50% M3 underestimates the patent's Tm drops by 14.41 °C for DNA and
+9.61 °C on average for hybrids. M1 overshoots. Halving Ct changes M3 shift
+MAE by only 0.04 °C for each chemistry.
+
+**Additional solution panel (FA-S).** [Sen & Nielsen 2007](https://doi.org/10.1093/nar/gkm210),
+[supplement](https://pmc-oa-opendata.s3.amazonaws.com/PMC1904262.1/nar_gkm210_1.pdf)
+Tables S1 and S5, DNA3 paired with DNA4. The article carries
+[CC BY-NC 2.0 UK](https://creativecommons.org/licenses/by-nc/2.0/uk/).
+Keep the PDF and extracted data in the external cache. This 22-mer (59% GC)
+adds eight Tm means at 0–70% in 10% steps and seven curve-fit dG37 means
+through 60%. Exclude the extrapolated 100% row. Use 100 mM added NaCl,
+excluding phosphate and EDTA counterions. Assume 5 µM total strands from
+main Table 1 and Figure 1C, since S5 footnote b names only PNA. The 60%
+and 70% points appear in the TSV outside the calibration range.
+
+**Fit and source holdout.** Use D04-L and S3-L. For each observation at
+10–50%, let y be the measured Tm shift and x the predicted shift with
+m = 1. The model predicts m x exactly, so fit m = Σxy / Σx² with equal
+weight per observation and no intercept. Keep all three patent duplexes
+(20 nt, 50% GC) together. Holding out the patent gives m = 0.302911,
+holding out S5 gives 0.279676, and fitting all 11 gives 0.287232 kcal/mol
+per %. The example prints slopes on stderr. `FA-CV` uses held-out
+predictions for the refit and fixed published values for M3 and M1.
+The separate `-solution` rows use the pooled parameter.
+
+MAE / RMSE / bias in °C, excluding zero controls from both metrics.
+
+| Held out | n | Model | Tm | Shift |
+|---|---:|---|---|---|
+| Patent | 6 | M3 | 7.36 / 7.93 / 7.36 | 8.91 / 9.34 / 8.91 |
+| Patent | 6 | M1 | 21.07 / 22.30 / -21.07 | 19.52 / 20.89 / -19.52 |
+| Patent | 6 | Refit | 3.35 / 3.82 / -3.22 | 1.83 / 2.69 / -1.68 |
+| S5 | 5 | M3 | 4.70 / 5.75 / 4.40 | 7.64 / 8.49 / 7.64 |
+| S5 | 5 | M1 | 16.22 / 17.30 / -16.22 | 12.98 / 14.31 / -12.98 |
+| S5 | 5 | Refit | 1.90 / 2.03 / -1.90 | 1.34 / 1.52 / 1.34 |
+| Combined | 11 | M3 | 6.15 / 7.02 / 6.02 | 8.33 / 8.96 / 8.33 |
+| Combined | 11 | M1 | 18.86 / 20.18 / -18.86 | 16.55 / 18.20 / -16.55 |
+| Combined | 11 | Refit | 2.69 / 3.14 / -2.62 | 1.60 / 2.24 / -0.31 |
+
+**Keep M3 as the flagged default.** The shared slope improves Tm and
+shift on both sources, but the same m also drives binding free energy.
+For the five held-out S5 dG37 changes relative to zero, MAE / RMSE / bias
+in kcal/mol are 0.65 / 0.76 / 0.65 (M3), 11.12 / 12.33 / 11.12 (M1)
+and 3.85 / 4.29 / 3.85 (refit). S5 reports changes in both enthalpy
+and entropy, whereas the model adds a temperature-independent penalty.
+Use `SolutionTm` only as an experimental Tm option. Two sequence families
+confound length and GC with source, and only the patent has RNA/DNA.
+Neither a chemistry split nor a length or GC coefficient can be validated
+across these sources. The conditions scale stays unchanged.
+
+The historical long-DNA and reassociation studies did not yield additional
+sequence-resolved oligo pairs with matched controls. The
+[Yilmaz microarray study](https://doi.org/10.1371/journal.pone.0043862),
+[FISH dissociation profiles](https://pubmed.ncbi.nlm.nih.gov/16878331/)
+and [Wright et al. probe design study](https://pmc.ncbi.nlm.nih.gov/articles/PMC4135741/)
+address surface or cellular fluorescence. A formamide midpoint at fixed
+temperature cannot supply an independent solution Tm series without
+further assumptions.

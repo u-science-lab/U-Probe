@@ -285,3 +285,29 @@ fn hairpin_cgcaag() {
     assert!(e.flags.contains(Flags::TERMINAL_MISMATCH_STANDIN));
     close(e.dg - 0.67, 0.64, 1e-9);
 }
+
+#[test]
+fn solution_formamide_is_opt_in_and_traced() {
+    use upl_thermo::FormamideModel;
+    for mut spec in [Spec::dna(), Spec::rna()] {
+        assert_eq!(spec.formamide, FormamideModel::YilmazM3);
+        spec.formamide = FormamideModel::SolutionTm;
+        assert!(spec.set_ids().contains(&"formamide_solution_tm"));
+        assert!(!spec.set_ids().contains(&"formamide_yilmaz2012"));
+        let model = Model::new(spec);
+        let engine = model
+            .at(Conditions {
+                formamide_pct: 20.,
+                ..Conditions::default()
+            })
+            .unwrap();
+        let a = Alignment::perfect(b"ACGTACTGATCG").unwrap();
+        let e = engine.evaluate(&a).unwrap();
+        assert!((e.dg_formamide - 20. * 0.287232).abs() < 1e-10);
+        assert_eq!(e.dg_formamide, engine.formamide_dg());
+        assert!(e
+            .terms
+            .iter()
+            .any(|t| t.kind == TermKind::Formamide && t.set == "formamide_solution_tm"));
+    }
+}

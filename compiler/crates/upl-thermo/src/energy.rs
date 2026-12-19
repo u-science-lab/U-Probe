@@ -24,7 +24,7 @@ impl Flags {
     pub const PENULTIMATE_MISMATCH: Flags = Flags(1 << 4);
     /// A loop longer than SantaLucia & Hicks 2004 Table 4 (Jacobson-Stockmayer from 30).
     pub const LOOP_EXTRAPOLATED: Flags = Flags(1 << 5);
-    /// The linear formamide term (Yilmaz 2012: microarray fit, DNA/DNA, 42 C).
+    /// Linear formamide approximation (see FormamideModel).
     pub const FORMAMIDE_LINEAR: Flags = Flags(1 << 6);
     /// Mg2+ given but the salt model (SantaLucia) has no Mg2+ term.
     pub const MAGNESIUM_IGNORED: Flags = Flags(1 << 7);
