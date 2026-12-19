@@ -1424,7 +1424,7 @@ fn render_json(s: &Sweep, probes: &[SweepProbe], what: &Described) -> Value {
         } else {
             upl_thermo::SaltModel::SantaLucia1998
         };
-        json!({"target": format!("{target:?}"), "dimer": format!("{dna:?}"), "hairpin": "SantaLucia1998"})
+        json!({"target": format!("{target:?}"), "off_target": "SantaLucia1998", "dimer": format!("{dna:?}"), "hairpin": "SantaLucia1998"})
     };
     json!({
         "salt_model": {"grid": salts(s.grid.magnesium_m), "fixed": what.settings.fixed.map(|c| salts(c.magnesium_m))},

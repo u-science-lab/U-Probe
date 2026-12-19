@@ -753,11 +753,7 @@ pub fn sweep(
         Target::Rna => Spec::rna(),
     });
     let dna = Model::new(dna_spec);
-    let mut off_spec = model_spec(settings.target);
-    if settings.target == Target::Dna {
-        off_spec.salt = settings.dna_salt;
-    }
-    let off_model = Model::new(off_spec);
+    let off_model = Model::new(model_spec(settings.target));
     // Validate every condition once (the engines refuse what the equations do not accept).
     for c in conds.iter().chain(settings.fixed.iter()) {
         engine(&on_model, *c)?;

@@ -56,7 +56,9 @@ impl SaltUsage {
                     let mg = arg(fields, "magnesium")
                         .and_then(Value::number)
                         .unwrap_or_default();
-                    let salt = if dna && !plan.legacy_salt {
+                    let salt = if recall {
+                        crate::align::recall::model_spec(target_of(args)).duplex_salt(mg)
+                    } else if dna && !plan.legacy_salt {
                         Spec::dna().duplex_salt(mg)
                     } else {
                         SaltModel::SantaLucia1998

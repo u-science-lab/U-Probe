@@ -651,17 +651,24 @@ mod tests {
                 ..Spec::rna()
             },
             Spec::dna(),
+            Spec {
+                max_loop: 6,
+                salt: SaltModel::SantaLucia1998,
+                ..Spec::dna()
+            },
         ];
         let mut checked = 0;
         let mut windows = 0;
         for spec in specs {
             let model = Model::new(spec);
             let rna = spec.target == Target::Rna;
+            let recall_mg = !rna && spec.salt == SaltModel::SantaLucia1998;
             for (temp, na, fa) in [(37.0, 0.39, 0.0), (46.0, 0.3, 20.0)] {
                 let eng = model
                     .at(Conditions {
                         temperature_c: temp,
                         monovalent_m: na,
+                        magnesium_m: if recall_mg { 0.002 } else { 0.0 },
                         formamide_pct: fa,
                         ..Conditions::default()
                     })
@@ -719,6 +726,7 @@ mod tests {
                         assert!(wb >= rb - 1e-9, "{wb} < {rb}");
                         // The envelope at this duplex's energy: its seeds fit, its gap covers.
                         let env = eng.envelope(&probe, d.energy.dg, cap).unwrap();
+                        assert!(env.exact);
                         assert!(env.seed.is_some_and(|s| s <= run), "{env:?} run {run}");
                         assert!(
                             env.window
@@ -735,7 +743,7 @@ mod tests {
                 }
             }
         }
-        assert!(checked > 300, "{checked}");
+        assert_eq!(checked, 600);
         // Duplexes whose one-mismatch window is longer than their longest run.
         assert!(windows > 50, "{windows}");
     }
@@ -780,6 +788,43 @@ mod tests {
             assert!(wbounds.iter().zip(&bounds).all(|(w, r)| w >= &(r - 1e-12)));
             assert!((wbounds[6] - bounds[6]).abs() < 1e-9);
         }
+    }
+
+    // A seed bound alone cannot keep the minimum-energy guarantee when the
+    // additive ranking and the reported score order the sites differently.
+    #[test]
+    fn rescoring_the_window_winner_can_miss_a_qualifying_site() {
+        let probe = b"ACGTTGCAGTCCATGGCATCGATCGGATCC";
+        let left = b"TTTTGCCATGGACAAA";
+        let right = b"TTTATCCGATCGATAAA";
+        let record = [&left[..], &[b'A'; 300], &right[..]].concat();
+        let c = Conditions {
+            monovalent_m: 0.05,
+            magnesium_m: 0.002,
+            ..Conditions::default()
+        };
+        let score = |salt, target: &[u8]| {
+            let m = Model::new(Spec {
+                salt,
+                max_loop: 6,
+                ..Spec::dna()
+            });
+            m.at(c)
+                .unwrap()
+                .best_duplex(target, probe)
+                .unwrap()
+                .unwrap()
+                .energy
+                .dg
+        };
+        let l = SaltModel::SantaLucia1998;
+        assert!(score(l, left) < score(l, right));
+        assert!(score(SaltModel::Auto, right) < -11.85);
+        assert!(score(SaltModel::Auto, &record) > -11.85);
+        assert_eq!(
+            score(SaltModel::Auto, &record),
+            score(SaltModel::Auto, left)
+        );
     }
 
     #[test]

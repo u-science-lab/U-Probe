@@ -230,7 +230,7 @@ impl State {
             "seed_floor": SEED_FLOOR,
             "parameters": {
                 "salt_by_stage": self.salt.stages,
-                "dna": spec(Spec {salt: self.salt.dna_salt(), ..model_spec(Target::Dna)}),
+                "dna": spec(model_spec(Target::Dna)),
                 "rna": spec(model_spec(Target::Rna)),
                 "hairpin": spec(Spec {salt: upl_thermo::SaltModel::SantaLucia1998, ..Spec::dna()}),
                 "threshold": "dG_max = -RT ln(min_bound / ((1 - min_bound) [P])), at the hybridisation conditions",
@@ -280,13 +280,16 @@ impl State {
     }
 }
 
-/// The model of the recall's duplexes for a target type.
+/// The envelope and the window winner must use the same additive score. Even a
+/// widened seed bound cannot fix a rank reversal after rescoring (thermo.md 12.3).
+/// Shared by measurements and both stages of the conditions sweep.
 pub fn model_spec(target: Target) -> Spec {
     let base = match target {
         Target::Dna => Spec::dna(),
         Target::Rna => Spec::rna(),
     };
     Spec {
+        salt: upl_thermo::SaltModel::SantaLucia1998,
         max_loop: OFFTARGET_MAX_LOOP,
         ..base
     }
@@ -512,11 +515,7 @@ impl Context {
             .collect();
         if !todo.is_empty() {
             let index = self.recall_index(p.genome)?;
-            let mut spec = model_spec(p.target);
-            if p.target == Target::Dna {
-                spec.salt = self.recall.salt.policy();
-            }
-            let duplex = Model::new(spec);
+            let duplex = Model::new(model_spec(p.target));
             let dna = Model::new(Spec::dna());
             let engines = |c: Conditions| -> Result<At, RunError> {
                 Ok(At {

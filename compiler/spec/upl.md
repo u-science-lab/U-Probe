@@ -1004,10 +1004,10 @@ The block states how the probes are used: which oligo (or part, or `probes`: eve
 oligo) hybridises, under which `conditions`, what the target is, and the wash. Each line is
 optional and given at most once (`E0530`); `wash` needs `hybridize` (`E0530`); `target` is `rna`
 or `dna` (`E0303`). `experiment`, `hybridize` and `wash` are not reserved words. `salt_model auto`
-(default) selects Owczarzy for DNA duplexes with positive magnesium and SantaLucia
-otherwise. `salt_model santalucia` restores SantaLucia throughout (other values give
-`E0536`). This applies to all nearest-neighbour duplex calls including dimers and
-off-targets, even with explicit conditions. Hairpins always use SantaLucia.
+(default) selects Owczarzy for direct DNA duplexes and probe dimers with positive
+magnesium, even with explicit conditions. Other cases use SantaLucia, including
+hairpins and the indexed off-target measurements (`thermo.md` 12.3).
+`salt_model santalucia` restores SantaLucia throughout (other values give `E0536`).
 
 The other lines supply arguments the thermodynamic calls leave out (`duplex_dg`, `hairpin_dg`,
 `bound_fraction`, `dimer_dg`, `dimer_limit`); an argument written in a call always wins.
