@@ -68,13 +68,26 @@ pub enum SaltModel {
     Owczarzy,
 }
 
-/// Formamide term: dG(FA) = dG + m [FA %], Yilmaz et al. 2012 (always flagged).
+/// Formamide term: dG(FA) = dG + m [FA %], always flagged.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FormamideModel {
     /// m = 0.173 kcal/mol per % (model M3; fitted with the paper's microarray NN energies).
     YilmazM3,
     /// m = 0.522 kcal/mol per % (model M1; fitted with in-solution SantaLucia 1998 energies).
     YilmazM1,
+    /// Experimental solution Tm-shift fit for 20–22 nt (section 14.4).
+    /// Overestimates the measured change in dG37.
+    SolutionTm,
+}
+
+impl FormamideModel {
+    fn parameter(self) -> (&'static str, &'static str) {
+        match self {
+            Self::YilmazM3 => ("formamide_yilmaz2012", "m"),
+            Self::YilmazM1 => ("formamide_yilmaz2012", "m_M1"),
+            Self::SolutionTm => ("formamide_solution_tm", "m"),
+        }
+    }
 }
 
 /// A choice of parameter sets.
@@ -154,7 +167,7 @@ impl Spec {
         if self.salt == SaltModel::Owczarzy {
             v.push("salt_owczarzy");
         }
-        v.push("formamide_yilmaz2012");
+        v.push(self.formamide.parameter().0);
         v.dedup();
         let mut seen = std::collections::HashSet::new();
         v.retain(|x| seen.insert(*x));
@@ -462,13 +475,8 @@ impl Model {
             r_mon: n("regime_R_mon_independent"),
             ka: n("ka_mg_dntp"),
         };
-        let formamide_m = P::scalar(
-            "formamide_yilmaz2012",
-            match spec.formamide {
-                FormamideModel::YilmazM3 => "m",
-                FormamideModel::YilmazM1 => "m_M1",
-            },
-        );
+        let (set, key) = spec.formamide.parameter();
+        let formamide_m = P::scalar(set, key);
         Model {
             spec,
             dna,
