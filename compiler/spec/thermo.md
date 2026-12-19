@@ -186,7 +186,7 @@ Reading:
 
 - The measured hybrid mismatches roughly halve the error of the DNA stand-in, for every WC set.
 - The 0.1 M Banerjee 2020 set does not transfer to 1 M with the SantaLucia salt term
-  (systematically too unstable, ~1.5 kcal/mol); use it at its own salt. The flag
+  (systematically too stable, bias −1.41 kcal/mol); use it at its own salt. The flag
   `HYBRID_SALT_STANDIN` marks such use.
 - These duplexes were part of the Watkins fit, so the mismatch errors are in-sample.
 
@@ -827,3 +827,193 @@ post_process:
     spec: {condition: spec >= 0.95}
   offtarget_pool: {attribute: load, max_probes: 2.0}
 ```
+
+## 14. Validation against measured melting data
+
+From `compiler/`, run the second command alone for the bundled hybrid panels.
+To reproduce the full tables, first review the source terms below and run the
+fetch step with Python 3 and Poppler's `pdftotext` on PATH.
+
+```sh
+python3 crates/upl-thermo/tests/data/melting/fetch.py
+cargo run --release -p upl-thermo --example melting-validation > melting.tsv
+```
+
+Both commands use `~/.cache/uprobe/melting/` by default. To override it, export
+`UPL_MELTING_CACHE` pointing outside Git before running either command.
+The fetcher checks SHA-256 for each download and generated TSV against
+[`sources.json`](../crates/upl-thermo/tests/data/melting/sources.json), which also records
+the URLs, extraction methods and source terms. It reuses verified downloads.
+The two Biochemistry supplements restrict commercial reuse and the patent table
+has no explicit reuse licence. Their data stay out of the MIT repository.
+The attributed CC BY 4.0 `hybrid.tsv` carries its own source metadata.
+
+The benchmark runs offline, lists missing panels on stderr and writes metrics on
+stdout. With no cache it covers 142 hybrid measurements including section 7.
+The full run covers 974 measured Tm values, including 142 with dG37. Only the
+measured columns enter the benchmark. It evaluates the reported alignment directly
+and does not test sequence search or bound fractions in cells.
+
+### 14.1 Measurements and conventions
+
+- [NAR hybrid stability study](https://doi.org/10.1093/nar/gkaa572),
+  [corrected tables and supplement](https://doi.org/10.1093/nar/gkab780), CC BY 4.0.
+  All 78 measurements include Tm and dG37 at nominal added salt, 8 µM total strands.
+  T1 is the 100 mM NaCl fit panel (38). S4 is the external literature panel at the
+  same salt (26). S1 repeats seven T1 sequences at 1 M NaCl. S5 repeats four at
+  100 mM KCl, treated as monovalent. S6 repeats three at 100 mM NaCl plus 1 mM
+  MgCl2. Use the stated salt as the parameter reference, excluding phosphate and EDTA
+  counterions. S6 has no EDTA. Avoid repeating T1 via S2 or the S6 controls.
+  The original [1995 study](https://doi.org/10.1021/bi00035a029) returned an HTML
+  challenge instead of a public PDF and the Figshare DOI lookup returned no supplement.
+- MM reuses section 7's 64 paired Tm and dG37 measurements from
+  [NAR Table S1](https://doi.org/10.1093/nar/gkq905) (article CC BY-NC 2.5).
+  Use the existing curated transcription, including its exclusions and strand reversals.
+  Only four mismatch classes have data here. The mismatch parameters were fit on this panel.
+- [Effects of Sodium Ions on DNA Duplex Oligomers](https://doi.org/10.1021/bi034621r.s001)
+  (Biochemistry 2004, S-2), DSC, 81 DNA
+  sequences at two salts. At 1 M use the measured Tm1 and row-specific Ct1.
+  At 69 mM use 180 µM. The published adjusted Tm0 is excluded. DSC peak and
+  theoretical two-state midpoint can differ.
+- [Predicting Stability of DNA Duplexes in Solutions Containing Magnesium and Monovalent Cations](https://doi.org/10.1021/bi702363u.s001)
+  (Biochemistry 2008), UV, S1, 74 DNA
+  sequences at 2 µM across eight buffers (592 measurements). Use the printed 1 M
+  reference including its typo correction. For Mg buffers use half of 2 or 10 mM
+  Tris as monovalent per Eq. 3, with no added KCl. S1 contributed to the Mg fit.
+  MIX is S2's independent validation panel, all 69 experimental Buffer 2 values
+  for 39 sequences, using each row's total concentration and reported monovalent
+  and Mg concentrations. Predictions start from sequence without using measured
+  Buffer 1 Tm. Both Biochemistry supplements carry
+  [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) on Figshare.
+- [US20110117554A1, Table 2](https://patents.google.com/patent/US20110117554A1/en),
+  published patent application, no explicit reuse licence found. FA-D and FA-H cover
+  a single 20-mer pair as DNA and both RNA orientations at 0, 25 and 50% formamide.
+  Assume the reported 1.5 µM single strand means each strand, 3 µM total. The
+  `-half` rows test 1.5 µM total. Use 100 mM NaCl, excluding K-phosphate and EDTA
+  counterions. Omit analogues and Table 3, which lacks its own concentration details.
+  The [1996 solution study](https://doi.org/10.1093/nar/24.11.2095) measures long
+  DNA domains, outside the isolated oligo model.
+
+Ct is total strand molarity passed to `tm` (section 1). Mg is nominal with zero
+dNTP. Errors are predicted minus measured. Each cell below gives **MAE / RMSE /
+bias / maximum absolute error**, °C for Tm and kcal/mol for dG37. Each observation
+has equal weight. The TSV includes pooled results by model and separate breakdowns
+by panel, length, top-strand GC percentage, pair type, salt combination (mM) and
+formamide percentage. Repeated sequences across buffers and overlapping fit panels
+make the pooled errors unsuitable for choosing defaults.
+
+Model codes follow section 2. D04 and D98 are the two DNA sets in order. S3, H95
+and H100 are the three hybrid sets in order. L is the log entropy correction, O the
+reciprocal-temperature correction with Mg. The default mismatch table and M3 apply
+unless marked `-proxy` (DNA mismatches) or `-M1`. No parameters were refit.
+
+
+### 14.2 RNA/DNA
+
+For S3 and H95 at 1 M, and H100 at 100 mM without Mg, L and O coincide.
+The table shows L once in those cases.
+
+| Panel | n | Model | Tm | dG37 |
+|---|---|---|---|---|
+| S1 | 7 | S3-L | 0.69 / 0.93 / -0.64 / 2.00 | 0.19 / 0.20 / 0.13 / 0.30 |
+| S1 | 7 | H95-L | 1.69 / 2.21 / -1.54 / 4.16 | 0.40 / 0.49 / 0.40 / 0.80 |
+| S1 | 7 | H100-L | 2.70 / 3.02 / 2.70 / 4.20 | 0.64 / 0.71 / -0.64 / 1.07 |
+| S1 | 7 | H100-O | 1.93 / 2.20 / 1.78 / 3.79 | 0.47 / 0.56 / -0.46 / 0.97 |
+| MM | 64 | S3-L | 1.84 / 2.20 / -0.07 / 4.67 | 0.43 / 0.53 / 0.06 / 1.62 |
+| MM | 64 | H95-L | 2.34 / 2.85 / -0.64 / 7.16 | 0.50 / 0.63 / 0.26 / 2.02 |
+| MM | 64 | H100-L | 6.31 / 6.81 / 6.30 / 11.53 | 1.42 / 1.52 / -1.41 / 2.68 |
+| MM | 64 | H100-O | 3.91 / 4.60 / 3.82 / 9.31 | 0.92 / 1.08 / -0.87 / 2.28 |
+| T1 | 38 | S3-L | 3.02 / 3.53 / -2.51 / 7.75 | 0.70 / 0.82 / 0.59 / 1.62 |
+| T1 | 38 | S3-O | 2.29 / 2.78 / -1.57 / 6.40 | 0.53 / 0.69 / 0.38 / 2.00 |
+| T1 | 38 | H95-L | 4.00 / 4.85 / -3.40 / 12.63 | 0.90 / 1.11 / 0.86 / 2.52 |
+| T1 | 38 | H95-O | 3.25 / 4.13 / -2.66 / 10.51 | 0.80 / 1.02 / 0.71 / 2.74 |
+| T1 | 38 | H100-L | 1.12 / 1.50 / 0.33 / 3.30 | 0.27 / 0.36 / -0.08 / 0.90 |
+| S4 | 26 | S3-L | 2.14 / 2.90 / 0.52 / 9.28 | 0.67 / 0.85 / -0.28 / 2.56 |
+| S4 | 26 | S3-O | 3.20 / 4.16 / 1.73 / 9.74 | 0.85 / 1.07 / -0.51 / 2.73 |
+| S4 | 26 | H95-L | 3.00 / 3.93 / 0.57 / 11.11 | 0.73 / 0.88 / 0.02 / 2.07 |
+| S4 | 26 | H95-O | 4.09 / 4.87 / 1.41 / 11.71 | 1.03 / 1.19 / -0.10 / 2.29 |
+| S4 | 26 | H100-L | 2.62 / 3.60 / 2.13 / 11.59 | 0.88 / 1.08 / -0.69 / 2.40 |
+| S5 | 4 | S3-L | 1.14 / 1.39 / -0.21 / 1.95 | 0.45 / 0.56 / 0.28 / 0.99 |
+| S5 | 4 | S3-O | 0.99 / 1.07 / 0.22 / 1.61 | 0.39 / 0.43 / 0.15 / 0.56 |
+| S5 | 4 | H95-L | 1.41 / 1.55 / -0.23 / 2.02 | 0.50 / 0.63 / 0.38 / 0.97 |
+| S5 | 4 | H95-O | 1.34 / 1.63 / 0.01 / 2.66 | 0.55 / 0.65 / 0.33 / 1.15 |
+| S5 | 4 | H100-L | 2.68 / 2.97 / 2.68 / 4.05 | 0.67 / 0.74 / -0.53 / 1.10 |
+| S6 | 3 | S3-L | 4.73 / 4.89 / -4.73 / 5.76 | 1.69 / 1.73 / 1.69 / 2.19 |
+| S6 | 3 | S3-O | 2.20 / 2.61 / -2.01 / 3.61 | 0.91 / 0.99 / 0.91 / 1.36 |
+| S6 | 3 | H95-L | 4.55 / 4.66 / -4.55 / 5.65 | 1.66 / 1.68 / 1.66 / 1.99 |
+| S6 | 3 | H95-O | 2.27 / 2.79 / -2.27 / 4.39 | 0.98 / 1.04 / 0.98 / 1.29 |
+| S6 | 3 | H100-L | 2.87 / 3.41 / -2.87 / 5.18 | 1.10 / 1.18 / 1.10 / 1.50 |
+| S6 | 3 | H100-O | 1.82 / 1.95 / -0.98 / 2.79 | 0.61 / 0.75 / 0.58 / 1.11 |
+
+**Keep S3 with the measured mismatch table and L as the general hybrid default.**
+It wins on both metrics on the seven 1 M repeats and the external 100 mM panel.
+H100 wins on its own T1 fit, yet its positive Tm bias on S4 and MM argues against
+a blanket switch even at 100 mM. S3-L can still miss by 9.28 °C on S4 (below
+40% GC). For S6, O improves every set and H100-O has the lowest MAE. Three
+sequences cannot establish a general hybrid Mg correction. Neither 390 mM salt
+nor long hybrid probes are well represented by these measurements.
+
+### 14.3 DNA/DNA
+
+Tm by monovalent/Mg concentration in mM. MIX pools the validation buffers.
+The output TSV gives each MIX combination separately.
+
+| Panel | Mono/Mg | n | Set | L | O |
+|---|---|---|---|---|---|
+| DSC | 1000/0 | 81 | D04 | 2.23 / 2.63 / -1.77 / 5.87 | 2.23 / 2.63 / -1.77 / 5.87 |
+| DSC | 1000/0 | 81 | D98 | 2.39 / 2.80 / -1.94 / 6.26 | 2.39 / 2.80 / -1.94 / 6.26 |
+| DSC | 69/0 | 81 | D04 | 2.24 / 2.43 / -2.20 / 4.09 | 2.05 / 2.42 / -1.49 / 5.34 |
+| DSC | 69/0 | 81 | D98 | 2.33 / 2.51 / -2.30 / 4.16 | 2.18 / 2.56 / -1.65 / 5.56 |
+| UV | 1000/0 | 74 | D04 | 1.65 / 2.16 / 0.82 / 6.03 | 1.65 / 2.16 / 0.82 / 6.03 |
+| UV | 1000/0 | 74 | D98 | 1.63 / 2.14 / 0.67 / 6.03 | 1.63 / 2.14 / 0.67 / 6.03 |
+| UV | 1/0.5 | 74 | D04 | 21.66 / 21.75 / -21.66 / 25.30 | 1.60 / 2.14 / 0.91 / 5.69 |
+| UV | 1/0.5 | 74 | D98 | 21.65 / 21.74 / -21.65 / 25.21 | 1.58 / 2.12 / 0.78 / 5.69 |
+| UV | 1/1.5 | 74 | D04 | 24.26 / 24.32 / -24.26 / 27.90 | 1.52 / 2.04 / 0.71 / 5.55 |
+| UV | 1/1.5 | 74 | D98 | 24.24 / 24.30 / -24.24 / 27.81 | 1.51 / 2.04 / 0.57 / 5.55 |
+| UV | 1/3 | 74 | D04 | 25.37 / 25.43 / -25.37 / 29.10 | 1.56 / 2.06 / 0.80 / 5.35 |
+| UV | 1/3 | 74 | D98 | 25.35 / 25.41 / -25.35 / 29.01 | 1.56 / 2.05 / 0.66 / 5.35 |
+| UV | 1/10 | 74 | D04 | 26.80 / 26.87 / -26.80 / 31.08 | 1.60 / 2.13 / 0.91 / 5.68 |
+| UV | 1/10 | 74 | D98 | 26.78 / 26.86 / -26.78 / 30.91 | 1.59 / 2.12 / 0.77 / 5.68 |
+| UV | 1/20 | 74 | D04 | 27.34 / 27.42 / -27.34 / 32.00 | 1.56 / 2.07 / 0.92 / 5.32 |
+| UV | 1/20 | 74 | D98 | 27.32 / 27.40 / -27.32 / 31.91 | 1.54 / 2.05 / 0.78 / 5.32 |
+| UV | 5/50 | 74 | D04 | 20.66 / 20.79 / -20.66 / 25.42 | 1.49 / 1.96 / 0.75 / 5.09 |
+| UV | 5/50 | 74 | D98 | 20.68 / 20.81 / -20.68 / 25.31 | 1.48 / 1.95 / 0.62 / 5.09 |
+| UV | 5/125 | 74 | D04 | 20.73 / 20.89 / -20.73 / 26.12 | 1.49 / 1.96 / 0.61 / 5.01 |
+| UV | 5/125 | 74 | D98 | 20.75 / 20.90 / -20.75 / 26.01 | 1.48 / 1.95 / 0.47 / 5.01 |
+| MIX | all | 69 | D04 | 8.72 / 10.99 / -8.53 / 26.13 | 2.62 / 3.60 / 0.60 / 12.89 |
+| MIX | all | 69 | D98 | 8.75 / 10.95 / -8.58 / 25.59 | 2.62 / 3.60 / 0.41 / 12.91 |
+
+**Prefer O for DNA with Mg.** On MIX the D04 MAE falls from 8.72 to 2.62 °C.
+L ignores Mg and the low Tris concentrations of UV also put L outside its
+monovalent range. Even D04-O has MIX bias −2.57 °C below 40% GC and +3.48 °C
+above 60% GC, versus +1.12 °C in between. These groups also differ in sequence
+length and buffers. Without Mg, D04 DSC MAE improves only from 2.24 to 2.14 °C
+overall and RMSE is 2.53 °C for both. Keep the monovalent default.
+
+### 14.4 Formamide
+
+Shift is Tm at the indicated percentage minus that duplex's Tm at 0%, computed
+separately for prediction and observation. It isolates the incremental effect.
+Here the salt model is L. The TSV also compares O and the other stack sets.
+
+| Panel | Model | % | n | Tm | Shift |
+|---|---|---|---|---|---|
+| FA-D | D04-L | 0 | 1 | 3.54 / 3.54 / -3.54 / 3.54 | — |
+| FA-D | D04-L | 25 | 1 | 3.16 / 3.16 / 3.16 / 3.16 | 6.71 / 6.71 / 6.71 / 6.71 |
+| FA-D | D04-L | 50 | 1 | 10.87 / 10.87 / 10.87 / 10.87 | 14.41 / 14.41 / 14.41 / 14.41 |
+| FA-D | D04-L-M1 | 25 | 1 | 15.59 / 15.59 / -15.59 / 15.59 | 12.05 / 12.05 / -12.05 / 12.05 |
+| FA-D | D04-L-M1 | 50 | 1 | 26.63 / 26.63 / -26.63 / 26.63 | 23.09 / 23.09 / -23.09 / 23.09 |
+| FA-H | S3-L | 0 | 2 | 1.94 / 2.01 / -0.54 / 2.48 | — |
+| FA-H | S3-L | 25 | 2 | 6.01 / 6.24 / 6.01 / 7.68 | 6.55 / 6.56 / 6.55 / 6.82 |
+| FA-H | S3-L | 50 | 2 | 9.07 / 9.26 / 9.07 / 10.96 | 9.61 / 9.61 / 9.61 / 9.65 |
+| FA-H | S3-L-M1 | 25 | 2 | 13.04 / 13.09 / -13.04 / 14.17 | 12.50 / 12.53 / -12.50 / 13.31 |
+| FA-H | S3-L-M1 | 50 | 2 | 29.04 / 29.05 / -29.04 / 29.85 | 28.50 / 28.52 / -28.50 / 29.62 |
+
+**Retain M3 only as a flagged approximation.** At 50% the measured drops are
+33 °C for DNA and 29 and 28 °C for the hybrids. M3 underestimates those drops
+by 14.41 °C for DNA and 9.61 °C on average for hybrids. Across nonzero levels
+M1 overshoots instead (shift MAE 17.57 and 20.50 °C versus 10.56 and 8.08 °C).
+Halving Ct changes M3 shift MAE by only 0.04 °C for each chemistry. One sequence
+pair without a 10% measurement cannot justify a replacement slope. Measure
+multiple lengths, GC fractions and buffers before calibrating a solution term
+or interpreting high-formamide predictions quantitatively. No defaults changed.
