@@ -331,7 +331,9 @@ protocol's), with the hybridisation fixed; without one there is none.
   section 3). Version 1 had `wash` for `fixed` and the radius in grid steps.
 - `--format tsv`: one line per grid point and target (and `declared`), with `off_worst_copy`,
   `off_ratio_copies`, `off_ratio_no_copies`, `feasible_no_copies` and the radius in
-  C-equivalents.
+  C-equivalents. The `fails` column lists failed criteria separated by commas in order:
+  `on` (too few probes bound), `off` (excess off-target load), `dimer` (the set exceeds
+  `--max-dimer`). A dimer failure appears on every target row at that point.
 - `-o DIR`: `conditions.txt`, `conditions.json`, `conditions.tsv`, `conditions_probes.tsv` (per
   probe at the recommended and the declared conditions) and `conditions.html`: the feasibility
   map (temperature x formamide, shaded by margin) and curves against temperature, one line per

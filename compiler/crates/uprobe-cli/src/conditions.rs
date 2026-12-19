@@ -50,7 +50,7 @@ pub struct ConditionsArgs {
     /// conditions.html (the curves) here
     #[arg(short, long)]
     pub output: Option<PathBuf>,
-    /// What standard output gets
+    /// Output format. TSV fails lists on, off and dimer (set-wide) criteria that failed
     #[arg(long, value_parser = ["text", "json", "tsv"], default_value = "text")]
     pub format: String,
     /// The column of the sequences (as `audit`)
@@ -900,7 +900,7 @@ pub fn run(args: &ConditionsArgs) -> Result<ExitCode, ExitCode> {
     };
     let text = render_text(&result, &probes, &what);
     let json = render_json(&result, &probes, &what);
-    let tsv = render_tsv(&result);
+    let tsv = render_tsv(&result, settings.criteria);
     if let Some(dir) = &args.output {
         std::fs::create_dir_all(dir)
             .map_err(|e| usage(format!("cannot create {}: {e}", dir.display())))?;
@@ -1516,7 +1516,7 @@ fn tsv_cell(v: f64) -> String {
 }
 
 /// One line per grid point and target (and the declared conditions, `point` `declared`).
-fn render_tsv(s: &Sweep) -> String {
+fn render_tsv(s: &Sweep, criteria: Criteria) -> String {
     let mut out = String::from(
         "point\ttemperature_c\tformamide_pct\tsodium_mm\tprobe_nm\ttarget\tprobes\ton_median\t\
          on_fraction\tsignal\toff_load\toff_worst\toff_worst_gene\toff_worst_copy\toff_ratio\t\
@@ -1537,6 +1537,10 @@ fn render_tsv(s: &Sweep) -> String {
     for (label, p, recommended) in rows {
         let c = &p.conditions;
         for t in &p.targets {
+            let mut fails = t.fails.clone();
+            if !criteria.dimers_pass(p.dimer_max) {
+                fails.push("dimer");
+            }
             let _ = writeln!(
                 out,
                 "{label}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
@@ -1561,7 +1565,7 @@ fn render_tsv(s: &Sweep) -> String {
                 p.feasible,
                 p.feasible_no_copies,
                 p.radius.map(tsv_cell).unwrap_or_default(),
-                t.fails.join(","),
+                fails.join(","),
                 recommended
             );
         }

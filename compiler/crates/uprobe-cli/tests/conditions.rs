@@ -221,6 +221,36 @@ fn without_a_reference_the_off_target_criterion_is_not_applied() {
 }
 
 #[test]
+fn tsv_reports_a_dimer_only_failure() {
+    let dir = scratch("dimer_only");
+    std::fs::write(dir.join("probes.fa"), ">a\nGCGCTAGCGCGCGCGCTAGCGC\n").unwrap();
+    let ran = run_in(
+        &dir,
+        &[
+            "conditions",
+            "probes.fa",
+            "--format",
+            "tsv",
+            "--temperature",
+            "30",
+            "--formamide",
+            "0",
+            "--max-dimer",
+            "1",
+        ],
+    );
+    assert_eq!(ran.code, 1, "{}", ran.stderr);
+    let mut lines = ran.stdout.lines();
+    let fails = lines
+        .next()
+        .unwrap()
+        .split('\t')
+        .position(|s| s == "fails")
+        .unwrap();
+    assert_eq!(lines.next().unwrap().split('\t').nth(fails), Some("dimer"));
+}
+
+#[test]
 fn invalid_grids_and_conditions_are_refused() {
     let dir = scratch("invalid");
     std::fs::write(dir.join("probes.fa"), ">a\nGCTAGCTAGGATCCAATGCAGT\n").unwrap();

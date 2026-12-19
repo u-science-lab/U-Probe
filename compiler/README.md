@@ -189,7 +189,9 @@ reads it) and measures, per grid point, the on-target bound fraction (`bound_fra
 off-target load (`offtarget_load`; one recall for the whole grid) and the dimers of the oligos
 (`dimer_limit`'s energies). Recommends the feasible point with the widest margin, its ranges,
 and where the protocol's own conditions fall; `-o` writes the grid as TSV and JSON and the
-curves as HTML. Model-based, thresholds uncalibrated: it narrows the range for a pilot
+curves as HTML. The TSV `fails` column lists `on` (on-target), `off` (off-target) and
+`dimer` (set-wide) failures, separated by commas.
+Model-based, thresholds uncalibrated: it narrows the range for a pilot
 experiment. Exit 1 when no point is feasible. Details: `spec/conditions.md`.
 
 ## Thermodynamic measurements

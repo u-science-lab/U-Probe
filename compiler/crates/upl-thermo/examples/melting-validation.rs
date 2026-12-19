@@ -1,5 +1,8 @@
 //! Offline measured-data benchmark. See spec/thermo.md section 14.
 use std::collections::BTreeMap;
+use std::fs::File;
+use std::io::{self, BufWriter, Write};
+use std::path::Path;
 use upl_thermo::validation::{mae_rmse, watkins2011, WATKINS_CT};
 use upl_thermo::{
     tm, Alignment, Conditions, DnaSet, FormamideModel, HybridMismatches, HybridSet, Model,
@@ -62,8 +65,9 @@ fn append_panel(rows: &mut Vec<Row>, data: &str, count: usize) {
     assert_eq!(rows.len() - before, count);
 }
 
-fn rows() -> Vec<Row> {
+fn rows() -> (Vec<Row>, bool) {
     let mut rows = Vec::new();
+    let mut cached = false;
     append_panel(
         &mut rows,
         include_str!("../tests/data/melting/hybrid.tsv"),
@@ -83,6 +87,7 @@ fn rows() -> Vec<Row> {
             match std::fs::read_to_string(&path) {
                 Ok(data) => {
                     append_panel(&mut rows, &data, count);
+                    cached = true;
                     continue;
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -103,7 +108,50 @@ fn rows() -> Vec<Row> {
         measured: r.tm_c,
         dg: Some(r.dg37),
     }));
-    rows
+    (rows, cached)
+}
+
+fn points_file(path: &Path, cached: bool) -> io::Result<File> {
+    let path = std::env::current_dir()?.join(path);
+    let parent = path
+        .parent()
+        .ok_or_else(|| io::Error::other("expected a file path"))?
+        .canonicalize()?;
+    if cached {
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../..")
+            .canonicalize()?;
+        if parent.starts_with(repo) || parent.ancestors().any(|p| p.join(".git").exists()) {
+            return Err(io::Error::other(
+                "cached measurements require a --points path outside Git repositories",
+            ));
+        }
+    }
+    // Never follow an existing file symlink or overwrite a hard link.
+    File::create_new(path)
+}
+
+fn point(
+    out: &mut dyn Write,
+    r: &Row,
+    c: Conditions,
+    model: &str,
+    metric: &str,
+    measured: f64,
+    predicted: f64,
+) -> io::Result<()> {
+    writeln!(
+        out,
+        "{}\t{}/{}\t{}\t{}\t{}\t{}\t{model}\t{metric}\t{measured}\t{predicted}\t{}",
+        r.panel,
+        r.top,
+        r.bottom,
+        c.strand_m,
+        c.monovalent_m,
+        c.magnesium_m,
+        c.formamide_pct,
+        predicted - measured
+    )
 }
 
 #[derive(Default)]
@@ -124,7 +172,13 @@ fn show(set: &str, panel: &str, group: &str, metric: &str, errors: &[f64]) {
     println!("{set}\t{panel}\t{group}\t{metric}\t{n}\t{mae:.2}\t{rmse:.2}\t{bias:.2}\t{max:.2}");
 }
 
-fn evaluate(rows: &[Row], set: &str, spec: Spec, half_ct: bool) {
+fn evaluate(
+    rows: &[Row],
+    set: &str,
+    spec: Spec,
+    half_ct: bool,
+    out: &mut dyn Write,
+) -> io::Result<()> {
     let model = Model::new(spec);
     let mut groups = BTreeMap::new();
     for r in rows {
@@ -142,8 +196,13 @@ fn evaluate(rows: &[Row], set: &str, spec: Spec, half_ct: bool) {
         }
         let a = Alignment::parse(&r.top, &r.bottom).unwrap();
         let e = model.at(c).unwrap().evaluate(&a).unwrap();
-        let err = tm(&e, c.strand_m) - r.measured;
+        let predicted = tm(&e, c.strand_m);
+        let err = predicted - r.measured;
         assert!(err.is_finite() && e.dg.is_finite());
+        point(out, r, c, set, "Tm", r.measured, predicted)?;
+        if let Some(g) = r.dg {
+            point(out, r, c, set, "dG37", g, e.dg)?;
+        }
         let shift = if c.formamide_pct > 0. {
             let blank = r.blank(rows);
             let zero = model
@@ -154,7 +213,17 @@ fn evaluate(rows: &[Row], set: &str, spec: Spec, half_ct: bool) {
                 .unwrap()
                 .evaluate(&a)
                 .unwrap();
-            Some(err - (tm(&zero, c.strand_m) - blank.measured))
+            let baseline = tm(&zero, c.strand_m);
+            point(
+                out,
+                r,
+                c,
+                set,
+                "shift",
+                r.measured - blank.measured,
+                predicted - baseline,
+            )?;
+            Some(err - (baseline - blank.measured))
         } else {
             None
         };
@@ -194,11 +263,13 @@ fn evaluate(rows: &[Row], set: &str, spec: Spec, half_ct: bool) {
         show(set, panel, &group, "dG37", &s.dg);
         show(set, panel, &group, "shift", &s.shift);
     }
+    Ok(())
 }
 
 // One independent sequence family per source. Keep both RNA orientations
 // together with the DNA from the patent, including all concentrations.
-struct Melt {
+struct Melt<'a> {
+    row: &'a Row,
     source: &'static str,
     baseline_error: f64,
     per_m: f64,
@@ -217,7 +288,7 @@ fn fit(data: &[Melt], exclude: &str) -> f64 {
     xy / xx
 }
 
-fn calibrate(rows: &[Row]) {
+fn calibrate(rows: &[Row], out: &mut dyn Write) -> io::Result<()> {
     let mut data = Vec::new();
     for r in rows
         .iter()
@@ -240,6 +311,7 @@ fn calibrate(rows: &[Row]) {
         // Tm is affine in m. Evaluate at m = 1 for the exact slope.
         e.dg_formamide = c.formamide_pct;
         data.push(Melt {
+            row: r,
             source: if r.panel == "FA-S" { "S5" } else { "patent" },
             baseline_error: zero - blank.measured,
             per_m: tm(&e, c.strand_m) - zero,
@@ -253,7 +325,7 @@ fn calibrate(rows: &[Row]) {
         .all(|s| data.iter().any(|d| d.source == *s))
     {
         eprintln!("Skipping formamide calibration (both sources required).");
-        return;
+        return Ok(());
     }
     eprintln!(
         "Formamide m: all {:.6}, holding out patent {:.6}, holding out S5 {:.6}",
@@ -274,6 +346,21 @@ fn calibrate(rows: &[Row]) {
                 None => fit(&data, d.source),
             };
             let error = d.per_m * m - d.shift;
+            let r = d.row;
+            let model = format!("FA-CV-{name}");
+            point(
+                out,
+                r,
+                r.conditions,
+                &model,
+                "Tm",
+                r.measured,
+                r.measured + d.baseline_error + error,
+            )?;
+            point(out, r, r.conditions, &model, "shift", d.shift, d.per_m * m)?;
+            if let Some(g) = d.dg_shift {
+                point(out, r, r.conditions, &model, "dG37-shift", g, m * d.pct)?;
+            }
             for group in [d.source, "all"] {
                 let stats = groups.entry(group).or_insert_with(Errors::default);
                 stats.tm.push(d.baseline_error + error);
@@ -287,12 +374,29 @@ fn calibrate(rows: &[Row]) {
             show(name, "FA-CV", group, "dG37-shift", &s.dg);
         }
     }
+    Ok(())
 }
 
-fn main() {
-    let rows = rows();
+fn main() -> io::Result<()> {
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    let usage = "Usage: melting-validation [--points NEW_FILE.tsv]";
+    let path = match args.as_slice() {
+        [] => None,
+        [flag, path] if flag == "--points" => Some(Path::new(path)),
+        [flag] if flag == "--help" || flag == "-h" => {
+            println!("{usage}");
+            return Ok(());
+        }
+        _ => return Err(io::Error::other(usage)),
+    };
+    let (rows, cached) = rows();
+    let mut out: Box<dyn Write> = match path {
+        Some(path) => Box::new(BufWriter::new(points_file(path, cached)?)),
+        None => Box::new(io::sink()),
+    };
+    writeln!(out, "dataset\tsequence_id\tstrand_m\tmonovalent_m\tmagnesium_m\tformamide_pct\tmodel\tmetric\tmeasured\tpredicted\terror")?;
     println!("model\tpanel\tgroup\tmetric\tn\tMAE\tRMSE\tbias\tmax_abs");
-    calibrate(&rows);
+    calibrate(&rows, &mut out)?;
     for (name, base) in [
         ("D04", Spec::dna()),
         (
@@ -319,12 +423,12 @@ fn main() {
         ),
     ] {
         if name == "D04" {
-            evaluate(&rows, "D04-default", base, false);
+            evaluate(&rows, "D04-default", base, false, &mut out)?;
         }
         for (code, salt) in [("L", SaltModel::SantaLucia1998), ("O", SaltModel::Owczarzy)] {
             let spec = Spec { salt, ..base };
             let set = format!("{name}-{code}");
-            evaluate(&rows, &set, spec, false);
+            evaluate(&rows, &set, spec, false, &mut out)?;
             if base.target == Target::Rna {
                 evaluate(
                     &rows,
@@ -334,7 +438,8 @@ fn main() {
                         ..spec
                     },
                     false,
-                );
+                    &mut out,
+                )?;
             }
             for (suffix, formamide) in [
                 ("M1", FormamideModel::YilmazM1),
@@ -345,9 +450,11 @@ fn main() {
                     &format!("{set}-{suffix}"),
                     Spec { formamide, ..spec },
                     false,
-                );
+                    &mut out,
+                )?;
             }
-            evaluate(&rows, &format!("{set}-half"), spec, true);
+            evaluate(&rows, &format!("{set}-half"), spec, true, &mut out)?;
         }
     }
+    out.flush()
 }

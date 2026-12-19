@@ -409,6 +409,10 @@ impl Default for Criteria {
 }
 
 impl Criteria {
+    pub fn dimers_pass(&self, dimer_max: f64) -> bool {
+        dimer_max <= self.max_dimer + 1e-12
+    }
+
     pub fn check(&self) -> Result<(), SweepError> {
         let unit = |v: f64| v > 0.0 && v <= 1.0;
         for (name, v) in [
@@ -1541,7 +1545,8 @@ impl PointCtx<'_> {
         }
         // Targets.
         let mut targets = Vec::new();
-        let mut feasible_no_copies = dimer_max <= crit.max_dimer + 1e-12;
+        let dimers_pass = crit.dimers_pass(dimer_max);
+        let mut feasible_no_copies = dimers_pass;
         for (t, name) in self.targets.iter().enumerate() {
             let mine: Vec<usize> = (0..probes.len())
                 .filter(|p| self.target_of[*p] == t)
@@ -1615,8 +1620,7 @@ impl PointCtx<'_> {
                 fails,
             });
         }
-        let feasible =
-            targets.iter().all(|t| t.fails.is_empty()) && dimer_max <= crit.max_dimer + 1e-12;
+        let feasible = targets.iter().all(|t| t.fails.is_empty()) && dimers_pass;
         Point {
             conditions: *c,
             probes,
