@@ -881,6 +881,27 @@ The full run covers 982 measured Tm values, including 149 with dG37. Only the
 measured columns enter the benchmark. It evaluates the reported alignment directly
 and does not test sequence search or bound fractions in cells.
 
+For per-point errors, supply a new TSV path in an existing directory. The
+summary still goes to stdout.
+
+```sh
+cargo run --release -p upl-thermo --example melting-validation -- --points /tmp/melting-points.tsv
+```
+
+Each row gives the dataset (panel), sequence ID (aligned top/bottom strands),
+total strand, monovalent and magnesium concentrations (mol/L), formamide (%),
+model, metric, measured value, prediction and signed error (predicted minus
+measured). Concentrations are those evaluated, including the halved strand
+concentration for `-half`. Tm and its shift are in °C, dG37 and its shift in
+kcal/mol. Shifts are relative to zero formamide. Models prefixed with `FA-CV-`
+are the separate calibration comparisons of section 14.4.
+
+When any cached panel is loaded, the example refuses destinations inside the
+source tree or another Git worktree, including through directory symlinks.
+This keeps restricted measurements (including CC BY-NC supplements) out of
+version control. Existing files and links are never overwritten. For a
+bundled-only export, set `UPL_MELTING_CACHE` to an empty directory.
+
 ### 14.1 Measurements and conventions
 
 - [NAR hybrid stability study](https://doi.org/10.1093/nar/gkaa572),
