@@ -871,6 +871,7 @@ impl Context {
             warnings: Vec::new(),
             recall: recall::State::default(),
         };
+        ctx.recall.salt = crate::thermo::SaltUsage::new(plan, true);
         let id = |record: &Option<crate::bind::FileRecord>, path: &Path| match record {
             Some(r) => Some(FileId {
                 size: r.size,

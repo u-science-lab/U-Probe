@@ -104,6 +104,7 @@ changes to the fields UPL adds.
 | `counts` | `requested_targets`, `valid_targets`, `candidate_windows`, `probes_constructed`, `final_probes`, `targets_with_probes` |
 | `stages` | array of `{stage, step, before, after, removed}`: all requirements as one stage `Filters`, then one stage per `select` step |
 | `targets` | per target: `candidate_windows`, `after_stage` (rows after each stage), `final`, `requested_probes`, `top_removal_stage` |
+| `thermo.salt_by_stage` | when thermodynamic backends run, the salt model by backend, measurement or step, and `at` or `wash`. Hairpin competitors always use SantaLucia. |
 | `attributes` | per measurement of `summary(columns:)`, over the emitted units: `count`, `min`, `median`, `max`, `mean`, `std`, rounded to 4 decimals |
 | `output_files` | `tsv` (file name or `null`), `summary` |
 | `flags` | `no_filtered_probes` |

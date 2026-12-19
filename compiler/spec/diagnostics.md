@@ -39,7 +39,7 @@ every span carries `start`, `end` and the line and column of both ends (`from`, 
 | `W0001`-`W0099` | warnings | `upl-check` |
 | `W0100`-`W0199` | notes of the plan passes (`plan.md`) | `upl-plan` |
 | `E0520`-`E0527`, `W0012`, `W0104` | `relax` (`upl.md` 16) | `upl-check`, `upl-plan` |
-| `E0530`-`E0535`, `W0017`, `W0018` | `experiment` block and thermodynamic measurements (`upl.md` 18, `thermo.md` 11, 12) | `upl-check` |
+| `E0530`-`E0536`, `W0017`, `W0018` | `experiment` block and thermodynamic measurements (`upl.md` 18, `thermo.md` 11, 12) | `upl-check` |
 | `E0518`, `E0519` | sample files (`upl.md` 13, check 35): need the directory of the protocol file | `upl-front` (constants in `upl-check`) |
 | `E0760`-`E0769`, `W0760`-`W0769` | lock verification (`lock.md`) | `uprobe-upl run --locked`, `lock` |
 | `E0770`-`E0779`, `W0770`-`W0779` | plugin result cache (`extern.md` 7) | `upl-exec`, `uprobe-upl cache` |
@@ -256,12 +256,13 @@ of zero elements.
 | `E0526` | select step that a level cannot relax | only the select step `spacing` can be relaxed | only the gap of `spacing` changes; `prefer` stays as in `select` |
 | `E0527` | `relax` with a select step that cannot keep earlier units | `relax` cannot be combined with the select step `take_uniform` in this version (supported: `spacing`, `take_evenly`, `take_best`, `order`, `isoform_coverage`) | label: the step |
 | `E0528` | `search: budgeted` on an end-to-end search: `mapped_genes(method: end_to_end, search: budgeted)` (`native-local.md` 6). Span: the argument | `search: budgeted` applies to `method: local`; the end-to-end search always finds every site within the mismatches | remove `search`, or `method: local` |
-| `E0530` | `experiment` line repeated, or `wash` without `hybridize` (`upl.md` 18). Span: the line | `wash` needs `hybridize NAME at CONDITIONS` in the same `experiment`: a site counts as bound when it is bound at the hybridisation and still at the wash | one `target`, `hybridize`, `wash` each; label: the first |
+| `E0530` | `experiment` line repeated, or `wash` without `hybridize` (`upl.md` 18). Span: the line | `wash` needs `hybridize NAME at CONDITIONS` in the same `experiment`: a site counts as bound when it is bound at the hybridisation and still at the wash | one `target`, `salt_model`, `hybridize`, `wash` each; label: the first |
 | `E0531` | thermodynamic measurement without a target type: `duplex_dg` or `bound_fraction` with no `target:`, no `target` in `experiment` and a `literal()` source. Span: the function name | `duplex_dg` needs `target: rna` or `target: dna`: the site source `literal` does not say which strand the probes bind | `target: rna` in the call or `target rna` in `experiment` |
 | `E0532` | `target:` on `hairpin_dg` or `dimer_dg`, which score DNA strands only. Span: the argument | `hairpin_dg` takes no `target:`: a hairpin is one DNA strand folded on itself, always scored with the DNA/DNA parameters | remove the argument |
 | `E0533` | `expression:` on an off-target measurement with `scope: genome`. Span: the argument | `offtarget_load` with `scope: genome` takes no `expression:`: genome sites are not transcripts that a sample weighs; use `scope: transcriptome` | remove `expression:` or use `scope: transcriptome` |
 | `E0534` | `offtarget_pool(min_value:)` on a measurement without `expression:`. Span: the value | `min_value:` compares the expression of off-target transcripts, but `load` has no `expression:` sample; add one to `load` or leave `min_value:` out | add `expression:` to the measurement |
 | `E0535` | `seed: one_mismatch` with a `seed_floor` below 12 nt on `offtarget_dg`, `offtarget_load` or `specificity` (`thermo.md` 12.4). Span: the `seed_floor` value | `seed: one_mismatch` needs a `seed_floor` of at least 12 nt, not 10 nt: copies of shorter stretches with a substitution occur thousands of times per seed in a transcriptome, and the recall would search most of it for every probe | `seed_floor: 12 nt` or more, or `seed: exact` |
+| `E0536` | unknown `salt_model` in `experiment`. Span: the word | unknown value of `salt_model` | `auto` or `santalucia` |
 
 ### Plugins (`E0700`-`E0719`)
 

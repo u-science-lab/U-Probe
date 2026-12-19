@@ -1,9 +1,9 @@
-//! The `experiment` block (`upl.md` section 17) and the rules of the thermodynamic
+//! The `experiment` block (`upl.md` section 18) and the rules of the thermodynamic
 //! measurements and steps that read it (`spec/thermo.md` 11).
 //!
 //! The block is resolved once. A thermodynamic call that leaves out `at:`, `target:` or
 //! `wash:` (`dimer_limit`: `oligos:`) gets them from the block as defaulted arguments, so the
-//! plan, the executor and the lock see fully resolved calls and know nothing of the block.
+//! plan, the executor and the lock see fully resolved calls and a single salt policy for the protocol.
 
 use crate::builtins::{self, Param, Sig};
 use crate::check::Checker;
@@ -15,6 +15,7 @@ use upl_syntax::{Diagnostic, Span};
 /// The resolved `experiment` block.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Experiment {
+    pub legacy_salt: bool,
     /// `target rna|dna`, with the span of the word.
     pub target: Option<(String, Span)>,
     /// `hybridize SUBJECT at CONDITIONS`: the subject (an oligo or part name, or `probes`),
@@ -40,9 +41,10 @@ impl Checker<'_> {
         let mut out = Experiment {
             ..Experiment::default()
         };
-        let mut first: [Option<Span>; 3] = [None; 3];
+        let mut first: [Option<Span>; 4] = [None; 4];
         for item in &e.items {
             let (slot, word) = match &item.kind {
+                ExperimentItemKind::SaltModel(_) => (3, "salt_model"),
                 ExperimentItemKind::Target(_) => (0, "target"),
                 ExperimentItemKind::Hybridize { .. } => (1, "hybridize"),
                 ExperimentItemKind::Wash { .. } => (2, "wash"),
@@ -60,6 +62,18 @@ impl Checker<'_> {
             }
             first[slot] = Some(item.span);
             match &item.kind {
+                ExperimentItemKind::SaltModel(w) => match w.name.as_str() {
+                    "auto" => (),
+                    "santalucia" => out.legacy_salt = true,
+                    _ => self.unknown(
+                        codes::SALT_MODEL,
+                        w.span,
+                        "value of `salt_model`",
+                        &w.name,
+                        &["auto", "santalucia"],
+                        false,
+                    ),
+                },
                 ExperimentItemKind::Target(w) => {
                     if matches!(w.name.as_str(), "rna" | "dna") {
                         out.target = Some((w.name.clone(), w.span));

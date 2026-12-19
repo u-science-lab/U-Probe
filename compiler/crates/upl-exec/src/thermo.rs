@@ -14,7 +14,7 @@ use crate::{RunError, RUNTIME};
 use serde_json::{json, Map, Value as Json};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use upl_plan::{Measure, Plan, Value};
-use upl_thermo::{Alignment, Conditions, Flags, Model, Spec, Target};
+use upl_thermo::{Alignment, Conditions, Flags, Model, SaltModel, Spec, Target};
 
 /// The measurements answered here.
 pub const MEASURES: &[&str] = &["duplex_dg", "hairpin_dg", "bound_fraction", "dimer_dg"];
@@ -34,8 +34,89 @@ struct Usage {
     flags: Flags,
 }
 
+/// Resolve each stage before execution so locked runs see the same choices.
+#[derive(Default)]
+pub(crate) struct SaltUsage {
+    pub stages: BTreeMap<String, BTreeMap<&'static str, String>>,
+    legacy: bool,
+    owczarzy: bool,
+    santa: bool,
+}
+
+impl SaltUsage {
+    pub fn new(plan: &Plan, recall: bool) -> Self {
+        let mut usage = Self {
+            legacy: plan.legacy_salt,
+            ..Self::default()
+        };
+        let mut record = |name: &str, function: &str, args: &[(String, Value)]| {
+            let dna = target_of(args) == Target::Dna && function != "hairpin_dg";
+            for stage in ["at", "wash"] {
+                if let Some(Value::Record { fields, .. }) = arg(args, stage) {
+                    let mg = arg(fields, "magnesium")
+                        .and_then(Value::number)
+                        .unwrap_or_default();
+                    let salt = if dna && !plan.legacy_salt {
+                        Spec::dna().duplex_salt(mg)
+                    } else {
+                        SaltModel::SantaLucia1998
+                    };
+                    if dna {
+                        usage.owczarzy |= salt == SaltModel::Owczarzy;
+                        usage.santa |= salt == SaltModel::SantaLucia1998;
+                    }
+                    usage
+                        .stages
+                        .entry(name.into())
+                        .or_default()
+                        .insert(stage, format!("{salt:?}"));
+                }
+            }
+        };
+        let functions = if recall {
+            crate::align::recall::FUNCTIONS
+        } else {
+            MEASURES
+        };
+        for m in plan.measures() {
+            if m.external.is_none() && functions.contains(&m.function.as_str()) {
+                record(&plan.columns[m.out].name, &m.function, &m.args);
+            }
+        }
+        if !recall {
+            for n in &plan.nodes {
+                if let upl_plan::Op::Select(s) = &n.op {
+                    if s.external.is_none() && s.function == "dimer_limit" {
+                        record(&s.function, &s.function, &s.args);
+                    }
+                }
+            }
+        }
+        usage
+    }
+
+    /// Engines resolve Auto at the actual buffer, independently of lock reporting.
+    pub fn policy(&self) -> SaltModel {
+        if self.legacy {
+            SaltModel::SantaLucia1998
+        } else {
+            SaltModel::Auto
+        }
+    }
+
+    /// List only the parameter sets needed by this plan in the lock.
+    pub fn dna_salt(&self) -> SaltModel {
+        match (self.owczarzy, self.santa) {
+            (false, _) => SaltModel::SantaLucia1998,
+            (true, false) => SaltModel::Owczarzy,
+            (true, true) => SaltModel::Auto,
+        }
+    }
+}
+
 /// The two models (DNA/DNA, RNA/DNA) with their defaults, and what each measurement used.
 pub struct Thermo {
+    salt: SaltUsage,
     dna: Model,
     rna: Model,
     threads: usize,
@@ -137,8 +218,13 @@ impl Thermo {
             .collect::<BTreeSet<_>>()
             .into_iter()
             .collect();
+        let salt = SaltUsage::new(plan, false);
         Thermo {
-            dna: Model::new(Spec::dna()),
+            dna: Model::new(Spec {
+                salt: salt.policy(),
+                ..Spec::dna()
+            }),
+            salt,
             rna: Model::new(Spec::rna()),
             threads: threads.max(1),
             used: BTreeMap::new(),
@@ -373,7 +459,9 @@ impl Thermo {
             "index": null,
             "index_verified": null,
             "parameters": {
-                "dna": spec(&self.dna.spec),
+                "salt_by_stage": self.salt.stages,
+                "hairpin_salt": "SantaLucia1998",
+                "dna": spec(&Spec { salt: self.salt.dna_salt(), ..self.dna.spec }),
                 "rna": spec(&self.rna.spec),
                 "duplex": "minimum free energy of one intermolecular helix (two-state)",
                 "hairpin": "DNA minimum free energy without multibranch loops; formamide not applied",

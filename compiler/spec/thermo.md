@@ -64,8 +64,14 @@ tm(&e, 1e-6); bound_fraction(d.energy.dg, h.energy.dg, 37.0, 1e-6);
 | dangling ends | Bommarito 2000 |
 | single bulges | Tanaka 2004 (40 contexts; SH2004 Eq. 13 for the rest), or Eq. 13 throughout |
 | loops | SantaLucia & Hicks 2004 Table 4 (bulge, internal, hairpin loop initiation; Jacobson-Stockmayer beyond the table), Eq. 12 asymmetry, triloop/tetraloop bonuses |
-| salt | SantaLucia 1998 / SH2004 (0.368 ln[Na+] per stack), or Owczarzy 2004 Eq. 22 + 2008 Eq. 16 (Mg2+, free Mg2+ after dNTP chelation) |
+| salt | Auto selects Owczarzy 2004 Eq. 22 + 2008 Eq. 16 (O) for DNA/DNA duplexes with declared Mg2+ > 0, SantaLucia 1998 / SH2004 (L, 0.368 ln[Na+] per stack) otherwise. O uses free Mg2+ after dNTP chelation. |
 | formamide | Yilmaz 2012 m = 0.173 (M3, default) or 0.522 (M1) kcal/mol per % |
+
+Resolve salt separately at hybridisation and wash, including DNA probe dimers even
+when the target is RNA. Hairpins retain L because the O correction describes a
+bimolecular duplex. Duplexes with fewer than two Watson-Crick pairs also retain L.
+RNA/DNA retains L given the three Mg measurements in section 14.2. Set
+`experiment { salt_model santalucia }` to use L throughout.
 
 The RNA/DNA default is the set that best fits the measured Watkins 2011 duplexes (section 7,
 asserted by a test). Hybrid bulges and internal loops use the DNA loop values (flag
@@ -94,7 +100,7 @@ Read left to right over columns:
 - Ends: dangles where one strand overhangs by at least one base; initiation by the set's rule;
   symmetry correction for self-complementary DNA duplexes.
 - Salt: SantaLucia form adds 0.368e-3 ln([Na+]/Na_ref) to dS per NN stack (Na_ref = 1 M, or
-  0.1 M for Banerjee 2020); [Na+] includes 3.3 sqrt([Mg2+]) only under Owczarzy. Owczarzy form
+  0.1 M for Banerjee 2020). Owczarzy form
   computes d(1/Tm) for the duplex's GC fraction and length and adds dH d(1/Tm) to dS. Salt
   away from a hybrid set's reference is flagged `HYBRID_SALT_STANDIN`; Mg2+ under the
   SantaLucia form is flagged `MAGNESIUM_IGNORED`.
@@ -440,8 +446,9 @@ that whole record and strand whenever that minimum is at or below dG*.
 - **Nearby sites.** One duplex is reported per window: two non-overlapping duplexes closer than
   about n + 2g bases count as the more stable one.
 - **Salt model.** The bound is proven for the SantaLucia salt term (per stack), which the
-  search ranks by. Under the Owczarzy option the reported energy is not the ranked one
-  (`Envelope::exact` is false); the recall measurements use the default (SantaLucia).
+  search ranks by. With Owczarzy (default for DNA duplexes with Mg), the reported
+  energy differs from the ranked one. The bound cannot guarantee complete recall
+  for the corrected energies (`Envelope::exact` is false).
 - **Gaps.** An `N` in the reference ends a duplex and gives no dangle.
 - **Complementary strand.** For DNA targets both strands are searched as single strands;
   competition from the complementary genomic strand (reannealing) is a later phase, so theta is
@@ -983,12 +990,13 @@ The output TSV gives each MIX combination separately.
 | MIX | all | 69 | D04 | 8.72 / 10.99 / -8.53 / 26.13 | 2.62 / 3.60 / 0.60 / 12.89 |
 | MIX | all | 69 | D98 | 8.75 / 10.95 / -8.58 / 25.59 | 2.62 / 3.60 / 0.41 / 12.91 |
 
-**Prefer O for DNA with Mg.** On MIX the D04 MAE falls from 8.72 to 2.62 °C.
+**Use O by default for DNA with Mg.** The `D04-default` rows reproduce O on
+the seven UV Mg buffers (MAE 1.49–1.60 °C versus 20.66–27.34 °C for L). On MIX the D04 MAE falls from 8.72 to 2.62 °C.
 L ignores Mg and the low Tris concentrations of UV also put L outside its
 monovalent range. Even D04-O has MIX bias −2.57 °C below 40% GC and +3.48 °C
 above 60% GC, versus +1.12 °C in between. These groups also differ in sequence
 length and buffers. Without Mg, D04 DSC MAE improves only from 2.24 to 2.14 °C
-overall and RMSE is 2.53 °C for both. Keep the monovalent default.
+overall and RMSE is 2.53 °C for both. Keep L without Mg to preserve monovalent predictions.
 
 ### 14.4 Formamide
 

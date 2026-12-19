@@ -172,6 +172,7 @@ struct Stats {
 /// The recall state of a run's [`Context`].
 #[derive(Default)]
 pub(super) struct State {
+    pub salt: crate::thermo::SaltUsage,
     /// The native indexes the recall reads, by kind: for the lock file.
     pub used: BTreeMap<Kind, Used>,
     /// Kept sites by parameters, then by sequence.
@@ -228,9 +229,10 @@ impl State {
             "max_loop": OFFTARGET_MAX_LOOP,
             "seed_floor": SEED_FLOOR,
             "parameters": {
-                "dna": spec(model_spec(Target::Dna)),
+                "salt_by_stage": self.salt.stages,
+                "dna": spec(Spec {salt: self.salt.dna_salt(), ..model_spec(Target::Dna)}),
                 "rna": spec(model_spec(Target::Rna)),
-                "hairpin": spec(Spec::dna()),
+                "hairpin": spec(Spec {salt: upl_thermo::SaltModel::SantaLucia1998, ..Spec::dna()}),
                 "threshold": "dG_max = -RT ln(min_bound / ((1 - min_bound) [P])), at the hybridisation conditions",
                 "bound_fraction": "theta = K[P]/(1+K[P]), K = exp(-(dG_site - min(dG_hairpin, 0))/RT), probe excess at `probe`",
                 "wash": "bound = min(theta at hybridisation, theta at wash)",
@@ -510,7 +512,11 @@ impl Context {
             .collect();
         if !todo.is_empty() {
             let index = self.recall_index(p.genome)?;
-            let duplex = Model::new(model_spec(p.target));
+            let mut spec = model_spec(p.target);
+            if p.target == Target::Dna {
+                spec.salt = self.recall.salt.policy();
+            }
+            let duplex = Model::new(spec);
             let dna = Model::new(Spec::dna());
             let engines = |c: Conditions| -> Result<At, RunError> {
                 Ok(At {

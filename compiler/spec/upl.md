@@ -90,7 +90,7 @@ Cell       = STRING | [ "-" ] ( INT | FLOAT ) | "[" Cell { "," Cell } "]" .
 Conditions = "conditions" IDENT Args [ From ] .
 Sample     = "sample" IDENT Args [ From ] .
 Experiment = "experiment" "{" { ExpItem } "}" .        (* section 18; contextual words *)
-ExpItem    = "target" IDENT | "hybridize" IDENT "at" IDENT | "wash" "at" IDENT .
+ExpItem    = "target" IDENT | "salt_model" IDENT | "hybridize" IDENT "at" IDENT | "wash" "at" IDENT .
 Site       = "site" "=" Call [ From ] .
 Part       = "part" IDENT "=" Expr [ From ] .
 Oligo      = "oligo" IDENT "=" Expr [ From ] .
@@ -1003,8 +1003,13 @@ measure hp = hairpin_dg(probe)                 // at: hyb
 The block states how the probes are used: which oligo (or part, or `probes`: every emitted
 oligo) hybridises, under which `conditions`, what the target is, and the wash. Each line is
 optional and given at most once (`E0530`); `wash` needs `hybridize` (`E0530`); `target` is `rna`
-or `dna` (`E0303`). `experiment`, `hybridize` and `wash` are not reserved words. The block
-changes nothing but the arguments the thermodynamic calls leave out (`duplex_dg`, `hairpin_dg`,
+or `dna` (`E0303`). `experiment`, `hybridize` and `wash` are not reserved words. `salt_model auto`
+(default) selects Owczarzy for DNA duplexes with positive magnesium and SantaLucia
+otherwise. `salt_model santalucia` restores SantaLucia throughout (other values give
+`E0536`). This applies to all nearest-neighbour duplex calls including dimers and
+off-targets, even with explicit conditions. Hairpins always use SantaLucia.
+
+The other lines supply arguments the thermodynamic calls leave out (`duplex_dg`, `hairpin_dg`,
 `bound_fraction`, `dimer_dg`, `dimer_limit`); an argument written in a call always wins.
 
 | Left out | Taken from |

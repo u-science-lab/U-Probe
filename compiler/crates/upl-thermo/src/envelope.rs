@@ -347,7 +347,7 @@ impl Engine<'_> {
     ) -> Result<Envelope, ThermoError> {
         let mut b = crate::encode(probe)?;
         b.reverse();
-        let exact = self.model.spec.salt == SaltModel::SantaLucia1998;
+        let exact = self.model.spec.duplex_salt(self.cond.magnesium_m) == SaltModel::SantaLucia1998;
         let fa = self.formamide_dg();
         let mut env = Envelope {
             dg_max,

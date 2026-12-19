@@ -296,7 +296,7 @@ impl Mig<'_> {
     }
 
     /// Whether the protocol uses the thermodynamic extension: an attribute of
-    /// [`THERMO_ATTRIBUTES`], `post_process.dimer_limit`, `wash` or `target_type`.
+    /// [`THERMO_ATTRIBUTES`], `post_process.dimer_limit`, `wash`, `salt_model` or `target_type`.
     fn uses_thermo(&self, attrs: &Node) -> bool {
         let root = self.root;
         attrs.entries().iter().any(|(_, _, a)| {
@@ -308,6 +308,7 @@ impl Mig<'_> {
             .is_some_and(|pp| pp.get("dimer_limit").is_some())
             || root.get("wash").is_some_and(Node::truthy)
             || root.get("target_type").is_some()
+            || root.get("salt_model").is_some()
     }
 
     /// `wash:` as `conditions hyb_wash(...)` and the `experiment` block: the probes are
@@ -326,6 +327,18 @@ impl Mig<'_> {
                 );
             }
             lines.push(format!("  target {word}"));
+        }
+        if let Some(t) = root.get("salt_model") {
+            let word = t.key_text().to_lowercase();
+            if !matches!(word.as_str(), "auto" | "santalucia") {
+                return self.fatal(
+                    "M0002",
+                    "salt_model",
+                    root.key_line("salt_model"),
+                    "salt_model must be auto or santalucia",
+                );
+            }
+            lines.push(format!("  salt_model {word}"));
         }
         lines.push(format!("  hybridize probes at {hyb}"));
         if let Some(w) = root.get("wash").filter(|n| n.truthy()) {
@@ -614,7 +627,7 @@ impl Mig<'_> {
                 "M0002",
                 "hybridization",
                 root.line,
-                "thermodynamic attributes, `dimer_limit`, `wash` and `target_type` need the \
+                "thermodynamic attributes, `dimer_limit`, `wash`, `salt_model` and `target_type` need the \
                  `hybridization` conditions",
             );
         }

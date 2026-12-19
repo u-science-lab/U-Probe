@@ -648,6 +648,11 @@ pub fn run(args: &ConditionsArgs) -> Result<ExitCode, ExitCode> {
         fill(c);
     }
     let settings = Settings {
+        dna_salt: if plan_and_source.as_ref().is_some_and(|(p, _)| p.legacy_salt) {
+            upl_thermo::SaltModel::SantaLucia1998
+        } else {
+            upl_thermo::SaltModel::Auto
+        },
         target,
         stage,
         fixed,
@@ -1408,7 +1413,21 @@ fn probes_json(p: &Point, probes: &[SweepProbe]) -> Value {
 
 fn render_json(s: &Sweep, probes: &[SweepProbe], what: &Described) -> Value {
     let c = what.settings.criteria;
+    let salts = |mg| {
+        let dna = upl_thermo::Spec {
+            salt: what.settings.dna_salt,
+            ..upl_thermo::Spec::dna()
+        }
+        .duplex_salt(mg);
+        let target = if what.target == Target::Dna {
+            dna
+        } else {
+            upl_thermo::SaltModel::SantaLucia1998
+        };
+        json!({"target": format!("{target:?}"), "dimer": format!("{dna:?}"), "hairpin": "SantaLucia1998"})
+    };
     json!({
+        "salt_model": {"grid": salts(s.grid.magnesium_m), "fixed": what.settings.fixed.map(|c| salts(c.magnesium_m))},
         "conditions_version": 2,
         "probes_file": what.probes_file,
         "protocol": what.protocol,

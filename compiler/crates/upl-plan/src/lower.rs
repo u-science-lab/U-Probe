@@ -245,6 +245,7 @@ fn lowerer(p: &Protocol) -> Lowerer<'_> {
     Lowerer {
         p,
         plan: Plan {
+            legacy_salt: p.legacy_salt,
             protocol: p.name.clone(),
             description: p.description.clone(),
             reference: p.reference.as_ref().map(|r| r.name.clone()),
