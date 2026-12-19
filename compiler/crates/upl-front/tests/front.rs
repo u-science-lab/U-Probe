@@ -162,3 +162,11 @@ fn upl_input_is_unchanged() {
     let direct = upl_syntax::diagnostic::render_text(source.checker(), "a.upl", &source.text);
     assert_eq!(text, direct);
 }
+
+#[test]
+fn barcode_generation_requires_explicit_migration() {
+    let yaml = format!("{YAML}\nbarcode_generation: {{strategy: pcr, num_barcodes: 3}}\n");
+    let source = load_text("test.yaml", &yaml, Format::Yaml, &Options::default());
+    assert!(source.has_errors());
+    assert_eq!(source.migration[0].path, "barcode_generation");
+}

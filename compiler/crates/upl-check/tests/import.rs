@@ -590,3 +590,15 @@ fn libraries_may_import_for_their_own_checks_and_every_file_is_listed() {
     // Only the names of the protocol's own imports are its names.
     assert_eq!(a.imports.names.len(), 4);
 }
+
+#[test]
+fn avoid_imported_lab_rows() {
+    let main = include_str!("../../../examples/encoding/orthogonal.upl")
+        .replace("merfish_moffitt2016", "lab")
+        .replace("std:encoding", "lab.upl");
+    let library="library local\ntable lab(probe: readout) { R1 = [\"CTAACTCGGATTGCCTTATA\"] } from \"lab\"\n";
+    let a = analyze(&main, &[("lab.upl", library)]);
+    assert!(!a.has_errors(), "{:?}", a.diagnostics);
+    let g = &a.encoding.unwrap().generated[0];
+    assert!(!g.tsv.contains("CTAACTCG"));
+}

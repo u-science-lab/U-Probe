@@ -13,6 +13,7 @@
 //! [`codes`]); `W0851`/`W0852` need the expression of a sample and are reported by the front
 //! end through [`Encoding::rebalance`], `W0853` after the design, `W0610` by `run`.
 
+mod generated;
 use crate::hir;
 use std::collections::{HashMap, HashSet};
 use upl_code::{Code, Imaging, Kind};
@@ -31,6 +32,11 @@ pub mod codes {
     pub const CODE: &str = "E0857";
     pub const READOUTS: &str = "E0858";
     pub const NO_SOURCE: &str = "E0859";
+    pub const ORTHO_ARG: &str = "E0860";
+    pub const ORTHO_TYPE: &str = "E0861";
+    pub const ORTHO_SPACE: &str = "E0862";
+    pub const ORTHO_ALPHABET: &str = "E0863";
+    pub const ORTHO_CYCLE: &str = "E0864";
     pub const NOTICE: &str = "W0850";
     pub const LOAD: &str = "W0851";
     pub const DENSITY: &str = "W0852";
@@ -70,6 +76,14 @@ pub mod codes {
             "`CODE.readout` without a codebook with readouts, or too few readouts",
         ),
         (NO_SOURCE, "a component table without `from`"),
+        (
+            ORTHO_ARG,
+            "unknown, duplicate or missing orthogonal argument",
+        ),
+        (ORTHO_TYPE, "invalid orthogonal argument value or unit"),
+        (ORTHO_SPACE, "too few orthogonal sequences found"),
+        (ORTHO_ALPHABET, "invalid orthogonal alphabet"),
+        (ORTHO_CYCLE, "cycle between orthogonal tables"),
         (NOTICE, "patent notice of HCR or SABER"),
         (
             LOAD,
@@ -466,6 +480,7 @@ pub struct AmplifierImaging {
 /// What the encoding declarations of a protocol give.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Encoding {
+    pub generated: Vec<generated::Generated>,
     pub codebook: Option<Codebook>,
     pub amplifiers: Vec<AmplifierImaging>,
     /// Amplifier tables named by `amplify`.
@@ -493,10 +508,12 @@ pub(crate) struct Lowered {
 fn concerns(file: &ast::File) -> bool {
     file.decls.iter().any(|d| match &d.kind {
         DeclKind::Codebook(_) | DeclKind::Imaging(_) => true,
-        DeclKind::Table(t) => t
-            .columns
-            .iter()
-            .any(|c| matches!(c.ty.base, BaseType::Component(_))),
+        DeclKind::Table(t) => {
+            t.orthogonal.is_some()
+                || t.columns
+                    .iter()
+                    .any(|c| matches!(c.ty.base, BaseType::Component(_)))
+        }
         DeclKind::Experiment(e) => e.items.iter().any(|i| {
             matches!(
                 i.kind,
@@ -822,22 +839,33 @@ impl<'a> Lowering<'a> {
 }
 
 /// Checks and lowers the encoding declarations of a file (module documentation).
-pub(crate) fn lower(file: &ast::File) -> Lowered {
+pub(crate) fn lower(file: &ast::File) -> Result<Lowered, Vec<Diagnostic>> {
     if !concerns(file) {
-        return Lowered {
+        return Ok(Lowered {
             file: None,
             encoding: None,
             diagnostics: Vec::new(),
             consumed: Vec::new(),
             samples: Vec::new(),
-        };
+        });
     }
+    let mut encoding = Encoding::default();
+    let mut diags = Vec::new();
+    let mut consumed = Vec::new();
+    let expanded = generated::expand(file, &mut encoding.generated, &mut diags, &mut consumed);
+    // Without the rows, checking the codebook and its consumers would produce spurious
+    // missing-column, imaging and plugin diagnostics.
+    if !diags.is_empty() {
+        diags.sort_by_key(|d| d.span.start);
+        return Err(diags);
+    }
+    let file = expanded.as_ref().unwrap_or(file);
     let mut lw = Lowering {
         file,
-        diags: Vec::new(),
+        diags,
         tables: HashMap::new(),
         targets: Vec::new(),
-        consumed: Vec::new(),
+        consumed,
     };
     for d in &file.decls {
         match &d.kind {
@@ -849,8 +877,6 @@ pub(crate) fn lower(file: &ast::File) -> Lowered {
         }
     }
     let mut out = file.clone();
-    let mut encoding = Encoding::default();
-
     components(&mut lw, &mut out, &mut encoding);
     let imagings: Vec<(&ast::Decl, &ast::Record)> = file
         .decls
@@ -1001,13 +1027,13 @@ pub(crate) fn lower(file: &ast::File) -> Lowered {
         _ => true,
     });
     lw.diags.sort_by_key(|d| (d.span.start, d.span.end));
-    Lowered {
+    Ok(Lowered {
         file: Some(out),
         encoding: Some(encoding),
         diagnostics: lw.diags,
         consumed: lw.consumed,
         samples,
-    }
+    })
 }
 
 /// The component columns read by expressions: `(table, column)`, with the first span.
@@ -2340,6 +2366,7 @@ fn synthesize_table(lw: &mut Lowering<'_>, out: &mut ast::File, cb: &Codebook) {
         });
     }
     let table = ast::Table {
+        orthogonal: None,
         name: ident(&cb.name),
         columns: vec![ast::Column {
             span,

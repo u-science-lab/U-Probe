@@ -1402,3 +1402,48 @@ fn mask_without_masked_drop_is_dropped() {
     assert!(!has(&m, "M0039"), "{}", m.render("test"));
     assert_has(&m, &["genome(masked: drop, mask: \"repeats.bed\")"]);
 }
+
+#[test]
+fn migrate_generation_strategies() {
+    for (fields, expected) in [
+        (
+            "num_barcodes: 6, length: 20, gc_limits: [40,60], prevent_patterns: [AAAA]",
+            "gc: 0.4 .. 0.6",
+        ),
+        (
+            "strategy: max_size, length: 10, num_barcodes: 5, k_constraint: 6",
+            "k: 6",
+        ),
+        ("strategy: pcr, num_barcodes: 3", "preset: pcr"),
+        (
+            "strategy: sequencing, num_barcodes: 3",
+            "preset: sequencing",
+        ),
+    ] {
+        let m = run(&[(
+            "barcode_generation",
+            &format!("barcode_generation: {{{fields}}}"),
+        )]);
+        assert_has(
+            &m,
+            &["table barcodes = orthogonal(", expected, ") as readout"],
+        );
+        assert!(!has(&m, "M0032"));
+    }
+}
+
+#[test]
+fn standalone_barcodes_become_an_importable_library() {
+    let m = migrate(
+        "barcode_generation: {strategy: pcr, num_barcodes: 3}",
+        &Options::default(),
+    );
+    assert_has(
+        &m,
+        &[
+            "library generated_readouts",
+            "table barcodes = orthogonal(",
+            "preset: pcr",
+        ],
+    );
+}

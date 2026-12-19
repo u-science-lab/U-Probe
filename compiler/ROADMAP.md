@@ -92,9 +92,10 @@ Design: `spec/encoding.md`. Phase A done 2026-12-17: `crates/upl-code` (constant
 with verified distance, pseudocolour codes, expression-balanced assignment, blanks, imaging
 checks, orthogonal sequences, patent notices) and `stdlib/encoding/components.tsv`. Phase B done
 2026-12-18: the language (`codebook`, `imaging`, `image` / `amplify`, component column types,
-`code.readout(k)`, `not encoded`, `import ... from "std:encoding"`), the checks `E0850`-`E0859`,
+`code.readout(k)`, `not encoded`, `import ... from "std:encoding"`), the checks `E0850`-`E0864`,
 `W0850`-`W0853`, `W0610`, the outputs of `run` (MERlin and starfish codebooks, round lists,
-`summary.json` `encoding`, report sections), `seqfish_takei2025` in the stdlib, the shipped-code
+`summary.json` `encoding`, report sections), `seqfish_takei2025` in the stdlib,
+generated readout tables (`orthogonal`, migration, TSV and locked replay), the shipped-code
 hook of `binary()` (`stdlib/encoding/codes.tsv`), `generate-readouts` and `migrate
 --codebook`; examples `merfish.upl`, `seqfish_plus_codebook.upl`, `hcr_multiplex.upl`. The
 recommendations of `encoding.md` 13 are adopted. Q2 resolved 2026-12-18 with 72 verified

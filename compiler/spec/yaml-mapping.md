@@ -30,7 +30,7 @@ has no counterpart; the reason is in section 2.
 | `meta.parameter_sources` | `from "..."` on the value; comments for explanations |
 | `meta.*` (other) | comments: the `meta` block at the top of the file holds every key and value |
 | `species`, `probe_type`, `probe_name`, `probetype` | - (the HTTP task API is a non-goal) |
-| `barcode_generation` | - in a protocol (`M0032`); the `uprobe generate-barcodes` input is read by `uprobe-upl generate-readouts --config` (`encoding.md` 4.6, 11) |
+| `barcode_generation` | `migrate` emits `table barcodes = orthogonal(...) as readout` (a library for a standalone block). Also read by `uprobe-upl generate-readouts --config` (`encoding.md` 4.6, 11) |
 
 ### targets
 
@@ -336,7 +336,7 @@ diagnostic (`M0001`-`M0099`, `diagnostics.md`, which lists the code of every row
 | 27 | Conditions are `\w+ op number` joined by `&`; the number may have an exponent (`1e-5`, since #57); `or` and any other text are errors; numbers carry no unit. | Full boolean expressions with typed quantities. | error: `tm >= 37` compares a temperature with a number; write `37 C` |
 | 28 | Per-attribute `stats`, `group_by_target`, `visualizations` in `summary`. | One `stats` list. | - (`migrate` warns when per-attribute lists differ) |
 | 29 | Column names `probe.part`, `<attr>_num`, `<attr>_off_targets`. | `probe_part`, `attr`, `attr.off_targets`. | - (`summary.json` keeps schema 1 names through a compatibility map; see open questions) |
-| 30 | `barcode_generation`, HTTP API keys (`species`, `probe_type`, ...). | Not in the language. | syntax error |
+| 30 | `barcode_generation`, HTTP API keys (`species`, `probe_type`, ...). | Generation migrates to a readout table. HTTP keys are dropped. | invalid generator input or API key |
 
 ### Provenance columns of the probe table
 

@@ -333,6 +333,16 @@ pub fn write(
     let probes = probes(summary);
     let mut written = Vec::new();
     let mut log = Vec::new();
+    if !enc.generated.is_empty() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("cannot write {}: {e}", dir.display()))?;
+        summary["generated_tables"] = json!(enc.generated);
+        for table in &enc.generated {
+            let path = dir.join(format!("{}.tsv", table.name));
+            std::fs::write(&path, &table.tsv)
+                .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+            written.push(path);
+        }
+    }
     if !enc.notices.is_empty() {
         summary["notices"] = notices(enc);
     }

@@ -6,6 +6,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+upl-code = { path = "../upl-code" }
 upl-syntax = { path = "../upl-syntax" }
 upl-check = { path = "../upl-check" }
 saphyr-parser = "0.0.6"

@@ -124,3 +124,28 @@ fn every_code_of_the_passes_is_documented() {
         );
     }
 }
+
+#[test]
+fn generated_readouts_lower_like_written_rows() {
+    let src = include_str!("../../../examples/encoding/orthogonal.upl");
+    let enc = upl_check::analyze(src).encoding.unwrap();
+    let rows = enc.generated[0]
+        .tsv
+        .lines()
+        .skip(1)
+        .map(|line| {
+            let (name, s) = line.split_once('\t').unwrap();
+            format!("{name} = [\"{s}\"]")
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let written = format!(
+        "{}table extra(probe: readout) {{\n{rows}\n}} from \"lab\"\ncodebook code{}",
+        src.split_once("table extra").unwrap().0,
+        src.split_once("codebook code").unwrap().1
+    );
+    assert_eq!(
+        planned(src, None).to_text(),
+        planned(&written, None).to_text()
+    );
+}

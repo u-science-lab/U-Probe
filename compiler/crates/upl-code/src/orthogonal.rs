@@ -18,6 +18,105 @@
 use crate::rng::SplitMix64;
 use std::collections::HashSet;
 
+/// What to generate, after presets and the 0.7.0 configuration are resolved.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Request {
+    pub count: Option<usize>,
+    pub length: usize,
+    pub alphabet: String,
+    pub k: Option<usize>,
+    pub gc: Option<(f64, f64)>,
+    pub forbid: Vec<String>,
+    pub rc_free: bool,
+}
+
+/// The GC fractions of the presets: 0.7.0 took `length // 4 .. 3 * length // 4` (pcr) or
+/// `length // 3 .. 2 * length // 3` (sequencing) bases, rounded them to whole percents
+/// (Python `round`, half to even) and converted those back to counts with floor and ceil.
+fn preset_gc(length: usize, lo_count: usize, hi_count: usize) -> (f64, f64) {
+    let pct = |c: usize| (100.0 * c as f64 / length as f64).round_ties_even();
+    (pct(lo_count) / 100.0, pct(hi_count) / 100.0)
+}
+
+/// The request of a preset (0.7.0 strategies `pcr` and `sequencing`).
+pub fn preset(name: &str, count: Option<usize>, length: Option<usize>) -> Result<Request, String> {
+    let (default_len, runs) = match name {
+        "pcr" => (8, 4),
+        "sequencing" => (12, 3),
+        other => return Err(format!("unknown preset `{other}` (pcr, sequencing)")),
+    };
+    let Some(count) = count else {
+        return Err(format!("preset `{name}` needs a count of sequences"));
+    };
+    let length = length.unwrap_or(default_len);
+    if length == 0 {
+        return Err("the length must be at least 1".into());
+    }
+    let gc = if name == "pcr" {
+        preset_gc(length, length / 4, 3 * length / 4)
+    } else {
+        preset_gc(length, length / 3, 2 * length / 3)
+    };
+    Ok(Request {
+        count: Some(count),
+        length,
+        alphabet: "ACGT".into(),
+        k: None,
+        gc: Some(gc),
+        forbid: ["A", "C", "G", "T"]
+            .iter()
+            .map(|b| b.repeat(runs))
+            .collect(),
+        rc_free: true,
+    })
+}
+
+/// Resolve fixed k, searched k, or max_size without a count.
+pub fn resolve(
+    req: &Request,
+    avoid: Vec<Vec<u8>>,
+    seed: u64,
+) -> Result<(usize, Vec<Vec<u8>>), OrthoError> {
+    let opts = &OrthoOptions {
+        alphabet: req.alphabet.to_ascii_uppercase().into_bytes(),
+        rc_free: req.rc_free,
+        gc: req.gc,
+        forbidden: req.forbid.iter().map(|f| f.as_bytes().to_vec()).collect(),
+        avoid,
+        seed,
+        ..OrthoOptions::default()
+    };
+    match (req.count, req.k) {
+        (Some(n), None) => max_orthogonality(n, req.length, opts),
+        (Some(n), Some(k)) => generate(n, req.length, k, opts).map(|s| (k, s)),
+        (None, Some(k)) => {
+            // As many as fit: the k-mer space bounds the count; generation is a prefix of
+            // itself with a larger count, so the sequences found are made again.
+            let space = (opts.alphabet.len() as f64).powi(k.min(31) as i32)
+                / if opts.rc_free { 2.0 } else { 1.0 };
+            let per = req.length.saturating_sub(k) + 1;
+            let bound = ((space / per as f64).floor() as usize).clamp(1, 1_000_000);
+            match generate(bound, req.length, k, opts) {
+                Ok(s) => Ok((k, s)),
+                Err(OrthoError::NotEnough { found, .. }) if found > 0 => {
+                    generate(found, req.length, k, opts).map(|s| (k, s))
+                }
+                Err(e) => Err(e),
+            }
+        }
+        (None, None) => Err(OrthoError::Arguments("give count or k".into())),
+    }
+}
+
+/// Canonical bytes shared by generated table checksums and CLI output.
+pub fn tsv(seqs: &[Vec<u8>]) -> String {
+    let mut t = String::from("name\tsequence\n");
+    for (i, s) in seqs.iter().enumerate() {
+        t.push_str(&format!("R{}\t{}\n", i + 1, String::from_utf8_lossy(s)));
+    }
+    t
+}
+
 #[derive(Debug, Clone)]
 pub struct OrthoOptions {
     /// Bases to use, from `ACGT` (0.7.0 default `ACT`: readouts without G avoid G-quadruplexes
@@ -293,23 +392,31 @@ pub fn max_orthogonality(
     opts: &OrthoOptions,
 ) -> Result<(usize, Vec<Vec<u8>>), OrthoError> {
     let a = opts.alphabet.len().max(1) as f64;
-    let mut last = None;
+    let mut best = 0;
+    let mut best_k = length.min(31);
     for k in 1..=length.min(31) {
         let space = a.powi(k as i32) / if opts.rc_free { 2.0 } else { 1.0 };
-        if (n * (length - k + 1)) as f64 > space {
+        // Try the final k even when the bound rules out a full set. In that case
+        // the diagnostic should still say how many sequences the search produced.
+        if k != length.min(31) && n as f64 * (length - k + 1) as f64 > space {
             continue;
         }
         match generate(n, length, k, opts) {
             Ok(s) => return Ok((k, s)),
-            Err(e @ OrthoError::NotEnough { .. }) => last = Some(e),
+            Err(OrthoError::NotEnough { found, .. }) => {
+                if found > best {
+                    best = found;
+                    best_k = k;
+                }
+            }
             Err(e) => return Err(e),
         }
     }
-    Err(last.unwrap_or(OrthoError::NotEnough {
-        found: 0,
+    Err(OrthoError::NotEnough {
+        found: best,
         wanted: n,
-        k: length.min(31),
-    }))
+        k: best_k,
+    })
 }
 
 /// Longest run of bases shared by `a` and `b` (`rc: false`) or by `a` and the reverse

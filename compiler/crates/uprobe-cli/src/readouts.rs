@@ -9,8 +9,9 @@
 use crate::{emit, read};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use upl_code::orthogonal::{self, OrthoError, OrthoOptions};
-use upl_migrate::yaml::{self, Node};
+use upl_code::orthogonal::{self, OrthoError};
+use upl_code::orthogonal::{preset, Request};
+use upl_migrate::barcodes::from_config;
 
 #[derive(clap::Args)]
 pub struct ReadoutsArgs {
@@ -67,62 +68,9 @@ pub struct ReadoutsArgs {
     output: Option<PathBuf>,
 }
 
-/// What to generate, after presets and the 0.7.0 configuration are resolved.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Request {
-    pub count: Option<usize>,
-    pub length: usize,
-    pub alphabet: String,
-    pub k: Option<usize>,
-    pub gc: Option<(f64, f64)>,
-    pub forbid: Vec<String>,
-    pub rc_free: bool,
-}
-
 fn usage(msg: impl std::fmt::Display) -> ExitCode {
     eprintln!("error: {msg}");
     ExitCode::from(2)
-}
-
-/// The GC fractions of the presets: 0.7.0 took `length // 4 .. 3 * length // 4` (pcr) or
-/// `length // 3 .. 2 * length // 3` (sequencing) bases, rounded them to whole percents
-/// (Python `round`, half to even) and converted those back to counts with floor and ceil.
-fn preset_gc(length: usize, lo_count: usize, hi_count: usize) -> (f64, f64) {
-    let pct = |c: usize| (100.0 * c as f64 / length as f64).round_ties_even();
-    (pct(lo_count) / 100.0, pct(hi_count) / 100.0)
-}
-
-/// The request of a preset (0.7.0 strategies `pcr` and `sequencing`).
-pub fn preset(name: &str, count: Option<usize>, length: Option<usize>) -> Result<Request, String> {
-    let (default_len, runs) = match name {
-        "pcr" => (8, 4),
-        "sequencing" => (12, 3),
-        other => return Err(format!("unknown preset `{other}` (pcr, sequencing)")),
-    };
-    let Some(count) = count else {
-        return Err(format!("preset `{name}` needs a count of sequences"));
-    };
-    let length = length.unwrap_or(default_len);
-    if length == 0 {
-        return Err("the length must be at least 1".into());
-    }
-    let gc = if name == "pcr" {
-        preset_gc(length, length / 4, 3 * length / 4)
-    } else {
-        preset_gc(length, length / 3, 2 * length / 3)
-    };
-    Ok(Request {
-        count: Some(count),
-        length,
-        alphabet: "ACGT".into(),
-        k: None,
-        gc: Some(gc),
-        forbid: ["A", "C", "G", "T"]
-            .iter()
-            .map(|b| b.repeat(runs))
-            .collect(),
-        rc_free: true,
-    })
 }
 
 fn parse_gc(text: &str) -> Result<(f64, f64), String> {
@@ -134,148 +82,6 @@ fn parse_gc(text: &str) -> Result<(f64, f64), String> {
         return Err(bad());
     }
     Ok((lo, hi))
-}
-
-fn count_of(n: &Node, what: &str) -> Result<usize, String> {
-    match n.as_int() {
-        Some(i) if i >= 1 => Ok(i as usize),
-        _ => Err(format!(
-            "barcode_generation.{what} must be a whole number of at least 1"
-        )),
-    }
-}
-
-/// The request of a 0.7.0 `barcode_generation` block (`spec/encoding.md` 11). `gc_limits` are
-/// percentages: `[lo, hi]` becomes the fractions `lo / 100`, `hi / 100`, whose counts are
-/// `floor(lo / 100 * length)` and `ceil(hi / 100 * length)` as in 0.7.0.
-pub fn from_config(text: &str) -> Result<Request, String> {
-    let root = yaml::parse(text).map_err(|e| format!("line {}: {}", e.line, e.message))?;
-    let Some(bg) = root
-        .get("barcode_generation")
-        .filter(|b| b.as_map().is_some())
-    else {
-        return Err("the YAML has no `barcode_generation` mapping".into());
-    };
-    for (key, k, _) in bg.entries() {
-        if ![
-            "strategy",
-            "num_barcodes",
-            "length",
-            "alphabet",
-            "gc_limits",
-            "prevent_patterns",
-            "k_constraint",
-            "library_name",
-            "name",
-        ]
-        .contains(&key.as_str())
-        {
-            eprintln!(
-                "warning: line {}: barcode_generation.{key} is not read by 0.7.0 and is ignored",
-                k.line
-            );
-        }
-    }
-    let strategy = bg
-        .get("strategy")
-        .and_then(Node::as_str)
-        .unwrap_or("max_orthogonality")
-        .to_string();
-    let count = bg
-        .get("num_barcodes")
-        .filter(|n| !n.is_null())
-        .map(|n| count_of(n, "num_barcodes"))
-        .transpose()?;
-    let length = bg
-        .get("length")
-        .filter(|n| !n.is_null())
-        .map(|n| count_of(n, "length"))
-        .transpose()?;
-    let k = bg
-        .get("k_constraint")
-        .filter(|n| !n.is_null())
-        .map(|n| count_of(n, "k_constraint"))
-        .transpose()?;
-    let alphabet = match bg.get("alphabet").filter(|n| !n.is_null()) {
-        None => "ACT".to_string(),
-        Some(a) => a
-            .as_str()
-            .ok_or("barcode_generation.alphabet must be a string such as ACT")?
-            .to_string(),
-    };
-    let gc = match bg.get("gc_limits").filter(|n| !n.is_null()) {
-        None => None,
-        Some(g) => match g
-            .as_seq()
-            .map(|s| s.iter().map(Node::as_number).collect::<Vec<_>>())
-        {
-            Some(v) if v.len() == 2 && v.iter().all(Option::is_some) => {
-                // 0.7.0 read them with int().
-                let lo = v[0].unwrap().trunc();
-                let hi = v[1].unwrap().trunc();
-                if !(0.0..=100.0).contains(&lo) || !(0.0..=100.0).contains(&hi) || lo > hi {
-                    return Err("barcode_generation.gc_limits must be [low, high] percentages from 0 to 100".into());
-                }
-                Some((lo / 100.0, hi / 100.0))
-            }
-            _ => {
-                return Err("barcode_generation.gc_limits must be a two-element list".into());
-            }
-        },
-    };
-    let forbid: Vec<String> = match bg.get("prevent_patterns").filter(|n| !n.is_null()) {
-        None => Vec::new(),
-        Some(p) => p
-            .as_seq()
-            .ok_or("barcode_generation.prevent_patterns must be a list")?
-            .iter()
-            .map(Node::key_text)
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-            .collect(),
-    };
-    match strategy.as_str() {
-        "max_orthogonality" => {
-            let (Some(count), Some(length)) = (count, length) else {
-                return Err("strategy max_orthogonality needs num_barcodes and length".into());
-            };
-            Ok(Request {
-                count: Some(count),
-                length,
-                alphabet,
-                k: None,
-                gc,
-                forbid,
-                rc_free: true,
-            })
-        }
-        "max_size" => {
-            let (Some(k), Some(length)) = (k, length) else {
-                return Err("strategy max_size needs k_constraint and length".into());
-            };
-            if gc.is_some() {
-                eprintln!(
-                    "note: barcode_generation.gc_limits: 0.7.0 ignored the GC limits with max_size; they apply here"
-                );
-            }
-            Ok(Request {
-                count,
-                length,
-                alphabet,
-                k: Some(k),
-                gc,
-                forbid,
-                rc_free: true,
-            })
-        }
-        "pcr" | "sequencing" => preset(&strategy, count, length),
-        "precomputed" => Err(
-            "strategy precomputed was not implemented in 0.7.0; the standard library has the published readouts (`import merfish_moffitt2016 from \"std:encoding\"`)".into(),
-        ),
-        other => Err(format!(
-            "unknown strategy `{other}` (max_orthogonality, max_size, pcr, sequencing)"
-        )),
-    }
 }
 
 /// Sequences of a FASTA (records with `>` headers) or of one sequence per line (`#` comments).
@@ -398,36 +204,7 @@ pub fn run(args: &ReadoutsArgs) -> Result<ExitCode, ExitCode> {
     for a in &args.avoid {
         avoid.extend(read_sequences(&read(a)?));
     }
-    let opts = OrthoOptions {
-        alphabet: req.alphabet.to_ascii_uppercase().into_bytes(),
-        rc_free: req.rc_free,
-        gc: req.gc,
-        forbidden: req.forbid.iter().map(|f| f.as_bytes().to_vec()).collect(),
-        avoid,
-        seed: args.seed,
-        ..OrthoOptions::default()
-    };
-    let result = match (req.count, req.k) {
-        (Some(n), None) => orthogonal::max_orthogonality(n, req.length, &opts),
-        (Some(n), Some(k)) => orthogonal::generate(n, req.length, k, &opts).map(|s| (k, s)),
-        (None, Some(k)) => {
-            // As many as fit: the k-mer space bounds the count; generation is a prefix of
-            // itself with a larger count, so the sequences found are made again.
-            let space = (opts.alphabet.len() as f64).powi(k.min(31) as i32)
-                / if opts.rc_free { 2.0 } else { 1.0 };
-            let per = req.length.saturating_sub(k) + 1;
-            let bound = ((space / per as f64).floor() as usize).clamp(1, 1_000_000);
-            match orthogonal::generate(bound, req.length, k, &opts) {
-                Ok(s) => Ok((k, s)),
-                Err(OrthoError::NotEnough { found, .. }) if found > 0 => {
-                    orthogonal::generate(found, req.length, k, &opts).map(|s| (k, s))
-                }
-                Err(e) => Err(e),
-            }
-        }
-        (None, None) => unreachable!("checked above"),
-    };
-    let (k, seqs) = match result {
+    let (k, seqs) = match orthogonal::resolve(&req, avoid, args.seed) {
         Ok(r) => r,
         Err(e @ OrthoError::Arguments(_)) => return Err(usage(e)),
         Err(e) => {
@@ -437,11 +214,7 @@ pub fn run(args: &ReadoutsArgs) -> Result<ExitCode, ExitCode> {
     };
     let cmd = command_line(&req, &args.avoid, args.seed);
     let text = if args.format == "tsv" {
-        let mut t = String::from("name\tsequence\n");
-        for (i, s) in seqs.iter().enumerate() {
-            t.push_str(&format!("R{}\t{}\n", i + 1, String::from_utf8_lossy(s)));
-        }
-        t
+        orthogonal::tsv(&seqs)
     } else {
         let mut t = format!("table {}(probe: readout) {{\n", args.name);
         for (i, s) in seqs.iter().enumerate() {

@@ -461,6 +461,9 @@ pub struct Binding {
 /// `"table" IDENT "(" Column { "," Column } ")" [ "shared" ] "{" Row { Row } "}" [ From ]`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Table {
+    /// Generated readout table, expanded before ordinary table checking.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub orthogonal: Option<Args>,
     pub name: Ident,
     pub columns: Vec<Column>,
     /// `shared` after the column list: several targets may bind one row (`W0013` is not

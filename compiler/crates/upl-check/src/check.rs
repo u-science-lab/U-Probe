@@ -1793,7 +1793,17 @@ pub fn check(file: &ast::File) -> Checked {
 /// types (the difference of the plain numbers, with warning `W0011`; `E0514` otherwise).
 pub fn check_dialect(file: &ast::File, python: bool) -> Checked {
     // Codebooks, imaging plans and component tables are checked and lowered to tables first.
-    let lowered = crate::encoding::lower(file);
+    let lowered = match crate::encoding::lower(file) {
+        Ok(lowered) => lowered,
+        Err(diagnostics) => {
+            return Checked {
+                diagnostics,
+                protocol: None,
+                inserts: Vec::new(),
+                encoding: None,
+            }
+        }
+    };
     let file = lowered.file.as_ref().unwrap_or(file);
     let mut c = Checker {
         python,

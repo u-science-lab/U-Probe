@@ -401,6 +401,15 @@ fn decl_doc(kind: &DeclKind) -> Doc {
             let entries = d.targets.iter().map(target_doc).collect();
             out.extend(block(text("targets"), entries, &d.dangling));
         }
+        DeclKind::Table(Table {
+            name,
+            orthogonal: Some(args),
+            ..
+        }) => {
+            out.push(text(format!("table {} = orthogonal", name.name)));
+            out.push(args_doc(args));
+            out.push(text(" as readout"));
+        }
         DeclKind::Table(d) => {
             let columns = d
                 .columns
