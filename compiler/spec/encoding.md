@@ -146,21 +146,134 @@ builds the largest code it can, deterministically, and verifies the distance:
 4. With at most 256 candidate words, an exact maximum-clique search (branch and bound with a
    colouring bound) from the best code so far, within 10^6 nodes.
 
-The code is **optimal** when the exact search finished or the size reaches the Johnson bound;
-the lock records the construction, the size, `optimal` and the bound. Sizes (`--example sizes`):
+The code is **optimal** when the exact search finished or the size reaches the Johnson bound.
+The lock records the construction, the size, `optimal` and the bound.
 
-| `A(n, 4, w)` | n=8 w=4 | 9,4 | 10,4 | 11,4 | 12,4 | 13,4 | 14,4 | 15,4 | 16,4 | 18,4 | 24,4 | 9,3 | 10,3 |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| built | 14* | 18* | 30* | 30 | 45 | 55 | 77 | 105* | 140* | 172 | 454 | 12* | 13* |
-| best known | 14 | 18 | 30 | 35 | 51 | 65 | 91 | 105 | 140 | | | 12 | 13 |
+`binary()` uses `upl_code::best_constant_weight`. It takes a strictly larger code of the same
+shape from `stdlib/encoding/codes.tsv` when available. Ties keep the built word order, including
+the 140-word 16-bit MERFISH lexicode. Every shipped code is checked once at load time for bit
+range, weight and pairwise distance. `E0857` covers bits outside 1–64, weight outside 1–bits,
+distance zero, more than 2^22 candidates or more targets than available words.
 
-`*` proven optimal. Where the built code is smaller than the best known one, a protocol that
-needs the larger code writes it as a table (4.5) or asks for a shipped table of best codes (open
-question 2). `binary()` prefers a shipped code of the same shape when it has more words than the
-built one (`stdlib/encoding/codes.tsv`, verified when loaded; `upl_code::best_constant_weight`;
-the file ships no code yet). Errors: bits outside 1-64, weight outside 1-bits, distance 0, more than 2^22
-candidate words (`E0857`); more encoded targets than words (`E0857`, with the size of the code
-and the suggestion to raise bits or lower distance).
+#### Shipped binary codes (2026-12-18)
+
+The table compares the default construction with the shipped size and the lower bound in
+[Brouwer’s table](https://aeb.win.tue.nl/codes/Andw.html) accessed 2026-12-18. A matching
+lower bound alone does not prove optimality. We checked lengths through 24, weights 2–6
+and distances 4 and 6, using complements for weights above half the length. Weight 2
+uses disjoint pairs at distance 4. At distance 6, weight 2 allows only a singleton and
+weight 3 uses disjoint triples. Shapes already at the bound stay with the built code.
+
+Run `python3 stdlib/encoding/generate_codes.py` from `compiler/` to regenerate the table
+offline. The versioned `orbits.json` contains the permutation generators and representative
+blocks for each construction. The script closes the blocks under the permutations,
+applies the indicated transformations and sorts the on-bit tuples. The Rust build
+embeds the result and needs no Python or solver.
+
+- **Orbit search** uses the group method in Brouwer, Shearer, Sloane & Smith,
+  *A new table of constant weight codes*, IEEE Trans. Inform. Theory 36 (1990), 1334–1380.
+  We enumerated orbits of weight-`w` subsets, rejecting those repeating a subset of
+  size `w − d/2 + 1`. We selected whole orbits by set packing with that same uniqueness
+  constraint and the listed total size. The representatives freeze the search result.
+- Keys such as `d4/i14.5` identify published group constructions relative to
+  [Brouwer’s code directory](https://aeb.win.tue.nl/codes/cwc/). These searches use
+  the cited permutation groups and, where needed, orbit sizes or incidence counts.
+  **Bao & Ji** uses the base-block construction of
+  [The completion of optimal (3,4)-packings, Lemma 2.1](https://arxiv.org/abs/1401.2022).
+- **Shorten** fixes coordinates and deletes them, **pad** adds a zero bit, and **extend**
+  adds compatible blocks. **Double** uses two copies of the 12-point packing and
+  pairs of edges from equal rounds of a round-robin factorization of the complete graph.
+  Each mixed triple determines its round and the missing fourth point.
+- [bounds.tsv](../stdlib/encoding/bounds.tsv) also records shapes still below the bound
+  with source paths relative to [the tables](https://aeb.win.tue.nl/codes/).
+  We found no clear redistribution permission for the downloadable word lists.
+  No such lists are included. A protocol can supply its own words (4.5).
+
+The 15 remaining gaps use the default constructions.
+
+| Distance | Weight | Lengths below the listed bound |
+|---:|---:|---|
+| 4 | 5 | 12, 13, 15, 17, 19, 20, 24 |
+| 4 | 6 | 13, 14, 17 |
+| 6 | 5 | 18, 21, 23 |
+| 6 | 6 | 17, 18 |
+
+The following 72 shapes use shipped codes.
+
+| n | w | d | Built | Shipped | Best known | Construction or source |
+|---:|---:|---:|---:|---:|---:|---|
+| 10 | 5 | 4 | 33 | 36 | 36 | Orbit search, shorten A(12,4,6) |
+| 11 | 4 | 4 | 30 | 35 | 35 | Orbit search |
+| 11 | 5 | 4 | 42 | 66 | 66 | Orbit search, shorten A(12,4,6) |
+| 11 | 6 | 4 | 42 | 66 | 66 | Orbit search, shorten A(12,4,6) |
+| 11 | 5 | 6 | 6 | 11 | 11 | Orbit search, shorten A(12,6,6) |
+| 12 | 4 | 4 | 45 | 51 | 51 | Orbit search |
+| 12 | 6 | 4 | 80 | 132 | 132 | Orbit search |
+| 12 | 6 | 6 | 10 | 22 | 22 | Orbit search |
+| 13 | 3 | 4 | 22 | 26 | 26 | Orbit search |
+| 13 | 4 | 4 | 55 | 65 | 65 | Orbit search, shorten A(14,4,4) |
+| 13 | 5 | 6 | 12 | 18 | 18 | d6/i16.6, shorten A(16,6,6) |
+| 13 | 6 | 6 | 23 | 26 | 26 | Orbit search |
+| 14 | 4 | 4 | 77 | 91 | 91 | Orbit search |
+| 14 | 5 | 4 | 143 | 169 | 169 | d4/i14.5 |
+| 14 | 4 | 6 | 11 | 14 | 14 | Orbit search |
+| 14 | 5 | 6 | 13 | 28 | 28 | d6/i16.6, shorten A(16,6,6) |
+| 14 | 6 | 6 | 23 | 42 | 42 | d6/i16.6, shorten A(16,6,6) |
+| 15 | 6 | 4 | 335 | 399 | 399 | d4/i15.6 |
+| 15 | 4 | 6 | 13 | 15 | 15 | Orbit search |
+| 15 | 5 | 6 | 27 | 42 | 42 | d6/i16.6, shorten A(16,6,6) |
+| 15 | 6 | 6 | 31 | 70 | 70 | d6/i16.6, shorten A(16,6,6) |
+| 16 | 3 | 4 | 35 | 37 | 37 | Orbit search |
+| 16 | 5 | 4 | 273 | 322 | 322 | d4/i16.5 |
+| 16 | 6 | 4 | 504 | 624 | 624 | d4/i16.6a |
+| 16 | 4 | 6 | 15 | 20 | 20 | Orbit search |
+| 16 | 5 | 6 | 35 | 48 | 48 | d6/i17.5, shorten A(17,6,5) |
+| 16 | 6 | 6 | 53 | 112 | 112 | d6/i16.6 |
+| 17 | 3 | 4 | 40 | 44 | 44 | Orbit search, shorten A(18,4,4) |
+| 17 | 4 | 4 | 140 | 157 | 157 | Orbit search |
+| 17 | 4 | 6 | 17 | 20 | 20 | Pad A(16,6,4) |
+| 17 | 5 | 6 | 47 | 68 | 68 | d6/i17.5 |
+| 18 | 4 | 4 | 172 | 198 | 198 | Orbit search |
+| 18 | 5 | 4 | 476 | 544 | 544 | d4/i18.5 |
+| 18 | 6 | 4 | 1044 | 1260 | 1260 | d4/i18.6 |
+| 18 | 4 | 6 | 20 | 22 | 22 | Orbit search |
+| 19 | 3 | 4 | 51 | 57 | 57 | Orbit search |
+| 19 | 4 | 4 | 204 | 228 | 228 | Orbit search, shorten A(20,4,4) |
+| 19 | 6 | 4 | 1428 | 1620 | 1620 | d4/i20.6, shorten A(20,4,6) |
+| 19 | 4 | 6 | 21 | 25 | 25 | Orbit search |
+| 19 | 5 | 6 | 59 | 76 | 76 | Orbit search |
+| 19 | 6 | 6 | 125 | 172 | 172 | d6/i19.6 |
+| 20 | 3 | 4 | 57 | 60 | 60 | Orbit search |
+| 20 | 4 | 4 | 249 | 285 | 285 | Orbit search |
+| 20 | 6 | 4 | 1944 | 2304 | 2304 | d4/i20.6 |
+| 20 | 4 | 6 | 24 | 30 | 30 | Orbit search |
+| 20 | 5 | 6 | 71 | 90 | 90 | d6/i20.5 |
+| 20 | 6 | 6 | 154 | 232 | 232 | d6/i20.6 |
+| 21 | 3 | 4 | 64 | 70 | 70 | Orbit search |
+| 21 | 4 | 4 | 285 | 315 | 315 | Orbit search, shorten A(22,4,4) |
+| 21 | 5 | 4 | 969 | 1113 | 1113 | d4/i21.5 |
+| 21 | 6 | 4 | 2586 | 2880 | 2880 | d4/i21.6, extend |
+| 21 | 4 | 6 | 26 | 31 | 31 | Orbit search |
+| 21 | 6 | 6 | 196 | 273 | 273 | d6/i21.6 |
+| 22 | 3 | 4 | 70 | 73 | 73 | Orbit search |
+| 22 | 4 | 4 | 335 | 385 | 385 | Orbit search |
+| 22 | 5 | 4 | 1197 | 1386 | 1386 | d4/i24.6, shorten A(24,4,6) |
+| 22 | 6 | 4 | 3399 | 3927 | 3927 | d4/i24.6, shorten A(24,4,6) |
+| 22 | 4 | 6 | 30 | 37 | 37 | Orbit search |
+| 22 | 5 | 6 | 97 | 132 | 132 | d6/i22.5 |
+| 22 | 6 | 6 | 248 | 343 | 343 | d6/i22.6a, extend |
+| 23 | 3 | 4 | 77 | 83 | 83 | Orbit search |
+| 23 | 4 | 4 | 385 | 419 | 419 | Bao & Ji, Lemma 2.1 |
+| 23 | 5 | 4 | 1463 | 1771 | 1771 | d4/i24.6, shorten A(24,4,6) |
+| 23 | 6 | 4 | 4389 | 5313 | 5313 | d4/i24.6, shorten A(24,4,6) |
+| 23 | 4 | 6 | 33 | 40 | 40 | Orbit search |
+| 23 | 6 | 6 | 299 | 399 | 399 | d6/i28.7, shorten A(28,6,7) |
+| 24 | 3 | 4 | 85 | 88 | 88 | Orbit search |
+| 24 | 4 | 4 | 454 | 498 | 498 | Double A(12,4,4) |
+| 24 | 6 | 4 | 5620 | 7084 | 7084 | d4/i24.6 |
+| 24 | 4 | 6 | 35 | 42 | 42 | Orbit search |
+| 24 | 5 | 6 | 129 | 168 | 168 | d6/i28.7, shorten A(28,6,7) |
+| 24 | 6 | 6 | 367 | 532 | 532 | d6/i28.7, shorten A(28,6,7) |
 
 ### 4.2 Pseudocolour codes: `pseudocolour(rounds:, colours:, parity:)`
 
@@ -513,10 +626,7 @@ was a CLI input, not part of a probe design).
 ## 13. Open questions (recommendation in each)
 
 **Resolved 2026-12-17: the user accepted every recommendation below.** Q3-Q8 are implemented
-(phase B, section 12.1); Q1 (hairpin and SABER sequences) and Q2 (best known code tables) are
-pending with the user: the placeholders and the constructions stay, and `binary()` already
-prefers a shipped code of the same shape when `stdlib/encoding/codes.tsv` holds one.
-
+(phase B, section 12.1). Q2 and the hairpins in Q1 are resolved. SABER remains open.
 
 1. **Hairpin and SABER sequences.** *Hairpins resolved 2026-12-18:* H1/H2 of B1-B5 taken from the
    text layer of Choi 2014 SI S6 (no retyping), checked against the initiators already in the
@@ -529,12 +639,9 @@ prefers a shipped code of the same shape when `stdlib/encoding/codes.tsv` holds 
    person with the PDFs, two people checking each row, and add a test of the published lengths
    and of the hairpin/initiator complementarity (H1 must contain the reverse complement of the
    initiator's toehold and stem); until then `E0856` keeps them from being ordered.
-2. **Best known codes vs. built codes.** The constructions reach the best known size for the
-   usual MERFISH shapes (16-bit MHD4 140, MHD2 all words) but not for every `(n, 4, 4)` (e.g. 14
-   bits: 77 built, 91 known). Recommendation: ship, in a later stdlib version, the best known
-   constant-weight codes for `n <= 24, d = 4, w = 4` from Brouwer's table, each with its source,
-   and let `binary()` prefer a shipped code of the same shape; keep the constructions as the
-   fallback.
+2. **Best known codes vs. built codes.** Resolved 2026-12-18. The verified stdlib table
+   and fallback together reach the listed sizes for every weight-4 shape through 24 bits
+   at distances 4 and 6. Section 4.1 lists the improvements and their sources.
 3. **One codebook per protocol.** seqFISH+ uses one code per channel; MERFISH sometimes adds a
    sequential (non-barcoded) round for highly expressed genes. Recommendation: v1 allows one
    codebook plus `channels: N` dealing targets to channels (seqFISH+), and `not encoded`

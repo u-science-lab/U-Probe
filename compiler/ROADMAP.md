@@ -95,10 +95,12 @@ checks, orthogonal sequences, patent notices) and `stdlib/encoding/components.ts
 `code.readout(k)`, `not encoded`, `import ... from "std:encoding"`), the checks `E0850`-`E0859`,
 `W0850`-`W0853`, `W0610`, the outputs of `run` (MERlin and starfish codebooks, round lists,
 `summary.json` `encoding`, report sections), `seqfish_takei2025` in the stdlib, the shipped-code
-hook of `binary()` (`stdlib/encoding/codes.tsv`, empty), `generate-readouts` and `migrate
+hook of `binary()` (`stdlib/encoding/codes.tsv`), `generate-readouts` and `migrate
 --codebook`; examples `merfish.upl`, `seqfish_plus_codebook.upl`, `hcr_multiplex.upl`. The
-recommendations of `encoding.md` 13 are adopted; pending with the user: hairpin and SABER
-sequences (Q1) and best known code tables (Q2).
+recommendations of `encoding.md` 13 are adopted. Q2 resolved 2026-12-18 with 72 verified
+constant-weight codes improving the default constructions. At weight 4 the stdlib and
+fallback reach Brouwer’s listed sizes through 24 bits for distances 4 and 6. See
+`spec/encoding.md` §4.1 for coverage, sources and regeneration. Q1 still lacks SABER sequences.
 
 Typed components with provenance (readouts, HCR v3 initiators and
 hairpins, SABER, RCA backbones, dyes) in a standard library built from published sequences;

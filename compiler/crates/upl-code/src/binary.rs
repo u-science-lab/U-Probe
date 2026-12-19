@@ -63,7 +63,7 @@ pub enum Construction {
     },
 }
 
-/// The shipped codes, compiled in (`spec/encoding.md` 4.1, open question 2).
+/// The shipped codes, compiled in (`spec/encoding.md` 4.1).
 pub const SHIPPED_CODES_TSV: &str = include_str!("../../../stdlib/encoding/codes.tsv");
 
 /// A code of the shipped table.
@@ -100,6 +100,9 @@ pub fn parse_shipped(text: &str) -> Result<Vec<ShippedCode>, String> {
                 .map_err(|_| format!("line {line}: `{s}` is not a number"))
         };
         let (bits, weight, distance) = (num(f[0])?, num(f[1])?, num(f[2])?);
+        if !(1..=64).contains(&bits) || !(1..=bits).contains(&weight) || distance == 0 {
+            return Err(format!("line {line}: invalid binary shape"));
+        }
         if f[3].trim().is_empty() {
             return Err(format!("line {line}: no source"));
         }
@@ -114,7 +117,9 @@ pub fn parse_shipped(text: &str) -> Result<Vec<ShippedCode>, String> {
                 slots.push(b - 1);
             }
             slots.sort_unstable();
-            slots.dedup();
+            if slots.windows(2).any(|pair| pair[0] == pair[1]) {
+                return Err(format!("line {line}: repeated bit"));
+            }
             if slots.len() != weight as usize {
                 return Err(format!(
                     "line {line}: a word of weight {}, expected {weight}",
@@ -123,18 +128,22 @@ pub fn parse_shipped(text: &str) -> Result<Vec<ShippedCode>, String> {
             }
             words.push(slots);
         }
-        let code = Code {
-            kind: Kind::Binary { bits, weight },
-            words: words.clone(),
-            distance,
-        };
-        if let Some((got, a, b)) = code.min_distance() {
-            if got < distance {
-                return Err(format!(
-                    "line {line}: words {} and {} are at distance {got} < {distance}",
-                    a + 1,
-                    b + 1
-                ));
+        // The largest rows have thousands of words. Check every pair with
+        // one XOR and popcount instead of walking two slot lists per pair.
+        let masks: Vec<u64> = words
+            .iter()
+            .map(|word| word.iter().fold(0, |mask, bit| mask | (1_u64 << bit)))
+            .collect();
+        for (a, &mask) in masks.iter().enumerate() {
+            for (b, &other) in masks[..a].iter().enumerate() {
+                let got = dist(mask, other);
+                if got < distance {
+                    return Err(format!(
+                        "line {line}: words {} and {} are at distance {got} < {distance}",
+                        b + 1,
+                        a + 1
+                    ));
+                }
             }
         }
         out.push(ShippedCode {
@@ -553,6 +562,51 @@ mod tests {
     fn size(n: u32, d: u32, w: u32) -> (usize, bool) {
         let c = constant_weight(n, w, d, Search::default()).unwrap();
         (c.code.len(), c.optimal)
+    }
+
+    #[test]
+    fn shipped_codes_match_the_bounds_and_are_selected_deterministically() {
+        let bounds = include_str!("../../../stdlib/encoding/bounds.tsv");
+        let mut shapes = std::collections::BTreeSet::new();
+        for line in bounds.lines().filter(|l| !l.starts_with('#')).skip(1) {
+            let mut fields = line.split('\t');
+            let [n, w, d, before, size, best] =
+                std::array::from_fn(|_| fields.next().unwrap().parse::<u32>().unwrap());
+            assert!(shapes.insert((n, w, d)));
+            let Some((row, entry)) = shipped(n, w, d) else {
+                assert_eq!(size, 0);
+                continue;
+            };
+            assert_eq!(size, best);
+            assert!(size > before);
+            assert_eq!(entry.words.len(), size as usize);
+            assert!(entry.words.iter().all(|word| word.len() == w as usize));
+            assert!(entry.words.windows(2).all(|pair| pair[0] < pair[1]));
+            let chosen = best_constant_weight(n, w, d, Search::default()).unwrap();
+            assert_eq!(
+                chosen.construction,
+                Construction::Shipped { row: row as u32 }
+            );
+            assert_eq!(chosen.code.words, entry.words);
+            assert_eq!(chosen.code.min_distance().unwrap().0, d);
+        }
+        assert_eq!(
+            shipped_codes().len(),
+            shapes
+                .into_iter()
+                .filter(|&(n, w, d)| shipped(n, w, d).is_some())
+                .count()
+        );
+        assert_eq!(parse_shipped(SHIPPED_CODES_TSV).unwrap(), shipped_codes());
+    }
+
+    #[test]
+    fn merfish_keeps_its_original_word_order() {
+        let built = constant_weight(16, 4, 4, Search::default()).unwrap();
+        let chosen = best_constant_weight(16, 4, 4, Search::default()).unwrap();
+        assert_eq!(chosen.code.len(), 140);
+        assert_eq!(chosen.construction, Construction::Lexicode);
+        assert_eq!(chosen.code, built.code);
     }
 
     #[test]
