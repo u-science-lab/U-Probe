@@ -286,7 +286,34 @@ site = windows(literal(), length: 30 nt)
     )
 }
 
+fn generated(args: &str) -> String {
+    base().replace(
+        READOUTS,
+        &format!("table ro = orthogonal({args}) as readout\n"),
+    )
+}
+
 const CASES: &[Case] = &[
+    Case {
+        code: codes::ORTHO_ARG,
+        src: || generated("oops: 2"),
+    },
+    Case {
+        code: codes::ORTHO_TYPE,
+        src: || generated("count: 6, length: 20"),
+    },
+    Case {
+        code: codes::ORTHO_SPACE,
+        src: || generated("count: 6, length: 1 nt, k: 1"),
+    },
+    Case {
+        code: codes::ORTHO_ALPHABET,
+        src: || generated("count: 6, length: 20 nt, alphabet: \"AN\""),
+    },
+    Case {
+        code: codes::ORTHO_CYCLE,
+        src: || generated("count: 6, length: 20 nt, avoid: [ro]"),
+    },
     Case {
         code: codes::DISTANCE,
         src: || {
@@ -474,4 +501,48 @@ fn syntax_errors_of_the_new_constructs() {
     assert!(!parse(&bad_image).is_empty());
     let bad_amplify = base().replace("image code with plan", "amplify");
     assert!(!parse(&bad_amplify).is_empty());
+}
+
+#[test]
+fn generated_options_and_dependencies() {
+    expect(&generated("count: 1, count: 2"), codes::ORTHO_ARG);
+    expect(
+        &generated("count: 6, length: 20 nt, gc: 40 .. 60"),
+        codes::ORTHO_TYPE,
+    );
+    let a = expect(&generated("count: 6, length: 1 nt"), codes::ORTHO_SPACE);
+    assert!(a
+        .diagnostics
+        .iter()
+        .any(|d| d.message.contains("found 2 of 6")));
+    let src=generated("preset: pcr, length: 12 nt, count: 6, alphabet: \"ACT\", gc: 0 .. 1, forbid: [\"AAA\"], avoid: [prior, lab], rc_free: false, seed: 4");
+    let src=format!("{src}\ntable prior = orthogonal(preset: sequencing, count: 3) as readout\ntable lab(probe: seq) {{ r = [\"ACTACTACTACT\"] }}\n");
+    let a = upl_check::analyze(&src);
+    assert!(!a.has_errors(), "{:?}", a.diagnostics);
+    let enc = a.encoding.unwrap();
+    assert_eq!(enc.generated.len(), 2);
+    let g = &enc.generated[1];
+    assert_eq!(g.name, "ro");
+    assert_eq!(g.arguments["length"], 12);
+    assert!(!enc.auxiliary.is_empty());
+    for row in g.tsv.lines().skip(1) {
+        let s = row.split_once('\t').unwrap().1;
+        assert_eq!(s.len(), 12);
+        assert!(!s.contains('G') && !s.contains("AAA"));
+        for w in s.as_bytes().windows(g.resolved_k) {
+            let w = std::str::from_utf8(w).unwrap();
+            assert!(!enc.generated[0].tsv.contains(w) && !"ACTACTACTACT".contains(w));
+        }
+    }
+    expect(
+        &src.replace("preset: sequencing", "avoid: [ro], preset: sequencing"),
+        codes::ORTHO_CYCLE,
+    );
+}
+
+#[test]
+fn generated_readouts_still_obey_codebook_max_shared() {
+    let src = include_str!("../../../examples/encoding/orthogonal.upl")
+        .replace("readouts: extra", "readouts: extra, max_shared: 4 nt");
+    expect(&src, codes::NOT_ORTHOGONAL);
 }

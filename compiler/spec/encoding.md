@@ -352,8 +352,8 @@ another or of itself; GC limits and forbidden patterns (and their reverse comple
 search; `avoid:` makes the k-mers of given sequences (the stdlib, existing readouts) unavailable.
 Any two sequences then share fewer than `k` contiguous bases in either orientation.
 `max_orthogonality(n, length)` searches the smallest such `k`. The output is deterministic for a
-seed but is not seqwalk's (its de Bruijn walk is not reproduced): a parity exception to record in
-`parity.md` when phase B lands. In UPL (phase B) generated components are a table:
+seed. See `parity.md` for the difference from seqwalk. UPL generates readouts during checking
+and expands them into an ordinary table before checking the codebook.
 
 ```upl
 table extra = orthogonal(count: 8, length: 20 nt, alphabet: "ACT", k: 8, gc: 0.4 .. 0.6,
@@ -361,7 +361,27 @@ table extra = orthogonal(count: 8, length: 20 nt, alphabet: "ACT", k: 8, gc: 0.4
                          seed: 1) as readout
 ```
 
-and the CLI keeps `uprobe-upl generate-readouts` for use outside a protocol.
+Only `as readout` is defined for generation. It yields a column `probe: readout` with rows
+`R1`, `R2`, ... in generation order. The generator supplies provenance. Use the table in
+`readouts:` or bind its rows like a written table. Section 2 defines no generic barcode or
+primer type. A SABER primer has its own pairing rules.
+
+Give a positive `count` and `length` in nt (1 to 1024 nt, bounding the recursive search).
+Omit `k` to search, or set it to a positive integer up to the smaller of 31 and the length.
+For the legacy `max_size` mode a fixed `k` alone with length requests as many rows as fit
+within the CLI search bound. The defaults are `alphabet: "ACGT"`, `rc_free: true`, `seed: 0`,
+unrestricted GC and empty lists. GC bounds are ordered fractions in [0, 1]. The low base count
+rounds down and the high count rounds up. `preset: pcr` and `preset: sequencing` provide
+the defaults in section 11, with GC rescaled for a different length as in 0.7.0. Explicit
+options replace defaults, including the entire `forbid` list.
+
+`avoid` takes table names, including imported tables, local sequence tables and other
+generated tables in any declaration order. Their sequence cells reserve k-mers. Cycles
+are errors. The standalone `uprobe-upl generate-readouts --format tsv` uses the same
+generator and row format. `run` writes `<name>.tsv` and records the effective arguments,
+resolved k and SHA-256 of these bytes under `generated_tables` in `summary.json` and
+`source.generated_tables` in the lock. `run --locked` regenerates and compares before
+execution. See `examples/encoding/orthogonal.upl`.
 
 ## 5. `imaging`
 
@@ -578,9 +598,9 @@ oligo probe = rc(site) + "TTT" + saber.primer
 | `strategy: precomputed` (not implemented in 0.7.0) | the standard library |
 | amplifier tables of `hcr_v3.yaml` | `import hcr from "std:encoding"`; the template's own table remains valid |
 
-`yaml-mapping.md` row "`barcode_generation`: non-goal of the first version" changes to point here
-when phase B lands; the YAML front end keeps rejecting `barcode_generation` inside a protocol (it
-was a CLI input, not part of a probe design).
+`migrate` translates a standalone generator configuration into a UPL library and a block
+inside a protocol into a table. Direct YAML runs still require a probe design without
+`barcode_generation`.
 
 ## 12. Phases
 
@@ -588,7 +608,7 @@ was a CLI input, not part of a probe design).
   imaging checks, density, under-probed flags, orthogonal sequences and overlaps, the stdlib
   file and its loader with pairing and notices; 35 unit and property tests.
 - **B (done 2026-12-18)**: syntax and checker (`codebook`, `imaging`, `image`, `amplify`,
-  component types, `code.`, `std:encoding`, codes `E0850`-`E0859`, `W0850`-`W0853`), the
+  component types, `orthogonal`, `code.`, `std:encoding`, codes `E0850`-`E0864`, `W0850`-`W0853`), the
   reference check `W0610`, outputs (section 8), `migrate --codebook`, `uprobe-upl
   generate-readouts`, examples on codebooks, the skill.
 - **C**: simulation (decoding error rate from the code and the expected spots, ROADMAP 7),
@@ -617,8 +637,6 @@ was a CLI input, not part of a probe design).
 - **`not encoded`** targets take no word; an oligo that reads `code.readout` cannot be built
   for them (`E0407`, the target binds no codebook row): in v1 they belong to oligos that do not
   read the codebook.
-- **`table X = orthogonal(...) as readout`** (4.6) is not parsed; `uprobe-upl
-  generate-readouts` writes such a table.
 - **Thresholds.** `max_shared:` of `codebook` (default 12 nt) sets the auxiliary-vs-auxiliary
   run; the reference check `W0610` uses 14 nt. Both are inferred from Moffitt 2016's 11-nt rule
   (open question 7).

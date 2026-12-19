@@ -27,6 +27,7 @@
 //! assert!(upl.contains("oligo p = rc(site)"));
 //! ```
 
+pub mod barcodes;
 mod defaults;
 mod migrate;
 pub mod pattern;
@@ -194,7 +195,10 @@ pub const CODES: &[(&str, &str)] = &[
     ("M0029", "filter comparison that can never hold for a count"),
     ("M0030", "summary option without a UPL form"),
     ("M0031", "output column renamed"),
-    ("M0032", "`barcode_generation` and HTTP API keys dropped"),
+    (
+        "M0032",
+        "invalid `barcode_generation` or HTTP API keys dropped",
+    ),
     ("M0033", "name changed to a UPL identifier"),
     ("M0034", "not expressible in UPL"),
     ("M0035", "`meta` entry kept as a header comment only"),

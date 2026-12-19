@@ -1,0 +1,30 @@
+protocol generated
+
+import merfish_moffitt2016 from "std:encoding"
+
+targets {
+  sequence a = "ACGTACGTAGCTAGCTAGGATCGATCGTAGCTAGCTAGCATCGATCGACTAGCTAGCATCGAC"
+  sequence b = "TTGACGTAGCTAGCTAGGATCGATCGTAGCTAGCTAGCATCGATCGACTAGCTAGCATCGAC"
+}
+
+table extra = orthogonal(
+  count: 6,
+  length: 20 nt,
+  k: 8,
+  avoid: [merfish_moffitt2016],
+  seed: 1
+) as readout
+
+codebook code(binary(bits: 6, weight: 2, distance: 2), readouts: extra)
+
+imaging plan(rounds: 3, channels: ["Cy5", "Cy3"], map: sequential)
+
+experiment {
+  image code with plan
+}
+
+site = windows(literal(), length: 30 nt)
+
+oligo probe = rc(site) + rc(code.readout(index))
+
+emit probe

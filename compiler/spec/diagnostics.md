@@ -511,7 +511,7 @@ behaviours that UPL does not reproduce") that the code covers.
 | `M0029` | warning | a filter comparison that can never hold (`==` a non-integer on a count); it is left out. Thresholds with exponents translate as numbers; text around `column operator number` (`or`, units) stops U-Probe and is `M0002` | 27 |
 | `M0030` | note / warning | a `summary` option without a UPL form: per-attribute `stats` that differ (warning, the union is written), `group_by_target`, `visualizations`, an unknown `report_name` (warning), `post_process.summary` | 28 |
 | `M0031` | note | output columns are renamed (`probe.part` -> `probe_part`, `<attr>_num` -> `attr`, `<attr>` -> `attr.sites`) | 29 |
-| `M0032` | warning / note | `barcode_generation` is dropped (warning); the HTTP task API keys `species`, `probe_type`, `probe_name`, `probetype` are dropped (note) | 30 |
+| `M0032` | warning / note | invalid `barcode_generation` is dropped (warning); the HTTP task API keys `species`, `probe_type`, `probe_name`, `probetype` are dropped (note) | 30 |
 | `M0033` | note | a name was changed to a UPL identifier (not a keyword, unique in the flat protocol namespace) | |
 | `M0034` | warning / error | **not expressible**: a 0.7.0 feature that UPL cannot state and `yaml-mapping.md` does not list (see `migrate-corpus.md`) | |
 | `M0035` | note | a `meta` entry is kept only as a header comment: a parameter source that matches no single value, or free-form entries (`hybridization`, `tm_window`, `limitations`, `replace`, any other key), which are written in the `meta` comment block and read by no design step | |
@@ -574,6 +574,11 @@ The codebook, imaging and component checks of `encoding.md` 7. The constants are
 | `E0857` | a code that cannot be built, or fewer words than encoded targets (per channel) | 3 encoded targets but `binary(bits: 4, weight: 2, distance: 4)` has 2 words; use more bits or rounds, a smaller distance, more channels, or mark controls `not encoded` |
 | `E0858` | `NAME.readout(k)` without a codebook `NAME` with readouts; a readouts table with fewer rows than slots | `other.readout(...)` needs a codebook named `other` (`codebook other(...)`); the protocol declares `code` |
 | `E0859` | a table with a component column (`readout`, `hcr_initiator`, ...) and no `from`. Span: the table name | table `ro` holds components (readout) but has no `from`: the provenance of an auxiliary sequence is what the lab checks before ordering it |
+| `E0860` | missing, unknown, positional or repeated generation argument | `orthogonal(count: 6, count: 8, length: 20 nt)` repeats `count` |
+| `E0861` | invalid generation value, type or unit | `length: 20` needs `20 nt`. Write `gc: 0.4 .. 0.6` for 40 to 60 percent |
+| `E0862` | search found too few sequences | `orthogonal(count: 6, length: 1 nt, k: 1)` found 2 of 6. Increase the length or allow a larger k |
+| `E0863` | alphabet empty, repeated bases or bases outside ACGT | `alphabet: "AN"` includes N |
+| `E0864` | cyclic table dependencies | `table ro = orthogonal(count: 2, length: 8 nt, avoid: [ro]) as readout` avoids itself |
 | `W0850` | patent notice, once per family (HCR, SABER), where a component of the family is emitted or amplified; copied into `summary.json` (`notices`) | notice: HCR (hybridization chain reaction) is subject to patents of the California Institute of Technology; ... |
 | `W0851` | slots whose expression load exceeds 1.5 x the mean slot load (balanced assignment) | bit 1 (100.0), bit 2 (100.0) carry an expression load above 1.5 x the mean slot load 42.5 |
 | `W0852` | expected spots per cell in a round above the plan's `max_spots:` | expected spots per cell above `max_spots` 50 in round 1 (200): `PARA1` carry most |

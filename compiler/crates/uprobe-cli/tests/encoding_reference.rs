@@ -89,3 +89,55 @@ fn planted_readout_is_reported_against_the_reference() {
     assert_eq!(w[0]["hits"][0]["shared"], 20);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn generated_readout_in_reference_is_reported() {
+    let dir =
+        std::env::temp_dir().join(format!("uprobe-upl-generated-w0610-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let offt = here().join("../upl-exec/tests/refs/offt");
+    let protocol=format!("{}table myreadouts = orthogonal(count: 4, length: 20 nt, k: 8) as readout\ncodebook code{}",
+        PROTOCOL.split_once("table myreadouts").unwrap().0,PROTOCOL.split_once("codebook code").unwrap().1);
+    let enc = upl_check::analyze(&protocol).encoding.unwrap();
+    let row = enc.generated[0]
+        .tsv
+        .lines()
+        .nth(2)
+        .unwrap()
+        .split_once('\t')
+        .unwrap()
+        .1;
+    let fasta = std::fs::read_to_string(offt.join("offt.fa"))
+        .unwrap()
+        .replace("CATTTTGGTACATGGTCTGG", row);
+    std::fs::write(dir.join("test.fa"), fasta).unwrap();
+    std::fs::write(
+        dir.join("genomes.yaml"),
+        format!(
+            "offt:\n  fasta: {}\n  gtf: {}\n",
+            dir.join("test.fa").display(),
+            offt.join("offt.gtf").display()
+        ),
+    )
+    .unwrap();
+    std::fs::write(dir.join("p.upl"), protocol).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_uprobe-upl"))
+        .current_dir(&dir)
+        .args([
+            "run",
+            "p.upl",
+            "-g",
+            "genomes.yaml",
+            "-o",
+            "out",
+            "--no-report",
+        ])
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        out.status.success() && stderr.contains("warning[W0610]: readout `R2` shares 20 nt"),
+        "{stderr}"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}

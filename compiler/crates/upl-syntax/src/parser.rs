@@ -990,6 +990,21 @@ impl Parser<'_> {
 
     fn table(&mut self) -> PResult<Table> {
         let name = self.ident("a table name")?;
+        if self.eat(&TokenKind::Eq).is_some() {
+            self.word("orthogonal", "`orthogonal`")?;
+            let args = self.args()?;
+            self.word("as", "`as readout`")?;
+            self.word("readout", "`readout`")?;
+            return Ok(Table {
+                name,
+                orthogonal: Some(args),
+                columns: vec![],
+                rows: vec![],
+                shared: false,
+                dangling: vec![],
+                from: self.froms()?,
+            });
+        }
         let open = self.expect(&TokenKind::LParen, "`(` and the column list")?;
         let columns = self.delimited(open, &TokenKind::RParen, ")", Self::column, |_, _| ())?;
         if columns.is_empty() {
@@ -1036,6 +1051,7 @@ impl Parser<'_> {
             }
         };
         Ok(Table {
+            orthogonal: None,
             name,
             columns,
             shared,

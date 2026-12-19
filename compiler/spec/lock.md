@@ -15,7 +15,7 @@ One JSON object, keys sorted, two-space indent. `uprobe-upl run --locked` reads 
 | `lock_version` | `2` (version 1: section 4) |
 | `protocol` | protocol name |
 | `compiler` | `uprobe-upl <version>` |
-| `source` | the protocol as it was read: `file` (base name of the protocol file), `sha256` (of its bytes), `imports`: one `{path, sha256}` per imported file, `path` as written in the protocol, in declaration order (`[]` without imports). `null` in a lock that was not written by `uprobe-upl run` (the library `upl-exec` alone does not know the file) |
+| `source` | the protocol as it was read: `file` (base name of the protocol file), `sha256` (of its bytes), `imports`: one `{path, sha256}` per imported file, `path` as written in the protocol, in declaration order (`[]` without imports). When present, `generated_tables` lists each generated table name, generation arguments, resolved k and TSV SHA-256 (`encoding.md` 4.6). `null` in a lock that was not written by `uprobe-upl run` (the library `upl-exec` alone does not know the file) |
 | `plan.sha256` | SHA-256 of the printed plan that was executed (`uprobe-upl plan`), after optimisation |
 | `plan.passes` | the optimisation passes applied, in order (`[]` with `--no-opt`) |
 | `reference` | `null` when the protocol declares none; otherwise the object below |

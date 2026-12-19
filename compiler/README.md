@@ -142,6 +142,21 @@ empties it. Hits, misses and plugin calls per measurement are in the run log and
 A file with another extension is read by its content, with a note; `--format yaml|upl`
 decides explicitly.
 
+### Generating readouts
+
+```upl
+import merfish_moffitt2016 from "std:encoding"
+
+table extra = orthogonal(count: 6, length: 20 nt, k: 8, avoid: [merfish_moffitt2016], seed: 1) as readout
+codebook code(binary(bits: 6, weight: 2, distance: 2), readouts: extra)
+```
+
+Run `uprobe-upl run examples/encoding/orthogonal.upl -o out` for the complete example.
+It writes `extra.tsv`, the probes, MERlin and starfish codebooks and the round list.
+The lock and summary record the arguments, chosen k and table checksum. Omit `k` to
+search or use `preset: pcr` or `preset: sequencing` with a count. See `spec/encoding.md`
+section 4.6. For a standalone table use `uprobe-upl generate-readouts`.
+
 ## Repeating a run
 
 Every run writes `<name>.lock.json` (`spec/lock.md`): hashes of the protocol file and its

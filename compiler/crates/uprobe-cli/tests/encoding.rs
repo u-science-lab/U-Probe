@@ -333,3 +333,92 @@ emit probe_odd, probe_even
     assert_eq!(amps["targets"][1]["channel"], "647");
     assert!(summary.get("encoding").is_none());
 }
+
+#[test]
+fn generated_tables_reproduce_and_match_cli() {
+    let dir = scratch("generated");
+    let src = include_str!("../../../examples/encoding/orthogonal.upl");
+    run(&dir, src, "out");
+    run(&dir, src, "again");
+    let read = |name: &str| std::fs::read(dir.join("out").join(name)).unwrap();
+    for name in [
+        "extra.tsv",
+        "generated.codebook.merlin.csv",
+        "generated.codebook.starfish.json",
+        "generated.rounds.tsv",
+        "generated_probes.tsv",
+    ] {
+        assert_eq!(
+            read(name),
+            std::fs::read(dir.join("again").join(name)).unwrap()
+        );
+    }
+    let tsv = read("extra.tsv");
+    let rounds = String::from_utf8(read("generated.rounds.tsv")).unwrap();
+    for row in std::str::from_utf8(&tsv).unwrap().lines().skip(1) {
+        assert!(rounds.contains(row));
+    }
+    let avoid = upl_code::stdlib::library()
+        .iter()
+        .filter(|c| c.system == "merfish_moffitt2016")
+        .filter_map(|c| c.sequence.as_deref())
+        .collect::<Vec<_>>()
+        .join("\n");
+    std::fs::write(dir.join("avoid.txt"), avoid).unwrap();
+    let cli = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_uprobe-upl"))
+            .args(args)
+            .current_dir(&dir)
+            .output()
+            .unwrap()
+    };
+    let out = cli(&[
+        "generate-readouts",
+        "--count",
+        "6",
+        "--length",
+        "20",
+        "--k",
+        "8",
+        "--seed",
+        "1",
+        "--avoid",
+        "avoid.txt",
+        "--format",
+        "tsv",
+    ]);
+    assert_eq!(out.stdout, tsv);
+    let mut lock: Value = serde_json::from_slice(&read("generated.lock.json")).unwrap();
+    let summary: Value = serde_json::from_slice(&read("summary.json")).unwrap();
+    assert_eq!(
+        lock["source"]["generated_tables"],
+        summary["generated_tables"]
+    );
+    assert_eq!(
+        summary["generated_tables"][0]["sha256"],
+        upl_exec::sha256_hex(&tsv)
+    );
+    let args = [
+        "run",
+        "protocol.upl",
+        "-o",
+        "locked",
+        "--no-report",
+        "--locked",
+        "--lock",
+        "out/generated.lock.json",
+    ];
+    let out = cli(&args);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(tsv, std::fs::read(dir.join("locked/extra.tsv")).unwrap());
+    lock["source"]["generated_tables"][0]["sha256"] = Value::from("wrong");
+    std::fs::write(dir.join("out/generated.lock.json"), lock.to_string()).unwrap();
+    let out = cli(&args);
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("generated_tables"));
+    std::fs::remove_dir_all(dir).unwrap();
+}

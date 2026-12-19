@@ -189,6 +189,24 @@ pub fn load_text(name: &str, text: &str, format: Format, options: &Options) -> S
             source.upl = Some(text.to_string());
         }
         Format::Yaml => {
+            source.yaml = upl_migrate::yaml::parse(text).ok();
+            // 0.7.0 accepted generation only as a separate command. It is an explicit
+            // migration into UPL, never an implicit change to a YAML probe design.
+            if let Some(block) = source
+                .yaml
+                .as_ref()
+                .and_then(|n| n.get("barcode_generation"))
+                .filter(|b| !b.is_null())
+            {
+                source.migration.push(upl_migrate::MDiag {
+                    code: "M0002",
+                    severity: upl_migrate::Severity::Error,
+                    path: "barcode_generation".into(),
+                    line: block.line,
+                    message: "Use migrate to translate barcode_generation into a UPL table.".into(),
+                });
+                return source;
+            }
             let migration = upl_migrate::migrate(
                 text,
                 &upl_migrate::Options {
@@ -197,7 +215,6 @@ pub fn load_text(name: &str, text: &str, format: Format, options: &Options) -> S
                     codebook: false,
                 },
             );
-            source.yaml = upl_migrate::yaml::parse(text).ok();
             source.migration = migration.diagnostics;
             source.origins = migration.origins;
             source.columns = migration.columns;

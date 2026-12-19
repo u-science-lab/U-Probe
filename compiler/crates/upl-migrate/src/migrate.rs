@@ -473,12 +473,18 @@ impl<'a> Mig<'a> {
         if let Some(b) = root.get("barcode_generation") {
             let line = root.key_line("barcode_generation");
             if !b.is_null() {
-                self.warn(
-                    "M0032",
-                    "barcode_generation",
-                    line,
-                    "`barcode_generation` (the input of `uprobe generate-barcodes`) has no UPL counterpart and is dropped",
-                );
+                let name = self.fresh("barcodes");
+                match crate::barcodes::declaration(b, &name) {
+                    Ok(text) => self
+                        .codebook_decls
+                        .push(Decl::new("barcode_generation", text)),
+                    Err(e) => self.warn(
+                        "M0032",
+                        "barcode_generation",
+                        line,
+                        format!("cannot translate barcode_generation: {e}"),
+                    ),
+                }
             }
         }
         for key in ["species", "probe_type", "probe_name", "probetype"] {
@@ -2049,6 +2055,17 @@ impl<'a> Mig<'a> {
     }
 
     fn run(&mut self) -> R<String> {
+        // A standalone generate-barcodes configuration has no targets or probe design.
+        if let Some(b) = self
+            .root
+            .get("barcode_generation")
+            .filter(|_| self.root.entries().len() == 1)
+        {
+            return match crate::barcodes::declaration(b, "barcodes") {
+                Ok(table) => Ok(format!("library generated_readouts\n\n{table}\n")),
+                Err(e) => self.fatal("M0002", "barcode_generation", b.line, e),
+            };
+        }
         self.top_level()?;
         let region = self.region()?;
         self.source = match region.get("source") {

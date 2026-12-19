@@ -861,10 +861,15 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
     };
     let plugin_cache = cache::for_run(args.cache_dir, args.no_cache);
     // The lock file's `source`: the protocol file and every file it imports from.
-    let source_record = lock::source(path, &source.imports).map_err(|e| {
+    let mut source_record = lock::source(path, &source.imports).map_err(|e| {
         eprintln!("error: cannot read {}: {e}", path.display());
         ExitCode::from(2)
     })?;
+    if let Some(enc) = source.analysis.as_ref().and_then(|a| a.encoding.as_ref()) {
+        if !enc.generated.is_empty() {
+            source_record["generated_tables"] = serde_json::json!(enc.generated);
+        }
+    }
     let profile_name = match source.profile {
         upl_front::Profile::Upl => "upl",
         upl_front::Profile::Uprobe => "uprobe",
@@ -917,6 +922,16 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
     eprint!("{}", source.render(&source.later(&outcome.notes)));
     let stamp = args.python_names.then(time_stamp);
     let name = outcome.table_name(stamp.as_deref());
+    if let Some(enc) = source.analysis.as_ref().and_then(|a| a.encoding.as_ref()) {
+        for generated in &enc.generated {
+            if name.eq_ignore_ascii_case(&format!("{}.tsv", generated.name)) {
+                eprintln!(
+                    "error: generated table and probe output both use {name}. Rename the table."
+                );
+                return Ok(ExitCode::from(1));
+            }
+        }
+    }
     let table = match source.profile {
         upl_front::Profile::Upl => outcome.tsv.clone(),
         // A UPL file has no 0.7.0 column list: its columns keep their UPL names next to

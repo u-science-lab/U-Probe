@@ -53,3 +53,18 @@ fn another_word_in_its_place_is_an_error() {
     let parsed = parse(&SRC.replace("shared", "common"));
     assert!(parsed.diagnostics.iter().any(|d| d.is_error()));
 }
+
+#[test]
+fn generated_table_round_trip() {
+    let src = r#"protocol p
+table ro=orthogonal(count: 8,length:20 nt, gc: 0.4 .. 0.6, forbid:["AAAA"], avoid:[a,b],rc_free:false) as readout
+"#;
+    let canonical = format(src).unwrap();
+    assert_eq!(canonical, format(&canonical).unwrap());
+    let parsed = parse(&canonical);
+    let DeclKind::Table(t) = &parsed.file.decls[0].kind else {
+        panic!()
+    };
+    assert_eq!(t.orthogonal.as_ref().unwrap().args.len(), 6);
+    assert!(format(&src.replace("as readout", "as primer")).is_err());
+}
