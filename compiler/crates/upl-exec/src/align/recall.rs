@@ -172,6 +172,7 @@ struct Stats {
 /// The recall state of a run's [`Context`].
 #[derive(Default)]
 pub(super) struct State {
+    pub salt: crate::thermo::SaltUsage,
     /// The native indexes the recall reads, by kind: for the lock file.
     pub used: BTreeMap<Kind, Used>,
     /// Kept sites by parameters, then by sequence.
@@ -228,9 +229,10 @@ impl State {
             "max_loop": OFFTARGET_MAX_LOOP,
             "seed_floor": SEED_FLOOR,
             "parameters": {
+                "salt_by_stage": self.salt.stages,
                 "dna": spec(model_spec(Target::Dna)),
                 "rna": spec(model_spec(Target::Rna)),
-                "hairpin": spec(Spec::dna()),
+                "hairpin": spec(Spec {salt: upl_thermo::SaltModel::SantaLucia1998, ..Spec::dna()}),
                 "threshold": "dG_max = -RT ln(min_bound / ((1 - min_bound) [P])), at the hybridisation conditions",
                 "bound_fraction": "theta = K[P]/(1+K[P]), K = exp(-(dG_site - min(dG_hairpin, 0))/RT), probe excess at `probe`",
                 "wash": "bound = min(theta at hybridisation, theta at wash)",
@@ -278,13 +280,16 @@ impl State {
     }
 }
 
-/// The model of the recall's duplexes for a target type.
+/// The envelope and the window winner must use the same additive score. Even a
+/// widened seed bound cannot fix a rank reversal after rescoring (thermo.md 12.3).
+/// Shared by measurements and both stages of the conditions sweep.
 pub fn model_spec(target: Target) -> Spec {
     let base = match target {
         Target::Dna => Spec::dna(),
         Target::Rna => Spec::rna(),
     };
     Spec {
+        salt: upl_thermo::SaltModel::SantaLucia1998,
         max_loop: OFFTARGET_MAX_LOOP,
         ..base
     }

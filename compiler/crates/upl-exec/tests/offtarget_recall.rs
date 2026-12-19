@@ -13,8 +13,9 @@
 //! `UPL_RECALL_CASES` sets the number of references (default 6).
 
 use std::collections::BTreeMap;
+use upl_exec::align::recall::model_spec;
 use upl_exec::offtarget::{dg_threshold, recall, Seeds};
-use upl_thermo::{Conditions, Model, SeedShape, Spec};
+use upl_thermo::{Conditions, Model, SeedShape, Target};
 
 struct Rng(u64);
 impl Rng {
@@ -98,6 +99,7 @@ fn recall_equals_brute_force() {
     let dir = scratch("complete");
     let mut rng = Rng(2026);
     let (mut compared, mut in_envelope, mut sites_total) = (0usize, 0usize, 0usize);
+    let (mut mg_compared, mut mg_in) = (0, 0);
     let mut floor_checked = 0usize;
     // One-mismatch seeds: duplexes with a window of FLOOR checked, those of them without a
     // run of FLOOR, and whole envelopes checked without a floor.
@@ -136,32 +138,22 @@ fn recall_equals_brute_force() {
         let path = dir.join(format!("ref{case}.uplidx"));
         upl_index::build(&fasta, &path, &upl_index::BuildOptions::default()).unwrap();
         let index = upl_index::Index::open(&path).unwrap();
-        for (spec, both) in [
-            (
-                Spec {
-                    max_loop: 6,
-                    ..Spec::rna()
-                },
-                false,
-            ),
-            (
-                Spec {
-                    max_loop: 6,
-                    ..Spec::dna()
-                },
-                true,
-            ),
-        ] {
-            let model = Model::new(spec);
-            for (temp, na, fa, theta) in [
-                (37.0, 0.39, 0.0, 0.01),
-                (37.0, 0.39, 10.0, 0.1),
-                (46.0, 0.3, 30.0, 0.01),
+        for (target_type, both) in [(Target::Rna, false), (Target::Dna, true)] {
+            let model = Model::new(model_spec(target_type));
+            for (temp, na, fa, theta, mg) in [
+                (37.0, 0.39, 0.0, 0.01, 0.0),
+                (37.0, 0.39, 10.0, 0.1, 0.0),
+                (46.0, 0.3, 30.0, 0.01, 0.0),
+                (37.0, 0.05, 0.0, 0.01, 0.002),
             ] {
+                if mg > 0.0 && !both {
+                    continue;
+                }
                 let eng = model
                     .at(Conditions {
                         temperature_c: temp,
                         monovalent_m: na,
+                        magnesium_m: mg,
                         formamide_pct: fa,
                         strand_m: 2.6e-9,
                         ..Conditions::default()
@@ -182,6 +174,7 @@ fn recall_equals_brute_force() {
                         perfect * 0.85,
                     ] {
                         let env = eng.envelope(probe, dg_max, None).unwrap();
+                        assert!(env.exact);
                         if let Some(s) = env.seed {
                             *seeds.entry(s).or_default() += 1;
                         }
@@ -260,6 +253,10 @@ fn recall_equals_brute_force() {
                                     .filter(|s| s.record == r as u32 && s.forward == forward)
                                     .map(|s| s.dg[0])
                                     .fold(f64::INFINITY, f64::min);
+                                if mg > 0.0 {
+                                    mg_compared += 1;
+                                    mg_in += usize::from(brute <= dg_max + 1e-9);
+                                }
                                 compared += 1;
                                 if brute <= dg_max + 1e-9 {
                                     in_envelope += 1;
@@ -287,6 +284,8 @@ fn recall_equals_brute_force() {
             }
         }
     }
+    assert!(mg_in > 0);
+    eprintln!("DNA with Mg: {mg_compared} record strands compared, {mg_in} in envelope");
     eprintln!(
         "recall: {compared} record strands compared, {in_envelope} with a duplex in the \
          envelope, {sites_total} sites; seed lengths {seeds:?}; with a floor of {FLOOR}: \

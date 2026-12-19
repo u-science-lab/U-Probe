@@ -60,6 +60,8 @@ pub enum Bulge1 {
 /// Salt correction.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SaltModel {
+    /// Owczarzy for DNA duplexes in Mg buffers, SantaLucia otherwise.
+    Auto,
     /// SantaLucia 1998 Eq. 8 / SantaLucia & Hicks 2004 Eq. 5: dS += 0.368 ln[Na+] per
     /// nearest-neighbour stack; Mg2+ is ignored (flagged when present).
     SantaLucia1998,
@@ -106,7 +108,7 @@ pub struct Spec {
 }
 
 impl Spec {
-    /// DNA/DNA: SantaLucia & Hicks 2004, Tanaka bulges, SantaLucia salt, Yilmaz M3 formamide.
+    /// DNA/DNA: SantaLucia & Hicks 2004, Tanaka bulges, buffer-dependent salt, Yilmaz M3 formamide.
     pub fn dna() -> Spec {
         Spec {
             target: Target::Dna,
@@ -114,7 +116,7 @@ impl Spec {
             hybrid: HybridSet::Sugimoto1995,
             hybrid_mismatches: HybridMismatches::Watkins2011,
             bulge1: Bulge1::Tanaka2004,
-            salt: SaltModel::SantaLucia1998,
+            salt: SaltModel::Auto,
             formamide: FormamideModel::YilmazM3,
             max_loop: 30,
         }
@@ -125,8 +127,20 @@ impl Spec {
     pub fn rna() -> Spec {
         Spec {
             target: Target::Rna,
+            salt: SaltModel::SantaLucia1998,
             hybrid: HybridSet::Banerjee2020OneMolar,
             ..Spec::dna()
+        }
+    }
+
+    /// Resolve the duplex correction for one buffer. Hairpins always use SantaLucia.
+    pub fn duplex_salt(&self, magnesium_m: f64) -> SaltModel {
+        match self.salt {
+            SaltModel::Auto if self.target == Target::Dna && magnesium_m > 0.0 => {
+                SaltModel::Owczarzy
+            }
+            SaltModel::Auto => SaltModel::SantaLucia1998,
+            salt => salt,
         }
     }
 
@@ -164,7 +178,7 @@ impl Spec {
             "dna_santaluciahicks2004",
             "dna_loops_santaluciahicks2004_supp",
         ]);
-        if self.salt == SaltModel::Owczarzy {
+        if self.salt != SaltModel::SantaLucia1998 {
             v.push("salt_owczarzy");
         }
         v.push(self.formamide.parameter().0);

@@ -179,6 +179,15 @@ both, so no site is missed. At the design's wash the values equal the design's
 
 ## 4. One recall for the whole grid
 
+At each grid point and at the fixed stage, on-target DNA duplexes and DNA probe
+dimers use Owczarzy when Mg2+ is positive. They use SantaLucia without Mg2+ or
+when the protocol specifies `salt_model santalucia`. RNA/DNA and hairpins retain
+SantaLucia. The JSON field `salt_model` reports the grid and fixed-stage models.
+Off-target recall always uses SantaLucia for ranking and scoring (`off_target` in
+the JSON). This preserves the section 12.2 guarantee of `thermo.md`. In Mg buffers
+the off-target loads can be underestimated relative to direct DNA binding because
+the off-target model ignores Mg (`thermo.md` 12.3, 14.3).
+
 The duplex energies depend on temperature and salt; the formamide term of the model (Yilmaz
 2012, `thermo.md` 2) is one constant per duplex at given conditions, the same for every
 alignment, so the most stable duplex of two strands does not depend on the formamide (tested:

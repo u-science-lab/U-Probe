@@ -173,6 +173,7 @@ fn thermodynamic_attributes_wash_and_dimer_limit() {
         ("hybridization", hyb),
         ("wash", "wash: {temperature_c: 42, na_mM: 30, probe_nM: 2.6}"),
         ("target_type", "target_type: rna"),
+        ("salt_model", "salt_model: santalucia"),
         (
             "probes",
             "probes:\n  p:\n    template: '{b}TTCCACTAACC'\n    parts:\n      b: {expr: rc(target_region)}",
@@ -192,7 +193,7 @@ fn thermodynamic_attributes_wash_and_dimer_limit() {
         &[
             "conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 2.6 nM, formamide: 10 %)",
             "conditions hyb_wash(temperature: 42 C, sodium: 30 mM, probe: 2.6 nM)",
-            "experiment { target rna hybridize probes at hyb wash at hyb_wash }",
+            "experiment { target rna salt_model santalucia hybridize probes at hyb wash at hyb_wash }",
             "measure dg = duplex_dg(p_b)",
             "measure hp = hairpin_dg(p)",
             "measure on = bound_fraction(rc(site))",

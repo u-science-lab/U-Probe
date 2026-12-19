@@ -64,8 +64,15 @@ tm(&e, 1e-6); bound_fraction(d.energy.dg, h.energy.dg, 37.0, 1e-6);
 | dangling ends | Bommarito 2000 |
 | single bulges | Tanaka 2004 (40 contexts; SH2004 Eq. 13 for the rest), or Eq. 13 throughout |
 | loops | SantaLucia & Hicks 2004 Table 4 (bulge, internal, hairpin loop initiation; Jacobson-Stockmayer beyond the table), Eq. 12 asymmetry, triloop/tetraloop bonuses |
-| salt | SantaLucia 1998 / SH2004 (0.368 ln[Na+] per stack), or Owczarzy 2004 Eq. 22 + 2008 Eq. 16 (Mg2+, free Mg2+ after dNTP chelation) |
+| salt | Auto selects Owczarzy 2004 Eq. 22 + 2008 Eq. 16 (O) for DNA/DNA duplexes outside indexed recall with declared Mg2+ > 0, SantaLucia 1998 / SH2004 (L, 0.368 ln[Na+] per stack) otherwise. O uses free Mg2+ after dNTP chelation. |
 | formamide | Yilmaz 2012 m = 0.173 (M3, default) or 0.522 (M1) kcal/mol per %. Optional `FormamideModel::SolutionTm` uses 0.287232 from the section 14.4 solution Tm-shift fit (US20110117554A1 Table 2 and Sen & Nielsen 2007 Table S5) |
+
+Resolve salt separately at hybridisation and wash, including DNA probe dimers even
+when the target is RNA. Hairpins retain L because the O correction describes a
+bimolecular duplex. Duplexes with fewer than two Watson-Crick pairs also retain L.
+RNA/DNA retains L given the three Mg measurements in section 14.2.
+Indexed recall uses L throughout, including both loads in `specificity` (12.3). Set
+`experiment { salt_model santalucia }` to use L throughout.
 
 The RNA/DNA default is the set that best fits the measured Watkins 2011 duplexes (section 7,
 asserted by a test). Hybrid bulges and internal loops use the DNA loop values (flag
@@ -94,7 +101,7 @@ Read left to right over columns:
 - Ends: dangles where one strand overhangs by at least one base; initiation by the set's rule;
   symmetry correction for self-complementary DNA duplexes.
 - Salt: SantaLucia form adds 0.368e-3 ln([Na+]/Na_ref) to dS per NN stack (Na_ref = 1 M, or
-  0.1 M for Banerjee 2020); [Na+] includes 3.3 sqrt([Mg2+]) only under Owczarzy. Owczarzy form
+  0.1 M for Banerjee 2020). Owczarzy form
   computes d(1/Tm) for the duplex's GC fraction and length and adds dH d(1/Tm) to dS. Salt
   away from a hybrid set's reference is flagged `HYBRID_SALT_STANDIN`; Mg2+ under the
   SantaLucia form is flagged `MAGNESIUM_IGNORED`.
@@ -439,9 +446,29 @@ that whole record and strand whenever that minimum is at or below dG*.
   are not in the model, so not in the envelope.
 - **Nearby sites.** One duplex is reported per window: two non-overlapping duplexes closer than
   about n + 2g bases count as the more stable one.
-- **Salt model.** The bound is proven for the SantaLucia salt term (per stack), which the
-  search ranks by. Under the Owczarzy option the reported energy is not the ranked one
-  (`Envelope::exact` is false); the recall measurements use the default (SantaLucia).
+- **Salt model.** Indexed recall uses SantaLucia (L) for the envelope, window ranking
+  and reported energy, including DNA with Mg at hybridisation and wash. This applies to
+  `offtarget_dg`, `offtarget_load`, both loads in `specificity`, `offtarget_pool` and the
+  off-target part of the conditions sweep. The reported salt correction minus the ranking
+  correction is exactly zero for every chain, so section 12.2 holds with no threshold
+  widening, extra windows or rescoring (`Envelope::exact` is true). The seed floor in
+  12.4 still applies. L ignores Mg and can underestimate binding in Mg buffers (14.3).
+  Direct DNA binding and probe dimers use O in those buffers by default.
+
+  Widening the threshold alone cannot prove the same guarantee for O. It can include a
+  qualifying chain in a window, but the search retains only the L winner. At 37 °C,
+  50 mM Na+ and 2 mM Mg2+, probe `ACGTTGCAGTCCATGGCATCGATCGGATCC` against
+  `TTTTGCCATGGACAAA` and `TTTATCCGATCGATAAA` gives L energies −10.5747 and −10.3408
+  kcal/mol. O reverses the order at −11.7193 and −11.9734. At dG* = −11.85 the
+  second passes, yet rescoring the first fails. With 300 A bases between the sites,
+  the whole-record winner still fails while the second window passes
+  (`rescoring_the_window_winner_can_miss_a_qualifying_site`). An O envelope on
+  its own cannot establish equality to the whole-record result.
+
+  For that 30-mer at dG* = −9.35 kcal/mol and `max_loop` 6, the L envelope at
+  both 0 and 2 mM Mg2+ has seed 2, one-mismatch window 3 and target gap 28.
+  The initial search window spans 88 bases before clipping in either case.
+  The default floor of 12 truncates this envelope (12.4).
 - **Gaps.** An `N` in the reference ends a duplex and gives no dangle.
 - **Complementary strand.** For DNA targets both strands are searched as single strands;
   competition from the complementary genomic strand (reannealing) is a later phase, so theta is
@@ -505,12 +532,12 @@ thousands of times per window in a transcriptome).
 
 | What | Where | Size |
 |---|---|---|
-| run_bound <= best_duplex energy, for the longest run and the non-stack joins of the best duplex; seed <= its run; target gap >= its unpaired target bases; four parameter choices (DNA, RNA/DNA Banerjee 2020 S3, Sugimoto 1995, max_loop 6 and 30), two conditions | `upl-thermo/src/envelope.rs` tests | 480 random probe/target pairs (planted sites with substitutions, insertions, deletions, flanks) |
+| run_bound <= best_duplex energy, for the longest run and the non-stack joins of the best duplex; seed <= its run; target gap >= its unpaired target bases; five model/buffer configurations (DNA including recall with Mg, RNA/DNA Banerjee 2020 S3 and Banerjee 2020 at 0.1 M, max_loop 6 and 30), two temperatures | `upl-thermo/src/envelope.rs` tests | 600 random probe/target pairs, including 120 DNA recall pairs with 2 mM Mg (planted sites with substitutions, insertions, deletions, flanks) |
 | the same for every target of 1-7 bases with three 6-base probes (max_loop 4) | same | 21,844 targets x 3 |
 | `window_bound` <= best_duplex energy for the longest one-mismatch window of the best duplex (and >= `run_bound` at the same length); window >= seed; the same exhaustively for every target of 1-7 bases | `upl-thermo/src/envelope.rs` tests | as the two rows above |
 | `Index::exact_runs` and `Index::mismatch_runs` (0 and 1 substitutions, seeds of 2-12) = a scan of every diagonal of every record | `upl-index/tests/seeds.rs` | 12 random references with gaps, repeats, mutated copies; 3,000 searches, 2.0 M one-mismatch diagonals |
-| recall = brute force: per record and strand, the minimum over the recalled sites equals `best_duplex` over the whole record whenever that is <= dG*, and no site is below it; no floor (seeds of 2-18 bases) and floor 10 (equal when the brute-force duplex has a run of 10, else not below it) | `upl-exec/tests/offtarget_recall.rs` (`UPL_RECALL_CASES`) | default 6 references x 30-60 records, 4 probes each, RNA and DNA targets, 3 conditions, 3 thresholds: 30,780 record strands, 3,218 with a duplex in the envelope, 2,511 of them with a run of 10 |
-| the same with one-mismatch seeds: floor 10 (equal when the brute-force duplex has a one-mismatch window of 10) and no floor (seeds of s1 >= 8: equal for every duplex in the envelope) | same | default: 2,682 duplexes with such a window (171 without a run of 10), 417 envelopes without a floor; `UPL_RECALL_CASES=30`: 14,444 (1,068), 2,204 |
+| recall = brute force: per record and strand, the minimum over the recalled sites equals `best_duplex` over the whole record whenever that is <= dG*, and no site is below it; no floor (seeds of 2-18 bases) and floor 10 (equal when the brute-force duplex has a run of 10, else not below it) | `upl-exec/tests/offtarget_recall.rs` (`UPL_RECALL_CASES`) | default 6 references x 30-60 records, 4 probes each, RNA and DNA targets, 3 conditions plus 50 mM Na+ and 2 mM Mg2+ for DNA, 3 thresholds: 37,620 record strands, 3,907 with a duplex in the envelope, 3,063 of them with a run of 10. DNA with Mg: 6,840 comparisons, 689 in the envelope, 0 violations |
+| the same with one-mismatch seeds: floor 10 (equal when the brute-force duplex has a one-mismatch window of 10) and no floor (seeds of s1 >= 8: equal for every duplex in the envelope) | same | default: 3,265 duplexes with such a window (202 without a run of 10), 489 without a floor. Earlier comparison without Mg at `UPL_RECALL_CASES=30`: 14,444 (1,068), 2,204 |
 
 ### 12.6 Performance
 
@@ -983,12 +1010,13 @@ The output TSV gives each MIX combination separately.
 | MIX | all | 69 | D04 | 8.72 / 10.99 / -8.53 / 26.13 | 2.62 / 3.60 / 0.60 / 12.89 |
 | MIX | all | 69 | D98 | 8.75 / 10.95 / -8.58 / 25.59 | 2.62 / 3.60 / 0.41 / 12.91 |
 
-**Prefer O for DNA with Mg.** On MIX the D04 MAE falls from 8.72 to 2.62 °C.
+**Use O by default for DNA with Mg outside indexed recall (12.3).** The `D04-default` rows reproduce O on
+the seven UV Mg buffers (MAE 1.49–1.60 °C versus 20.66–27.34 °C for L). On MIX the D04 MAE falls from 8.72 to 2.62 °C.
 L ignores Mg and the low Tris concentrations of UV also put L outside its
 monovalent range. Even D04-O has MIX bias −2.57 °C below 40% GC and +3.48 °C
 above 60% GC, versus +1.12 °C in between. These groups also differ in sequence
 length and buffers. Without Mg, D04 DSC MAE improves only from 2.24 to 2.14 °C
-overall and RMSE is 2.53 °C for both. Keep the monovalent default.
+overall and RMSE is 2.53 °C for both. Keep L without Mg to preserve monovalent predictions.
 
 ### 14.4 Formamide
 

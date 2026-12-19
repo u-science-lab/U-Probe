@@ -193,7 +193,14 @@ fn measurements_equal_direct_upl_thermo_calls() {
     );
     assert_eq!(
         params["dna"]["sets"],
-        serde_json::to_value(Spec::dna().set_ids()).unwrap()
+        serde_json::to_value(
+            Spec {
+                salt: upl_thermo::SaltModel::SantaLucia1998,
+                ..Spec::dna()
+            }
+            .set_ids()
+        )
+        .unwrap()
     );
     assert!(params["wash"].as_str().unwrap().contains("min"));
     let used = &entry["flags_used"];
@@ -344,4 +351,36 @@ fn experiment_defaults_are_resolved_by_the_checker() {
         ),
         "{formatted}"
     );
+}
+
+#[test]
+fn magnesium_salt_is_per_duplex_and_buffer() {
+    let src = protocol(
+        "experiment { target rna hybridize probe at hyb wash at hyb_wash }",
+        &format!("{MEASURES}\nmeasure dna_on = bound_fraction(binding, target: dna)"),
+        "",
+    )
+    .replace("sodium: 390 mM", "sodium: 50 mM, magnesium: 2 mM");
+    let auto = go(&src);
+    let legacy = go(&src.replace("target rna", "target rna salt_model santalucia"));
+    let stages = &auto.summary["thermo"]["salt_by_stage"]["thermo"];
+    assert_eq!(stages["dna_on"]["at"], "Owczarzy");
+    assert_eq!(stages["dna_on"]["wash"], "SantaLucia1998");
+    assert_eq!(stages["dimer"]["at"], "Owczarzy");
+    assert_eq!(stages["hp"]["at"], "SantaLucia1998");
+    assert_eq!(stages["dg"]["at"], "SantaLucia1998");
+    assert_eq!(
+        legacy.summary["thermo"]["salt_by_stage"]["thermo"]["dimer"]["at"],
+        "SantaLucia1998"
+    );
+    let a = &rows(&auto)[0];
+    let l = &rows(&legacy)[0];
+    for key in ["dg", "hp", "on"] {
+        assert_eq!(a[key], l[key]);
+    }
+    for key in ["dg_dna", "dimer"] {
+        assert_ne!(a[key], l[key]);
+    }
+    let invalid = upl_check::analyze(&src.replace("target rna", "target rna salt_model nope"));
+    assert!(invalid.diagnostics.iter().any(|d| d.code == "E0536"));
 }

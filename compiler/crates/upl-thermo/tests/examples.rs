@@ -287,6 +287,32 @@ fn hairpin_cgcaag() {
 }
 
 #[test]
+fn dna_salt_tracks_magnesium_at_each_buffer() {
+    use upl_thermo::SaltModel::{Owczarzy, SantaLucia1998};
+    let probe = b"ACGTTGCAGTCCATGGCATC";
+    let alignment = Alignment::perfect(probe).unwrap();
+    let model = Model::new(Spec::dna());
+    for (mg, salt) in [(0.0, SantaLucia1998), (0.002, Owczarzy)] {
+        let c = Conditions {
+            magnesium_m: mg,
+            dntp_m: 0.0006,
+            ..at(0.05)
+        };
+        let engine = model.at(c).unwrap();
+        let reference = Model::new(Spec {
+            salt,
+            ..Spec::dna()
+        });
+        let actual = engine.evaluate(&alignment).unwrap();
+        let expected = reference.at(c).unwrap().evaluate(&alignment).unwrap();
+        assert_eq!(actual.dg, expected.dg);
+        assert!(!actual.flags.contains(Flags::MAGNESIUM_IGNORED));
+        assert_eq!(engine.envelope(probe, -5.0, None).unwrap().exact, mg == 0.0);
+        assert_eq!(Spec::rna().duplex_salt(mg), SantaLucia1998);
+    }
+}
+
+#[test]
 fn solution_formamide_is_opt_in_and_traced() {
     use upl_thermo::FormamideModel;
     for mut spec in [Spec::dna(), Spec::rna()] {

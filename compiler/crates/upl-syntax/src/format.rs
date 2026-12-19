@@ -512,6 +512,7 @@ fn experiment_item_doc(i: &ExperimentItem) -> Doc {
     let mut out = Vec::new();
     entry_leading(&i.trivia, &mut out);
     out.push(text(match &i.kind {
+        ExperimentItemKind::SaltModel(t) => format!("salt_model {}", t.name),
         ExperimentItemKind::Target(t) => format!("target {}", t.name),
         ExperimentItemKind::Hybridize { subject, at } => {
             format!("hybridize {} at {}", subject.name, at.name)

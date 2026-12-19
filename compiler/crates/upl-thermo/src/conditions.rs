@@ -130,7 +130,9 @@ impl Model {
                 flags |= Flags::HYBRID_SALT_STANDIN;
             }
         }
-        let use_owczarzy = self.spec.salt == SaltModel::Owczarzy && duplex && s.pairs > 1.0;
+        let use_owczarzy = self.spec.duplex_salt(cond.magnesium_m) == SaltModel::Owczarzy
+            && duplex
+            && s.pairs > 1.0;
         let (ds, term) = if use_owczarzy {
             let mg = free_magnesium(cond.magnesium_m, cond.dntp_m, self.owczarzy.ka);
             let d_inv =

@@ -183,7 +183,7 @@ impl Parser<'_> {
         self.kind() == &TokenKind::Ident
             && matches!(
                 self.text(self.span()),
-                "target" | "hybridize" | "wash" | "image" | "amplify"
+                "target" | "salt_model" | "hybridize" | "wash" | "image" | "amplify"
             )
     }
 
@@ -200,7 +200,7 @@ impl Parser<'_> {
             } else if self.at_decl_start() && !self.at_experiment_item() {
                 self.unclosed_brace(
                     open,
-                    "`target`, `hybridize ... at ...`, `wash at ...`, `image ... with ...` or `amplify ...`",
+                    "`target`, `salt_model`, `hybridize ... at ...`, `wash at ...`, `image ... with ...` or `amplify ...`",
                 );
                 return Err(());
             } else {
@@ -222,13 +222,14 @@ impl Parser<'_> {
     fn experiment_item(&mut self) -> PResult<ExperimentItem> {
         let item = self.begin();
         if !self.at_experiment_item() {
-            self.expected("`target`, `hybridize`, `wash`, `image`, `amplify` or `}`");
+            self.expected("`target`, `salt_model`, `hybridize`, `wash`, `image`, `amplify` or `}`");
             return Err(());
         }
         let word = self.text(self.span()).to_string();
         self.bump();
         let conditions = "the name of a `conditions` declaration";
         let kind = match word.as_str() {
+            "salt_model" => ExperimentItemKind::SaltModel(self.ident("`auto` or `santalucia`")?),
             "target" => ExperimentItemKind::Target(self.ident("`rna` or `dna`")?),
             "hybridize" => {
                 let subject = self.ident("the name of an oligo or part, or `probes`")?;

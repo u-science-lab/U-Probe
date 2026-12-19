@@ -492,6 +492,7 @@ const CASES: &[Case] = &[
         &[("mapped_sites(site)", "mapped_sites(site, search: budgeted)")],
         "budgeted",
     ),
+    c("E0536", &[("", "experiment { salt_model nope }")], "nope"),
     c("W0017", &[("", "experiment { target dna }")], "dna"),
     c(
         "W0018",

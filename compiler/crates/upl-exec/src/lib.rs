@@ -1402,6 +1402,14 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
             summary["optimizer"] = serde_json::Value::Object(programs.reports.clone());
         }
     }
+    if let Some(backends) = outcome.lock["backends"].as_array() {
+        for backend in backends {
+            if let Some(stages) = backend["parameters"]["salt_by_stage"].as_object() {
+                summary["thermo"]["salt_by_stage"][backend["backend"].as_str().unwrap()] =
+                    serde_json::json!(stages);
+            }
+        }
+    }
     if !select_reports.is_empty() && error_free {
         if !summary["optimizer"].is_object() {
             summary["optimizer"] = serde_json::json!({});

@@ -149,6 +149,7 @@ fn grid() -> Grid {
 
 fn settings(wash: Option<Conditions>, threads: usize) -> Settings {
     Settings {
+        dna_salt: upl_thermo::SaltModel::Auto,
         target: Target::Rna,
         stage: Stage::Hybridisation,
         fixed: wash,

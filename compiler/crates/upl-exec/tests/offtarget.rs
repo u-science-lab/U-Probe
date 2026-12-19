@@ -452,6 +452,14 @@ emit probe
         checked += 1;
     }
     assert!(checked > 5);
+    let mg = go(&src.replace("sodium: 390 mM", "sodium: 390 mM, magnesium: 2 mM"));
+    assert_eq!(mg.tsv, outcome.tsv);
+    for name in ["od", "ol", "sp"] {
+        assert_eq!(
+            mg.summary["thermo"]["salt_by_stage"]["thermo/recall"][name]["at"],
+            "SantaLucia1998"
+        );
+    }
     let stats = &outcome.summary["off_targets"]["attributes"]["od"];
     assert_eq!(stats["scope"], "genome");
     let recall = outcome.lock["backends"]

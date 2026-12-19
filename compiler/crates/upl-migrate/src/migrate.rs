@@ -20,6 +20,7 @@ const OPTIONAL_KEYS: &[&str] = &[
     "hybridization",
     "wash",
     "target_type",
+    "salt_model",
     "gene_expression",
     "meta",
     "species",

@@ -29,6 +29,7 @@ fn column(id: ColumnId, name: &str, ty: Type, origin: Origin, len: Option<u64>) 
 fn hand_built() -> Plan {
     let length = Type::Quantity(Dim::Length);
     let mut plan = Plan {
+        legacy_salt: false,
         protocol: "hand".into(),
         description: None,
         reference: Some("hg38".into()),

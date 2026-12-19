@@ -1133,6 +1133,8 @@ pub struct ReferenceFiles {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Plan {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub legacy_salt: bool,
     pub protocol: String,
     pub description: Option<String>,
     /// `None`: literal targets only, nothing reads a reference.

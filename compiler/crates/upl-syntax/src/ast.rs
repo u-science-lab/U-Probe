@@ -693,6 +693,8 @@ pub struct ExperimentItem {
 pub enum ExperimentItemKind {
     /// `target rna` or `target dna`: the strand the probes bind.
     Target(Ident),
+    /// `salt_model auto` or `salt_model santalucia`.
+    SaltModel(Ident),
     /// `hybridize NAME at CONDITIONS`: NAME is an oligo, a part or `probes` (every emitted
     /// oligo).
     Hybridize { subject: Ident, at: Ident },

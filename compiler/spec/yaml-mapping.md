@@ -23,6 +23,7 @@ has no counterpart; the reason is in section 2.
 | `summary` | `summary(...)` |
 | `hybridization` | `conditions NAME(...)` |
 | `wash` (UPL extension) | `conditions hyb_wash(...)` and `wash at hyb_wash` in `experiment` (below) |
+| `salt_model: auto \| santalucia` (UPL extension) | `salt_model auto \| santalucia` in `experiment` (default `auto`, see `upl.md` 18) |
 | `target_type: rna \| dna` (UPL extension) | `target rna \| dna` in `experiment` |
 | `gene_expression` | `sample NAME(...)` |
 | `meta.citations` | comments at the top of the file |

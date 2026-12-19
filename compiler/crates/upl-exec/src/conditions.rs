@@ -496,6 +496,8 @@ pub const COPY_SHARE: f64 = 0.5;
 /// How the sweep measures.
 #[derive(Debug, Clone)]
 pub struct Settings {
+    /// DNA duplex salt policy for both grid and fixed stages, including dimers.
+    pub dna_salt: upl_thermo::SaltModel,
     /// The probe/target duplex model.
     pub target: Target,
     /// The stage the grid varies.
@@ -742,11 +744,15 @@ pub fn sweep(
         })
         .collect();
 
+    let dna_spec = Spec {
+        salt: settings.dna_salt,
+        ..Spec::dna()
+    };
     let on_model = Model::new(match settings.target {
-        Target::Dna => Spec::dna(),
+        Target::Dna => dna_spec,
         Target::Rna => Spec::rna(),
     });
-    let dna = Model::new(Spec::dna());
+    let dna = Model::new(dna_spec);
     let off_model = Model::new(model_spec(settings.target));
     // Validate every condition once (the engines refuse what the equations do not accept).
     for c in conds.iter().chain(settings.fixed.iter()) {

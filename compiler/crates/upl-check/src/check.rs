@@ -2302,6 +2302,7 @@ impl<'a> Checker<'a> {
         }
         emit_decl?;
         Some(hir::Protocol {
+            legacy_salt: self.experiment.as_ref().is_some_and(|e| e.legacy_salt),
             name: header.name.name.clone(),
             description: header.description.as_ref().map(|d| d.value.clone()),
             reference,

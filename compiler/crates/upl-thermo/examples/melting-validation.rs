@@ -318,6 +318,9 @@ fn main() {
             },
         ),
     ] {
+        if name == "D04" {
+            evaluate(&rows, "D04-default", base, false);
+        }
         for (code, salt) in [("L", SaltModel::SantaLucia1998), ("O", SaltModel::Owczarzy)] {
             let spec = Spec { salt, ..base };
             let set = format!("{name}-{code}");
