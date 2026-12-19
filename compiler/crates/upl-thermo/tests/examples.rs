@@ -311,3 +311,29 @@ fn dna_salt_tracks_magnesium_at_each_buffer() {
         assert_eq!(Spec::rna().duplex_salt(mg), SantaLucia1998);
     }
 }
+
+#[test]
+fn solution_formamide_is_opt_in_and_traced() {
+    use upl_thermo::FormamideModel;
+    for mut spec in [Spec::dna(), Spec::rna()] {
+        assert_eq!(spec.formamide, FormamideModel::YilmazM3);
+        spec.formamide = FormamideModel::SolutionTm;
+        assert!(spec.set_ids().contains(&"formamide_solution_tm"));
+        assert!(!spec.set_ids().contains(&"formamide_yilmaz2012"));
+        let model = Model::new(spec);
+        let engine = model
+            .at(Conditions {
+                formamide_pct: 20.,
+                ..Conditions::default()
+            })
+            .unwrap();
+        let a = Alignment::perfect(b"ACGTACTGATCG").unwrap();
+        let e = engine.evaluate(&a).unwrap();
+        assert!((e.dg_formamide - 20. * 0.287232).abs() < 1e-10);
+        assert_eq!(e.dg_formamide, engine.formamide_dg());
+        assert!(e
+            .terms
+            .iter()
+            .any(|t| t.kind == TermKind::Formamide && t.set == "formamide_solution_tm"));
+    }
+}

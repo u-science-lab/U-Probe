@@ -1,0 +1,21 @@
+schema = "upl-thermo-params/1"
+id = "formamide_solution_tm"
+kind = "formamide"
+duplex = "dna/dna, rna/dna"
+conditions = "20–22 nt, 100 mM NaCl, 10–50% v/v formamide relative to 0%"
+description = "Common least-squares slope fitted to solution Tm shifts with D04-L and S3-L. Experimental. Poor transfer to dG37 shifts."
+notation = "dG(FA) = dG(0) + m * FA, FA in percent by volume."
+
+[transcription]
+status = "complete"
+
+[[references]]
+id = "solution_tm"
+citation = "U-Probe thermo section 14.4, melting-validation fit from US20110117554A1 Table 2 and Sen & Nielsen (2007) Table S5 (10.1093/nar/gkm210)."
+
+[[values]]
+key = "m"
+type = "coefficient"
+value = 0.287232
+units = "kcal/mol per % (v/v) formamide"
+source = { ref = "solution_tm", location = "Section 14.4, pooled solution Tm-shift fit" }

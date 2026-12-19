@@ -27,5 +27,15 @@
     "url": "https://patents.google.com/patent/US20110117554A1/en",
     "sha256": "2fa2317d697df6cf467dafb9d5d86794b81f2217ebe4062012141423ab5da8b1",
     "tsv_sha256": "7cf1333b0356c46b75e7e7756abe2d07594b3834924fb5e023c6276c2218ad73"
+  },
+  "gkm210": {
+    "source_and_licence": "Sen & Nielsen (2007), 10.1093/nar/gkm210, supplement Tables S1 and S5. Article CC BY-NC 2.0 UK, no separate supplement licence assumed.",
+    "method": [
+      "pdftotext -layout, DNA3 paired with DNA4, measured Tm and curve-fit dG37 means. Exclude extrapolation and mark unavailable dG37 NA.",
+      "Assume 5 uM total strands (main Table 1 and Fig. 1C), 100 mM NaCl without phosphate or EDTA counterions."
+    ],
+    "url": "https://pmc-oa-opendata.s3.amazonaws.com/PMC1904262.1/nar_gkm210_1.pdf",
+    "sha256": "3939d2d470ea2a781e9af8b53fc0355a99d85fa42e9b056f02a7818647d9171d",
+    "tsv_sha256": "885f73c436a43c40c61826ae85e13813b693a5a1f328a9411e54c3d5eb807fb6"
   }
 }

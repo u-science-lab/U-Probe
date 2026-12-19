@@ -16,6 +16,16 @@ struct Row {
     dg: Option<f64>,
 }
 
+impl Row {
+    fn blank<'a>(&self, rows: &'a [Row]) -> &'a Row {
+        rows.iter()
+            .find(|b| {
+                b.panel == self.panel && b.top == self.top && b.conditions.formamide_pct == 0.
+            })
+            .unwrap()
+    }
+}
+
 fn append_panel(rows: &mut Vec<Row>, data: &str, count: usize) {
     let before = rows.len();
     for line in data.lines().filter(|s| !s.starts_with('#')).skip(1) {
@@ -66,6 +76,7 @@ fn rows() -> Vec<Row> {
         ("bi034621r.tsv", "DSC", 162),
         ("bi702363u.tsv", "UV and MIX", 661),
         ("formamide.tsv", "FA-D and FA-H", 9),
+        ("gkm210.tsv", "FA-S", 8),
     ] {
         if let Some(dir) = &cache {
             let path = dir.join(file);
@@ -117,10 +128,10 @@ fn evaluate(rows: &[Row], set: &str, spec: Spec, half_ct: bool) {
     let model = Model::new(spec);
     let mut groups = BTreeMap::new();
     for r in rows {
-        let dna = matches!(r.panel.as_str(), "UV" | "DSC" | "MIX" | "FA-D");
+        let dna = matches!(r.panel.as_str(), "UV" | "DSC" | "MIX" | "FA-D" | "FA-S");
         let fa = r.panel.starts_with("FA");
         if dna != (spec.target == Target::Dna)
-            || (!fa && (spec.formamide == FormamideModel::YilmazM1 || half_ct))
+            || (!fa && (spec.formamide != FormamideModel::YilmazM3 || half_ct))
             || (r.panel != "MM" && spec.hybrid_mismatches == HybridMismatches::DnaStandIn)
         {
             continue;
@@ -134,10 +145,7 @@ fn evaluate(rows: &[Row], set: &str, spec: Spec, half_ct: bool) {
         let err = tm(&e, c.strand_m) - r.measured;
         assert!(err.is_finite() && e.dg.is_finite());
         let shift = if c.formamide_pct > 0. {
-            let blank = rows
-                .iter()
-                .find(|b| b.panel == r.panel && b.top == r.top && b.conditions.formamide_pct == 0.)
-                .unwrap();
+            let blank = r.blank(rows);
             let zero = model
                 .at(Conditions {
                     formamide_pct: 0.,
@@ -188,9 +196,103 @@ fn evaluate(rows: &[Row], set: &str, spec: Spec, half_ct: bool) {
     }
 }
 
+// One independent sequence family per source. Keep both RNA orientations
+// together with the DNA from the patent, including all concentrations.
+struct Melt {
+    source: &'static str,
+    baseline_error: f64,
+    per_m: f64,
+    shift: f64,
+    pct: f64,
+    dg_shift: Option<f64>,
+}
+
+fn fit(data: &[Melt], exclude: &str) -> f64 {
+    let mut xy = 0.;
+    let mut xx = 0.;
+    for d in data.iter().filter(|d| d.source != exclude) {
+        xy += d.per_m * d.shift;
+        xx += d.per_m.powi(2);
+    }
+    xy / xx
+}
+
+fn calibrate(rows: &[Row]) {
+    let mut data = Vec::new();
+    for r in rows
+        .iter()
+        .filter(|r| (10.0..=50.0).contains(&r.conditions.formamide_pct))
+    {
+        let blank = r.blank(rows);
+        let base = if r.panel == "FA-H" {
+            Spec::rna()
+        } else {
+            Spec::dna()
+        };
+        let model = Model::new(Spec {
+            salt: SaltModel::SantaLucia1998,
+            ..base
+        });
+        let c = r.conditions;
+        let a = Alignment::parse(&r.top, &r.bottom).unwrap();
+        let mut e = model.at(blank.conditions).unwrap().evaluate(&a).unwrap();
+        let zero = tm(&e, c.strand_m);
+        // Tm is affine in m. Evaluate at m = 1 for the exact slope.
+        e.dg_formamide = c.formamide_pct;
+        data.push(Melt {
+            source: if r.panel == "FA-S" { "S5" } else { "patent" },
+            baseline_error: zero - blank.measured,
+            per_m: tm(&e, c.strand_m) - zero,
+            shift: r.measured - blank.measured,
+            pct: c.formamide_pct,
+            dg_shift: r.dg.zip(blank.dg).map(|(g, g0)| g - g0),
+        });
+    }
+    if !["S5", "patent"]
+        .iter()
+        .all(|s| data.iter().any(|d| d.source == *s))
+    {
+        eprintln!("Skipping formamide calibration (both sources required).");
+        return;
+    }
+    eprintln!(
+        "Formamide m: all {:.6}, holding out patent {:.6}, holding out S5 {:.6}",
+        fit(&data, ""),
+        fit(&data, "patent"),
+        fit(&data, "S5")
+    );
+    let params = upl_thermo::params::db();
+    for (name, key) in [("M3", Some("m")), ("M1", Some("m_M1")), ("refit", None)] {
+        let mut groups = BTreeMap::new();
+        for d in &data {
+            let m = match key {
+                Some(k) => params
+                    .value("formamide_yilmaz2012", k)
+                    .unwrap()
+                    .number()
+                    .unwrap(),
+                None => fit(&data, d.source),
+            };
+            let error = d.per_m * m - d.shift;
+            for group in [d.source, "all"] {
+                let stats = groups.entry(group).or_insert_with(Errors::default);
+                stats.tm.push(d.baseline_error + error);
+                stats.shift.push(error);
+                stats.dg.extend(d.dg_shift.map(|g| m * d.pct - g));
+            }
+        }
+        for (group, s) in groups {
+            show(name, "FA-CV", group, "Tm", &s.tm);
+            show(name, "FA-CV", group, "shift", &s.shift);
+            show(name, "FA-CV", group, "dG37-shift", &s.dg);
+        }
+    }
+}
+
 fn main() {
     let rows = rows();
     println!("model\tpanel\tgroup\tmetric\tn\tMAE\tRMSE\tbias\tmax_abs");
+    calibrate(&rows);
     for (name, base) in [
         ("D04", Spec::dna()),
         (
@@ -234,15 +336,17 @@ fn main() {
                     false,
                 );
             }
-            evaluate(
-                &rows,
-                &format!("{set}-M1"),
-                Spec {
-                    formamide: FormamideModel::YilmazM1,
-                    ..spec
-                },
-                false,
-            );
+            for (suffix, formamide) in [
+                ("M1", FormamideModel::YilmazM1),
+                ("solution", FormamideModel::SolutionTm),
+            ] {
+                evaluate(
+                    &rows,
+                    &format!("{set}-{suffix}"),
+                    Spec { formamide, ..spec },
+                    false,
+                );
+            }
             evaluate(&rows, &format!("{set}-half"), spec, true);
         }
     }

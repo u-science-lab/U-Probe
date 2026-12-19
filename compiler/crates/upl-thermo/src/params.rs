@@ -71,6 +71,10 @@ pub const PARAM_FILES: &[(&str, &str)] = &[
         include_str!("../params/salt_owczarzy.toml"),
     ),
     (
+        "formamide_solution_tm",
+        include_str!("../params/formamide_solution_tm.toml"),
+    ),
+    (
         "formamide_yilmaz2012",
         include_str!("../params/formamide_yilmaz2012.toml"),
     ),

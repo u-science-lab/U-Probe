@@ -79,6 +79,21 @@ def formamide(path):
             yield panel, seq, 3, 100, 0, pct, tm, "NA"
 
 
+def sen_nielsen(path):
+    lines = pdf_lines(path)
+    seq = next(line.split("-")[1].replace(" ", "") for line in lines
+               if line.lstrip().startswith("DNA3 "))
+    start = next(i for i, line in enumerate(lines) if "Table S5 Thermal" in line)
+    for line in lines[start:]:
+        fields = line.replace("−", "-").split()
+        if fields and fields[0] == "100":
+            break  # extrapolation
+        if len(fields) == 9 and fields[0].isdigit():
+            tm = fields[2].split("±")[0]
+            dg = fields[4].split("±")[0] if fields[4] != "c" else "NA"
+            yield "FA-S", seq, 5, 100, 0, fields[0], tm, dg
+
+
 def verify(path, data, expected):
     digest = hashlib.sha256(data).hexdigest()
     if digest != expected:
@@ -86,7 +101,8 @@ def verify(path, data, expected):
 
 
 def extract(cache, name, source):
-    readers = {"bi034621r": sodium, "bi702363u": magnesium, "formamide": formamide}
+    readers = {"bi034621r": sodium, "bi702363u": magnesium, "formamide": formamide,
+               "gkm210": sen_nielsen}
     raw = cache / (name + (".html" if name == "formamide" else ".pdf"))
     if raw.exists():
         verify(raw, raw.read_bytes(), source["sha256"])
