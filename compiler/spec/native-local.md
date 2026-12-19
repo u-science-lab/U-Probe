@@ -271,9 +271,8 @@ Native index builds: transcriptome 38 s, 3.7 GB peak, 716 MB file; mouse genome 
 of libsais (8 bytes per base) beside the text (1 byte per base). With a memory budget
 below that (`reference build --memory 8G`, or a machine with less than twice that memory)
 the suffixes are sorted in parts instead (`native-index.md` section 3, *Construction*): the
-same file, byte for byte, in 7.8 GB on the mouse genome and 8.0 GB on hg38 (section 7 of
-`native-index.md`). The cluster check: `tools/real_genome_local.sbatch` (it also builds
-the hg38 index in 8 GB and compares it).
+same file, byte for byte. The laptop peak footprints were 8.4 GB (7.8 GiB) on the
+mouse genome and 8.6 GB (8.0 GiB) on hg38 (section 7 of `native-index.md`).
 
 ### hg38 cluster results
 

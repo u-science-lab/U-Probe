@@ -344,6 +344,9 @@ other jobs; peak = `/usr/bin/time -l` peak memory footprint; `cmp` of the two fi
 | mouse GRCm39 (Ensembl primary assembly) | 2.65 G | 308 s wall, 296 + 70 s CPU, 27.0 GB | 149 s wall, 829 + 4 s CPU, 8.4 GB | identical (3.1 GB) |
 | human hg38 (UCSC, with alternate contigs) | 3.05 G | 259 s wall, 298 + 27 s CPU, 31.0 GB | 192 s wall, 1,067 + 6 s CPU, 8.6 GB | identical (3.6 GB) |
 
+The table uses decimal GB. The parts builds peaked at 7.8 GiB (mouse) and
+8.0 GiB (hg38) in binary units, the units used by `--memory 8G`.
+
 Mouse with `--memory 4G -p 4`: 314 s wall, 988 s CPU, 4.5 GB, identical (the budget is
 met to about 5%; the fixed part, 0.6 n, is half of it there). In parts the work is about
 3 times the CPU of libsais, spread over the threads: faster
