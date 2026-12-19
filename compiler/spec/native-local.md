@@ -275,6 +275,35 @@ same file, byte for byte, in 7.8 GB on the mouse genome and 8.0 GB on hg38 (sect
 `native-index.md`). The cluster check: `tools/real_genome_local.sbatch` (it also builds
 the hg38 index in 8 GB and compares it).
 
+### hg38 cluster results
+
+Sherlock job 56136894, 2026-12-16, ran `tools/real_genome_local.sbatch` with
+2,000 probes of 30–120 nt sampled from hg38 and eight threads. Peak memory is
+maximum resident set size in decimal GB (multiply the logged KB by 1,024 and
+divide by 10⁹). The log omitted user CPU time for Bowtie 2.
+
+| Search | Wall (s) | User (s) | Peak (GB) |
+|---|---:|---:|---:|
+| Bowtie 2 2.5.4 `-p 8` | 3.85 | — | 3.81 |
+| Native, cap 100 | 2.42 | 14.88 | 3.17 |
+| Native budgeted, cap 100 | 0.86 | 2.92 | 2.47 |
+
+The uncapped native run including comparison took 795.74 s wall and found all
+49,997 Bowtie 2 alignments (0 missed). The budgeted comparison found 18,119
+and missed 31,878. Budgeted search trades recall for speed and lacks the
+exhaustive search guarantee (section 6).
+
+The in-memory index build took 467.40 s wall and peaked at 30.00 GB
+(29,297,264 KB). With `--memory 8G` it took 401.01 s wall and peaked at
+7.74 GB (7,556,436 KB). The index sections were byte-identical.
+
+The separate local-alignment tests against Bowtie 2 2.5.4 passed (3 passed,
+0 failed, 43.66 s). The comparison line was:
+
+```text
+local search vs bowtie2 (100 references):   with the same score: 23238,   with the same span and score: 12837, bowtie2 alignments: 54147, bowtie2 alignments found: 54147, bowtie2 loci (overlapping alignments merged): 13611, native hits: 16076, native hits bowtie2 lacks: 1615, reads: 18000, reads bowtie2 leaves unaligned, native aligns: 605, reads with such hits: 1121
+```
+
 ## 6. Budgeted search (`search: budgeted`)
 
 `mapped_genes(method: local, search: budgeted)` and `mapped_sites(s, search: budgeted)`
