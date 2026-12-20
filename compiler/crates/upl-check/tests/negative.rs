@@ -73,6 +73,46 @@ const BINDING: &str = "binding: [site.left, site.right]";
 const TABLE_B1: &str = r#"B1 = ["GAGGAGGG", 1, ["ACGT", "CCGT"]]"#;
 
 const CASES: &[Case] = &[
+    // Conditionals and compile-time repetition (`upl.md` section 19).
+    c("E0870", &[("", "part x = if index == 1 then site.left else 3")], "3"),
+    c("E0870", &[("", "part x = cycle(amp.readouts, if index == 1 then 1 else site.left)")], "site.left"),
+    c("E0871", &[("", "part x = if index > gc_left then site.left else site.right")], "gc_left"),
+    c("E0871", &[("", "part x = if gc_left > index then site.left else site.right")], "index"),
+    c("E0871", &[("", "part x = if site.left == site.right then site.left else site.right")], "site.left"),
+    c("E0871", &[("", "part x = if gc_left then site.left else site.right")], "gc_left"),
+    c(
+        "E0872",
+        &[("", "measure tag_gc = gc(probe_b)\npart x = if tag_gc > 0.5 then site.left else site.right")],
+        "tag_gc",
+    ),
+    c("E0873", &[("", "part x = repeat(site.left, amp.n)")], "amp.n"),
+    c("E0873", &[("", "part x = cycle(amp.readouts, mod(index, amp.n))")], "amp.n"),
+    c("E0873", &[("", "part x = join(for k in 1 .. amp.n: site.left)")], "amp.n"),
+    c("E0873", &[("", "part x = join(for k in 1 .. 2.5: site.left)")], "2.5"),
+    c("E0874", &[("", "part x = repeat(site.left, 2000)")], "2000"),
+    c("E0874", &[("", "part x = join(for k in 1 .. 2000: site.left)")], "1 .. 2000"),
+    c("E0874", &[("", "part x = join(for k in 1 .. 64: repeat(site.left, 32))")], "32"),
+    c("E0875", &[("", "part x = join(for genes in 1 .. 2: site.left)")], "genes"),
+    c("E0875", &[("", "part x = join(for index in 1 .. 2: site.left)")], "index"),
+    c(
+        "E0875",
+        &[("", "part x = join(for k in 1 .. 2: join(for k in 1 .. 2: site.left))")],
+        "k",
+    ),
+    c("E0876", &[("take_evenly(20)", "take_evenly(if amp.n == 1 then 20 else 10)")], "if amp.n == 1 then 20 else 10"),
+    c("E0876", &[("require genes <= 1", "require genes <= mod(amp.n, 2)")], "mod(amp.n, 2)"),
+    // The rules that conditionals and repetition share with the rest of the language.
+    c("E0208", &[("", "part x = join(for k in 3 .. 1: site.left)")], "3 .. 1"),
+    c("E0207", &[("", "part x = repeat(site.left, 0)")], "0"),
+    c("E0207", &[("", "part x = cycle(amp.readouts, mod(index, 0))")], "0"),
+    c("E0200", &[("", "part x = join(for k in 1 .. 2: k)")], "k"),
+    c(
+        "E0300",
+        &[("", "part x = join(for round in 1 .. 2: site.left) + cycle(amp.readouts, round)")],
+        "round",
+    ),
+    c("E0103", &[("", "measure own = gc(x)\npart x = if own > 0.5 then site.left else site.right")], "x"),
+    c("E0402", &[("", "part x = (if index == 1 then site.left else \"ACGT\")[1 .. 5]")], "5"),
     // Duplicates, cycles, emit and modify.
     c("E0100", &[("", "part gc_left = site.left")], "gc_left"),
     c("E0101", &[("", "part index = site.left")], "index"),

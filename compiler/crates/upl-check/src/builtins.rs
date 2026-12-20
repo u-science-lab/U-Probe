@@ -456,6 +456,19 @@ pub static BUILTINS: &[Sig] = &[
         Res::Element,
         &[pos("list", Ty::AnyList), pos("k", Ty::Int)],
     ),
+    // Section 19: compile-time repetition and the remainder.
+    sig(
+        "repeat",
+        Kind::SeqFn,
+        Res::Seq,
+        &[S, pos("n", Ty::Int).within(1.0, INF)],
+    ),
+    sig(
+        "mod",
+        Kind::SeqFn,
+        Res::Int,
+        &[pos("value", Ty::Int), pos("n", Ty::Int).within(1.0, INF)],
+    ),
     sig(
         "modify",
         Kind::Record,

@@ -319,7 +319,10 @@ probes) are plain integers. GC is a fraction: `0.40 .. 0.60` or `40 % .. 60 %`, 
 `reverse(s)`, slices `s[1 .. 13]` (1-based, both ends included; last 13 nt `s[-13 .. -1]`),
 `site`, `site.PART`, `TABLE.column`, a list element `TABLE.list[1]`, and by unit number
 `cycle(TABLE.list, index)` (`index` = 1, 2, 3, ... along each target after selection; nothing that
-depends on it can be read by `require` or `select`). No other operators, no conditionals.
+depends on it can be read by `require` or `select`). Choice and repetition:
+`if mod(index, 2) == 1 then A else B` (both branches; in parentheses when it is an operand),
+`repeat(s, 3)`, `join(for k in 1 .. 3: rc(cycle(T.list, index + k)))`; counts and bounds are
+constant ints. No other operators, no general loops, no user functions.
 
 **Measurements** (first argument: any sequence expression; units and options in
 `references/upl/catalogue.md`):
@@ -394,7 +397,7 @@ fewer probes than `min_probes`. Examples: `examples/merfish.upl`, `seqfish_plus_
 | `a >= 37 C & b >= 37 C`, `;`, `'AA'` | `E0001` | `and`; no terminators; double quotes |
 | `require genes = 1` | `E0010` | `==` |
 | `site[0 .. 19]`, `site[1:20]` | `E0403`; `E0010` | `site[1 .. 20]` |
-| `gene HLA-A`, a name that is a keyword (`part sequence = ...`, `order(gene ascending)`) | `E0010`; `E0013`/`E0015` | `gene "HLA-A"`; another name (keywords: `protocol extern reference targets gene region sequence with table conditions sample site part oligo modify measure require select emit summary from and or not in ascending descending`) |
+| `gene HLA-A`, a name that is a keyword (`part sequence = ...`, `order(gene ascending)`) | `E0010`; `E0013`/`E0015` | `gene "HLA-A"`; another name (keywords: `protocol extern reference targets gene region sequence with table conditions sample site part oligo modify measure require select emit summary from and or not in ascending descending if then else for`) |
 | a table read, a target without `with TABLE ROW` | `E0407` | bind every target |
 | `table.list[index]` | `E0405` | `cycle(table.list, index)` |
 | a measurement of an `index`-dependent oligo in `require` | `E0506` | measure the parts that do not depend on `index` |

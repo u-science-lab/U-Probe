@@ -63,6 +63,10 @@ fn walk(p: &Protocol, e: &Expr, cells: &mut BTreeSet<(usize, usize)>, seen: &mut
             walk(p, a, cells, seen);
             walk(p, b, cells, seen);
         }
+        ExprKind::If(_, a, b) => {
+            walk(p, a, cells, seen);
+            walk(p, b, cells, seen);
+        }
         _ => {}
     }
 }

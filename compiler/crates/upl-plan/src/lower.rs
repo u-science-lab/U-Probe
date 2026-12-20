@@ -51,7 +51,53 @@ pub fn int_value(e: &IntExpr, target: &Target) -> Option<i64> {
             let k = int_value(k, target)?;
             items.get(cycle_position(k, items.len())?)?.int()?
         }
+        IntExpr::Mod { value, modulus } => {
+            int_value(value, target)?.checked_rem_euclid(*modulus)?
+        }
+        IntExpr::If {
+            cond,
+            then,
+            otherwise,
+        } => match bool_value(cond, target)? {
+            true => int_value(then, target)?,
+            false => int_value(otherwise, target)?,
+        },
     })
+}
+
+/// The value of a condition for one target; `None` when it reads `index` or a measurement.
+pub fn bool_value(c: &BoolExpr, target: &Target) -> Option<bool> {
+    match c {
+        BoolExpr::Const(b) => Some(*b),
+        BoolExpr::And(items) => {
+            let v: Vec<Option<bool>> = items.iter().map(|i| bool_value(i, target)).collect();
+            if v.contains(&Some(false)) {
+                Some(false)
+            } else {
+                v.iter().all(|x| *x == Some(true)).then_some(true)
+            }
+        }
+        BoolExpr::Or(items) => {
+            let v: Vec<Option<bool>> = items.iter().map(|i| bool_value(i, target)).collect();
+            if v.contains(&Some(true)) {
+                Some(true)
+            } else {
+                v.iter().all(|x| *x == Some(false)).then_some(false)
+            }
+        }
+        BoolExpr::Not(a) => bool_value(a, target).map(|b| !b),
+        BoolExpr::Int { lhs, op, rhs } => {
+            let (a, b) = (int_value(lhs, target)?, int_value(rhs, target)?);
+            Some(match op {
+                Cmp::Lt => a < b,
+                Cmp::Le => a <= b,
+                Cmp::Gt => a > b,
+                Cmp::Ge => a >= b,
+                Cmp::Eq => a == b,
+            })
+        }
+        BoolExpr::Columns(_) => None,
+    }
 }
 
 /// The 0-based position of `cycle(list, k)` in a list of `n` elements.
@@ -106,6 +152,16 @@ pub fn static_len(plan: &Plan, e: &SeqExpr, t: usize) -> Option<Len> {
                 max: x.max(y),
             })
         }
+        // The branch a target always takes, else the range of the two.
+        SeqExpr::If {
+            cond,
+            then,
+            otherwise,
+        } => match bool_value(cond, target) {
+            Some(true) => static_len(plan, then, t),
+            Some(false) => static_len(plan, otherwise, t),
+            None => Some(static_len(plan, then, t)?.union(static_len(plan, otherwise, t)?)),
+        },
     }
 }
 
@@ -358,11 +414,8 @@ impl Lowerer<'_> {
             .filter(|m| free(&columns[m.out]))
             .cloned()
             .collect();
-        for b in pre_builds {
-            self.plan.push(Op::Build(b));
-        }
-        for m in pre_measures {
-            self.plan.push(Op::Measure(m));
+        for op in crate::passes::in_dependency_order(pre_builds, pre_measures) {
+            self.plan.push(op);
         }
         if let Some(f) = filter {
             self.plan.push(Op::Filter(f));
@@ -528,7 +581,84 @@ impl Lowerer<'_> {
                     k: Box::new(k),
                 }
             }
+            ExprKind::Call(c) if c.name == "mod" => {
+                let arg = |name: &str| {
+                    c.arg(name)
+                        .and_then(|a| a.value.expr())
+                        .ok_or_else(|| LowerError(format!("`mod` without `{name}`")))
+                };
+                let modulus = arg("n")?
+                    .constant()
+                    .filter(|n| *n >= 1.0)
+                    .ok_or_else(|| LowerError("`mod` by a value that is not a constant".into()))?;
+                IntExpr::Mod {
+                    value: Box::new(self.int_expr(arg("value")?)?),
+                    modulus: modulus as i64,
+                }
+            }
+            ExprKind::If(c, a, b) => IntExpr::If {
+                cond: Box::new(self.if_cond(c)?),
+                then: Box::new(self.int_expr(a)?),
+                otherwise: Box::new(self.int_expr(b)?),
+            },
             _ => return unsupported(format!("the int expression `{}`", e.text())),
+        })
+    }
+
+    /// The condition of a conditional expression: comparisons of ints stay integer
+    /// expressions, comparisons with a measurement on the left become filter conditions.
+    fn if_cond(&mut self, c: &hir::Cond) -> Res<BoolExpr> {
+        let measured = |e: &hir::Expr| matches!(e.ty, hir::Type::Measurement(_));
+        let cmp = |op: &CmpOp| match op {
+            CmpOp::Lt => Cmp::Lt,
+            CmpOp::Le => Cmp::Le,
+            CmpOp::Gt => Cmp::Gt,
+            CmpOp::Ge => Cmp::Ge,
+            CmpOp::Eq => Cmp::Eq,
+        };
+        Ok(match c {
+            hir::Cond::And(a, b) => {
+                let mut items = Vec::new();
+                for side in [a, b] {
+                    match self.if_cond(side)? {
+                        BoolExpr::And(inner) => items.extend(inner),
+                        other => items.push(other),
+                    }
+                }
+                BoolExpr::And(items)
+            }
+            hir::Cond::Or(a, b) => {
+                let mut items = Vec::new();
+                for side in [a, b] {
+                    match self.if_cond(side)? {
+                        BoolExpr::Or(inner) => items.extend(inner),
+                        other => items.push(other),
+                    }
+                }
+                BoolExpr::Or(items)
+            }
+            hir::Cond::Not(c) => BoolExpr::Not(Box::new(self.if_cond(c)?)),
+            hir::Cond::Compare(a, _, _) | hir::Cond::In(a, _, _) if measured(a) => {
+                BoolExpr::Columns(self.cond(c)?)
+            }
+            hir::Cond::Test(_) => BoolExpr::Columns(self.cond(c)?),
+            hir::Cond::Compare(a, op, b) => BoolExpr::Int {
+                lhs: self.int_expr(a)?,
+                op: cmp(op),
+                rhs: self.int_expr(b)?,
+            },
+            hir::Cond::In(v, lo, hi) => BoolExpr::And(vec![
+                BoolExpr::Int {
+                    lhs: self.int_expr(lo)?,
+                    op: Cmp::Le,
+                    rhs: self.int_expr(v)?,
+                },
+                BoolExpr::Int {
+                    lhs: self.int_expr(v)?,
+                    op: Cmp::Le,
+                    rhs: self.int_expr(hi)?,
+                },
+            ]),
         })
     }
 
@@ -587,6 +717,36 @@ impl Lowerer<'_> {
                     SeqExpr::Reverse(inner)
                 }
             }
+            // `repeat(s, n)` is `s + s + ... + s`: no node kind of its own.
+            ExprKind::Call(c) if c.name == "repeat" => {
+                let arg = |name: &str| {
+                    c.arg(name)
+                        .and_then(|a| a.value.expr())
+                        .ok_or_else(|| LowerError(format!("`repeat` without `{name}`")))
+                };
+                let n = arg("n")?
+                    .constant()
+                    .filter(|n| *n >= 1.0)
+                    .ok_or_else(|| LowerError("`repeat` without a constant count".into()))?;
+                let mut items = Vec::new();
+                match self.seq_expr(arg("s")?)? {
+                    SeqExpr::Concat(inner) => {
+                        for _ in 0..n as usize {
+                            items.extend(inner.iter().cloned());
+                        }
+                    }
+                    other => items = vec![other; n as usize],
+                }
+                match items.len() {
+                    1 => items.pop().expect("one item"),
+                    _ => SeqExpr::Concat(items),
+                }
+            }
+            ExprKind::If(c, a, b) => SeqExpr::If {
+                cond: self.if_cond(c)?,
+                then: Box::new(self.seq_expr(a)?),
+                otherwise: Box::new(self.seq_expr(b)?),
+            },
             _ => return unsupported(format!("the sequence expression `{}`", e.text())),
         })
     }

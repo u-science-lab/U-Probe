@@ -137,8 +137,129 @@ pub fn reverse_complement(s: &str) -> Option<String> {
         .collect()
 }
 
+/// Builds before measurements, as far as the columns they read allow: every build whose
+/// inputs exist, in order, then the next measurement whose inputs exist, and again. Where no
+/// build reads a measurement (a conditional on one, `upl.md` section 19) this is all builds,
+/// then all measurements.
+pub(crate) fn in_dependency_order(builds: Vec<Build>, measures: Vec<Measure>) -> Vec<Op> {
+    let mut pending: HashSet<ColumnId> = builds.iter().map(|b| b.out).collect();
+    pending.extend(measures.iter().map(|m| m.out));
+    let ready = |reads: &[ColumnId], pending: &HashSet<ColumnId>| {
+        !reads.iter().any(|c| pending.contains(c))
+    };
+    let mut builds: Vec<Option<Build>> = builds.into_iter().map(Some).collect();
+    let mut measures: Vec<Option<Measure>> = measures.into_iter().map(Some).collect();
+    let mut out = Vec::new();
+    loop {
+        let mut progress = false;
+        for slot in &mut builds {
+            let is_ready = slot.as_ref().is_some_and(|b| {
+                let mut reads = Vec::new();
+                b.expr.columns(&mut reads);
+                ready(&reads, &pending)
+            });
+            if is_ready {
+                let b = slot.take().expect("a build");
+                pending.remove(&b.out);
+                out.push(Op::Build(b));
+                progress = true;
+            }
+        }
+        let next = measures
+            .iter()
+            .position(|m| m.as_ref().is_some_and(|m| ready(&m.reads(), &pending)));
+        if let Some(i) = next {
+            let m = measures[i].take().expect("a measurement");
+            pending.remove(&m.out);
+            out.push(Op::Measure(m));
+            progress = true;
+        }
+        if !progress {
+            break;
+        }
+    }
+    // Nothing is left unless the inputs form a cycle, which the checker rejects; the verifier
+    // reports what remains.
+    out.extend(builds.into_iter().flatten().map(Op::Build));
+    out.extend(measures.into_iter().flatten().map(Op::Measure));
+    out
+}
+
+fn fold_bool(c: BoolExpr) -> BoolExpr {
+    match c {
+        BoolExpr::And(items) => {
+            let mut out = Vec::new();
+            for item in items {
+                match fold_bool(item) {
+                    BoolExpr::Const(true) => {}
+                    BoolExpr::Const(false) => return BoolExpr::Const(false),
+                    BoolExpr::And(inner) => out.extend(inner),
+                    item => out.push(item),
+                }
+            }
+            match out.len() {
+                0 => BoolExpr::Const(true),
+                1 => out.pop().expect("one item"),
+                _ => BoolExpr::And(out),
+            }
+        }
+        BoolExpr::Or(items) => {
+            let mut out = Vec::new();
+            for item in items {
+                match fold_bool(item) {
+                    BoolExpr::Const(false) => {}
+                    BoolExpr::Const(true) => return BoolExpr::Const(true),
+                    BoolExpr::Or(inner) => out.extend(inner),
+                    item => out.push(item),
+                }
+            }
+            match out.len() {
+                0 => BoolExpr::Const(false),
+                1 => out.pop().expect("one item"),
+                _ => BoolExpr::Or(out),
+            }
+        }
+        BoolExpr::Not(a) => match fold_bool(*a) {
+            BoolExpr::Const(b) => BoolExpr::Const(!b),
+            a => BoolExpr::Not(Box::new(a)),
+        },
+        BoolExpr::Int { lhs, op, rhs } => match (fold_int(lhs), fold_int(rhs)) {
+            (IntExpr::Const(a), IntExpr::Const(b)) => BoolExpr::Const(match op {
+                Cmp::Lt => a < b,
+                Cmp::Le => a <= b,
+                Cmp::Gt => a > b,
+                Cmp::Ge => a >= b,
+                Cmp::Eq => a == b,
+            }),
+            (lhs, rhs) => BoolExpr::Int { lhs, op, rhs },
+        },
+        c => c,
+    }
+}
+
 fn fold_int(e: IntExpr) -> IntExpr {
     match e {
+        IntExpr::Mod { value, modulus } => match fold_int(*value) {
+            IntExpr::Const(v) if modulus >= 1 => IntExpr::Const(v.rem_euclid(modulus)),
+            value => IntExpr::Mod {
+                value: Box::new(value),
+                modulus,
+            },
+        },
+        // A conditional whose condition is a constant is the branch it takes.
+        IntExpr::If {
+            cond,
+            then,
+            otherwise,
+        } => match fold_bool(*cond) {
+            BoolExpr::Const(true) => fold_int(*then),
+            BoolExpr::Const(false) => fold_int(*otherwise),
+            cond => IntExpr::If {
+                cond: Box::new(cond),
+                then: Box::new(fold_int(*then)),
+                otherwise: Box::new(fold_int(*otherwise)),
+            },
+        },
         IntExpr::Add(a, b) => match (fold_int(*a), fold_int(*b)) {
             (IntExpr::Const(x), IntExpr::Const(y)) if x.checked_add(y).is_some() => {
                 IntExpr::Const(x + y)
@@ -210,6 +331,20 @@ fn fold_seq(e: SeqExpr) -> SeqExpr {
         SeqExpr::Cycle { list, k } => SeqExpr::Cycle {
             list,
             k: fold_int(k),
+        },
+        // A conditional whose condition is a constant is the branch it takes.
+        SeqExpr::If {
+            cond,
+            then,
+            otherwise,
+        } => match fold_bool(cond) {
+            BoolExpr::Const(true) => fold_seq(*then),
+            BoolExpr::Const(false) => fold_seq(*otherwise),
+            cond => SeqExpr::If {
+                cond,
+                then: Box::new(fold_seq(*then)),
+                otherwise: Box::new(fold_seq(*otherwise)),
+            },
         },
         e => e,
     }
@@ -425,12 +560,30 @@ pub fn dead(mut plan: Plan) -> Plan {
             _ => {}
         }
     }
+    // A named sequence is always built, an unnamed one when something live reads it: what the
+    // condition of a conditional in it reads is live too.
+    let builds: Vec<&Build> = plan
+        .nodes
+        .iter()
+        .flat_map(|n| match &n.op {
+            Op::Build(b) => vec![b],
+            Op::Finalize(f) => f.builds.iter().collect(),
+            _ => Vec::new(),
+        })
+        .collect();
     loop {
         let before = live.len();
         for m in plan.measures() {
             if m.drops() || live.contains(&m.out) {
                 live.insert(m.out);
                 live.extend(m.reads());
+            }
+        }
+        for b in &builds {
+            if plan.columns[b.out].origin != Origin::Temp || live.contains(&b.out) {
+                let mut reads = Vec::new();
+                b.expr.columns(&mut reads);
+                live.extend(reads);
             }
         }
         if live.len() == before {
@@ -711,8 +864,9 @@ pub fn filters(mut plan: Plan) -> Plan {
         }
     }
     if embed_raw {
-        builds.into_iter().for_each(|b| plan.push(Op::Build(b)));
-        measures.into_iter().for_each(|m| plan.push(Op::Measure(m)));
+        in_dependency_order(builds, measures)
+            .into_iter()
+            .for_each(|op| plan.push(op));
         filters.into_iter().for_each(|f| plan.push(Op::Filter(f)));
         plan.nodes.extend(tail);
         return done(plan, "filters", false);
@@ -724,14 +878,43 @@ pub fn filters(mut plan: Plan) -> Plan {
         .enumerate()
         .map(|(i, m)| (m.out, i))
         .collect();
+    // The measurements a measurement needs: those it reads, and those read by the conditions
+    // of the builds it reads (a conditional on a measurement, `upl.md` section 19). The second
+    // list holds the ones reached through a build.
+    let build_reads: HashMap<ColumnId, Vec<ColumnId>> = builds
+        .iter()
+        .map(|b| {
+            let mut reads = Vec::new();
+            b.expr.columns(&mut reads);
+            (b.out, reads)
+        })
+        .collect();
+    let inputs_of = |m: &Measure| -> (Vec<usize>, Vec<usize>) {
+        let (mut all, mut via_build) = (Vec::new(), Vec::new());
+        let mut seen: HashSet<ColumnId> = HashSet::new();
+        let mut stack: Vec<(ColumnId, bool)> = m.reads().into_iter().map(|c| (c, false)).collect();
+        while let Some((c, built)) = stack.pop() {
+            if let Some(i) = index.get(&c) {
+                if !all.contains(i) {
+                    all.push(*i);
+                }
+                if built && !via_build.contains(i) {
+                    via_build.push(*i);
+                }
+            } else if let Some(reads) = build_reads.get(&c) {
+                if seen.insert(c) {
+                    stack.extend(reads.iter().map(|r| (*r, true)));
+                }
+            }
+        }
+        (all, via_build)
+    };
+    let (inputs, via_build): (Vec<Vec<usize>>, Vec<Vec<usize>>) =
+        measures.iter().map(inputs_of).unzip();
     let mut class: Vec<CostClass> = Vec::new();
-    for m in &measures {
-        let inputs = m
-            .reads()
-            .into_iter()
-            .filter_map(|c| index.get(&c))
-            .map(|i| class[*i]);
-        class.push(inputs.fold(m.cost, CostClass::max));
+    for (i, m) in measures.iter().enumerate() {
+        let of_inputs = inputs[i].iter().filter(|j| **j < i).map(|j| class[*j]);
+        class.push(of_inputs.fold(m.cost, CostClass::max));
     }
     let mut feeds: Vec<bool> = measures.iter().map(Measure::drops).collect();
     for f in &filters {
@@ -743,10 +926,8 @@ pub fn filters(mut plan: Plan) -> Plan {
     }
     for i in (0..measures.len()).rev() {
         if feeds[i] {
-            for c in measures[i].reads() {
-                if let Some(j) = index.get(&c) {
-                    feeds[*j] = true;
-                }
+            for j in &inputs[i] {
+                feeds[*j] = true;
             }
         }
     }
@@ -805,11 +986,19 @@ pub fn filters(mut plan: Plan) -> Plan {
             plan.push(Op::Measure(m));
         }
     };
+    let mut in_wave: Vec<usize> = Vec::new();
     for (i, after) in order.into_iter().zip(ready) {
         let m = measures[i].take().expect("each measurement once");
+        // A build that reads a measurement of this wave stands between the two.
+        if via_build[i].iter().any(|j| in_wave.contains(j)) {
+            flush(&mut plan, &mut wave, &mut slots);
+            in_wave.clear();
+        }
+        in_wave.push(i);
         let closes = m.drops() || !after.is_empty();
         wave.push(m);
         if closes {
+            in_wave.clear();
             flush(&mut plan, &mut wave, &mut slots);
             for f in after {
                 plan.push(Op::Filter(f));

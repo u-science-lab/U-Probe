@@ -38,6 +38,10 @@ pub const KEYWORDS: &[&str] = &[
     "in",
     "ascending",
     "descending",
+    "if",
+    "then",
+    "else",
+    "for",
 ];
 
 pub(crate) enum Slot<T> {
@@ -107,6 +111,15 @@ pub(crate) struct Checker<'a> {
     /// The resolved `experiment` block.
     pub(crate) experiment: Option<crate::experiment::Experiment>,
     pub cells: Cells,
+    /// The arguments of a sequence function are being checked: an int may be chosen per
+    /// candidate (`cycle(list, if ...)`).
+    pub seq_args: bool,
+    /// The loop variables in scope (`join(for k in ...)`), innermost last, with the value of
+    /// the iteration being expanded.
+    pub loop_vars: Vec<(String, i64)>,
+    /// How many copies of the expression being checked the enclosing `join` and `repeat`
+    /// make.
+    pub copies: u64,
     pub plugins: Vec<crate::externs::Plugin>,
     pub used_plugins: HashSet<usize>,
     pub has_reference: bool,
@@ -1831,6 +1844,9 @@ pub fn check_dialect(file: &ast::File, python: bool) -> Checked {
         emit_names: Vec::new(),
         experiment: None,
         cells: Cells::default(),
+        seq_args: false,
+        loop_vars: Vec::new(),
+        copies: 1,
         plugins: Vec::new(),
         used_plugins: HashSet::new(),
         has_reference: false,

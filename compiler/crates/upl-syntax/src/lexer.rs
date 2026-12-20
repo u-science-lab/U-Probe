@@ -37,10 +37,14 @@ pub enum Kw {
     In,
     Ascending,
     Descending,
+    If,
+    Then,
+    Else,
+    For,
 }
 
 impl Kw {
-    pub const ALL: [Kw; 27] = [
+    pub const ALL: [Kw; 31] = [
         Kw::Protocol,
         Kw::Extern,
         Kw::Reference,
@@ -68,6 +72,10 @@ impl Kw {
         Kw::In,
         Kw::Ascending,
         Kw::Descending,
+        Kw::If,
+        Kw::Then,
+        Kw::Else,
+        Kw::For,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -99,6 +107,10 @@ impl Kw {
             Kw::In => "in",
             Kw::Ascending => "ascending",
             Kw::Descending => "descending",
+            Kw::If => "if",
+            Kw::Then => "then",
+            Kw::Else => "else",
+            Kw::For => "for",
         }
     }
 

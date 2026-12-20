@@ -47,6 +47,7 @@ every span carries `start`, `end` and the line and column of both ends (`from`, 
 | `E0820`-`E0839`, `W0820`-`W0839` | probe audit: findings about given probes (`audit.md` 7; section "Probe audit" below) | `upl-exec::audit`, `uprobe-upl audit` |
 | `E0840`-`E0849`, `W0840`-`W0849` | condition sweep: invalid grids and criteria, notes of the sweep (`conditions.md` 7; section "Condition sweep" below) | `upl-exec::conditions`, `uprobe-upl conditions` |
 | `E0850`-`E0869`, `W0850`-`W0869`, `W0610` | encoding, amplification, imaging (`encoding.md` 7, 9; section "Encoding" below) | `upl-check` (`encoding`), `upl-front` (`W0851`, `W0852`), `uprobe-upl run` (`W0853`, `W0610`) |
+| `E0870`-`E0889` | conditionals and compile-time repetition (`upl.md` 19, checks 36-41; section "Conditionals and repetition" below) | `upl-check` |
 | `M0001`-`M0099` | migration of 0.7.0 protocol YAML | `upl-migrate` |
 
 ## Lexical
@@ -263,6 +264,23 @@ of zero elements.
 | `E0534` | `offtarget_pool(min_value:)` on a measurement without `expression:`. Span: the value | `min_value:` compares the expression of off-target transcripts, but `load` has no `expression:` sample; add one to `load` or leave `min_value:` out | add `expression:` to the measurement |
 | `E0535` | `seed: one_mismatch` with a `seed_floor` below 12 nt on `offtarget_dg`, `offtarget_load` or `specificity` (`thermo.md` 12.4). Span: the `seed_floor` value | `seed: one_mismatch` needs a `seed_floor` of at least 12 nt, not 10 nt: copies of shorter stretches with a substitution occur thousands of times per seed in a transcriptome, and the recall would search most of it for every probe | `seed_floor: 12 nt` or more, or `seed: exact` |
 | `E0536` | unknown `salt_model` in `experiment`. Span: the word | unknown value of `salt_model` | `auto` or `santalucia` |
+
+### Conditionals and repetition (`E0870`-`E0889`)
+
+`upl.md` section 19. A missing `else` and a conditional used as an operand without
+parentheses are syntax errors (`E0010`, `E0015`); a reversed range of `for` is `E0208`, a
+count or modulus below 1 `E0207`, a loop variable used outside its `join` `E0300`, a cycle
+through a condition `E0103`.
+
+| Code | Meaning | Example message | Fix |
+|---|---|---|---|
+| `E0870` | branches of a conditional are not two sequences or two ints. Span: the second branch; label: the first | the branches of a conditional are two sequences or two ints, found a seq and an int |  |
+| `E0871` | condition of `if` is not a comparison of ints or of a measurement: a sequence or a float compared, a measurement on the right, a measurement compared with `index`, a bare value that is not a `bool` measurement. Span: the offending side | the condition of `if` compares two ints, or a measurement with a constant; `site.left` is a seq |  |
+| `E0872` | condition of `if` reads an index-dependent measurement. Label: its declaration | the condition of `if` cannot read `tag_gc`: it is measured on a sequence that depends on `index`, so it exists only after the sequences are built |  |
+| `E0873` | repetition count, modulus or loop bound is not a constant int: the count of `repeat`, the modulus of `mod` or a bound of `for` reads a table column, `index` or a measurement, or is not an int | the count of `repeat` is a constant int (a literal, a loop variable, or `+` of them), but `amp.n` is known only per target or per candidate |  |
+| `E0874` | repetition expands to too many copies: `join` and `repeat` make more than 1024 copies of an expression, nesting multiplied. Span: the range or the count | `repeat(..., 32)` makes 2048 copies (64 x 32 with the enclosing repetitions); the limit is 1024 |  |
+| `E0875` | loop variable hides another name: `index`, a name of the protocol or the variable of an enclosing `join`. Label: the declaration | the loop variable `genes` hides a measurement of the protocol; choose another name |  |
+| `E0876` | per-candidate conditional outside a sequence expression: a conditional or `mod` that is not a constant as an argument of `windows`, a measurement, a record or a select step, or as a bound of `require` | `count` cannot be chosen per candidate: `if amp.n == 1 then 20 else 10` is not a constant; a conditional or `mod` over `index`, a table column or a measurement is written inside a `part` or `oligo` |  |
 
 ### Plugins (`E0700`-`E0719`)
 

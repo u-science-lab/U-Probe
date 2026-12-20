@@ -1,0 +1,36 @@
+plan control_flow: reference hg38, 2 target(s), unoptimised
+parameters (one value per target)
+  code.n: int  GAPDH = 1; ACTB = 2
+  code.short: seq  GAPDH = "AC"; ACTB = "GT"
+  code.long: seq  GAPDH = "ACGTAC"; ACTB = "GTACGT"
+  code.tags: seq[4]  GAPDH = ["ACGT", "CCGT", "GGTT", "TTAA"]; ACTB = ["TGCA", "TTTT", "CCCC", "GGGG"]
+candidates
+  n0   extract  site[20] = windows(mrna(transcripts: mane), length: 20 nt, step: 1 nt); parts site.left[10], site.right[10]
+  n1   build    spacer[GAPDH: 2, ACTB: 6] = if code.n == 1 then code.short else code.long
+  n2   build    cap[3] = if mod(7, 4) == 3 then "ACG" else rc(site.left)
+  n3   build    pad[6] = "AT" + "AT" + "AT"
+  n4   build    marks[4] = (if 1 == 2 then "GG" else "A") + (if 2 == 2 then "GG" else "A") + (if 3 == 2 then "GG" else "A")
+  n5   measure  site_tm: temperature = tm(site, at: hyb, method: primer3)  [cheap; thermo; once per distinct (site)]
+  n6   build    arm[15..20] = if site_tm > 60 C then rc(site)[1 .. 15] else rc(site)
+  n7   measure  arm_gc: float = gc(arm)  [cheap; native; once per distinct (arm)]
+  n8   measure  unread: float = gc(site.left)  [cheap; native; once per distinct (site.left)]
+  n9   filter   arm_gc in 0.3 .. 0.7  [waits for arm_gc (n7)]
+select
+  n10  select   spacing(2 nt)  [per target; cheap]
+finalize
+  n11  finalize index = 1.. per target in the current order; 8 build(s), 3 measurement(s)
+         build    arm[15..20] = if site_tm > 60 C then rc(site)[1 .. 15] else rc(site)  (again)
+         build    spacer[GAPDH: 2, ACTB: 6] = if code.n == 1 then code.short else code.long  (again)
+         build    cap[3] = if mod(7, 4) == 3 then "ACG" else rc(site.left)  (again)
+         build    pad[6] = "AT" + "AT" + "AT"  (again)
+         build    tags[12] = rc(cycle(code.tags, index + 1)) + rc(cycle(code.tags, index + 2)) + rc(cycle(code.tags, index + 3))
+         build    marks[4] = (if 1 == 2 then "GG" else "A") + (if 2 == 2 then "GG" else "A") + (if 3 == 2 then "GG" else "A")  (again)
+         build    tag[4] = cycle(code.tags, (if mod(index, 2) == 1 then 1 else code.n + 2))
+         build    probe[GAPDH: 46..51, ACTB: 50..55] = (if mod(index, 2) == 1 then tags + arm else arm + tags) + spacer + cap + pad + marks + tag
+         measure  site_tm: temperature = tm(site, at: hyb, method: primer3)  [cheap; thermo; once per distinct (site)]  (again)
+         measure  arm_gc: float = gc(arm)  [cheap; native; once per distinct (arm)]  (again)
+         measure  unread: float = gc(site.left)  [cheap; native; once per distinct (site.left)]  (again)
+emit
+  n12  emit     oligos probe[GAPDH: 46..51, ACTB: 50..55]
+         columns  start, end, index, probe, arm, spacer, cap, pad, tags, marks, tag, site_tm, arm_gc, unread
+         summary  [arm_gc] stats [count, mean, std, min, max] report none

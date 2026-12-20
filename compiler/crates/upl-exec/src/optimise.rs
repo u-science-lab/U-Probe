@@ -855,6 +855,9 @@ fn mentions_site(plan: &Plan, exprs: &HashMap<ColumnId, &SeqExpr>, e: &SeqExpr) 
         SeqExpr::Concat(items) => items.iter().any(|i| mentions_site(plan, exprs, i)),
         SeqExpr::Rc(inner) | SeqExpr::Reverse(inner) => mentions_site(plan, exprs, inner),
         SeqExpr::Slice { base, .. } => mentions_site(plan, exprs, base),
+        SeqExpr::If {
+            then, otherwise, ..
+        } => mentions_site(plan, exprs, then) || mentions_site(plan, exprs, otherwise),
         _ => false,
     }
 }
@@ -890,6 +893,13 @@ fn binding_sites(
                 }
             }
             SeqExpr::Concat(_) => binding_sites(plan, exprs, o, out)?,
+            // A conditional binds what either branch binds.
+            SeqExpr::If {
+                then, otherwise, ..
+            } => {
+                binding_sites(plan, exprs, then, out)?;
+                binding_sites(plan, exprs, otherwise, out)?;
+            }
             x if direct(x).is_some() => {}
             x if mentions_site(plan, exprs, x) => {
                 return Err("unsupported target-dependent probe expression".into())

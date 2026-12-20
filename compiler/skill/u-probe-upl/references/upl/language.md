@@ -174,8 +174,13 @@ candidate. `length` may be left out when every part has a fixed length.
 | `cycle(list, k)` | element `((k - 1) mod n) + 1`: `cycle(l, 1)` is the first, `cycle(l, n + 1)` the first again |
 | `site`, `site.p`, `T.col` | the window, a part of it, a table cell |
 | `index` | number of the unit within its target after selection: 1, 2, 3, ... |
+| `if c then a else b` | conditional; both branches are sequences (or both ints); in parentheses when it is an operand of `+`. `c` compares ints (`index`, int table columns, `mod(index, 2) == 1`) or a measurement with a constant (`tm > 60 C`, the measurement on the left, not index-dependent) |
+| `mod(a, n)` | remainder of `a` by the constant `n`, in `0 .. n - 1` |
+| `repeat(s, n)` | `s` concatenated `n` times, `n` a constant int >= 1 |
+| `join(for k in a .. b: e)` | `e` for `k = a, ..., b`, concatenated; `a`, `b` constant ints; the same protocol as the concatenation written out |
 
-There is no subtraction, multiplication, remainder or conditional. A `part` or `oligo` that
+There is no subtraction or multiplication, no loop other than `join` over a constant range
+(at most 1024 copies), and no user functions. A `part` or `oligo` that
 depends on `index` is built after selection: no `require`, select step, or measurement read by one
 may read it (`E0506`).
 

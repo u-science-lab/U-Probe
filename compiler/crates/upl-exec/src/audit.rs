@@ -578,6 +578,9 @@ fn from_site(plan: &Plan, exprs: &HashMap<ColumnId, &SeqExpr>, e: &SeqExpr) -> b
         SeqExpr::Concat(items) => items.iter().any(|i| from_site(plan, exprs, i)),
         SeqExpr::Rc(inner) | SeqExpr::Reverse(inner) => from_site(plan, exprs, inner),
         SeqExpr::Slice { base, .. } => from_site(plan, exprs, base),
+        SeqExpr::If {
+            then, otherwise, ..
+        } => from_site(plan, exprs, then) || from_site(plan, exprs, otherwise),
         _ => false,
     }
 }
@@ -615,6 +618,11 @@ fn site_orientation(plan: &Plan, exprs: &HashMap<ColumnId, &SeqExpr>, e: &SeqExp
         SeqExpr::Rc(inner) => site_orientation(plan, exprs, inner).map(|s| !s),
         SeqExpr::Reverse(inner) => site_orientation(plan, exprs, inner),
         SeqExpr::Slice { base, .. } => site_orientation(plan, exprs, base),
+        SeqExpr::If {
+            then, otherwise, ..
+        } => {
+            site_orientation(plan, exprs, then).or_else(|| site_orientation(plan, exprs, otherwise))
+        }
         _ => None,
     }
 }

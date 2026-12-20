@@ -624,7 +624,43 @@ fn visit(e: &mut ast::Expr, f: &mut dyn FnMut(&mut ast::Expr)) {
             visit(start, f);
             visit(end, f);
         }
+        ast::ExprKind::If {
+            cond,
+            then,
+            otherwise,
+        } => {
+            visit_cond(cond, f);
+            visit(then, f);
+            visit(otherwise, f);
+        }
+        ast::ExprKind::Join {
+            low, high, body, ..
+        } => {
+            visit(low, f);
+            visit(high, f);
+            visit(body, f);
+        }
         _ => {}
+    }
+}
+
+fn visit_cond(c: &mut ast::Cond, f: &mut dyn FnMut(&mut ast::Expr)) {
+    match &mut c.kind {
+        ast::CondKind::Or { lhs, rhs } | ast::CondKind::And { lhs, rhs } => {
+            visit_cond(lhs, f);
+            visit_cond(rhs, f);
+        }
+        ast::CondKind::Not(x) | ast::CondKind::Paren(x) => visit_cond(x, f),
+        ast::CondKind::Expr(e) => visit(e, f),
+        ast::CondKind::Compare { lhs, rhs, .. } => {
+            visit(lhs, f);
+            visit(rhs, f);
+        }
+        ast::CondKind::In { value, low, high } => {
+            visit(value, f);
+            visit(low, f);
+            visit(high, f);
+        }
     }
 }
 

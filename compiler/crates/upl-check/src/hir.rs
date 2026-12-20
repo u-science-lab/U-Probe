@@ -166,6 +166,9 @@ pub enum ExprKind {
     Element(Box<Expr>, i64),
     /// `s[a .. b]` as written (1-based, negative from the 3' end).
     Slice(Box<Expr>, Pos, Pos),
+    /// `if cond then a else b` (`upl.md` section 19). In the condition a comparison is
+    /// either between two ints or has a measurement on its left, as in `require`.
+    If(Box<Cond>, Box<Expr>, Box<Expr>),
     Error,
 }
 
@@ -224,7 +227,31 @@ impl Expr {
             ExprKind::Quantity { value, .. } => Some(*value),
             ExprKind::Neg(e) => e.constant().map(|v| -v),
             ExprKind::Add(a, b) if self.ty == Type::Int => Some(a.constant()? + b.constant()?),
+            ExprKind::If(c, a, b) if self.ty == Type::Int => match c.constant()? {
+                true => a.constant(),
+                false => b.constant(),
+            },
+            ExprKind::Call(c) if c.name == "mod" && self.ty == Type::Int => {
+                let arg = |name: &str| c.arg(name)?.value.expr()?.constant();
+                let (v, n) = (arg("value")? as i64, arg("n")? as i64);
+                (n >= 1).then(|| v.rem_euclid(n) as f64)
+            }
             _ => None,
+        }
+    }
+
+    /// Whether the value is chosen per candidate by a conditional or `mod` (`upl.md` 19):
+    /// such a value exists only inside a sequence expression.
+    pub fn per_candidate(&self) -> bool {
+        if self.constant().is_some() {
+            return false;
+        }
+        match &self.kind {
+            ExprKind::If(..) => true,
+            ExprKind::Call(c) => c.name == "mod",
+            ExprKind::Neg(e) => e.per_candidate(),
+            ExprKind::Add(a, b) => a.per_candidate() || b.per_candidate(),
+            _ => false,
         }
     }
 
@@ -249,9 +276,20 @@ impl Expr {
             ExprKind::SitePart(_, name) => format!("site.{name}"),
             ExprKind::Cell { text, .. } => text.clone(),
             ExprKind::Call(c) => c.text(),
-            ExprKind::Neg(e) if matches!(e.kind, ExprKind::Add(..)) => format!("-({})", e.text()),
+            ExprKind::Neg(e) if matches!(e.kind, ExprKind::Add(..) | ExprKind::If(..)) => {
+                format!("-({})", e.text())
+            }
             ExprKind::Neg(e) => format!("-{}", e.text()),
-            ExprKind::Add(a, b) => format!("{} + {}", a.text(), b.text()),
+            ExprKind::Add(a, b) => {
+                let operand = |e: &Expr| match e.kind {
+                    ExprKind::If(..) => format!("({})", e.text()),
+                    _ => e.text(),
+                };
+                format!("{} + {}", operand(a), operand(b))
+            }
+            ExprKind::If(c, a, b) => {
+                format!("if {} then {} else {}", c.text(), a.text(), b.text())
+            }
             ExprKind::Element(base, i) => format!("{}[{i}]", postfix_base(base)),
             ExprKind::Slice(base, a, b) => format!("{}[{a} .. {b}]", postfix_base(base)),
             ExprKind::Error => "?".into(),
@@ -261,7 +299,7 @@ impl Expr {
 
 fn postfix_base(e: &Expr) -> String {
     match e.kind {
-        ExprKind::Add(..) | ExprKind::Neg(_) => format!("({})", e.text()),
+        ExprKind::Add(..) | ExprKind::Neg(_) | ExprKind::If(..) => format!("({})", e.text()),
         _ => e.text(),
     }
 }
@@ -505,6 +543,61 @@ pub enum Cond {
 }
 
 impl Cond {
+    /// The value of a condition whose comparisons are all between constant ints
+    /// (`upl.md` section 19); `None` when it reads a measurement, `index` or a table.
+    pub fn constant(&self) -> Option<bool> {
+        let int = |e: &Expr| (e.ty == Type::Int).then(|| e.constant()).flatten();
+        match self {
+            Cond::Or(a, b) => match (a.constant(), b.constant()) {
+                (Some(true), _) | (_, Some(true)) => Some(true),
+                (Some(false), Some(false)) => Some(false),
+                _ => None,
+            },
+            Cond::And(a, b) => match (a.constant(), b.constant()) {
+                (Some(false), _) | (_, Some(false)) => Some(false),
+                (Some(true), Some(true)) => Some(true),
+                _ => None,
+            },
+            Cond::Not(c) => c.constant().map(|b| !b),
+            Cond::Compare(a, op, b) => {
+                let (a, b) = (int(a)?, int(b)?);
+                Some(match op {
+                    CmpOp::Lt => a < b,
+                    CmpOp::Le => a <= b,
+                    CmpOp::Gt => a > b,
+                    CmpOp::Ge => a >= b,
+                    CmpOp::Eq => a == b,
+                })
+            }
+            Cond::In(v, lo, hi) => {
+                let (v, lo, hi) = (int(v)?, int(lo)?, int(hi)?);
+                Some(lo <= v && v <= hi)
+            }
+            Cond::Test(_) => None,
+        }
+    }
+
+    /// Calls `f` on every expression of the condition.
+    pub fn each_expr<'a>(&'a self, f: &mut dyn FnMut(&'a Expr)) {
+        match self {
+            Cond::Or(a, b) | Cond::And(a, b) => {
+                a.each_expr(f);
+                b.each_expr(f);
+            }
+            Cond::Not(c) => c.each_expr(f),
+            Cond::Compare(a, _, b) => {
+                f(a);
+                f(b);
+            }
+            Cond::In(v, lo, hi) => {
+                f(v);
+                f(lo);
+                f(hi);
+            }
+            Cond::Test(e) => f(e),
+        }
+    }
+
     pub fn text(&self) -> String {
         match self {
             Cond::Or(a, b) => format!("{} or {}", a.text(), b.text()),

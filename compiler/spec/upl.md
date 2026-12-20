@@ -7,7 +7,8 @@ express; `yaml-mapping.md` gives the key-by-key correspondence and `examples/` t
 templates. Section 12 lists every default, section 14 records where this document departs from the
 strawman in DESIGN.md, section 15 defines measurements and selection steps implemented outside the
 compiler (plugins), section 16 relaxation for targets with too few probes (`relax`) and section 17
-points to `import` (`import.md`).
+points to `import` (`import.md`), section 18 the `experiment` block and section 19
+conditionals and compile-time repetition.
 
 ## 1. Lexical structure
 
@@ -27,7 +28,7 @@ be re-wrapped freely.
 
 Keywords (reserved): `protocol extern reference targets gene region sequence with table conditions
 sample site part oligo modify measure require select emit summary from and or not in
-ascending descending`.
+ascending descending if then else for`.
 
 Units (closed list):
 
@@ -47,7 +48,9 @@ Contextual words: `step`, `heavy` and `per_target` have a meaning only inside an
 called `step`). `reference` is a keyword everywhere; inside an `extern` block it is the flag
 (parsing note 7). `relax`, `when`, `count` and `level` have a meaning only in a `relax`
 declaration (section 16), which is recognised by the two words `relax when` where a declaration
-starts; they stay ordinary identifiers (`measure count = ...` is legal).
+starts; they stay ordinary identifiers (`measure count = ...` is legal). `join` is a word
+only in `join(for` (section 19), `repeat` and `mod` are function names: none of the three is
+reserved.
 
 **Sequence literals** are `STRING` tokens used where a sequence is expected. Allowed letters:
 upper-case IUPAC DNA codes `ACGTRYSWKMBDHVN`. `U`, lower case, white space and synthesis notation
@@ -114,10 +117,13 @@ Value      = Expr [ ".." Expr ]                       (* expression or range *)
            | "[" [ Value { "," Value } ] "]"          (* list *)
            | "{" [ Name ":" Value { "," Name ":" Value } ] "}" .   (* map *)
 
-Expr       = Unary { "+" Unary } .
+Expr       = If | Sum .
+If         = "if" Cond "then" Expr "else" Expr .      (* section 19 *)
+Sum        = Unary { "+" Unary } .
 Unary      = [ "-" ] Postfix .
 Postfix    = Primary { "." IDENT | "[" Expr [ ".." Expr ] "]" } .
-Primary    = IDENT | "site" | Call | STRING | INT | FLOAT | QUANTITY | "(" Expr ")" .
+Primary    = IDENT | "site" | Call | Join | STRING | INT | FLOAT | QUANTITY | "(" Expr ")" .
+Join       = "join" "(" "for" IDENT "in" Expr ".." Expr ":" Expr ")" .   (* section 19 *)
 
 Cond       = AndCond { "or" AndCond } .
 AndCond    = NotCond { "and" NotCond } .
@@ -145,6 +151,12 @@ Parsing notes (the grammar is LL(2) with these rules):
    one exception serves error recovery: `reference` followed by a string, or by an identifier
    other than `step`, `heavy`, `per_target`, cannot continue a block, so it is read as the
    `reference NAME` declaration and the block is reported as unclosed.
+8. `if` starts an `Expr` and nothing smaller: the `else` branch is an `Expr`, so it takes
+   everything up to the end of the enclosing expression, and a conditional that is an operand
+   of `+`, of a slice or of a comparison is written in parentheses. `else if` chains follow
+   from the grammar.
+9. `join ( for` starts a `Join`; `join (` followed by anything else is an ordinary `Call`
+   (there is no function `join`, so it is reported as unknown).
 
 Canonical form (`uprobe fmt`): declarations in the order of the `Decl` production, two-space
 indentation inside braces, one space around binary operators and after `,` and `:`, quantities
@@ -155,7 +167,7 @@ with one space, numbers as written. The layout rules (line breaking, comments, `
 
 | Type | Values | Notes |
 |---|---|---|
-| `seq` | nucleotide sequence, 5'->3' | carries a static length interval `[min, max]` nt; a table `seq` column has the interval over all rows of the table |
+| `seq` | nucleotide sequence, 5'->3' | carries a static length interval `[min, max]` nt; a table `seq` column has the interval over all rows of the table, a conditional the interval that holds both branches (section 19) |
 | `int`, `float` | numbers | `int` converts to `float` implicitly; nothing else converts |
 | `length`, `temperature`, `concentration`, `energy` | quantities | a number with a dimension; comparing or mixing two dimensions, or a quantity with a bare number, is an error |
 | `bool` | | only from comparisons and bool measurements |
@@ -192,6 +204,9 @@ counts (mismatches, probes, iterations) are `int`; fractions and percentages are
   row that the current target binds with `with <table> <row>`.
 - `index` is the number of the unit within its target, counted along the target after `select`
   has run: **1 for the first unit**, then 2, 3, ... (0.7.0 `probe_index` + 1).
+- The loop variable of `join(for K in ...)` (section 19) is the only local name: an immutable
+  `int`, in scope in the body of that `join`. It hides nothing: a variable called like a
+  protocol name, like `index` or like the variable of an enclosing `join` is an error.
 
 ## 5. Protocol, reference, targets, tables
 
@@ -296,10 +311,15 @@ Both must have type `seq`. Operators and functions:
 | `cycle(list, k)` | element | element `((k - 1) mod n) + 1` of a list of `n` elements, for any `int` `k` (also `k <= 0`): `cycle(l, 1)` is the first element, `cycle(l, n + 1)` the first again |
 | `site.p`, `t.c` | `seq` / column type | site part; table cell of the current target's row |
 | `index` | `int` | unit number within the target, section 4 |
+| `if c then a else b` | `seq`, or `int` | conditional, section 19 |
+| `mod(a, n)` | `int` | remainder of `a` by the constant `n`, in `0 .. n - 1`, section 19 |
+| `repeat(s, n)` | `seq` | `s` concatenated `n` times, `n` a compile-time `int`, section 19 |
+| `join(for k in a .. b: e)` | `seq` | `e` for `k = a, ..., b`, concatenated, section 19 |
 
-Unary `-` binds tighter than `+`. There are no other operators (no subtraction, multiplication
-or remainder), no conditionals and no user functions. Every position in UPL is 1-based: slices,
-list elements, `index`, `positions:`, `start`/`end`, regions.
+Unary `-` binds tighter than `+`. There are no other operators (no subtraction, no
+multiplication; the remainder is the function `mod`), no loops other than `join` over a
+constant range, and no user functions (section 19, decisions D35-D42). Every position in UPL is
+1-based: slices, list elements, `index`, `positions:`, `start`/`end`, regions.
 
 A `part` or `oligo` whose expression depends on `index` (directly or through another name) is
 *index-dependent*: it is built after selection. An index-dependent name must not be read by a
@@ -693,6 +713,24 @@ on a sense sequence (`site`, a site part or a slice of one); a `sodium` outside 
     directory, not by `upl-check` on the text alone; protocol text without a path, a YAML
     protocol and a sample of an imported library are checked at run time only (`E0754`).
 
+Conditionals and compile-time repetition (section 19)
+36. The branches of a conditional are two `seq` or two `int` (`E0870`). Its condition is made
+    of comparisons of two ints and of comparisons with a measurement on the left, with the
+    types and units of `require` (`E0871`); a measurement it reads is not index-dependent
+    (`E0872`). A cycle through a condition is found by check 4.
+37. The count of `repeat`, the modulus of `mod` and the bounds of `for` are compile-time
+    ints (`E0873`); the count and the modulus are at least 1 (`E0207`), the range of `for`
+    is not reversed (`E0208`).
+38. `join` and `repeat` make at most 1024 copies of an expression, nesting multiplied
+    (`E0874`).
+39. A loop variable is not `index`, a protocol name or the variable of an enclosing `join`
+    (`E0875`); outside its `join` it is an unknown name (`E0300`).
+40. A conditional or `mod` whose value differs between candidates stands inside a sequence
+    expression, not in an argument of `windows`, a measurement, a record or a select step,
+    nor as a bound of `require` (`E0876`).
+41. Checks 12, 13 and 16 use the length interval of a conditional (both branches); the body
+    of a `join` passes every check for every value of its variable.
+
 ### Known only after binding to a reference
 
 Binding runs after planning and before any window is cut (`uprobe-upl run`, with the registry
@@ -736,7 +774,7 @@ Where the strawman (DESIGN.md 3.2-3.4) was ambiguous or could not express 0.7.0:
 | D7 | Named sub-sequences are flat `part` declarations; 0.7.0 `probe.part` becomes `probe_part`. Nested templates become `+` of parts and literals. | No nested scopes; a part can be shared by two oligos (0.7.0 already allows cross-probe reads). |
 | D8 | No `unit` declaration: the oligos named by `emit` are the unit. | 0.7.0 has one unit per candidate (all top-level probes); a second name for it adds nothing. |
 | D9 | One index base, 1: slices `s[1 .. 13]`, list elements `list[1]`, and `index` starts at 1. Cyclic choice is `cycle(list, k)`. | A single rule for agents and readers. 0.7.0's `list[(probe_index + c) % n]` becomes `cycle(list, index + c)` (yaml-mapping.md). |
-| D10 | No remainder operator; `%` is the percent unit only. | `cycle` covers every use of `%` in the templates, tests and skill references; integer `+` and unary `-` remain. |
+| D10 | No remainder operator; `%` is the percent unit only. The remainder is the function `mod(a, n)` (D37). | `cycle` covers every use of `%` in the templates, tests and skill references; integer `+` and unary `-` remain. |
 | D11 | `index` may be used in any `part`/`oligo`; the rule is that nothing before or during selection may read an index-dependent name. | Same effect as the strawman's "only inside emit-time expressions", stated as a checkable dependency rule. |
 | D12 | A measurement has one scalar value plus output-only detail columns. | `require genes <= 1` stays simple; `_off_targets`, `_copies` etc. remain in the table. |
 | D13 | Measurement functions are called only in `measure`; `require` reads names. | One way to write a filter; every filtered quantity is a column. |
@@ -761,6 +799,15 @@ Where the strawman (DESIGN.md 3.2-3.4) was ambiguous or could not express 0.7.0:
 | D33 | A level keeps the units of the earlier levels and only fills the target (it does not redo the selection). | The strict probes are the best ones and may already be ordered or validated; a looser level must never displace one. Adding a level, or changing a later one, cannot change a row with a lower `relaxed` value, so tables stay comparable between versions of a protocol. |
 | D34 | A level may only loosen, and the checker proves it (literal bounds). | Keeping earlier units is sound only if they still pass; a "relaxation" that tightens something else would be a different protocol per gene. Bounds from table columns cannot be relaxed in this version. |
 | D31 | Number columns of tables (`int`, `float`, units) are per-target parameters, allowed as slice positions, select-step arguments and right-hand sides in `require`; not in measurements and not in `windows`. | Panels need a probe count, a Tm floor or a binding length per target. Measurements stay target-independent so that their values can be shared and cached; windows are produced once. |
+| D35 | Choice is an expression, `if c then a else b`, with both branches always written; `if`, `then`, `else` and `for` are reserved words. | An expression has a value for every candidate, so the language stays total and a `part` stays one definition; a statement form would need assignment. The words are reserved rather than contextual because an identifier followed by `(` is a call (`if (a) ...`). No example, template, test or standard-library file used any of the four as a name. |
+| D36 | A conditional is the lowest-precedence expression: the `else` branch extends to the end of the expression, and a conditional operand needs parentheses. | The alternative, a conditional that binds tighter than `+`, makes `if c then a else b + x` silently mean `(if c then a else b) + x`; with this rule the surprising reading does not parse without parentheses in the other position. |
+| D37 | The remainder is a function, `mod(a, n)`, floored, with a constant modulus; there is still no `%` operator. | `%` is the percent unit and belongs to the number before it (`3 % 2` is the quantity `3 %` followed by `2`), so an operator would be ambiguous. Floored like `cycle`, so `mod(index, 2)` and `cycle(list, index)` agree for every int. A constant modulus keeps `mod` total (no remainder by zero at run time). |
+| D38 | Repetition has two forms and no general loop: `repeat(s, n)`, an ordinary function, and `join(for k in a .. b: body)`. `for` exists only inside `join(`. | `repeat` needed no grammar. Naming the reducer (`join`) says what happens to the pieces and leaves room for another reducer later without a new statement; a bare `for ... : body` expression would have to mean concatenation implicitly. `join` is not reserved: only the three tokens `join ( for` have a meaning. |
+| D39 | Counts and bounds are compile-time ints: no table column, no `index`, no measurement. The limit is 1024 copies, nesting multiplied. | The expansion is done once, by the checker, and is the same for every target, so the plan stays one finite graph with a parameter table (`plan.md` 2) and static lengths stay known. A per-target count would give one graph per target. 1024 is far above any published design (a probe carries a handful of readouts or initiators) and keeps a typing error from producing a megabase oligo. |
+| D40 | `join` is expanded by the checker into the concatenation, not kept as a node of the checked protocol or of the plan. | The hand-written concatenation and the comprehension are then the same protocol by construction: same checks, same plan, same lock. Nothing downstream (planner, passes, verifier, executor, audit) learns a new form. The price: `explain` and `plan` print the expansion. |
+| D41 | A condition compares ints of the candidate, or a measurement with a constant, column or measurement as `require` does; branches are `seq` or `int`; a measurement read by a condition must be index-free; a per-candidate conditional is allowed only inside a sequence expression. | These are the values the plan already has per row. Conditions on index-dependent measurements would need builds and measurements to alternate inside `finalize`, and conditional arguments of measurements or select steps would make their arguments differ per row, which D31 excludes; both are left out until a design needs them. |
+| D42 | Index-dependence of a conditional is syntactic (either branch counts, also one a constant condition never takes); its static length is exact for a constant condition and the range of both branches otherwise. | "Mentions `index`" is a rule a reader can check by eye and it never changes when a constant is edited; the over-approximation only moves a build after selection, which is sound. Lengths are worth the precision: they decide slices and `modify` positions. |
+| D43 | No general loops, no recursion, no user-defined functions in this version. | A protocol must compile to a finite plan known before any reference is read: that is what makes the static checks complete, lets filters be reordered, and makes a lock file reproduce a run. Unbounded loops and recursion break it. User functions that are non-recursive and expanded at compile time (as `join` is) would keep it and are the candidate for a second stage; they are not needed for the designs at hand, which repeat one expression over a short range. |
 
 ## 15. External measurements and selection steps
 
@@ -1033,3 +1080,110 @@ the wash. `bound_fraction` with `wash` is the smaller of the two fractions; `dim
 conditions. `duplex_dg`, `hairpin_dg` and `dimer_dg` are values at `at` alone. The model, the
 parameter sets and the approximations are in `thermo.md`; each run records them in the lock
 file (`lock.md`). An `image` line (`encoding.md` 5.1) is a later phase and is not parsed.
+
+## 19. Conditionals and compile-time repetition
+
+Three forms choose or repeat pieces of a sequence. All are expressions: they have a value, no
+effect and no state. `join` and `repeat` are expanded while the protocol is checked, a
+conditional is an ordinary operation of a `build` node, so a protocol still compiles to the
+same finite plan of `plan.md` and every guarantee of the language holds unchanged: the static
+checks of section 13, the reordering of filters, the lock file, the completeness of the
+off-target searches.
+
+```upl
+// HCR: odd units carry one half of the initiator, even units the other.
+oligo probe = if mod(index, 2) == 1 then amplifier.init_odd + "AA" + binding
+              else binding + "AA" + amplifier.init_even
+
+// MERFISH: the readouts of on-bits k+1, k+2, k+3.
+part readouts = join(for k in 1 .. 3: rc(code.readout(index + k)))
+
+part spacer = repeat("TTA", 4)                          // "TTATTATTATTA"
+part arm = if arm_tm > 60 C then rc(site)[1 .. 20] else rc(site)
+```
+
+### 19.1 `if COND then A else B`
+
+- Both branches are written; there is no `if` without `else`. The `else` branch reaches as
+  far as an expression can (`if c then a else b + x` is `if c then a else (b + x)`), so a
+  conditional that is an operand stands in parentheses: `x + (if c then a else b)`
+  (`E0015` otherwise). `else if` chains need no parentheses.
+- **Type.** The branches are two `seq` or two `int`; the conditional has their type
+  (`E0870`). No other type has a conditional in this version.
+- **Condition.** `COND` has the grammar of `require` (`and`, `or`, `not`, parentheses,
+  comparisons, `in`). A comparison is one of two kinds (`E0871`):
+  - *integers*: both sides are `int` expressions of the candidate: `index`, `int` table
+    columns of the target's row, loop variables, literals, `+`, unary `-`, `mod`, and
+    `int` conditionals;
+  - *measurements*: a measurement on the left and a constant, a table column or another
+    measurement on the right, with the types and units of `require` (section 10, checks 7
+    and 30). A `bool` measurement stands alone. As in `require`, a comparison on an
+    undefined measurement is false, so `if m > x then A else B` is `B` for such a
+    candidate (and `if not m > x ...` is `A`).
+- **Dependencies.** A sequence whose condition reads a measurement depends on it: the plan
+  computes the measurement first, and a measurement of that sequence after it. A cycle
+  (`measure g = gc(p)`, `part p = if g > 0.5 ...`) is `E0103`, as every cycle is. The
+  measurement must exist before selection: one that is measured on an index-dependent
+  sequence cannot be read by a condition (`E0872`).
+- **`index`.** A conditional is index-dependent when its condition or either branch is,
+  *as written*: `if 1 == 1 then "A" else cycle(l, index)` is index-dependent although the
+  second branch is never taken.
+- **Static length.** The length interval of a `seq` conditional is the smallest interval
+  that holds both branches (`[min(a.min, b.min), max(a.max, b.max)]`). When the condition
+  is a compile-time constant it is the length of the branch taken; the plan refines the
+  interval per target where the condition reads only table columns. Every check that
+  reads a static length (slices, check 12; `modify`, check 16; `W0101`/`W0102`) uses this
+  interval: a slice of a conditional has to be valid for the shorter branch.
+- **Where.** A conditional whose value differs between candidates, and `mod` likewise,
+  is a sequence operation: it is written in a `part`, an `oligo` or the sequence argument
+  of a measurement, and an `int` one inside a sequence function there
+  (`cycle(list, if ... then 1 else 2)`). The arguments of `windows`, measurements,
+  records and select steps and the bounds of `require` stay constants, table columns and
+  measurements (`E0876`). A conditional over compile-time ints is itself a constant and
+  may stand wherever an `int` constant may.
+- A condition that is a compile-time constant costs nothing: the pass `fold` replaces the
+  conditional by the branch taken (`plan.md` 4).
+
+### 19.2 `mod(a, n)`
+
+`mod(a, n)` is the remainder of the `int` `a` by `n`, in `0 .. n - 1` for every `a` (floored:
+`mod(-1, 4)` is `3`, in line with `cycle`). `n` is a compile-time `int` of at least 1
+(`E0873`, `E0207`). `mod(index, 2) == 1` holds for the first, third, ... unit of a target.
+
+### 19.3 `repeat(s, n)`
+
+`repeat(s, n)` is `s` concatenated `n` times: `s + s + ... + s`. `n` is a compile-time
+`int` of at least 1 (`E0873`, `E0207`). The static length is `n` times that of `s`. Every
+copy is the same expression: with a conditional or `cycle` inside, every copy takes the
+same value for a candidate.
+
+### 19.4 `join(for K in A .. B: BODY)`
+
+`BODY` once for every `K` from `A` to `B`, both included, concatenated in that order:
+
+```
+join(for k in 1 .. 3: f(k))   =   f(1) + f(2) + f(3)
+```
+
+- `A` and `B` are compile-time ints with `A <= B` (`E0873`, `E0208`); negative bounds are
+  allowed.
+- `K` is an immutable `int`, in scope in `BODY` only. It must not be `index`, a name of the
+  protocol or the variable of an enclosing `join` (`E0875`).
+- `BODY` is a `seq` expression (`E0200`). Inside it a slice position may also be a
+  compile-time `int` computed from loop variables (`site[k .. k + 9]`).
+- The meaning is the expansion: the checker checks `BODY` once per value with `K`
+  replaced by that value, so a list index, a slice or a `cycle` in it is checked for
+  every value, and the checked protocol and the plan hold the concatenation and no loop.
+  A protocol written with `join` and the protocol with the concatenation written by hand
+  have the same plan and the same lock file. A problem of `BODY` is reported once, not
+  once per value.
+
+### 19.5 Compile-time ints and the limit
+
+A *compile-time int* is an `int` expression made of literals, loop variables, `+`, unary
+`-`, `mod` and conditionals over them. `index`, table columns and measurements are not
+(`E0873`): the number of copies is the same for every target and candidate, which is what
+lets the plan stay one graph (`plan.md` 2).
+
+`join` and `repeat` together make at most **1024 copies** of any expression; nested
+repetitions multiply (`join(for i in 1 .. 64: repeat(s, 32))` is 2048 copies: `E0874`).

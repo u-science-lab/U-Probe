@@ -7,7 +7,8 @@ use crate::{RunError, RUNTIME};
 use std::collections::HashMap;
 use std::rc::Rc;
 use upl_plan::{
-    Build, Cmp, Cond, Extract, Filter, IntExpr, Measure, Operand, Plan, SeqExpr, Type, Value,
+    BoolExpr, Build, Cmp, Cond, Extract, Filter, IntExpr, Measure, Operand, Plan, SeqExpr, Type,
+    Value,
 };
 use upl_seq::{Bases, Pattern, Positions, TmMethod};
 
@@ -249,6 +250,68 @@ impl Ctx<'_> {
                     .and_then(|i| items[i].int())
                     .ok_or_else(|| err("`cycle` over an empty list"))?
             }
+            IntExpr::Mod { value, modulus } => self
+                .int(value, row)?
+                .checked_rem_euclid(*modulus)
+                .ok_or_else(|| err("`mod` by zero"))?,
+            IntExpr::If {
+                cond,
+                then,
+                otherwise,
+            } => {
+                if self.bool(cond, row)? {
+                    self.int(then, row)?
+                } else {
+                    self.int(otherwise, row)?
+                }
+            }
+        })
+    }
+    /// The condition of a conditional expression for one row. Only the branch taken is
+    /// evaluated. A comparison on an undefined measurement is false, as in a filter.
+    fn bool(&self, c: &BoolExpr, row: usize) -> Result<bool, RunError> {
+        Ok(match c {
+            BoolExpr::Const(b) => *b,
+            BoolExpr::And(items) => {
+                for i in items {
+                    if !self.bool(i, row)? {
+                        return Ok(false);
+                    }
+                }
+                true
+            }
+            BoolExpr::Or(items) => {
+                for i in items {
+                    if self.bool(i, row)? {
+                        return Ok(true);
+                    }
+                }
+                false
+            }
+            BoolExpr::Not(a) => !self.bool(a, row)?,
+            BoolExpr::Int { lhs, op, rhs } => {
+                let (a, b) = (self.int(lhs, row)?, self.int(rhs, row)?);
+                match op {
+                    Cmp::Lt => a < b,
+                    Cmp::Le => a <= b,
+                    Cmp::Gt => a > b,
+                    Cmp::Ge => a >= b,
+                    Cmp::Eq => a == b,
+                }
+            }
+            BoolExpr::Columns(cond) => {
+                if let Some(c) = cond
+                    .columns()
+                    .into_iter()
+                    .find(|c| self.table.col(*c).is_none())
+                {
+                    return Err(err(format!(
+                        "column `{}` is read before it is measured",
+                        self.plan.columns[c].name
+                    )));
+                }
+                holds(self.plan, self.table, cond, row)
+            }
         })
     }
     fn seq(&self, e: &SeqExpr, row: usize) -> Result<Seq, RunError> {
@@ -317,6 +380,17 @@ impl Ctx<'_> {
                     )));
                 }
                 Rc::from(&s[(ra - 1) as usize..rb as usize])
+            }
+            SeqExpr::If {
+                cond,
+                then,
+                otherwise,
+            } => {
+                if self.bool(cond, row)? {
+                    self.seq(then, row)?
+                } else {
+                    self.seq(otherwise, row)?
+                }
             }
         })
     }

@@ -268,12 +268,49 @@ impl<'a> Verifier<'a> {
                 self.int_expr(b);
             }
             IntExpr::Neg(a) => self.int_expr(a),
+            IntExpr::Mod { value, modulus } => {
+                self.int_expr(value);
+                if *modulus < 1 {
+                    self.err("type", format!("`mod` by {modulus}"));
+                }
+            }
+            IntExpr::If {
+                cond,
+                then,
+                otherwise,
+            } => {
+                self.bool_expr(cond, "a condition");
+                self.int_expr(then);
+                self.int_expr(otherwise);
+            }
             IntExpr::Index => {
                 if !self.in_finalize {
                     self.err("index", "`index` is read outside `Finalize`");
                 }
             }
             IntExpr::Const(_) | IntExpr::Candidate => {}
+        }
+    }
+
+    /// The condition of a conditional expression: its comparisons on columns follow the
+    /// rules of a filter.
+    fn bool_expr(&mut self, c: &BoolExpr, by: &str) {
+        match c {
+            BoolExpr::Const(_) => {}
+            BoolExpr::And(items) | BoolExpr::Or(items) => {
+                items.iter().for_each(|i| self.bool_expr(i, by))
+            }
+            BoolExpr::Not(a) => self.bool_expr(a, by),
+            BoolExpr::Int { lhs, rhs, .. } => {
+                self.int_expr(lhs);
+                self.int_expr(rhs);
+            }
+            BoolExpr::Columns(cond) => {
+                for c in cond.columns() {
+                    self.read(c, by);
+                }
+                self.cond(cond);
+            }
         }
     }
 
@@ -323,15 +360,34 @@ impl<'a> Verifier<'a> {
                 self.int_expr(from);
                 self.int_expr(to);
             }
+            SeqExpr::If {
+                cond,
+                then,
+                otherwise,
+            } => {
+                self.bool_expr(cond, by);
+                self.seq_expr(then, by);
+                self.seq_expr(otherwise, by);
+            }
         }
     }
 
-    /// The index rule for a column defined from `reads`.
-    fn index_rule(&mut self, out: ColumnId, reads_index: bool, reads: &[ColumnId]) {
+    /// The index rule for a column defined from `reads`. A build may be marked
+    /// index-dependent without reading `index` (`may_overmark`): the mark is that of the
+    /// expression as written, and `fold` can remove the branch of a conditional that read
+    /// `index`. Evaluating such a column in `Finalize` is sound; the reverse is not.
+    fn index_rule(
+        &mut self,
+        out: ColumnId,
+        reads_index: bool,
+        reads: &[ColumnId],
+        may_overmark: bool,
+    ) {
         let plan = self.plan;
         let dependent = reads_index || reads.iter().any(|c| plan.columns[*c].index_dependent);
+        let marked = plan.columns[out].index_dependent;
         let name = self.name(out);
-        if plan.columns[out].index_dependent != dependent {
+        if marked != dependent && !(may_overmark && marked) {
             self.err(
                 "index",
                 format!(
@@ -339,7 +395,7 @@ impl<'a> Verifier<'a> {
                     if dependent { "free" } else { "dependent" }
                 ),
             );
-        } else if dependent && !self.in_finalize {
+        } else if marked && !self.in_finalize {
             self.err(
                 "index",
                 format!("{name} is index-dependent and built outside `Finalize`"),
@@ -359,7 +415,7 @@ impl<'a> Verifier<'a> {
         self.seq_expr(&b.expr, &by);
         let mut reads = Vec::new();
         b.expr.columns(&mut reads);
-        self.index_rule(b.out, b.expr.reads_index(), &reads);
+        self.index_rule(b.out, b.expr.reads_index(), &reads, true);
         if self.errors.is_empty() {
             for t in 0..plan.targets.len() {
                 let found = static_len(plan, &b.expr, t);
@@ -443,7 +499,7 @@ impl<'a> Verifier<'a> {
                 );
             }
         }
-        self.index_rule(m.out, false, &reads);
+        self.index_rule(m.out, false, &reads, false);
         if let Some(b) = m.batch {
             match plan.batches.get(b) {
                 Some(batch) if batch.backend == m.backend && batch.measures.contains(&m.out) => {}
