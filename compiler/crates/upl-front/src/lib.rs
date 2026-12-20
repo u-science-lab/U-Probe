@@ -14,6 +14,7 @@
 
 mod encoding;
 mod import;
+mod isoforms;
 mod locate;
 mod samples;
 mod words;
@@ -159,6 +160,7 @@ pub fn load(path: &Path, options: &Options) -> Result<Source, String> {
     import::attach(&mut source, path);
     samples::attach(&mut source, path);
     encoding::attach(&mut source, path);
+    isoforms::attach(&mut source);
     Ok(source)
 }
 

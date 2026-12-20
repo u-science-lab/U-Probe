@@ -105,7 +105,10 @@ values.
 
 Own and off-target sites are split as in `offtarget_load`: a site on a transcript of the
 target's gene keys is the target's own (transcriptome); on a genome the first perfect
-full-length site is. `--exempt GENE ...` (a trailing `*` matches a prefix) does not count the
+full-length site is. A target of the table that is a `transcript` target of the
+protocol (`upl.md` 5.1) counts as its stated gene, for its own sites and for its abundance in
+the sample; without `--protocol` such a name is not a gene of the annotation and the target
+has no own site. `--exempt GENE ...` (a trailing `*` matches a prefix) does not count the
 named genes, in any value.
 
 **Copies.** The copies of a target are the off-target genes on which at least 50 % of its

@@ -20,6 +20,8 @@
 //! - `gene` with `mrna` / `cds` and exactly one chosen transcript: one tile, the segments of
 //!   the transcript joined 5'->3' (windows cross the junctions).
 //! - `gene` with `utr`: one tile per UTR line at least as long as the window, in file order.
+//! - `transcript` target (`upl.md` 5): the rows of that one transcript, as a `gene` with
+//!   exactly one chosen transcript; `transcripts:` of the source does not apply to it.
 
 // Diagnostics are returned by value on the cold path of binding.
 #![allow(clippy::result_large_err)]
@@ -47,6 +49,10 @@ pub const OUT_OF_CONTIG: &str = "E0604";
 pub const TRANSCRIPT_SELECTION: &str = "E0605";
 /// The `mask` file is missing or malformed.
 pub const MASK_FILE: &str = "E0606";
+/// The id of a `transcript` target is not in the annotation, or names several transcripts.
+pub const UNKNOWN_TRANSCRIPT: &str = "E0607";
+/// The transcript of a `transcript` target belongs to another gene than the target states.
+pub const TRANSCRIPT_GENE: &str = "E0608";
 /// Keys of the registry entry that are not read.
 pub const NOTE_IGNORED_KEYS: &str = "W0600";
 /// Registry keys of U-Probe that are accepted without a note and have no effect here: the
@@ -83,6 +89,14 @@ pub const CODES: &[(&str, &str)] = &[
         "`transcripts` does not fit the targets or the annotation",
     ),
     (MASK_FILE, "mask file missing or malformed"),
+    (
+        UNKNOWN_TRANSCRIPT,
+        "transcript target not in the annotation, or ambiguous",
+    ),
+    (
+        TRANSCRIPT_GENE,
+        "transcript target of another gene than stated",
+    ),
     (
         NOTE_IGNORED_KEYS,
         "keys of the registry entry that are not read",
@@ -139,6 +153,19 @@ pub struct Place {
 }
 
 impl Tile {
+    /// The exon-exon junctions of a spliced tile (one chosen transcript, a `transcript`
+    /// target): for each, the number of tile bases 5' of it, so that the junction lies
+    /// between bases `n` and `n + 1` (1-based) of the tile. Empty for a tile of one piece.
+    pub fn junctions(&self) -> Vec<usize> {
+        let mut before = 0;
+        let mut out = Vec::new();
+        for piece in self.pieces.iter().take(self.pieces.len().saturating_sub(1)) {
+            before += piece.len;
+            out.push(before);
+        }
+        out
+    }
+
     /// The place of the window `seq[start..start + len]`; `None` for a literal.
     pub fn place(&self, start: usize, len: usize) -> Option<Place> {
         if self.pieces.is_empty() || len == 0 {
@@ -246,16 +273,43 @@ impl ReferenceInfo {
 /// The transcripts a gene target's windows come from (0.7.0 `select_transcripts`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Chosen {
-    /// `all`, `canonical`, `mane` or `list`.
+    /// `all`, `canonical`, `mane` or `list`; `target` for a `transcript` target.
     pub selection: &'static str,
-    /// `all`, `MANE_Select`, `Ensembl_canonical` or `listed`.
+    /// `all`, `MANE_Select`, `Ensembl_canonical` or `listed`; `target` for a `transcript`
+    /// target.
     pub chosen_by: &'static str,
+    /// For a `transcript` target: the one id, as the annotation writes it (with its version
+    /// when the annotation has one).
     pub ids: Vec<String>,
+    /// `transcript` targets only: what the lock holds the transcript to.
+    pub identity: Option<TranscriptIdentity>,
+}
+
+/// What identifies the transcript of a `transcript` target in the lock file (`lock.md` 1).
+#[derive(Debug, Clone, PartialEq)]
+pub struct TranscriptIdentity {
+    /// The gene name of the annotation (equal to the stated gene).
+    pub gene: String,
+    /// `chrom:start-end(strand)` of every exon of the transcript, 5'->3', joined by `;`.
+    pub exons: String,
+    /// Bases the windows are cut from (the tiles of the source).
+    pub length: usize,
+    /// SHA-256 of those bases, the tiles joined by a line feed.
+    pub sha256: String,
 }
 
 impl Chosen {
     pub fn json(&self) -> serde_json::Value {
-        serde_json::json!({"selection": self.selection, "chosen_by": self.chosen_by, "ids": self.ids})
+        let mut json = serde_json::json!({
+            "selection": self.selection, "chosen_by": self.chosen_by, "ids": self.ids,
+        });
+        if let Some(i) = &self.identity {
+            json["gene"] = serde_json::json!(i.gene);
+            json["exons"] = serde_json::json!(i.exons);
+            json["length"] = serde_json::json!(i.length);
+            json["sha256"] = serde_json::json!(i.sha256);
+        }
+        json
     }
 }
 
@@ -270,7 +324,8 @@ pub struct Bound {
     pub tiles: Vec<Vec<Tile>>,
     /// Per target: not in the reference, skipped under `--continue-invalid`.
     pub invalid: Vec<bool>,
-    /// Per target: the transcripts of a `gene` target.
+    /// Per target: the transcripts of a `gene` target; the transcript of a `transcript`
+    /// target (one id, `selection: "target"`).
     pub transcripts: Vec<Option<Chosen>>,
     /// `transcripts:` of the source as written (`all`, `canonical`, `mane`, or the ids).
     pub selection: Option<serde_json::Value>,
@@ -461,7 +516,7 @@ impl Binder<'_> {
                 format!(
                     "gene `{}` lies on `{written}`, which the FASTA {} does not have (its \
                      sequences: {})",
-                    self.plan.targets[target].name,
+                    self.plan.targets[target].gene_name(),
                     fasta.path().display(),
                     preview(fasta.contigs().iter().map(|c| c.name.as_str()))
                 ),
@@ -556,7 +611,7 @@ impl Binder<'_> {
         lower: u64,
     ) -> Result<Vec<Tile>, Diagnostic> {
         let gene = annotation
-            .gene(&self.plan.targets[target].name)
+            .gene(self.plan.targets[target].gene_name())
             .expect("validated");
         let set: Option<HashSet<&str>> =
             (chosen.selection != "all").then(|| chosen.ids.iter().map(String::as_str).collect());
@@ -658,6 +713,40 @@ impl Binder<'_> {
         }
         Ok(tiles)
     }
+}
+
+/// Why the features of a gene or transcript (`label`) cannot be read from the FASTA: a
+/// sequence it does not have, or features past its end.
+fn contig_problem(
+    fasta: &Fasta,
+    annotation: &Annotation,
+    label: &str,
+    features: &[&Feature],
+) -> Option<String> {
+    let mut ends: Vec<(u32, u64)> = Vec::new();
+    for f in features {
+        match ends.iter_mut().find(|(c, _)| *c == f.contig) {
+            Some((_, end)) => *end = (*end).max(u64::from(f.end)),
+            None => ends.push((f.contig, u64::from(f.end))),
+        }
+    }
+    ends.into_iter().find_map(|(c, end)| {
+        let written = &annotation.contigs[c as usize];
+        match fasta.resolve(&python_chromosome(written)) {
+            None => Some(format!(
+                "{label} lies on `{written}`, which the FASTA {} does not have (its \
+                 sequences: {})",
+                fasta.path().display(),
+                preview(fasta.contigs().iter().map(|c| c.name.as_str()))
+            )),
+            Some(contig) if end > contig.len => Some(format!(
+                "the features of {label} end at {end}, after the end of `{}` ({} bases): the \
+                 annotation and the FASTA are not of one assembly",
+                contig.name, contig.len
+            )),
+            Some(_) => None,
+        }
+    })
 }
 
 fn preview<'a>(names: impl Iterator<Item = &'a str>) -> String {
@@ -844,10 +933,13 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
         }
     }
     let genes: Vec<usize> = (0..n).filter(|t| plan.targets[*t].kind == "gene").collect();
+    let named: Vec<usize> = (0..n)
+        .filter(|t| plan.targets[*t].kind == "transcript")
+        .collect();
     let regions: Vec<usize> = (0..n)
         .filter(|t| plan.targets[*t].kind == "region")
         .collect();
-    if genes.is_empty() && regions.is_empty() {
+    if genes.is_empty() && named.is_empty() && regions.is_empty() {
         return Ok(b.bound);
     }
     b.bound.provenance = if x.source == "genome" {
@@ -861,6 +953,7 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
     let reference_span = if plan.spans.reference == Span::default() {
         genes
             .iter()
+            .chain(&named)
             .chain(&regions)
             .min()
             .map(|t| b.span(*t))
@@ -930,7 +1023,7 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
             ),
         ));
     }
-    let annotation = if genes.is_empty() {
+    let annotation = if genes.is_empty() && named.is_empty() {
         // The annotation is not read for regions; its identity is recorded when it exists.
         if let Some(gtf) = entry.gtf.as_ref().filter(|p| p.exists()) {
             info.gtf = Some(record(gtf)?);
@@ -965,31 +1058,9 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
             // (U-Probe `gene_target_problems`): an annotation of another assembly.
             let mut features = gene.features();
             features.sort_by_key(|(_, f)| f.line);
-            let mut ends: Vec<(u32, u64)> = Vec::new();
-            for (_, f) in features {
-                match ends.iter_mut().find(|(c, _)| *c == f.contig) {
-                    Some((_, end)) => *end = (*end).max(u64::from(f.end)),
-                    None => ends.push((f.contig, u64::from(f.end))),
-                }
-            }
-            let problem = ends.into_iter().find_map(|(c, end)| {
-                let written = &annotation.contigs[c as usize];
-                match fasta.resolve(&python_chromosome(written)) {
-                    None => Some(format!(
-                        "gene `{target}` lies on `{written}`, which the FASTA {} does not have \
-                         (its sequences: {})",
-                        fasta.path().display(),
-                        preview(fasta.contigs().iter().map(|c| c.name.as_str()))
-                    )),
-                    Some(contig) if end > contig.len => Some(format!(
-                        "the features of gene `{target}` end at {end}, after the end of `{}` \
-                         ({} bases): the annotation and the FASTA are not of one assembly",
-                        contig.name, contig.len
-                    )),
-                    Some(_) => None,
-                }
-            });
-            if let Some(message) = problem {
+            let features: Vec<&Feature> = features.into_iter().map(|(_, f)| f).collect();
+            let label = format!("gene `{target}`");
+            if let Some(message) = contig_problem(&fasta, annotation, &label, &features) {
                 b.bound.invalid[ti] = true;
                 problems.push(Diagnostic::error(OUT_OF_CONTIG, b.span(ti), message));
             }
@@ -1020,6 +1091,114 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
             d = d.with_label(*span, format!("the annotation has `{first}`"));
         }
         problems.push(d);
+    }
+    // `transcript` targets: the id is found once (as written, or without its version), in the
+    // gene the target states.
+    let mut resolved: Vec<Option<String>> = vec![None; n];
+    if !named.is_empty() {
+        let annotation = annotation.as_ref().expect("loaded for transcript targets");
+        let mut by_id: BTreeMap<&str, Vec<&Gene>> = BTreeMap::new();
+        let mut by_base: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+        for gene in &annotation.genes {
+            for t in gene.transcripts.iter().filter(|t| !t.id.is_empty()) {
+                by_id.entry(t.id.as_str()).or_default().push(gene);
+                by_base
+                    .entry(without_version(&t.id))
+                    .or_default()
+                    .insert(t.id.as_str());
+            }
+        }
+        for &ti in &named {
+            let target = &plan.targets[ti];
+            let (written, stated) = (
+                target.transcript.as_deref().unwrap_or_default().trim(),
+                target.gene_name(),
+            );
+            let ids: Vec<&str> = if by_id.contains_key(written) {
+                vec![written]
+            } else {
+                by_base
+                    .get(without_version(written))
+                    .map(|ids| ids.iter().copied().collect())
+                    .unwrap_or_default()
+            };
+            let problem = match ids.as_slice() {
+                [] => {
+                    let hint = match annotation.gene(stated) {
+                        Some(gene) => {
+                            let mut own: Vec<&str> = gene
+                                .transcripts
+                                .iter()
+                                .filter(|t| !t.id.is_empty())
+                                .map(|t| t.id.as_str())
+                                .collect();
+                            own.sort_unstable();
+                            format!("; gene `{stated}` has: {}", preview(own.into_iter()))
+                        }
+                        None => format!("; nor is `{stated}` a gene name of it"),
+                    };
+                    Some((
+                        UNKNOWN_TRANSCRIPT,
+                        format!(
+                            "transcript `{written}` (target `{}`) is not in the annotation of \
+                             reference `{name}` (matched against the GTF `transcript_id`, as \
+                             written or without its `.N` version){hint}",
+                            target.name
+                        ),
+                    ))
+                }
+                [id] => match by_id[id].as_slice() {
+                    [gene] if gene.name == stated => {
+                        let features: Vec<&Feature> = gene
+                            .transcripts
+                            .iter()
+                            .filter(|t| t.id == *id)
+                            .flat_map(|t| t.features.iter())
+                            .collect();
+                        let label = format!("transcript `{id}`");
+                        match contig_problem(&fasta, annotation, &label, &features) {
+                            Some(message) => Some((OUT_OF_CONTIG, message)),
+                            None => {
+                                resolved[ti] = Some(id.to_string());
+                                None
+                            }
+                        }
+                    }
+                    [gene] => Some((
+                        TRANSCRIPT_GENE,
+                        format!(
+                            "transcript `{id}` (target `{}`) belongs to gene `{}` in the \
+                             annotation of reference `{name}`, not to `{stated}` as the target \
+                             states: correct the id or write `of {}`",
+                            target.name, gene.name, gene.name
+                        ),
+                    )),
+                    genes => Some((
+                        UNKNOWN_TRANSCRIPT,
+                        format!(
+                            "transcript `{id}` (target `{}`) is annotated under {} gene names \
+                             ({}); it does not name one transcript",
+                            target.name,
+                            genes.len(),
+                            preview(genes.iter().map(|g| g.name.as_str()))
+                        ),
+                    )),
+                },
+                many => Some((
+                    UNKNOWN_TRANSCRIPT,
+                    format!(
+                        "transcript `{written}` (target `{}`) matches {} in the annotation; \
+                         give the version",
+                        target.name,
+                        many.join(", ")
+                    ),
+                )),
+            };
+            if let Some((code, message)) = problem {
+                b.bound.invalid[ti] = true;
+                problems.push(Diagnostic::error(code, b.span(ti), message));
+            }
+        }
     }
     let mut region_of: Vec<Option<(String, u64, u64)>> = vec![None; n];
     for &ti in &regions {
@@ -1144,7 +1323,22 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
         .copied()
         .filter(|t| !b.bound.invalid[*t])
         .collect();
-    if let (Some(annotation), false) = (annotation.as_ref(), valid.is_empty()) {
+    // A `transcript` target is its own selection: `transcripts:` chooses among the
+    // transcripts of `gene` targets only.
+    for &ti in &named {
+        if let Some(id) = &resolved[ti] {
+            b.bound.transcripts[ti] = Some(Chosen {
+                selection: "target",
+                chosen_by: "target",
+                ids: vec![id.clone()],
+                identity: None,
+            });
+        }
+    }
+    let annotated: Vec<usize> = (0..n)
+        .filter(|t| valid.contains(t) || resolved[*t].is_some())
+        .collect();
+    if let (Some(annotation), false) = (annotation.as_ref(), annotated.is_empty()) {
         // A gene name the GTF gives to several genes or loci is one target (U-Probe
         // `duplicate_gene_loci`): reported, with the loci.
         for &ti in &valid {
@@ -1192,7 +1386,9 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
             }
         }
         let setting = arg(&x.source_args, "transcripts");
-        b.bound.selection = Some(selection_setting(x));
+        if !valid.is_empty() {
+            b.bound.selection = Some(selection_setting(x));
+        }
         let mut problems: Vec<Diagnostic> = Vec::new();
         let tagged = |gene: &Gene, mane: bool| -> Vec<String> {
             let ids: BTreeSet<&str> = gene
@@ -1278,6 +1474,7 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
                                 selection: "list",
                                 chosen_by: "listed",
                                 ids,
+                                identity: None,
                             });
                         }
                         None => {
@@ -1360,6 +1557,7 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
                         selection: if mane { "mane" } else { "canonical" },
                         chosen_by,
                         ids,
+                        identity: None,
                     });
                 }
             }
@@ -1375,12 +1573,15 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
             matches!(&n.op, upl_plan::Op::Select(s)
                 if s.external.is_none() && s.function == "isoform_coverage")
         });
-        for &ti in &valid {
-            let gene = annotation.gene(&plan.targets[ti].name).expect("valid");
+        for &ti in &annotated {
+            let gene = annotation
+                .gene(plan.targets[ti].gene_name())
+                .expect("valid");
             let chosen = b.bound.transcripts[ti].clone().unwrap_or(Chosen {
                 selection: "all",
                 chosen_by: "all",
                 ids: Vec::new(),
+                identity: None,
             });
             if wants_isoforms {
                 let isoforms = b.isoforms(&fasta, annotation, gene, ti);
@@ -1391,7 +1592,42 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
                 Ok(tiles) => b.bound.tiles[ti] = tiles,
                 Err(d) => return Err(stopped("extract_target_regions", vec![d], b.bound)),
             }
-            if chosen.selection == "all" {
+            if chosen.selection == "target" {
+                let id = chosen.ids[0].as_str();
+                let mut exons: Vec<&Feature> = gene
+                    .transcripts
+                    .iter()
+                    .filter(|t| t.id == id)
+                    .flat_map(|t| t.of(Kind::Exon))
+                    .collect();
+                exons.sort_by_key(|f| (f.start, f.end));
+                exons.dedup_by_key(|f| (f.contig, f.start, f.end, f.strand));
+                if exons.first().is_some_and(|f| f.strand == b'-') {
+                    exons.reverse();
+                }
+                let exons: Vec<String> = exons
+                    .iter()
+                    .map(|f| {
+                        let chrom = &annotation.contigs[f.contig as usize];
+                        format!("{chrom}:{}-{}({})", f.start, f.end, f.strand as char)
+                    })
+                    .collect();
+                let tiles = &b.bound.tiles[ti];
+                let joined = tiles
+                    .iter()
+                    .map(|t| t.seq.as_slice())
+                    .collect::<Vec<_>>()
+                    .join(&b'\n');
+                b.bound.transcripts[ti] = Some(Chosen {
+                    identity: Some(TranscriptIdentity {
+                        gene: gene.name.clone(),
+                        exons: exons.join(";"),
+                        length: tiles.iter().map(|t| t.seq.len()).sum(),
+                        sha256: crate::sha256_hex(&joined),
+                    }),
+                    ..chosen
+                });
+            } else if chosen.selection == "all" {
                 // 0.7.0 records the transcripts that have segments of the source.
                 let ids: BTreeSet<&str> = gene_segments(gene, &x.source, None)
                     .into_iter()
@@ -1406,4 +1642,30 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
         }
     }
     Ok(b.bound)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Piece, Tile};
+
+    #[test]
+    fn junctions_of_a_spliced_tile() {
+        let piece = |start: u64, len: usize| Piece {
+            start,
+            end: start + len as u64 - 1,
+            len,
+        };
+        let spliced = Tile {
+            pieces: vec![piece(101, 300), piece(901, 200), piece(1501, 400)],
+            ..Tile::default()
+        };
+        // Between bases 300 | 301 and 500 | 501 of the tile.
+        assert_eq!(spliced.junctions(), vec![300, 500]);
+        let one = Tile {
+            pieces: vec![piece(101, 300)],
+            ..Tile::default()
+        };
+        assert!(one.junctions().is_empty());
+        assert!(Tile::default().junctions().is_empty());
+    }
 }

@@ -80,6 +80,22 @@ emit probe
   `region "chrom:start-end"`: reference (+) strand, FASTA sequence names as they are (`chr1` vs `1`).
   `sequence NAME = "ACGT..."`: a literal target, RNA sense; when `NAME` is an annotation gene id,
   off-target counting treats that gene as the target.
+- `transcript NAME = "ID" of GENE`: one annotated transcript as a target of its own, so that two
+  isoforms of a gene are two targets of one protocol:
+  `transcript RAC1_incl = "ENST00000356142" of RAC1 with isoform A` and
+  `transcript RAC1_skip = "ENST00000348035" of RAC1 with isoform B`. `NAME` is the target in the
+  table, the summary and `per_target:` maps; `ID` is the GTF `transcript_id`, version optional
+  (the lock file records the version used); `GENE` is the gene it belongs to and is required
+  (unknown id `E0607`, another gene `E0608`, both at run; the same id twice `E0115`). The target
+  needs `mrna`, `cds` or `utr` and is tiled over its own spliced sequence (`mrna`, `cds`: windows
+  cross its junctions); `transcripts:` does not apply to it (`mane`, `canonical` or a list in a
+  protocol without a `gene` target: `E0537`). Gene and transcript targets may be mixed.
+  For every gene-level measurement the target's own gene is `GENE`: `mapped_genes` counts the
+  other isoform as the own gene (`genes <= 1` reads as for a gene target), `offtarget_*` with
+  `exclude: own_gene` and `specificity` do not count it as off-target. So none of them tells
+  whether a probe also binds the other isoform; `isoform_coverage()` reports, per transcript of
+  `GENE`, how many final units of the target match it exactly (`isoform_probe_counts`). With a
+  transcript target, `isoform_coverage` on oligos it cannot read is an error (`E0538`).
 - A table declares typed columns: `seq`, `int`, `float`, a unit (`C`, `nt`, `mM`, ...: plain
   numbers in that unit), or a list `seq[4]` of exactly four cells. Every row lists one cell per
   column, in order.

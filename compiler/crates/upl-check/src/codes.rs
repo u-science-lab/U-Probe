@@ -25,6 +25,7 @@ codes! {
     DUPLICATE_MODIFY = "E0112", "second `modify` of one oligo";
     DUPLICATE_EMIT = "E0113", "oligo emitted twice";
     DUPLICATE_SITE_PART = "E0114", "site part declared twice";
+    DUPLICATE_TRANSCRIPT = "E0115", "transcript targeted twice";
 
     // E0200-E0299: types and units.
     TYPE_MISMATCH = "E0200", "value of the wrong type or form";
@@ -115,6 +116,9 @@ codes! {
     OFFTARGET_POOL_NO_SAMPLE = "E0534", "`offtarget_pool(min_value:)` on a measurement without `expression:`";
     ONE_MISMATCH_SEED_SHORT = "E0535", "`seed: one_mismatch` with a `seed_floor` below 12 nt";
     SALT_MODEL = "E0536", "unknown experiment salt model";
+    TRANSCRIPTS_NO_GENE = "E0537", "`transcripts:` chooses in a protocol without a `gene` target";
+    ISOFORM_OLIGO = "E0538", "`isoform_coverage` cannot evaluate an emitted oligo (transcript targets)";
+    BAD_TRANSCRIPT_ID = "E0539", "transcript target without a usable id";
 
     // E0870-E0889: conditionals and compile-time repetition (`upl.md` section 19).
     IF_BRANCHES = "E0870", "branches of a conditional are not two sequences or two ints";
@@ -167,6 +171,7 @@ codes! {
     THERMO_ON_SENSE = "W0018", "thermodynamic measurement of a sense sequence on an RNA target";
     BUDGETED_SEARCH = "W0019", "`search: budgeted` may miss sites";
     UNUSED_TEMPLATE = "W0020", "template that nothing calls";
+    ISOFORM_OLIGO_NOTE = "W0021", "`isoform_coverage` cannot evaluate an emitted oligo";
 }
 
 /// Binding an `extern` block to an installed plugin (`uprobe-upl plugin check`, later `run`).

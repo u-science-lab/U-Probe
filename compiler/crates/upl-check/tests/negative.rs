@@ -201,6 +201,15 @@ const CASES: &[Case] = &[
     c("E0106", &[("", "modify left_binding(five_prime: phosphate)")], "left_binding"),
     c("E0107", &[("gene ACTB", "gene GAPDH")], "GAPDH"),
     c("E0108", &[("B2 = [", "B1 = [")], "B1"),
+    // The same transcript twice, also when one id has no version (two versions are two ids).
+    c(
+        "E0115",
+        &[
+            ("gene GAPDH with amp B1", "gene GAPDH with amp B1 transcript a = \"ENST1.4\" of ACTB with amp B1"),
+            ("gene ACTB with amp B2", "gene ACTB with amp B2 transcript b = \"ENST1\" of ACTB with amp B2"),
+        ],
+        "\"ENST1\"",
+    ),
     c("E0109", &[("n: int", "init: int")], "init"),
     c("E0110", &[("take_evenly(20)", "take_evenly(per_target: {GAPDH: 3, GAPDH: 4})")], "GAPDH"),
     c("E0111", &[("with amp B1", "with amp B1 with amp B2")], "with amp B2"),
@@ -604,6 +613,28 @@ const CASES: &[Case] = &[
         "budgeted",
     ),
     c("E0536", &[("", "experiment { salt_model nope }")], "nope"),
+    // `transcripts:` chooses for gene targets; a protocol of transcript targets has none.
+    c(
+        "E0537",
+        &[
+            ("gene GAPDH with amp B1", "transcript a = \"ENST1\" of GAPDH with amp B1"),
+            ("gene ACTB with amp B2", "transcript b = \"ENST2\" of ACTB with amp B2"),
+        ],
+        "mane",
+    ),
+    c("E0539", &[("gene ACTB with amp B2", "transcript b = \"ENST 2\" of ACTB with amp B2")], "\"ENST 2\""),
+    c("E0539", &[("gene ACTB with amp B2", "transcript b = \"\" of ACTB with amp B2")], "\"\""),
+    // A transcript target is tiled over a transcript: it needs a gene source.
+    c(
+        "E0500",
+        &[
+            ("gene ACTB with amp B2", "transcript b = \"ENST2\" of ACTB with amp B2"),
+            ("mrna(transcripts: mane)", "genome()"),
+        ],
+        "transcript b = \"ENST2\" of ACTB with amp B2",
+    ),
+    // Two targets with one name, whatever their kinds.
+    c("E0107", &[("gene ACTB with amp B2", "transcript GAPDH = \"ENST2\" of GAPDH with amp B2")], "GAPDH"),
     c("W0017", &[("", "experiment { target dna }")], "dna"),
     c(
         "W0018",
@@ -705,8 +736,9 @@ fn every_case_reports_its_code_at_its_span() {
 const DIALECT_ONLY: &[&str] = &["W0011"];
 
 /// Codes that need the directory of the protocol file: reported by `upl-front` when it reads
-/// the file, tested in `upl-front/tests/sample_file.rs`.
-const FILE_ONLY: &[&str] = &["E0518", "E0519"];
+/// the file, tested in `upl-front/tests/sample_file.rs`; or the lowered plan (`E0538`,
+/// `W0021`: `upl-front/tests/isoform_oligos.rs`).
+const FILE_ONLY: &[&str] = &["E0518", "E0519", "E0538", "W0021"];
 
 #[test]
 fn every_code_has_a_case() {

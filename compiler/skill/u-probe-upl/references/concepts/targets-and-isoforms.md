@@ -99,8 +99,31 @@ an isoform-unique exon (or exon part), or an exon-exon junction only that isofor
   Syst Biol 7:506, doi:10.1038/msb.2011.32 measured alternative splicing in single cells with one smFISH
   set per alternative terminal exon (tens to 96 x 20-nt probes; isoforms had to differ by > 800 bp). A
   constitutive-exon set in a second colour gives total mRNA.
-- U-Probe does **not** score isoform specificity: `mapped_genes` counts genes, so other isoforms of the
-  target gene are always "the target". Find unique sites yourself:
+- One target per isoform: `transcript NAME = "ENST..." of GENE` makes an annotated transcript a
+  target of its own, so two isoforms of a gene are two targets of one protocol, each tiled over its
+  own spliced sequence, with its own table row (barcode, initiator, junction position), its own
+  count and its own rows in the output:
+  ```upl
+  targets {
+    transcript RAC1_incl = "ENST00000356142" of RAC1 with junction incl
+    transcript RAC1_skip = "ENST00000348035" of RAC1 with junction skip
+  }
+  site = windows(mrna(), length: 40 nt, parts: [up 20 nt, down 20 nt])
+  measure nick = end(site.up)
+  require nick == junction.nick      // the isoform-specific junction, a number per target
+  ```
+  (`compiler/examples/isoform_padlock.upl`.) A transcript target tiles the whole isoform, shared
+  exons included: put the probes on the unique part by position (`start`, `end` against a
+  per-target number) or pick the rows afterwards. Leave `transcripts:` out.
+- U-Probe does **not** score isoform specificity, for gene and transcript targets alike:
+  `mapped_genes` counts genes, so other isoforms of the target gene are always "the target", and
+  `offtarget_*` and `specificity` leave them out as the own gene. For transcript targets,
+  `isoform_coverage()` (last select step) reports per target how many of its final units occur
+  exactly in each transcript of the gene (`summary.json -> optimizer.isoform_coverage.<target>
+  .isoform_probe_counts`): a count above 0 on the other isoform means those units are not
+  specific. It is an exact-match count, not a binding model: a probe that binds the other isoform
+  with a mismatch or with one arm is not seen. Say so when you report. With gene targets, find
+  unique sites yourself:
   1. Run with `transcripts: all`, the off-target requirement, and `spacing` (it merges the transcript
      lists of identical sites into the `transcripts` column).
   2. Keep rows whose `transcripts` contain only the wanted isoform(s). Check against the GTF that
@@ -184,6 +207,7 @@ yields 48 smFISH probes. For short or crowded targets, in this order:
 | Count mRNA molecules of a gene | `mrna` + `mane` (human) / `canonical` (other species); `cds` if reproducing a CDS-based protocol |
 | Detect all isoforms equally | windows in exons shared by the major isoforms (`all` + `transcripts` analysis) |
 | One isoform | its unique exons, or its unique junction with a single-probe-signal method |
+| Two isoforms of a gene counted separately | one `transcript NAME = "ENST..." of GENE` target per isoform, probes on the unique exon or junction of each |
 | Transcription sites / nascent RNA | introns (5' introns of long genes), with an exon set in a second colour |
 | Paralog-rich family | `mrna` (UTRs diverge most); check `.off_targets` and `.copies` |
 | Non-coding RNA | `mrna` (`cds` falls back to exons) with `canonical`/`mane` |

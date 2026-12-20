@@ -299,6 +299,14 @@ pub fn after_binding(p: &Protocol) -> Vec<Fact> {
                     fact("gene_transcript", name, format!("gene `{name}` has {rule}"));
                 }
             }
+            hir::TargetKind::Transcript => {
+                let (id, gene) = t.transcript.clone().unwrap_or_default();
+                fact(
+                    "transcript_in_annotation",
+                    name,
+                    format!("transcript `{id}` (target `{name}`) is in the annotation of `{reference}` and belongs to gene `{gene}`"),
+                );
+            }
             hir::TargetKind::Region => {
                 fact("region_in_chromosome", name, format!("region `{name}` lies inside its chromosome"));
             }
@@ -421,16 +429,24 @@ fn to_json_base(p: &Protocol) -> Json {
                 "used": f.used,
             })).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
-        "targets": p.targets.iter().map(|t| json!({
-            "kind": t.kind.as_str(),
-            "name": t.name,
-            "sequence": t.sequence,
-            "bindings": t.bindings.iter().map(|(table, row)| json!({
-                "table": p.tables[*table].name,
-                "row": p.tables[*table].rows[*row].name,
-            })).collect::<Vec<_>>(),
-            "from": t.from,
-        })).collect::<Vec<_>>(),
+        "targets": p.targets.iter().map(|t| {
+            let mut target = json!({
+                "kind": t.kind.as_str(),
+                "name": t.name,
+                "sequence": t.sequence,
+                "bindings": t.bindings.iter().map(|(table, row)| json!({
+                    "table": p.tables[*table].name,
+                    "row": p.tables[*table].rows[*row].name,
+                })).collect::<Vec<_>>(),
+                "from": t.from,
+            });
+            // Only on a `transcript` target: the other kinds keep their keys.
+            if let Some((id, gene)) = &t.transcript {
+                target["transcript"] = json!(id);
+                target["gene"] = json!(gene);
+            }
+            target
+        }).collect::<Vec<_>>(),
         "declarations": p.order.iter().map(|item| item_json(p, *item)).collect::<Vec<_>>(),
         "after_binding": after_binding(p).iter().map(|f| json!({
             "fact": f.fact,

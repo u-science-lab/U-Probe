@@ -926,24 +926,13 @@ fn occurs(pattern: &[Option<u8>], text: &[u8]) -> bool {
     })
 }
 
-fn isoform_report(plan: &Plan, table: &Table, step: &Step, bound: &Bound) -> Map<String, Json> {
-    let threshold = arg(&step.args, "min_probes")
-        .and_then(Value::number)
-        .unwrap_or(1.0) as usize;
-    let Some(Op::Extract(x)) = plan.nodes.first().map(|n| &n.op) else {
-        return Map::new();
-    };
+/// The binding plan of the protocol for `isoform_coverage`: per emitted oligo, the window
+/// or window parts it reverse-complements. `Err`: the reason the step reports as
+/// `insufficient_data` for every target that has units, known from the plan alone.
+pub fn isoform_binding(plan: &Plan) -> Result<Vec<BTreeSet<ColumnId>>, String> {
     let exprs = build_exprs(plan);
-    let emitted: Vec<ColumnId> = plan
-        .nodes
-        .iter()
-        .find_map(|n| match &n.op {
-            Op::Emit(e) => Some(e.oligos.iter().map(|o| o.column).collect()),
-            _ => None,
-        })
-        .unwrap_or_default();
-    // The binding plan of the protocol: per oligo, what it reverse-complements.
-    let binding: Result<Vec<BTreeSet<ColumnId>>, String> = emitted
+    let emitted = emitted_columns(plan);
+    emitted
         .iter()
         .map(|c| {
             let mut sites = BTreeSet::new();
@@ -962,13 +951,34 @@ fn isoform_report(plan: &Plan, table: &Table, step: &Step, bound: &Bound) -> Map
             } else {
                 Ok(sites)
             }
-        });
+        })
+}
+
+fn emitted_columns(plan: &Plan) -> Vec<ColumnId> {
+    plan.nodes
+        .iter()
+        .find_map(|n| match &n.op {
+            Op::Emit(e) => Some(e.oligos.iter().map(|o| o.column).collect()),
+            _ => None,
+        })
+        .unwrap_or_default()
+}
+
+fn isoform_report(plan: &Plan, table: &Table, step: &Step, bound: &Bound) -> Map<String, Json> {
+    let threshold = arg(&step.args, "min_probes")
+        .and_then(Value::number)
+        .unwrap_or(1.0) as usize;
+    let Some(Op::Extract(x)) = plan.nodes.first().map(|n| &n.op) else {
+        return Map::new();
+    };
+    let emitted = emitted_columns(plan);
+    let binding = isoform_binding(plan);
     let every_row_distinct = emitted.iter().any(|c| plan.columns[*c].index_dependent);
     let insufficient = |reason: &str| json!({"status": "insufficient_data", "reason": reason});
     let mut report = Map::new();
     for (t, target) in plan.targets.iter().enumerate() {
         let name = target.name.clone();
-        if target.kind != "gene" || x.source == "genome" {
+        if !target.annotated() || x.source == "genome" {
             report.insert(
                 name,
                 json!({"status": "not_applicable", "reason": "no transcript definition"}),

@@ -920,7 +920,13 @@ impl Parser<'_> {
         matches!(
             self.kind(),
             TokenKind::Kw(Kw::Gene | Kw::Region | Kw::Sequence)
-        )
+        ) || self.at_transcript_target()
+    }
+
+    /// `transcript` where a target starts: a contextual word (`upl.md` 2, note 11). Nothing
+    /// else in a `targets` block starts with an identifier.
+    fn at_transcript_target(&self) -> bool {
+        self.kind() == &TokenKind::Ident && self.text(self.span()) == "transcript"
     }
 
     fn at_row(&self) -> bool {
@@ -951,7 +957,7 @@ impl Parser<'_> {
                     self.error(
                         codes::EMPTY_BLOCK,
                         open.to(close),
-                        "`targets` needs at least one target (`gene`, `region` or `sequence`)",
+                        "`targets` needs at least one target (`gene`, `transcript`, `region` or `sequence`)",
                     );
                 }
                 break dangling;
@@ -970,7 +976,7 @@ impl Parser<'_> {
                 return Err(());
             } else {
                 failed = true;
-                self.expected("`gene`, `region`, `sequence` or `}`");
+                self.expected("`gene`, `transcript`, `region`, `sequence` or `}`");
                 self.bump();
                 self.skip_in_block(Self::at_target);
             }
@@ -983,6 +989,24 @@ impl Parser<'_> {
         let kw = self.kind().clone();
         self.bump();
         let kind = match kw {
+            TokenKind::Ident => {
+                let name = self.name("a name for the transcript target")?;
+                self.expect_eq()?;
+                let id = self.string("a transcript id string such as \"ENST00000356142\"")?;
+                if self.kind() == &TokenKind::Ident && self.text(self.span()) == "of" {
+                    self.bump();
+                } else {
+                    self.expected(
+                        "`of GENE` after the transcript id (the gene the transcript belongs to)",
+                    );
+                    return Err(());
+                }
+                TargetKind::Transcript {
+                    name,
+                    id,
+                    gene: self.name("a gene name")?,
+                }
+            }
             TokenKind::Kw(Kw::Gene) => TargetKind::Gene(self.name("a gene name")?),
             TokenKind::Kw(Kw::Region) => {
                 TargetKind::Region(self.string("a region string such as \"chr1:1000-2000\"")?)

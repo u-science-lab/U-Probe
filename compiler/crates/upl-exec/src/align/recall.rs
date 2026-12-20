@@ -576,7 +576,7 @@ impl Context {
                 if p.genome {
                     Default::default()
                 } else {
-                    genes.target_keys(&t.name)
+                    genes.target_keys(t.gene_name())
                 }
             })
             .collect();
@@ -753,7 +753,7 @@ impl Context {
             let own_keys = if p.genome {
                 Default::default()
             } else {
-                genes.target_keys(&plan.targets[table.target[row]].name)
+                genes.target_keys(plan.targets[table.target[row]].gene_name())
             };
             let (_, off) = split(&r.hits, p.genome, &own_keys, &mut records, false);
             let mut add: BTreeMap<Key, f64> = BTreeMap::new();

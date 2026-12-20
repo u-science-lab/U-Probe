@@ -40,6 +40,7 @@ every span carries `start`, `end` and the line and column of both ends (`from`, 
 | `W0100`-`W0199` | notes of the plan passes (`plan.md`) | `upl-plan` |
 | `E0520`-`E0527`, `W0012`, `W0104` | `relax` (`upl.md` 16) | `upl-check`, `upl-plan` |
 | `E0530`-`E0536`, `W0017`, `W0018` | `experiment` block and thermodynamic measurements (`upl.md` 18, `thermo.md` 11, 12) | `upl-check` |
+| `E0115`, `E0537`-`E0539`, `W0021`, `E0607`, `E0608` | `transcript` targets (`upl.md` 5.1, checks 3, 18, 48) | `upl-check`, `upl-front` (`E0538`, `W0021`), `upl-exec` (`bind`: `E0607`, `E0608`) |
 | `E0518`, `E0519` | sample files (`upl.md` 13, check 35): need the directory of the protocol file | `upl-front` (constants in `upl-check`) |
 | `E0760`-`E0769`, `W0760`-`W0769` | lock verification (`lock.md`) | `uprobe-upl run --locked`, `lock` |
 | `E0770`-`E0779`, `W0770`-`W0779` | plugin result cache (`extern.md` 7) | `upl-exec`, `uprobe-upl cache` |
@@ -157,6 +158,7 @@ sense sequence; a concentration that is plausible in exactly one other unit.
 | `E0112` | second `modify` of one oligo | `probe_a` already has a `modify`; write one per oligo |  |
 | `E0113` | oligo emitted twice | `probe_a` is emitted twice |  |
 | `E0114` | site part declared twice | site part `left` is declared twice |  |
+| `E0115` | transcript targeted twice: two `transcript` targets with one id, also when one is written without its version. Label: the first | transcript `ENST00000356142` is already a target (`ENST00000356142.4`); one target per transcript |  |
 
 ### Types and units (`E0200`-`E0299`)
 
@@ -264,6 +266,9 @@ of zero elements.
 | `E0534` | `offtarget_pool(min_value:)` on a measurement without `expression:`. Span: the value | `min_value:` compares the expression of off-target transcripts, but `load` has no `expression:` sample; add one to `load` or leave `min_value:` out | add `expression:` to the measurement |
 | `E0535` | `seed: one_mismatch` with a `seed_floor` below 12 nt on `offtarget_dg`, `offtarget_load` or `specificity` (`thermo.md` 12.4). Span: the `seed_floor` value | `seed: one_mismatch` needs a `seed_floor` of at least 12 nt, not 10 nt: copies of shorter stretches with a substitution occur thousands of times per seed in a transcriptome, and the recall would search most of it for every probe | `seed_floor: 12 nt` or more, or `seed: exact` |
 | `E0536` | unknown `salt_model` in `experiment`. Span: the word | unknown value of `salt_model` | `auto` or `santalucia` |
+| `E0537` | `transcripts: canonical`, `mane` or a list in a protocol without a `gene` target (`upl.md` 5.1; the default `all` written out is accepted). Span: the argument. Label: the first `transcript` target | `transcripts:` chooses the transcripts of `gene` targets, and the protocol has none | remove the argument |
+| `E0538` | `isoform_coverage` cannot read an emitted oligo, in a protocol with a `transcript` target (`upl.md` 13, check 48; reported by `upl-front` for a UPL file). Span: the step | `isoform_coverage` cannot evaluate the emitted oligos: unsupported target-dependent probe expression | `rc(site.b) + rc(site.a)` for `rc(site.a + site.b)`; an `rc(site...)` operand in every emitted oligo |
+| `E0539` | the id of a `transcript` target is empty or contains white space. Span: the string | `` is not a transcript id | the `transcript_id` of the annotation |
 
 ### Conditionals, repetition and templates (`E0870`-`E0889`)
 
@@ -359,6 +364,7 @@ Warnings do not fail `check` (exit code 0) and do not prevent `explain`.
 | `W0018` | `duplex_dg` or `bound_fraction` of a sense sequence on an RNA target. Span: the sequence | `duplex_dg` scores `site` as the probe, but it is the sense sequence of the RNA target, which no probe binds; measure the probe-side sequence, e.g. `rc(site)` | `rc(site)` or the probe part |
 | `W0019` | `search: budgeted` on `mapped_genes(method: local)` or `mapped_sites` (`native-local.md` 6): the search bounds its work per sequence and may report fewer sites than the exhaustive search. Span: the argument | `search: budgeted` bounds the work per sequence: sites in repeats and alignments without a long exact run may be missed, so `mapped_sites` can count fewer sites than there are | `search: exhaustive` (the default) when every site must count |
 | `W0020` | template that nothing calls (not in a library). Span: the name, or the name in the `import` | template `spare` is never called |  |
+| `W0021` | `isoform_coverage` cannot read an emitted oligo, in a protocol without a `transcript` target (check 48; reported by `upl-front` for a UPL file; with a transcript target: `E0538`). The run reports `insufficient_data`, as U-Probe 0.7.0 does. Span: the step | `isoform_coverage` cannot evaluate the emitted oligos: missing binding expressions for one or more oligos |  |
 
 `W0001` is not reported for a numeric measurement when `summary` or its `columns:` is left
 out: the default `columns` lists it. A `conditions` declaration that no measurement names is
@@ -385,11 +391,11 @@ target. `W0103` has no span (it concerns the plan as a whole).
 
 Reported after planning and before any window is enumerated. `E0600`-`E0602` mean the
 reference itself is not available: nothing runs and nothing is written (exit 1).
-`E0603`-`E0606` stop a run that has started: `summary.json` is written with status `error`
-and `stopped_at` `validate_targets` (`E0603`-`E0605`: targets and the `transcripts` option
+`E0603`-`E0608` stop a run that has started: `summary.json` is written with status `error`
+and `stopped_at` `validate_targets` (`E0603`-`E0605`, `E0607`, `E0608`: targets and the `transcripts` option
 are checked before anything is extracted, as U-Probe does since #58) or
 `extract_target_regions` (`E0606`, a read error), the U-Probe step names, exit 1. `E0605` is a
-protocol error: `--continue-invalid` does not skip it. With `--continue-invalid`, `E0603` and `E0604` on targets become the warning `W0601`, the
+protocol error: `--continue-invalid` does not skip it. With `--continue-invalid`, `E0603`, `E0604`, `E0607` and `E0608` on targets become the warning `W0601`, the
 targets are skipped and listed in `inputs.invalid_targets` and the warning `invalid_targets`.
 
 | Code | Meaning | Example message | Primary span |
@@ -401,6 +407,8 @@ targets are skipped and listed in `inputs.invalid_targets` and the warning `inva
 | `E0604` | a `region` names a sequence the FASTA does not have, or starts or ends past it (never clipped); a gene lies on a sequence the FASTA does not have, or its features end past it | region `chr1:90001-120000` ends at 120000, after the end of `chr1` (100000 bases) | the target |
 | `E0605` | `transcripts:` does not fit: no transcript with the tag, a listed id that is unknown, ambiguous without its version or of a gene that is not a target, a target without a listed transcript | no transcript of `LNC1` is tagged `Ensembl_canonical` in the annotation; list its transcript ids or use `transcripts: all` | the target, when one is concerned; else the site declaration (`transcripts:` is written there) |
 | `E0606` | the `mask` file is missing or malformed | the mask cannot be read: mask.bed: line 3: expected a BED line `chrom start end` | the site declaration (`mask:` is written there) |
+| `E0607` | the id of a `transcript` target is not a `transcript_id` of the annotation (as written, or without its `.N` version), fits several versions, or is annotated under several gene names; the transcripts of the stated gene are listed | transcript `ENST00000356143` (target `RAC1_incl`) is not in the annotation of reference `hg38` (matched against the GTF `transcript_id`, as written or without its `.N` version); gene `RAC1` has: ENST00000348035.9, ENST00000356142.4 | the target |
+| `E0608` | the transcript of a `transcript` target belongs to another gene than `of GENE` states | transcript `ENST00000229239.10` (target `RAC1_incl`) belongs to gene `GAPDH` in the annotation of reference `hg38`, not to `RAC1` as the target states: correct the id or write `of GAPDH` | the target |
 | `W0600` | unknown keys of the registry entry (`colour`, ...). `fasta`, `gtf`, `index_dir` and `indexes` are read; `align_index` and `jellyfish` are accepted without a note and have no effect (a run uses the indexes that exist, `reference build` builds them), and so are `description`, `species`, `out` and `source`, which `genome fetch` records | reference `hg38`: the registry key(s) `colour` are not read (read: `fasta`, `gtf`, `index_dir`, `indexes`; ...) | the `reference` declaration (YAML: `genome`) |
 | `W0601` | an invalid target was skipped (`--continue-invalid`) | | the target |
 | `W0602` | `transcripts: mane` used the `Ensembl_canonical` transcript of a gene without `MANE_Select` | | the target |

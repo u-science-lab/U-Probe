@@ -1982,7 +1982,7 @@ impl Context {
         let targets: BTreeSet<usize> = pairs.iter().map(|p| p.1).collect();
         let target_keys: BTreeMap<usize, BTreeSet<String>> = targets
             .iter()
-            .map(|t| (*t, genes.target_keys(&plan.targets[*t].name)))
+            .map(|t| (*t, genes.target_keys(plan.targets[*t].gene_name())))
             .collect();
         // The gene numbers of each target's own genes (those that were hit at all).
         let own_genes: BTreeMap<usize, Vec<u32>> = {

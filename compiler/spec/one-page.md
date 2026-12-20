@@ -13,8 +13,8 @@ of a YAML protocol.
 File   = "protocol" IDENT [STRING] { Decl } .
 Decl   = "reference" Name
        | "extern" IDENT "{" { ("measure" IDENT Params "->" Type | "step" IDENT Params) { Flag } } "}"
-       | "targets" "{" { ("gene" Name | "region" STRING | "sequence" Name "=" STRING)
-                         { "with" IDENT Name } } "}"
+       | "targets" "{" { ("gene" Name | "region" STRING | "sequence" Name "=" STRING
+                          | "transcript" Name "=" STRING "of" Name) { "with" IDENT Name } } "}"
        | "table" IDENT "(" IDENT ":" Type { "," IDENT ":" Type } ")" [ "shared" ]
                  "{" { Name "=" "[" Cells "]" } "}"
        | "conditions" IDENT Args | "sample" IDENT Args
@@ -49,6 +49,15 @@ Rules that are easy to get wrong:
 - `gc` and `base_fraction` are fractions (0 .. 1): `require gc in 40 % .. 60 %` or `0.40 .. 0.60`;
   `gc in 40 .. 60` is an error (`E0219`: no value can satisfy it), a bound every value satisfies
   a warning (`W0015`), with or without a `from` source.
+- A target is a gene (`gene RAC1`), a region, a literal `sequence`, or one annotated transcript:
+  `transcript RAC1_skip = "ENST00000348035" of RAC1` (name, `transcript_id` with or without
+  version, the gene it belongs to; `E0607`/`E0608` at run when the annotation disagrees). Two
+  transcripts of one gene are two targets, each tiled over its own spliced sequence (`mrna`,
+  `cds`) with its own table row and output rows. `transcripts:` is for `gene` targets only
+  (`mane`, `canonical` or a list without one: `E0537`). Gene-level measurements take `RAC1` as the own gene: `mapped_genes`,
+  `offtarget_*` and `specificity` do not tell whether a probe also binds the other isoform;
+  `isoform_coverage` counts, per transcript of the gene, the units that match it exactly.
+  `transcript` and `of` are not reserved.
 - Each target normally binds its own table row. Two targets on one row that gives a sequence
   to an emitted oligo draw `W0013`; write `table t(...) shared { ... }` when the sharing is
   meant (a common amplifier). A row no target binds draws `W0014`.

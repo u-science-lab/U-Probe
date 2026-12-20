@@ -47,7 +47,7 @@ that is silently wrong. Fix the first error of a declaration first; later ones m
 | `E0405` | list element chosen by `index` | `cycle(list, index)` |
 | `E0407` | table read, a target binds no row | `with TABLE ROW` on every target |
 | `E0411`, `E0412` | table number column in `windows` or in a measurement | per-target numbers go to slices, select steps, the right side of `require` |
-| `E0500` | target kind does not fit the source | `gene` with `mrna`/`cds`/`utr`, `region` with `genome`, `sequence` with `literal()` |
+| `E0500` | target kind does not fit the source | `gene` and `transcript` with `mrna`/`cds`/`utr`, `region` with `genome`, `sequence` with `literal()` |
 | `E0501` | conditions lack a field the method reads | add `temperature`, `sodium` or `probe` to the `conditions` named in `at:` |
 | `E0502` - `E0504` | `mismatches` without `end_to_end` (or the reverse); `binding` without `end_to_end` or `site`; `max_gap` without `binding` | |
 | `E0506` | index-dependent name read before selection | measure a part that does not use `index` |
@@ -60,6 +60,9 @@ that is silently wrong. Fix the first error of a declaration first; later ones m
 | `E0519` | `sample` file lacks an `ids`/`value` column, or the value column is not numeric | the header's column names; `.csv` in the name of a comma-separated table |
 | `E0520` - `E0527` | `relax`: empty or more than 8 levels; threshold not a count; entry not a simple bound; nothing or several things to replace (split `a and b` into two `require`); tighter than what is in force; bounds not literal; step other than `spacing`; `select` holds a step `relax` cannot combine with | `references/upl/language.md`, relax |
 | `E0528` | `search: budgeted` with `method: end_to_end` | remove `search`; the end-to-end search is always complete |
+| `E0115`, `E0539` | a transcript targeted twice (also `"ENST1"` beside `"ENST1.4"`); an empty id or one with a space | one target per transcript; the GTF `transcript_id` |
+| `E0537` | `transcripts: mane`, `canonical` or a list in a protocol without a `gene` target | remove it: a `transcript` target is tiled over its own transcript |
+| `E0538` | `isoform_coverage` cannot read an emitted oligo, with a `transcript` target | as `W0021`; or remove the step |
 | `E0710` - `E0713` | unknown plugin or function; step used as a measurement; plugin needs a reference | paste the block of `uprobe-upl plugin describe NAME` |
 
 ## Warnings of `check` and `plan`
@@ -80,6 +83,7 @@ that is silently wrong. Fix the first error of a declaration first; later ones m
 | `W0016` | inline reference `reference NAME(fasta: ..., gtf: ...)`: runs only where those files are | fine for a one-off run; for a shared protocol `uprobe-upl genome add NAME --fasta ... --gtf ...` and `reference NAME` |
 | `W0019` | `search: budgeted` on `mapped_genes(method: local)` / `mapped_sites`: faster, may miss sites | fine for screening; the default `exhaustive` when every off-target site must count |
 | `W0020` | template that nothing calls | call it or delete it |
+| `W0021` | `isoform_coverage` cannot read an emitted oligo (gene targets): the run will report `insufficient_data` | `rc(site)` / `rc(site.PART)` operands; `rc(site.b) + rc(site.a)` for `rc(site.a + site.b)` |
 | `W0101` | (plan) requirement that always holds | harmless; often a length requirement on a fixed length |
 | `W0102` | (plan) requirement no candidate can pass | the design will be empty: fix the bound |
 
@@ -98,6 +102,8 @@ declaration (an output file that cannot be written, the plugin cache).
 | `E0603` | gene not in the annotation | targets are GTF `gene_name`s, case-sensitive; the message suggests names; `--continue-invalid` skips |
 | `E0604` | region outside its sequence, or a sequence name the FASTA lacks (`chr1` vs `1`) | correct it; regions are never clipped |
 | `E0605` | `transcripts:` does not fit (no tagged transcript, unknown id) | list transcript ids, or `transcripts: all` |
+| `E0607` | the id of a `transcript` target is not in the annotation, or fits several versions | the message lists the transcripts of the stated gene; give the version |
+| `E0608` | the transcript of a `transcript` target belongs to another gene than `of GENE` says | correct the id, or the gene |
 | `W0602` | `mane` used the canonical transcript (no `MANE_Select` tag; every non-human gene) | expected outside human; say which transcript was used |
 | `W0603` | one gene name on several genes or loci, tiled together | list the transcript ids of the locus meant |
 | `E0720` - `E0723` | plugin not registered, lacks the function, signature differs, did not start | `uprobe-upl plugin add`, `plugin describe`, register again after editing it |

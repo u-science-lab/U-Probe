@@ -823,6 +823,8 @@ fn retarget(plan: &mut Plan, probes: &[Probe], spans: &[Span]) -> Vec<Span> {
                     name: name.to_string(),
                     kind: "gene",
                     sequence: None,
+                    transcript: None,
+                    gene: None,
                     rows: Vec::new(),
                     values: Vec::new(),
                 });
@@ -2152,7 +2154,8 @@ impl Auditor<'_> {
                         self.plan
                             .targets
                             .get(self.table.target[row])
-                            .map(|t| t.name.as_str()),
+                            .into_iter()
+                            .flat_map(|t| [t.name.as_str(), t.gene_name()]),
                     )
                     .collect();
                 let hits: Vec<String> = detail("off_targets")

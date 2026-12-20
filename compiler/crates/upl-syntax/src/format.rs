@@ -520,6 +520,12 @@ fn target_doc(t: &Target) -> Doc {
         TargetKind::Sequence { name: n, value } => {
             format!("sequence {} = {}", name(n), quote(&value.value))
         }
+        TargetKind::Transcript { name: n, id, gene } => format!(
+            "transcript {} = {} of {}",
+            name(n),
+            quote(&id.value),
+            name(gene)
+        ),
     };
     for b in &t.bindings {
         s.push_str(&format!(" with {} {}", b.table.name, name(&b.row)));

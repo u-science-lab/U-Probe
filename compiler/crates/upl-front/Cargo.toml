@@ -10,6 +10,7 @@ upl-syntax = { path = "../upl-syntax" }
 upl-check = { path = "../upl-check" }
 upl-migrate = { path = "../upl-migrate" }
 upl-exec = { path = "../upl-exec" }
+upl-plan = { path = "../upl-plan" }
 upl-ref = { path = "../upl-ref" }
 serde_json.workspace = true
 sha2.workspace = true

@@ -153,6 +153,20 @@ pub(crate) struct Local {
     seq_args: bool,
 }
 
+/// `id` without a trailing `.N` version.
+fn unversioned(id: &str) -> &str {
+    match id.rsplit_once('.') {
+        Some((base, v)) if !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()) => base,
+        _ => id,
+    }
+}
+
+/// Whether two transcript ids as written name one transcript: equal, or equal without the
+/// version when one of them has none (two different versions are two ids).
+fn same_transcript(a: &str, b: &str) -> bool {
+    a == b || (unversioned(a) == unversioned(b) && (unversioned(a) == a || unversioned(b) == b))
+}
+
 pub(crate) fn froms(from: &[ast::From]) -> Vec<String> {
     from.iter().map(|f| f.source.value.clone()).collect()
 }
@@ -809,8 +823,42 @@ impl<'a> Checker<'a> {
 
     fn targets(&mut self, targets: &'a ast::Targets) {
         let mut seen: HashMap<&str, Span> = HashMap::new();
+        // Transcript ids already targeted, as written.
+        let mut ids: Vec<(&str, Span)> = Vec::new();
         for t in &targets.targets {
+            let mut transcript = None;
             let (kind, name, span, sequence) = match &t.kind {
+                ast::TargetKind::Transcript { name, id, gene } => {
+                    let text = id.value.as_str();
+                    if text.is_empty() || text.chars().any(char::is_whitespace) {
+                        self.error(
+                            codes::BAD_TRANSCRIPT_ID,
+                            id.span,
+                            format!(
+                                "`{text}` is not a transcript id; write the `transcript_id` of \
+                                 the annotation (\"ENST00000356142\", version optional)"
+                            ),
+                        );
+                    } else if let Some((first, at)) = ids
+                        .iter()
+                        .copied()
+                        .find(|(other, _)| same_transcript(other, text))
+                    {
+                        self.error(
+                            codes::DUPLICATE_TRANSCRIPT,
+                            id.span,
+                            format!(
+                                "transcript `{text}` is already a target (`{first}`); one \
+                                 target per transcript"
+                            ),
+                        );
+                        self.label(at, "first targeted here");
+                    } else {
+                        ids.push((text, id.span));
+                    }
+                    transcript = Some((id.value.clone(), gene.text().to_string()));
+                    (hir::TargetKind::Transcript, name.text(), name.span(), None)
+                }
                 ast::TargetKind::Gene(n) => (hir::TargetKind::Gene, n.text(), n.span(), None),
                 ast::TargetKind::Region(s) => {
                     self.region(s);
@@ -912,10 +960,41 @@ impl<'a> Checker<'a> {
                 kind,
                 name: name.to_string(),
                 sequence,
+                transcript,
                 bindings,
                 from: froms(&t.from),
             });
         }
+    }
+
+    /// `transcripts:` selects among the transcripts of `gene` targets: a choice (`mane`,
+    /// `canonical`, a list) written in a protocol without one would select nothing (`E0537`).
+    fn transcripts_without_gene(&mut self, source: &hir::Call) {
+        // The default written out (`transcripts: all`, as `explain` prints it) chooses nothing.
+        let Some(arg) = source
+            .arg("transcripts")
+            .filter(|a| !a.defaulted && a.value.word() != Some("all"))
+        else {
+            return;
+        };
+        if self.targets.iter().any(|t| t.kind == hir::TargetKind::Gene) {
+            return;
+        }
+        let Some(first) = self
+            .targets
+            .iter()
+            .find(|t| t.kind == hir::TargetKind::Transcript)
+            .map(|t| (t.span, t.name.clone()))
+        else {
+            return;
+        };
+        self.error(
+            codes::TRANSCRIPTS_NO_GENE,
+            arg.value.span,
+            "`transcripts:` chooses the transcripts of `gene` targets, and the protocol has \
+             none: a `transcript` target is tiled over its own transcript; remove the argument",
+        );
+        self.label(first.0, format!("`{}` names its transcript", first.1));
     }
 
     /// `"chrom:start-end"`, 1-based, start <= end.
@@ -1358,6 +1437,7 @@ impl<'a> Checker<'a> {
                 }
             }
         };
+        self.transcripts_without_gene(source);
         let source_name = source.name;
         let source_span = source.span;
         self.site = Some(hir::Site {
@@ -1373,7 +1453,9 @@ impl<'a> Checker<'a> {
             let t = &self.targets[i];
             let gene_source = matches!(source_name, "mrna" | "cds" | "utr");
             let needs = match t.kind {
-                hir::TargetKind::Gene if !gene_source => "`mrna`, `cds` or `utr`",
+                hir::TargetKind::Gene | hir::TargetKind::Transcript if !gene_source => {
+                    "`mrna`, `cds` or `utr`"
+                }
                 hir::TargetKind::Region if source_name != "genome" => "`genome`",
                 _ => continue,
             };
@@ -2072,7 +2154,9 @@ impl<'a> Checker<'a> {
             .find(|t| t.kind != hir::TargetKind::Sequence)
         {
             let what = match t.kind {
-                hir::TargetKind::Gene => "is looked up in the annotation of the reference",
+                hir::TargetKind::Gene | hir::TargetKind::Transcript => {
+                    "is looked up in the annotation of the reference"
+                }
                 _ => "is read from the genome of the reference",
             };
             why.push((

@@ -23,6 +23,10 @@ the executor's own (`measure_any`, the select-step conflict search of `cross_hyb
 
 - FASTA: `>name target=GENE` (also `gene=GENE`); the rest of the header is ignored. A record
   without a target is searched on `--target`, else on every target of the protocol.
+  A `transcript` target of the protocol (`upl.md` 5.1) is named by its target name
+  (`target=RAC1_skip`), in a FASTA header and in a table alike: the probe is placed on that
+  transcript, and the off-target requirements take the stated gene as the target's own. A
+  stated name that is not a target of the protocol is still read as a gene name.
 - A table with a header, tab- or comma-separated (by extension, else by content). Columns:
   - sequence: `--seq-column`, else `sequence`, `seq`, `oligo`, `probe_sequence`,
     `oligo_sequence`, `probe_seq`, else the first column named after an emitted oligo or a

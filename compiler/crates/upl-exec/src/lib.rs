@@ -954,7 +954,7 @@ impl Run<'_> {
                                 Some(programs.dimer_limit(plan, &self.table, s)?)
                             }
                             "isoform_coverage" => {
-                                if !plan.targets.iter().any(|t| t.kind == "gene") {
+                                if !plan.targets.iter().any(upl_plan::Target::annotated) {
                                     self.notes.push(Diagnostic::warning(
                                         NOTE_NO_ISOFORMS,
                                         self.at,

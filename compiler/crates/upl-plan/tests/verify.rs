@@ -40,6 +40,8 @@ fn hand_built() -> Plan {
             name: "GAPDH".into(),
             kind: "gene",
             sequence: None,
+            transcript: None,
+            gene: None,
             rows: Vec::new(),
             values: Vec::new(),
         }],
