@@ -58,6 +58,8 @@ pub struct Programs {
     exhaustive: Option<Cross>,
     /// The thermodynamic measurements and `dimer_limit` (`thermo.md` 11).
     pub(crate) thermo: Option<crate::thermo::Thermo>,
+    /// The measurements against named subjects (`upl.md` 9.1).
+    pub(crate) subjects: Option<crate::subject::State>,
     /// The pairs `dimer_limit` scored in its last search.
     dimer_evaluated: usize,
     /// `summary.json` `optimizer`: one entry per optimiser that ran.
@@ -131,7 +133,12 @@ impl Programs {
         let wants_blastn = crosses.iter().any(|s| !exhaustive(s));
         let wants_exhaustive = crosses.iter().any(|s| exhaustive(s));
         let thermo = crate::thermo::Thermo::wanted(plan);
-        if folds.is_empty() && crosses.is_empty() && !has_step(plan, "isoform_coverage") && !thermo
+        let subjects = crate::subject::wanted(plan);
+        if folds.is_empty()
+            && crosses.is_empty()
+            && !has_step(plan, "isoform_coverage")
+            && !thermo
+            && !subjects
         {
             return Ok(None);
         }
@@ -210,6 +217,7 @@ impl Programs {
             blastn,
             exhaustive,
             thermo: thermo.then(|| crate::thermo::Thermo::new(plan, threads)),
+            subjects: subjects.then(|| crate::subject::State::new(plan, threads)),
             dimer_evaluated: 0,
             reports: Map::new(),
             notes,
@@ -246,7 +254,30 @@ impl Programs {
         if let Some(t) = &self.thermo {
             out.push(t.lock());
         }
+        if let Some(s) = &self.subjects {
+            out.push(s.lock());
+        }
         out
+    }
+
+    /// Gives the subject measurements the subjects the binding resolved.
+    pub fn bind_subjects(&mut self, subjects: &crate::subject::Subjects) {
+        if let Some(state) = self.subjects.as_mut() {
+            state.bind(subjects);
+        }
+    }
+
+    /// `subject_mismatches`, `subject_dg`, `subject_bound` (`upl.md` 9.1).
+    pub fn subject_measure(
+        &mut self,
+        plan: &Plan,
+        table: &mut Table,
+        m: &Measure,
+    ) -> Result<(), RunError> {
+        self.subjects
+            .as_mut()
+            .ok_or_else(|| RunError::new(BACKEND_FAILED, "the subjects are not bound"))?
+            .measure(plan, table, m)
     }
 
     /// `duplex_dg`, `hairpin_dg`, `bound_fraction`, `dimer_dg` (`thermo.md` 11).

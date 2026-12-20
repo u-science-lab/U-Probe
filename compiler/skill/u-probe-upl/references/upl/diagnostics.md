@@ -61,6 +61,9 @@ that is silently wrong. Fix the first error of a declaration first; later ones m
 | `E0520` - `E0527` | `relax`: empty or more than 8 levels; threshold not a count; entry not a simple bound; nothing or several things to replace (split `a and b` into two `require`); tighter than what is in force; bounds not literal; step other than `spacing`; `select` holds a step `relax` cannot combine with | `references/upl/language.md`, relax |
 | `E0528` | `search: budgeted` with `method: end_to_end` | remove `search`; the end-to-end search is always complete |
 | `E0115`, `E0539` | a transcript targeted twice (also `"ENST1"` beside `"ENST1.4"`); an empty id or one with a space | one target per transcript; the GTF `transcript_id` |
+| `E0550` | a `subject_*` measurement got the site (sense) and an RNA subject: it would measure the wrong strand | the fix: `rc(...)`; `s` is the oligo |
+| `E0551`, `E0553` | the sequence of `rna`/`dna`/`dsdna` is not a literal or `seq` table column; the id of `transcript(...)` is empty or has a space | a subject is fixed per target |
+| `E0552` | a `subject_*` measurement has no subject for any target (`sibling_targets()` without two transcript targets of one gene) | name a subject that exists |
 | `E0537` | `transcripts: mane`, `canonical` or a list in a protocol without a `gene` target | remove it: a `transcript` target is tiled over its own transcript |
 | `E0538` | `isoform_coverage` cannot read an emitted oligo, with a `transcript` target | as `W0021`; or remove the step |
 | `E0710` - `E0713` | unknown plugin or function; step used as a measurement; plugin needs a reference | paste the block of `uprobe-upl plugin describe NAME` |
@@ -104,6 +107,8 @@ declaration (an output file that cannot be written, the plugin cache).
 | `E0605` | `transcripts:` does not fit (no tagged transcript, unknown id) | list transcript ids, or `transcripts: all` |
 | `E0607` | the id of a `transcript` target is not in the annotation, or fits several versions | the message lists the transcripts of the stated gene; give the version |
 | `E0608` | the transcript of a `transcript` target belongs to another gene than `of GENE` says | correct the id, or the gene |
+| `E0620`, `E0621` | a `transcript("ID", of: GENE)` subject is not in the annotation, or belongs to another gene | correct the id (give the version) or the gene |
+| `E0622` | a subject has no sequence: it names an invalid target | fix that target; `--continue-invalid` does not skip this |
 | `W0602` | `mane` used the canonical transcript (no `MANE_Select` tag; every non-human gene) | expected outside human; say which transcript was used |
 | `W0603` | one gene name on several genes or loci, tiled together | list the transcript ids of the locus meant |
 | `E0720` - `E0723` | plugin not registered, lacks the function, signature differs, did not start | `uprobe-upl plugin add`, `plugin describe`, register again after editing it |

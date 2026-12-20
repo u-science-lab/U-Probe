@@ -211,7 +211,9 @@ impl Checker<'_> {
     /// The value the `experiment` block (or the source, for `target`) gives a parameter of a
     /// thermodynamic call that the call leaves out; `None` for every other parameter.
     pub(crate) fn context_default(&self, sig: &Sig, p: &Param, args: &ast::Args) -> Option<String> {
-        if !builtins::THERMO.contains(&sig.name) || sig.params.iter().all(|q| q.name != p.name) {
+        let contextual =
+            builtins::THERMO.contains(&sig.name) || builtins::SUBJECT.contains(&sig.name);
+        if !contextual || sig.params.iter().all(|q| q.name != p.name) {
             return None;
         }
         let given = |name: &str| {

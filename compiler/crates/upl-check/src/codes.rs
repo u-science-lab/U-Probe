@@ -119,6 +119,11 @@ codes! {
     TRANSCRIPTS_NO_GENE = "E0537", "`transcripts:` chooses in a protocol without a `gene` target";
     ISOFORM_OLIGO = "E0538", "`isoform_coverage` cannot evaluate an emitted oligo (transcript targets)";
     BAD_TRANSCRIPT_ID = "E0539", "transcript target without a usable id";
+    // E0550-E0559: measurements against named subjects (`upl.md` 9.1).
+    SUBJECT_SENSE = "E0550", "sense sequence measured against a subject of the same sense";
+    SUBJECT_NOT_CONSTANT = "E0551", "subject sequence that is not a constant of the target";
+    SUBJECT_EMPTY = "E0552", "subject that no target of the protocol has";
+    SUBJECT_ID = "E0553", "transcript subject without a usable id";
 
     // E0870-E0889: conditionals and compile-time repetition (`upl.md` section 19).
     IF_BRANCHES = "E0870", "branches of a conditional are not two sequences or two ints";

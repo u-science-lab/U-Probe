@@ -1,0 +1,58 @@
+// Two splice isoforms of one gene, each probe set measured against the other isoform:
+// smFISH-style probes for RAC1B (exon 3b included) and RAC1 (exon 3b skipped) that are not
+// bound by the other transcript.
+//
+// `subject_bound(s, on: ...)` measures the oligo `s` against named molecules (spec/upl.md
+// 9.1). `sibling_targets()` is, for each transcript target, the other transcript targets
+// of the same gene: here each isoform is measured against the other. A target is never its
+// own subject. The same model as the off-target measurements, on the full spliced
+// transcript, without an index.
+//
+// For RAC1_incl the survivors lie in exon 3b. For RAC1_skip, on Ensembl 113, most lie in
+// the 3' UTR: the annotated RAC1B transcript ends earlier, so those windows are specific to
+// the annotated molecule, not to the splicing event. Restrict the windows when the junction
+// is what is meant. `partial` is the strongest binding on any other annotated transcript
+// of RAC1, the ones that are not targets included: it is reported, not required.
+//
+// What the numbers do not say: `leak` is one oligo on its strongest site of the other
+// isoform as one helix. For a padlock, measure each arm; ligation and the mismatch
+// discrimination of a ligase are not modelled.
+
+protocol isoform_specific "Probes for RAC1B and RAC1 that do not bind the other isoform"
+
+reference hg38
+
+targets {
+  transcript RAC1_incl = "ENST00000356142" of RAC1
+  transcript RAC1_skip = "ENST00000348035" of RAC1
+}
+
+conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 2.6 nM, formamide: 30 %)
+  from "assumed: 2x SSC, 30 % formamide"
+
+experiment {
+  hybridize probe at hyb
+}
+
+site = windows(mrna(), length: 24 nt)
+
+oligo probe = rc(site)
+
+measure own = bound_fraction(probe)
+measure leak = subject_bound(probe, on: sibling_targets())
+measure near = subject_mismatches(probe, on: sibling_targets())
+measure partial = subject_bound(probe, on: sibling_transcripts())
+measure hairpin = hairpin_dg(probe)
+
+require own >= 90 %
+require leak <= 5 %
+require hairpin >= -3 kcal/mol
+
+select {
+  spacing(2 nt)
+  take_best(4, by: leak ascending)
+}
+
+emit probe
+
+summary(columns: [own, leak, near, partial, hairpin])

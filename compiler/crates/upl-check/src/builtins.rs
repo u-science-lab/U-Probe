@@ -187,6 +187,15 @@ pub enum Ty {
     Call(&'static [&'static str]),
     /// The first alternative whose form fits.
     Either(&'static Ty, &'static Ty),
+    /// The name of a declared target, as an identifier or a string (`target(RAC1_skip)`,
+    /// `target("HLA-A")`).
+    Target,
+    /// A name that nothing in the protocol declares, as an identifier or a string (the gene
+    /// of `transcript("ID", of: GENE)`).
+    Name,
+    /// A sequence that is one constant per target: a sequence literal, or a `seq` or
+    /// `seq[n]` column of a table (the sequence of a subject, `upl.md` 9.1).
+    ConstSeq,
 }
 
 pub const BOOL: &[&str] = &["true", "false"];
@@ -225,6 +234,9 @@ impl Ty {
             Ty::PartSpec => "a part specification `name LENGTH`".into(),
             Ty::Call(names) => format!("`{}(...)`", names.join("(...)`, `")),
             Ty::Either(a, b) => format!("{} or {}", a.describe(), b.describe()),
+            Ty::Target => "the name of a target".into(),
+            Ty::Name => "a name".into(),
+            Ty::ConstSeq => "a sequence literal or a `seq` column of a table".into(),
         }
     }
 }
@@ -397,6 +409,19 @@ const LOCAL_SEARCH: Ty = Ty::Enum(&["exhaustive", "budgeted"]);
 /// The strand the probes bind (`spec/thermo.md` 11.2).
 pub const TARGET_TYPE: Ty = Ty::Enum(&["rna", "dna"]);
 const S: Param = pos("s", Ty::Seq);
+/// The subject constructors (`upl.md` 9.1): what `on:` of a `subject_*` measurement names.
+pub const SUBJECT_CALLS: &[&str] = &[
+    "target",
+    "transcript",
+    "sibling_targets",
+    "sibling_transcripts",
+    "rna",
+    "dna",
+    "dsdna",
+];
+const SUBJECT_TY: Ty = Ty::Call(SUBJECT_CALLS);
+const ON: Param = named("on", Ty::Either(&SUBJECT_TY, &Ty::List(&SUBJECT_TY)));
+const SUBJECT_SEQ: &[Param] = &[pos("s", Ty::ConstSeq)];
 const POSITIONS: Param = opt("positions", Ty::Range(&Ty::Int));
 const COUNT: Param = pos("count", Ty::Int).optional().within(1.0, INF);
 const PER_TARGET: Param = opt("per_target", Ty::Map(MapKey::Target, &Ty::Int)).within(1.0, INF);
@@ -714,6 +739,49 @@ pub static BUILTINS: &[Sig] = &[
             SEED_FLOOR,
         ],
     ),
+    // Measurements of a probe against named subjects (`upl.md` 9.1): `s` is the oligo, `on:`
+    // the molecules it may pair with.
+    sig(
+        "subject_mismatches",
+        Kind::Measurement,
+        Res::Int,
+        &[S, ON, opt("target", TARGET_TYPE)],
+    ),
+    sig(
+        "subject_dg",
+        Kind::Measurement,
+        Res::Qty(Dim::Energy),
+        &[S, ON, opt("at", Ty::Conditions), opt("target", TARGET_TYPE)],
+    ),
+    sig(
+        "subject_bound",
+        Kind::Measurement,
+        Res::Float,
+        &[
+            S,
+            ON,
+            opt("at", Ty::Conditions),
+            opt("wash", Ty::Conditions),
+            opt("target", TARGET_TYPE),
+        ],
+    ),
+    sig(
+        "target",
+        Kind::Helper,
+        Res::None,
+        &[pos("name", Ty::Target)],
+    ),
+    sig(
+        "transcript",
+        Kind::Helper,
+        Res::None,
+        &[pos("id", Ty::Str), named("of", Ty::Name)],
+    ),
+    sig("sibling_targets", Kind::Helper, Res::None, &[]),
+    sig("sibling_transcripts", Kind::Helper, Res::None, &[]),
+    sig("rna", Kind::Helper, Res::None, SUBJECT_SEQ),
+    sig("dna", Kind::Helper, Res::None, SUBJECT_SEQ),
+    sig("dsdna", Kind::Helper, Res::None, SUBJECT_SEQ),
     sig("start", Kind::Measurement, Res::Qty(Dim::Length), &[S]),
     sig("end", Kind::Measurement, Res::Qty(Dim::Length), &[S]),
     // Section 10: select steps.
@@ -914,8 +982,12 @@ pub const NEEDS_REFERENCE: &[&str] = &[
 /// The cost class of a built-in measurement or step.
 pub fn cost(name: &str) -> Cost {
     match name {
-        "fold" | "hairpin_dg" | "bound_fraction" | "dimer_dg" => Cost::Medium,
-        "mapped_genes"
+        "fold" | "hairpin_dg" | "bound_fraction" | "dimer_dg" | "subject_mismatches" => {
+            Cost::Medium
+        }
+        "subject_dg"
+        | "subject_bound"
+        | "mapped_genes"
         | "mapped_sites"
         | "kmer_count"
         | "avoid_clusters"
@@ -1009,7 +1081,15 @@ pub const THERMO: &[&str] = &[
     "offtarget_dg",
     "offtarget_load",
     "specificity",
+    "subject_dg",
+    "subject_bound",
 ];
+
+/// The measurements of a probe against named subjects (`upl.md` 9.1).
+pub const SUBJECT: &[&str] = &["subject_mismatches", "subject_dg", "subject_bound"];
+
+/// The subject constructors that are read from the bound reference.
+pub const SUBJECT_NEEDS_REFERENCE: &[&str] = &["transcript", "sibling_transcripts"];
 
 /// The thermodynamic off-target measurements (`spec/thermo.md` 12).
 pub const OFFTARGET: &[&str] = &["offtarget_dg", "offtarget_load", "specificity"];
@@ -1018,7 +1098,8 @@ pub const OFFTARGET: &[&str] = &["offtarget_dg", "offtarget_load", "specificity"
 /// dNTP, formamide, temperature) and, for an occupancy, the probe concentration.
 pub fn thermo_reads(function: &str) -> &'static [&'static str] {
     match function {
-        "bound_fraction" | "dimer_limit" | "offtarget_dg" | "offtarget_load" | "specificity" => &[
+        "bound_fraction" | "dimer_limit" | "offtarget_dg" | "offtarget_load" | "specificity"
+        | "subject_bound" => &[
             "temperature",
             "sodium",
             "magnesium",

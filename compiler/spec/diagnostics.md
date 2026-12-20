@@ -41,6 +41,7 @@ every span carries `start`, `end` and the line and column of both ends (`from`, 
 | `E0520`-`E0527`, `W0012`, `W0104` | `relax` (`upl.md` 16) | `upl-check`, `upl-plan` |
 | `E0530`-`E0536`, `W0017`, `W0018` | `experiment` block and thermodynamic measurements (`upl.md` 18, `thermo.md` 11, 12) | `upl-check` |
 | `E0115`, `E0537`-`E0539`, `W0021`, `E0607`, `E0608` | `transcript` targets (`upl.md` 5.1, checks 3, 18, 48) | `upl-check`, `upl-front` (`E0538`, `W0021`), `upl-exec` (`bind`: `E0607`, `E0608`) |
+| `E0550`-`E0553`, `E0620`-`E0622` | measurements against named subjects (`upl.md` 9.1, checks 49-52) | `upl-check` (`E0550`-`E0553`), `upl-exec` (`bind`: `E0620`-`E0622`) |
 | `E0518`, `E0519` | sample files (`upl.md` 13, check 35): need the directory of the protocol file | `upl-front` (constants in `upl-check`) |
 | `E0760`-`E0769`, `W0760`-`W0769` | lock verification (`lock.md`) | `uprobe-upl run --locked`, `lock` |
 | `E0770`-`E0779`, `W0770`-`W0779` | plugin result cache (`extern.md` 7) | `upl-exec`, `uprobe-upl cache` |
@@ -260,7 +261,7 @@ of zero elements.
 | `E0527` | `relax` with a select step that cannot keep earlier units | `relax` cannot be combined with the select step `take_uniform` in this version (supported: `spacing`, `take_evenly`, `take_best`, `order`, `isoform_coverage`) | label: the step |
 | `E0528` | `search: budgeted` on an end-to-end search: `mapped_genes(method: end_to_end, search: budgeted)` (`native-local.md` 6). Span: the argument | `search: budgeted` applies to `method: local`; the end-to-end search always finds every site within the mismatches | remove `search`, or `method: local` |
 | `E0530` | `experiment` line repeated, or `wash` without `hybridize` (`upl.md` 18). Span: the line | `wash` needs `hybridize NAME at CONDITIONS` in the same `experiment`: a site counts as bound when it is bound at the hybridisation and still at the wash | one `target`, `salt_model`, `hybridize`, `wash` each; label: the first |
-| `E0531` | thermodynamic measurement without a target type: `duplex_dg` or `bound_fraction` with no `target:`, no `target` in `experiment` and a `literal()` source. Span: the function name | `duplex_dg` needs `target: rna` or `target: dna`: the site source `literal` does not say which strand the probes bind | `target: rna` in the call or `target rna` in `experiment` |
+| `E0531` | thermodynamic measurement without a target type: `duplex_dg` or `bound_fraction` with no `target:`, no `target` in `experiment` and a `literal()` source (span: the function name); or a `subject_*` measurement with a subject read from a target or the reference in the same situation (span: the subject; `upl.md` 13, check 50) | `duplex_dg` needs `target: rna` or `target: dna`: the site source `literal` does not say which strand the probes bind | `target: rna` in the call or `target rna` in `experiment` |
 | `E0532` | `target:` on `hairpin_dg` or `dimer_dg`, which score DNA strands only. Span: the argument | `hairpin_dg` takes no `target:`: a hairpin is one DNA strand folded on itself, always scored with the DNA/DNA parameters | remove the argument |
 | `E0533` | `expression:` on an off-target measurement with `scope: genome`. Span: the argument | `offtarget_load` with `scope: genome` takes no `expression:`: genome sites are not transcripts that a sample weighs; use `scope: transcriptome` | remove `expression:` or use `scope: transcriptome` |
 | `E0534` | `offtarget_pool(min_value:)` on a measurement without `expression:`. Span: the value | `min_value:` compares the expression of off-target transcripts, but `load` has no `expression:` sample; add one to `load` or leave `min_value:` out | add `expression:` to the measurement |
@@ -269,6 +270,10 @@ of zero elements.
 | `E0537` | `transcripts: canonical`, `mane` or a list in a protocol without a `gene` target (`upl.md` 5.1; the default `all` written out is accepted). Span: the argument. Label: the first `transcript` target | `transcripts:` chooses the transcripts of `gene` targets, and the protocol has none | remove the argument |
 | `E0538` | `isoform_coverage` cannot read an emitted oligo, in a protocol with a `transcript` target (`upl.md` 13, check 48; reported by `upl-front` for a UPL file). Span: the step | `isoform_coverage` cannot evaluate the emitted oligos: unsupported target-dependent probe expression | `rc(site.b) + rc(site.a)` for `rc(site.a + site.b)`; an `rc(site...)` operand in every emitted oligo |
 | `E0539` | the id of a `transcript` target is empty or contains white space. Span: the string | `` is not a transcript id | the `transcript_id` of the annotation |
+| `E0550` | a `subject_*` measurement is given the sense sequence of the site and a subject of the same sense (`upl.md` 13, check 49). Span: the sequence; label: the subject. Fix: `rc(...)` | `subject_bound` measures `site` as the oligo, but it is the sense sequence of the target | `rc(site)` |
+| `E0551` | the sequence of `rna(...)`, `dna(...)`, `dsdna(...)` is not a literal or a `seq` / `seq[n]` table column. Span: the argument | the sequence of a subject is one constant per target | a literal or `TABLE.column` |
+| `E0552` | a `subject_*` measurement has no subject for any target (check 52). Span: `on:` | `subject_bound` has no subject for any target of the protocol | name a subject that exists for some target |
+| `E0553` | the id of a `transcript(...)` subject is empty or contains white space. Span: the string | the id of a transcript subject is the `transcript_id` of the annotation | the `transcript_id` of the annotation |
 
 ### Conditionals, repetition and templates (`E0870`-`E0889`)
 
@@ -395,7 +400,9 @@ reference itself is not available: nothing runs and nothing is written (exit 1).
 and `stopped_at` `validate_targets` (`E0603`-`E0605`, `E0607`, `E0608`: targets and the `transcripts` option
 are checked before anything is extracted, as U-Probe does since #58) or
 `extract_target_regions` (`E0606`, a read error), the U-Probe step names, exit 1. `E0605` is a
-protocol error: `--continue-invalid` does not skip it. With `--continue-invalid`, `E0603`, `E0604`, `E0607` and `E0608` on targets become the warning `W0601`, the
+protocol error: `--continue-invalid` does not skip it. `E0620`-`E0622` (the subjects of a
+`subject_*` measurement, `upl.md` 9.1) stop at `resolve_subjects` and are not skipped
+either. With `--continue-invalid`, `E0603`, `E0604`, `E0607` and `E0608` on targets become the warning `W0601`, the
 targets are skipped and listed in `inputs.invalid_targets` and the warning `invalid_targets`.
 
 | Code | Meaning | Example message | Primary span |
@@ -409,6 +416,9 @@ targets are skipped and listed in `inputs.invalid_targets` and the warning `inva
 | `E0606` | the `mask` file is missing or malformed | the mask cannot be read: mask.bed: line 3: expected a BED line `chrom start end` | the site declaration (`mask:` is written there) |
 | `E0607` | the id of a `transcript` target is not a `transcript_id` of the annotation (as written, or without its `.N` version), fits several versions, or is annotated under several gene names; the transcripts of the stated gene are listed | transcript `ENST00000356143` (target `RAC1_incl`) is not in the annotation of reference `hg38` (matched against the GTF `transcript_id`, as written or without its `.N` version); gene `RAC1` has: ENST00000348035.9, ENST00000356142.4 | the target |
 | `E0608` | the transcript of a `transcript` target belongs to another gene than `of GENE` states | transcript `ENST00000229239.10` (target `RAC1_incl`) belongs to gene `GAPDH` in the annotation of reference `hg38`, not to `RAC1` as the target states: correct the id or write `of GAPDH` | the target |
+| `E0620` | a `transcript("ID", of: GENE)` subject is not a `transcript_id` of the annotation (as written, or without its `.N` version), fits several versions, or is annotated under several gene names. Stops at `resolve_subjects` | `leak`: transcript `ISO1-209` is not in the annotation | the measurement |
+| `E0621` | the transcript of a `transcript(...)` subject belongs to another gene than `of:` states | `leak`: transcript `PARA1-201` belongs to gene `PARA1` in the annotation, not to `ISO1` as the subject states | the measurement |
+| `E0622` | a subject has no readable sequence: it names an invalid target, its transcripts cannot be read, or the reference has no annotation | `leak`: the subject `target(B)` is an invalid target: its sequence cannot be read | the measurement |
 | `W0600` | unknown keys of the registry entry (`colour`, ...). `fasta`, `gtf`, `index_dir` and `indexes` are read; `align_index` and `jellyfish` are accepted without a note and have no effect (a run uses the indexes that exist, `reference build` builds them), and so are `description`, `species`, `out` and `source`, which `genome fetch` records | reference `hg38`: the registry key(s) `colour` are not read (read: `fasta`, `gtf`, `index_dir`, `indexes`; ...) | the `reference` declaration (YAML: `genome`) |
 | `W0601` | an invalid target was skipped (`--continue-invalid`) | | the target |
 | `W0602` | `transcripts: mane` used the `Ensembl_canonical` transcript of a gene without `MANE_Select` | | the target |

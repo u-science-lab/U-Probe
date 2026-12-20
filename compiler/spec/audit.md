@@ -120,6 +120,10 @@ requirements, no `dead`, no `filters`), and walked once over the probes.
     would drop, `E0823`.
   - `take_evenly`, `take_uniform`, `take_best(count)`: a note (`W0824`) when a target has more
     or fewer probes than the count; never an error.
+- The measurements against named subjects (`upl.md` 9.1) are evaluated like any other, on
+  the oligo of the probe as given. A target that a subject names (`target(NAME)`, the
+  `transcript` targets for `sibling_targets()`) is kept and bound although no probe states
+  it: its sequence is what the probes are measured against.
 - `relax` levels are not evaluated (`W0827`); the strict requirements are.
 - External measurements (plugins) run as in design; a measurement that cannot be computed for
   a probe is `W0826`.

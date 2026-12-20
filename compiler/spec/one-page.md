@@ -55,7 +55,8 @@ Rules that are easy to get wrong:
   transcripts of one gene are two targets, each tiled over its own spliced sequence (`mrna`,
   `cds`) with its own table row and output rows. `transcripts:` is for `gene` targets only
   (`mane`, `canonical` or a list without one: `E0537`). Gene-level measurements take `RAC1` as the own gene: `mapped_genes`,
-  `offtarget_*` and `specificity` do not tell whether a probe also binds the other isoform;
+  `offtarget_*` and `specificity` do not tell whether a probe also binds the other isoform:
+  `subject_bound(probe, on: sibling_targets())` does (`upl.md` 9.1);
   `isoform_coverage` counts, per transcript of the gene, the units that match it exactly.
   `transcript` and `of` are not reserved.
 - Each target normally binds its own table row. Two targets on one row that gives a sequence
@@ -135,6 +136,13 @@ offtarget_load(s, at:, target:, wash?:, scope?:, exclude = own_gene, expression?
 specificity(s, at:, target:, wash?:, scope?:, expression: SAMPLE, min_bound = 1 %)        -> float 0-1
   sites bound >= min_bound on the native index (thermo.md 12); exclude: own_gene | none
   all three: seed = exact | one_mismatch, seed_floor = 12 nt (10-64; >= 12 with one_mismatch)
+subject_mismatches(s, on: SUBJECTS, target?:)                -> int (fewest mismatches; length(s) without a subject)
+subject_dg(s, on: SUBJECTS, at:, target?:)                   -> kcal/mol <= 0 (most stable duplex on a subject)
+subject_bound(s, on: SUBJECTS, at:, target?:, wash?:)        -> float 0-1 (bound fraction at that site)
+  s: the oligo, never the site (E0550). SUBJECTS: one or a list, strongest binding wins:
+  rna(SEQ) | dna(SEQ) | dsdna(SEQ)        SEQ: "ACGT..." or TABLE.column (seq, seq[n]); as written / as written / both strands
+  target(NAME) | transcript("ID", of: GENE) | sibling_targets() | sibling_transcripts()   read by target: (rna: as written)
+  a target is never its own subject; no index; same duplex model as offtarget_* (upl.md 9.1)
 mapped_genes(s, method: end_to_end | local, mismatches: 0-3 (end_to_end only), strand: sense | antisense | both,
              exempt?: copies(kmer = 30 nt, shared = 0.5), binding?: [site.a, site.b + site.c], max_gap?: L,
              expression?: SAMPLE, search = exhaustive)       -> int (genes with a site, target included)

@@ -29,6 +29,7 @@ pub mod hir;
 pub mod import;
 mod lints;
 pub mod relax;
+mod subject;
 mod template;
 pub mod util;
 

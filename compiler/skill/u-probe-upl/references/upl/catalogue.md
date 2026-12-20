@@ -40,6 +40,48 @@ reference); `target` is also inferred from the source (mrna/cds/utr: `rna`, geno
 A measurement on a sequence with an `N` or other ambiguity code may be undefined (empty cell); an
 undefined value fails every comparison.
 
+### Against a named sequence or transcript (`subject_*`)
+
+"Must not bind the other isoform / this family member / this vector" and "must also bind X".
+The off-target measurements cannot say this: they search the whole reference and count by gene.
+No index is needed.
+
+| Function | Result | Meaning |
+| --- | --- | --- |
+| `subject_mismatches(s, on:, target?:)` | int >= 0 | fewest mismatches of the oligo on a subject, ungapped; the length of `s` when the target has no subject |
+| `subject_dg(s, on:, at:, target?:)` | kcal/mol, <= 0 | most stable duplex of the oligo anywhere on a subject (mismatches and loops included); 0: none |
+| `subject_bound(s, on:, at:, target?:, wash?:)` | float 0-1 | bound fraction at that site, the hairpin of `s` competing; the model of `offtarget_*` |
+
+`s` is the oligo as synthesised (the probe, an arm, `rc(site)`), never the site: `site` against
+an RNA is `E0550` with the fix `rc(site)`. `on:` is required: one subject or a list, the
+strongest binding over the list is the value.
+
+| Subject | What the oligo is measured against |
+| --- | --- |
+| `rna("ACGT...")`, `rna(TABLE.column)` | that RNA, as written 5'->3' (DNA letters) |
+| `dna(SEQ)` | that single DNA strand, as written |
+| `dsdna(SEQ)` | both strands of that DNA |
+| `target(NAME)` | the sequence of another target of the protocol (a transcript target: its full spliced transcript) |
+| `transcript("ENST...", of: GENE)` | a transcript of the annotation that is not a target (needs `reference`; wrong id or gene: `E0620`, `E0621`) |
+| `sibling_targets()` | the other `transcript` targets of the same gene |
+| `sibling_transcripts()` | every other annotated transcript of the target's gene |
+
+`SEQ` is a literal or a `seq` / `seq[n]` table column (one value per target; `""` = no subject),
+never a candidate's sequence (`E0551`); a bare string in `on:` is `E0200`. Subjects read from a
+target or the reference follow `target:` (`rna`: as written; `dna`: both strands), taken from the
+`experiment` block or the source. A target is never its own subject, so
+`on: [target(A), target(B)]` measures each against the other.
+
+```upl
+measure leak = subject_bound(probe, on: sibling_targets())
+measure near = subject_mismatches(rc(site), on: rna(relatives.avoid))
+require leak <= 5 %      // does not bind the other isoform
+require near >= 3
+```
+
+One number is one oligo on one site: the two arms of a padlock are measured one at a time, and
+neither ligation nor a ligase's mismatch discrimination is modelled. Say so when reporting it.
+
 ### `mapped_genes`
 
 Counts the distinct genes with a site in the transcriptome, the target's own gene included: `1`
@@ -111,6 +153,7 @@ picks evenly spaced ranks of overlapping windows.
 | `fold` | none | RNAfold | in process, same energies |
 | `cross_hybridization` | none | blastn | still blastn (`W0751`); in process only with `search: exhaustive` |
 | `duplex_dg`, `hairpin_dg`, `bound_fraction`, `dimer_dg`, `dimer_limit` | none | none (in process) | same |
+| `subject_mismatches`, `subject_dg`, `subject_bound` | none (the GTF for `transcript(...)`, `sibling_transcripts()`) | none (in process) | same |
 
 `uprobe-upl reference build NAME -g genomes.yaml --protocol protocol.upl` builds exactly the
 indexes the protocol's measurements search.

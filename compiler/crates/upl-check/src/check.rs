@@ -443,12 +443,16 @@ impl<'a> Checker<'a> {
                             .arg("m")
                             .map_or(Type::Error, |a| a.value.ty.scalar().clone()),
                     };
+                    let builtin = info.is_none();
                     match info {
                         Some(info) => self.extern_rules(&mut call, info, c.name.span),
                         None if builtins::THERMO.contains(&sig.name) => {
                             self.thermo_rules(&call, c.name.span)
                         }
                         None => self.measure_rules(&call, c.name.span),
+                    }
+                    if builtin && builtins::SUBJECT.contains(&sig.name) {
+                        self.subject_rules(&call, c.name.span);
                     }
                     (call, ty)
                 }
@@ -2178,8 +2182,14 @@ impl<'a> Checker<'a> {
                 why.push((
                     m.span,
                     format!(
-                        "the measurement `{}` (`{}`) searches the reference",
-                        m.name, m.call.name
+                        "the measurement `{}` (`{}`) {} the reference",
+                        m.name,
+                        m.call.name,
+                        if builtins::SUBJECT.contains(&m.call.name) {
+                            "reads a transcript of"
+                        } else {
+                            "searches"
+                        }
                     ),
                 ));
             }

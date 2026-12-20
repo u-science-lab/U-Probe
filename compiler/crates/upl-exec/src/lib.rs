@@ -28,6 +28,7 @@ mod output;
 pub mod reference_check;
 mod relax;
 pub mod select;
+pub mod subject;
 pub mod table;
 pub mod thermo;
 pub mod uprobe;
@@ -405,6 +406,9 @@ const NATIVE_MEASURES: &[&str] = &[
     "hairpin_dg",
     "bound_fraction",
     "dimer_dg",
+    "subject_mismatches",
+    "subject_dg",
+    "subject_bound",
 ];
 
 const NATIVE_STEPS: &[&str] = &[
@@ -1125,6 +1129,10 @@ pub(crate) fn measure_any(
         let programs = programs
             .ok_or_else(|| RunError::new(BACKEND_FAILED, "the thermodynamic model is not bound"))?;
         programs.thermo_measure(plan, table, m).map(|()| None)
+    } else if subject::MEASURES.contains(&m.function.as_str()) {
+        let programs =
+            programs.ok_or_else(|| RunError::new(BACKEND_FAILED, "the subjects are not bound"))?;
+        programs.subject_measure(plan, table, m).map(|()| None)
     } else if align::MEASURES.contains(&m.function.as_str()) {
         let ctx = align.ok_or_else(|| {
             RunError::new(BACKEND_FAILED, "the alignment back ends are not bound")
@@ -1225,7 +1233,12 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
         None
     } else {
         match optimise::Programs::open(plan, options.tools_dir, options.threads, options.backend) {
-            Ok(p) => p,
+            Ok(mut p) => {
+                if let Some(p) = p.as_mut() {
+                    p.bind_subjects(&bound.subjects);
+                }
+                p
+            }
             Err(diagnostics) => {
                 plugins.shutdown();
                 return Err(diagnostics);

@@ -343,10 +343,20 @@ impl Checker<'_> {
     // Values
 
     fn mismatch(&mut self, v: &ast::Value, ty: &Ty, what: &str) -> Value {
+        // `on:` of a `subject_*` measurement: a bare sequence does not say what it is.
+        let subject =
+            matches!(ty, Ty::Either(Ty::Call(names), _) if *names == builtins::SUBJECT_CALLS);
+        let hint = if subject {
+            "; a subject says what it is: a given sequence is `rna(\"...\")` (an RNA as written, \
+             5'->3'), `dna(\"...\")` (one DNA strand as written) or `dsdna(\"...\")` (both \
+             strands); another target is `target(NAME)`"
+        } else {
+            ""
+        };
         self.error(
             codes::TYPE_MISMATCH,
             v.span,
-            format!("`{what}` takes {}, found {}", ty.describe(), form(v)),
+            format!("`{what}` takes {}, found {}{hint}", ty.describe(), form(v)),
         );
         error_value(v.span)
     }
@@ -707,6 +717,53 @@ impl Checker<'_> {
                         error_value(v.span)
                     }
                 }
+            }
+            (Ty::Target, _) => {
+                let (n, quoted) = match expr.map(|e| &e.kind) {
+                    Some(ast::ExprKind::Name(n)) => (n.as_str(), false),
+                    Some(ast::ExprKind::Str(s)) => (s.as_str(), true),
+                    _ => return self.mismatch(v, ty, what),
+                };
+                if !self.targets.iter().any(|t| t.name == n) {
+                    let names: Vec<String> = self.targets.iter().map(|t| t.name.clone()).collect();
+                    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+                    self.unknown(codes::UNKNOWN_TARGET, v.span, "target", n, &names, quoted);
+                    return error_value(v.span);
+                }
+                Self::of_expr(plain(v.span, Type::Str, ExprKind::Str(n.to_string())))
+            }
+            (Ty::Name, _) => match expr.map(|e| &e.kind) {
+                Some(ast::ExprKind::Name(n)) | Some(ast::ExprKind::Str(n)) => {
+                    Self::of_expr(plain(v.span, Type::Str, ExprKind::Str(n.clone())))
+                }
+                _ => self.mismatch(v, ty, what),
+            },
+            (Ty::ConstSeq, _) => {
+                let Some(e) = expr else {
+                    return self.mismatch(v, ty, what);
+                };
+                // A list column (`seq[n]`) is read whole: every element is a subject.
+                let x = self.expr(e, matches!(e.kind, ast::ExprKind::Str(_)));
+                let constant = match (&x.kind, &x.ty) {
+                    (ExprKind::Seq(_), _) | (ExprKind::Error, _) | (_, Type::Error) => true,
+                    (ExprKind::Cell { .. }, Type::Seq) => true,
+                    (ExprKind::Cell { .. }, Type::List(elem, _)) => **elem == Type::Seq,
+                    _ => false,
+                };
+                if !constant {
+                    self.error(
+                        codes::SUBJECT_NOT_CONSTANT,
+                        e.span,
+                        format!(
+                            "the sequence of a subject is one constant per target: a sequence \
+                             literal or a `seq` column of a table (`TABLE.column`), found `{}`; \
+                             a subject never depends on the candidate",
+                            x.text()
+                        ),
+                    );
+                    return error_value(v.span);
+                }
+                Self::of_expr(x)
             }
             (Ty::Either(a, b), kind) => {
                 let fits = |t: &Ty| match (t, kind) {

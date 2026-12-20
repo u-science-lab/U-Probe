@@ -368,8 +368,11 @@ gene a site lies on:
 | `uprobe-upl audit` | probes are placed on the target's transcript; the off-target requirements have the meaning above |
 | `uprobe-upl conditions --protocol` | the on-target sites and the abundance of a target named in the table are those of `GENE` |
 
-A measurement of a probe against a named other target (the other isoform) and positions
-relative to exon junctions are not in this version.
+Whether a probe binds the other isoform is asked with the measurements against named
+subjects (section 9.1): `subject_bound(probe, on: sibling_targets())` is the bound fraction
+of the probe on the other `transcript` targets of `GENE`, `on: sibling_transcripts()` on
+every other annotated transcript of `GENE`. Positions relative to exon junctions are not in
+this version.
 
 **Identity.** The plan holds the name, the id as written and the gene. The lock file holds,
 per transcript target, the id the annotation resolved it to (with its version), the gene,
@@ -511,6 +514,9 @@ may be called only in a `measure` declaration. A parameter is required unless it
 | `offtarget_dg(s, at:, target:, wash:, scope:, exclude:, min_bound:, seed:, seed_floor:)` | `energy` <= 0 | lowest free energy of the off-target sites bound at `min_bound` or more (`thermo.md` 12); 0 when none |
 | `offtarget_load(s, at:, target:, wash:, scope:, exclude:, expression:, min_bound:, seed:, seed_floor:)` | `float` >= 0 | summed bound fraction of the off-target sites, weighted by `expression` (`thermo.md` 12) |
 | `specificity(s, at:, target:, wash:, scope:, expression:, min_bound:, seed:, seed_floor:)` | `float` 0-1 | on-target load over on- plus off-target load (`thermo.md` 12) |
+| `subject_mismatches(s, on:, target:)` | `int` >= 0 | fewest mismatches of the oligo `s` on the subjects `on` (section 9.1) |
+| `subject_dg(s, on:, at:, target:)` | `energy` <= 0 | free energy of the most stable duplex of the oligo `s` on the subjects `on` at `at`; 0 when none (section 9.1) |
+| `subject_bound(s, on:, at:, target:, wash:)` | `float` 0-1 | bound fraction of the oligo `s` at its most stable site on the subjects `on` (section 9.1) |
 
 Conditions fields read by `tm`: `primer3`: sodium, magnesium, dntp, probe, formamide;
 `multi_padlock_design`: sodium, magnesium, probe, formamide; `merfish_design`: sodium, probe;
@@ -555,6 +561,103 @@ Detail columns (output only, not usable in expressions): `.off_targets`, `.copie
 
 A measurement on an index-dependent sequence is itself index-dependent (section 7).
 
+### 9.1 Measurements against named subjects
+
+The off-target measurements search the whole reference and count by gene. These three
+measure one oligo against molecules the protocol names, the **subjects**: another isoform,
+a family member, a miRNA relative, a vector, a pseudogene. They need no index.
+
+```upl
+measure leak   = subject_bound(probe, on: sibling_targets())            // the other isoform
+measure near   = subject_mismatches(rc(site), on: rna(relatives.avoid)) // a sequence per target
+measure vector = subject_dg(probe, on: dsdna("GGATCC...AAGCTT"))        // a given duplex DNA
+measure both   = subject_bound(arm_3, on: transcript("ENST00000348035", of: RAC1))
+require leak <= 5 %          // must not bind
+require near >= 3            // at least three mismatches to the nearest relative
+require both >= 90 %         // must also bind
+```
+
+**The oligo.** `s` is the oligo as synthesised, 5'->3': a probe, an arm, `rc(site)`. It is
+never the site. The measurements have no `strand:` argument because there is one reading:
+the oligo binds where it pairs, antiparallel, that is where a subject strand holds the
+reverse complement of `s`. Passing the sense sequence is the one mistake to make, and it is
+reported: when every piece of the site in `s` is in sense orientation and a subject is a
+single strand of the same sense (an `rna(...)`, or a subject read from a target or from the
+reference with `target: rna`), the call is an error (`E0550`, check 49) with the fix
+`rc(...)`.
+
+**Subjects.** `on:` is required and takes one subject or a list. A subject says what
+molecule it is; a bare sequence is not accepted (`E0200`).
+
+| Subject | The molecule | Strands the oligo may pair with |
+|---|---|---|
+| `rna(SEQ)` | the RNA `SEQ`, 5'->3' as written (in DNA letters) | as written; RNA/DNA parameters |
+| `dna(SEQ)` | the single DNA strand `SEQ`, 5'->3' as written | as written; DNA/DNA parameters |
+| `dsdna(SEQ)` | the double-stranded DNA of which `SEQ` is one strand | both; DNA/DNA parameters |
+| `target(NAME)` | the sequence of the target `NAME` of this protocol: the literal of a `sequence` target, the region of a `region` target (+ strand), each chosen transcript of a `gene` target and the transcript of a `transcript` target as full spliced sequences 5'->3' (whatever the source: `cds()` and `utr()` choose windows, not the molecule) | by `target:` (below) |
+| `transcript("ID", of: GENE)` | the transcript `ID` of the annotation, full spliced sequence; no target is needed. `ID` and `GENE` as for a `transcript` target (section 5.1): the id as written or without its version, the gene required and verified | by `target:` |
+| `sibling_targets()` | for a `transcript` target: every other `transcript` target of the protocol that states the same gene. Nothing for another kind of target | by `target:` |
+| `sibling_transcripts()` | for a `gene` or `transcript` target: every transcript the annotation has for its gene other than the ones the target is tiled over. Nothing for another kind of target | by `target:` |
+
+`SEQ` is a sequence literal or a `seq` or `seq[n]` column of a table (`TABLE.column`: the
+value of the candidate's target; a list gives one subject per element; an empty sequence
+gives none). It is a constant of the target and never depends on the candidate (`E0551`).
+
+`target:` (`rna` | `dna`) says what a subject read from a target or from the reference is:
+`rna`, the sequence is an RNA, read as written with the RNA/DNA parameters; `dna`, it is a
+double-stranded DNA, read on both strands with the DNA/DNA parameters. Left out, it comes
+from the `experiment` block or the source, as for the other thermodynamic measurements
+(section 18); when neither says it and such a subject is named, the call is an error
+(`E0531`). It does not apply to `rna`, `dna` and `dsdna`, which say it themselves.
+
+A subject is a sequence, not a set of candidates. All subjects are read when the plan is
+bound to the reference, before any window is cut, so two targets may name each other and
+nothing depends on the order of the targets.
+
+**A target is never its own subject.** On the candidates of target `X`, `target(X)` gives
+nothing, and so does `transcript(...)` when it names the transcript of the `transcript`
+target `X`. `on: [target(A), target(B), target(C)]` therefore reads "each of the three
+against the other two". A sequence named twice for one target is one subject. A measurement
+that has no subject for any target of the protocol is an error (`E0552`); a target without
+a subject gets the values below.
+
+**Values.** Over the subjects of the candidate's target, the strongest binding:
+
+| Measurement | Value | Without a subject |
+|---|---|---|
+| `subject_mismatches` | the fewest mismatching positions when the reverse complement of `s` and a subject strand are laid on each other without gaps, the shorter over its whole length on the longer; the minimum over placements, strands and subjects. A letter outside `ACGT` on either side is a mismatch | the length of `s` |
+| `subject_dg` | the free energy at `at` of the most stable duplex of `s` anywhere on a subject strand, loops and mismatches included; the minimum over strands and subjects; 0 when no duplex is more stable than the free strands | 0 kcal/mol |
+| `subject_bound` | the bound fraction of that most stable site at `at` and its `probe` concentration, the probe's own hairpin competing; with `wash`, the smaller of the fractions at the hybridisation and at the wash; the maximum over strands and subjects | 0 |
+
+The duplex model, its loop limit, its salt correction and the bound fraction are those of
+the off-target measurements (`thermo.md` 12, 15): for a probe and a transcript on which both
+apply, `subject_dg` is the energy `offtarget_dg(exclude: none)` reports for the probe's most
+stable site on that transcript (tested). The off-target recall finds a site only from an
+exact seed and only above `min_bound`; the subject search has neither, so it also gives the
+energy of a site the recall leaves out. `subject_dg` and `subject_bound` are undefined (and
+fail every comparison) for an `s` with a letter outside `ACGT`.
+
+**What the numbers do not say.** One number is one oligo on one site as one helix.
+
+- `subject_bound` is the strongest site of a subject, not the sum over its sites.
+- Two arms of a padlock are measured one at a time. The cooperative binding of both arms of
+  one molecule across its backbone is not modelled: `subject_bound(arm_3, ...)` above 0 with
+  `subject_bound(arm_5, ...)` at 0 does not say that the padlock stays on the subject, and
+  measuring `arm_5 + arm_3` as one oligo measures a helix across the nick, with the loop
+  limit of the model (6 nt), not a padlock.
+- Ligation is not modelled: neither whether two arms end next to each other on the subject
+  nor how strongly a ligase discriminates against a mismatch at the junction. A terminal
+  mismatch lowers the duplex energy by its nearest-neighbour term and nothing more.
+  `subject_mismatches` of a short arm end (`arm_3[-8 .. -1]`) says whether the bases at the
+  junction match; it does not say whether the ligase joins them.
+- Structure of the subject, competition between subjects and their abundance are not
+  modelled.
+
+**Cost.** `subject_mismatches` is of the class of `fold`, `subject_dg` and `subject_bound`
+of the class of an alignment (`plan.md` 1): time proportional to the length of the oligo
+times the total length of the subjects, per distinct sequence. The filters are ordered as
+for every other measurement, cheap ones first.
+
 ## 10. Requirements and selection
 
 `require Cond` keeps a candidate only if `Cond` holds. All requirements are applied, as one
@@ -575,6 +678,9 @@ The checker knows the range of each built-in measurement and compares constant b
 | `bound_fraction`, `specificity` | 0 .. 1 | `E0219`, `W0015` |
 | `offtarget_dg` | 0 kcal/mol and below | `E0219`, `W0015` |
 | `offtarget_load` | 0 and above | `E0219`, `W0015` |
+| `subject_mismatches` | 0 and above | `E0219`, `W0015` |
+| `subject_dg` | 0 kcal/mol and below | `E0219`, `W0015` |
+| `subject_bound` | 0 .. 1 | `E0219`, `W0015` |
 | `spread` | 0 and above; of fractions 0 .. 1 | `E0219`, `W0015` |
 | `length` | 1 nt and above | `E0219` only (`W0101`/`W0102` of the plan decide the rest from the static lengths) |
 | `tm` | -100 C .. 200 C (what is plausible) | `E0219` only |
@@ -718,7 +824,10 @@ which depends on `emit`); `take_uniform` `seed` (0.7.0: unseeded); `take_best` `
 `spacing` gap; `sample`
 `ids` and `value` (0.7.0 reads them off the file).
 
-The `at:`, `target:` and `wash:` of the thermodynamic measurements and `dimer_limit`, and the
+`on:` of the subject measurements has no default (section 9.1).
+
+The `at:`, `target:` and `wash:` of the thermodynamic measurements (those against subjects
+included; `target:` also of `subject_mismatches`) and `dimer_limit`, and the
 `oligos:` of `dimer_limit`, are not defaults of this table: they come from the protocol's own
 `experiment` block or its source (section 18), are shown by `explain` as "from experiment"
 and are written out by `fmt --explicit`.
@@ -884,6 +993,24 @@ Transcript targets (section 5.1)
     from disk: it asks the executor's own reading of the lowered plan, so `check` and `run`
     cannot disagree. A YAML protocol is not looked at.
 
+Measurements against named subjects (section 9.1)
+49. The measured sequence is the oligo. When every piece of the site in `s` (through parts,
+    slices, concatenations and both branches of a conditional; `rc` turns a piece) is in
+    sense orientation and a subject is a single strand of the same sense (`rna(...)`, or
+    `target`, `transcript`, `sibling_targets`, `sibling_transcripts` with `target: rna`),
+    the call is an error (`E0550`) with the fix `rc(s)`. A sequence without a piece of the
+    site, or with pieces of both orientations, is not judged.
+50. A subject says what it is: `on:` takes subject constructors only (`E0200` for a bare
+    sequence), each only there. `target(NAME)` names a declared target (`E0304`); the id of
+    `transcript("ID", of: GENE)` is a string without white space (`E0553`); the sequence of
+    `rna`, `dna`, `dsdna` is a literal or a `seq` / `seq[n]` table column (`E0551`). A
+    subject read from a target or the reference needs `target:` or a protocol that gives it
+    (`E0531`).
+51. `transcript(...)` and `sibling_transcripts()` need a `reference` declaration (`E0517`).
+52. Some target has a subject: a measurement whose subjects are empty for every target
+    (`sibling_targets()` without two transcript targets of one gene, `target(X)` in a
+    protocol whose only target is `X`, only empty sequences) is an error (`E0552`).
+
 ### Known only after binding to a reference
 
 Binding runs after planning and before any window is cut (`uprobe-upl run`, with the registry
@@ -895,7 +1022,12 @@ as in 0.7.0 (status `error`, stopped at `validate_targets`) unless `--continue-i
 skips them with `W0601` and the warning `invalid_targets` in the summary. A `transcript`
 target whose id is not in the annotation, fits several versions or is annotated under two
 gene names (`E0607`), or whose transcript belongs to another gene than the target states
-(`E0608`), is an invalid target in the same way. `transcripts: [ids]`
+(`E0608`), is an invalid target in the same way. A `transcript(...)` subject that the
+annotation does not have, has in several versions or under two gene names (`E0620`) or has
+under another gene than `of:` states (`E0621`), and a subject whose sequence cannot be read
+(`E0622`: it names an invalid target, or the reference has no annotation), stop the run at
+`resolve_subjects`, also under `--continue-invalid`: the span is the measurement.
+`transcripts: [ids]`
 needs at least one listed transcript per gene target, each id found once (as written, or without
 its `.N` version) and belonging to a target (`E0605`). `mane` falls back to the canonical tag
 (`W0602`).
@@ -979,6 +1111,17 @@ Where the strawman (DESIGN.md 3.2-3.4) was ambiguous or could not express 0.7.0:
 | D56 | `transcripts:` does not apply to a transcript target; a choice other than the default `all` is an error in a protocol without a `gene` target (`E0537`) and applies to the gene targets of a mixed one. | "Ignored" would let `mrna(transcripts: mane)` stand above a target that is not the MANE transcript; "must agree" would make the user write each id twice. An argument that can choose nothing is a mistake, so it is an error rather than a silent no-op; in a mixed protocol it has a meaning and keeps it. |
 | D57 | Gene-level measurements and steps keep their definition and take `GENE` as the own gene; nothing is rejected for transcript targets except what cannot be evaluated (`isoform_coverage` on oligos it cannot read, `E0538`). No cross-isoform measurement is added here. | The other isoform is the same gene, so with the own gene defined as `GENE` no probe fails `genes <= 1` because of it and none is counted as its own off-target. What these measurements cannot say (does the probe bind the other transcript) is stated in section 5.1 instead of being approximated: that is a measurement against a named target, a feature of its own. `isoform_coverage` is kept because its per-transcript counts are the one existing number that does look inside the gene. |
 | D58 | `isoform_coverage` on oligos it cannot read: `W0021` for gene targets, `E0538` with a transcript target; decided on the lowered plan by the front end. | The run-time result (`insufficient_data`) is the documented behaviour of U-Probe 0.7.0 (`python-behaviours.md` 43) and is pinned by the parity tests, so it cannot become an error for the protocols 0.7.0 runs; there the checker now says at `check` what the run will report. Transcript targets have no 0.7.0 behaviour to keep, so a step that would report nothing is rejected. Asking the executor's own function on the plan, rather than restating its rule over the syntax tree, is what makes "accepted by `check`" imply "evaluated by `run`". |
+| D65 | A probe is measured against named molecules by a family of three measurements, `subject_mismatches`, `subject_dg`, `subject_bound`, with the subjects in a required `on:`; not by a new option of the off-target measurements. | The off-target measurements answer "what else in the reference", by gene, through an index and a threshold; "this molecule" needs none of the three and must also be askable of a sequence that is in no reference and of a transcript of the own gene, which `exclude: own_gene` removes by definition. Three functions rather than one with a `measure:` word because the result types differ (`int`, `energy`, `float`), as `offtarget_dg` and `offtarget_load` do. `on:` has no default: there is no subject that is the obvious one. |
+| D66 | A subject is written with a constructor that says what molecule it is (`rna`, `dna`, `dsdna`, `target`, `transcript`, `sibling_targets`, `sibling_transcripts`); a bare sequence is rejected. | A bare string has two plausible readings (the RNA as written, or a DNA of which either strand may be met) and they give opposite answers for the same oligo. The constructor is the argument without a default that removes the choice; it also fixes the parameter set (RNA/DNA or DNA/DNA), which a `target:` word alone could not do for a list that mixes a transcript with a vector. |
+| D67 | `s` is always the oligo, as for `duplex_dg` and `bound_fraction`; there is no `strand:` argument; the sense sequence against a same-sense subject is a static error (`E0550`). | `mapped_genes` takes the site and a `strand:` because an aligner reports both; here the question is binding, which has one geometry. A `strand:` argument would add a second way to be wrong. The remaining mistake (passing `site`) gives a small, plausible number that passes `require ... <= 5 %` for every candidate, so it must not be a warning: where the checker can see the orientation (pieces of the site), it is an error with a fix. It cannot see it for a sequence without a piece of the site, or for `dna(...)`, where either strand may be meant. |
+| D68 | A subject is a sequence fixed per target when the plan is bound: a literal, a table column, the sequence of a target, a transcript of the annotation. It never depends on the candidate and is never another target's candidates or probes. | The subjects of every target exist before any window is cut, so there is no order of targets and no cycle when two targets name each other, measurement stays a function of one row (it can be cached, batched and reordered like any other, `plan.md` 1), and the lock file can hold a checksum per subject. Measuring against the probes of another target is the question of `cross_hybridization` and `dimer_limit`, which are selection steps for that reason. |
+| D69 | A target is never its own subject: `target(X)` and the transcript of `X` are left out on the candidates of `X`. | One `measure` line covers every target of the protocol; without the rule `on: [target(A), target(B)]` would be 1 for every candidate, and the user would need one measurement per target, which the language cannot write (a measurement has one definition for all targets). The positive form is not lost: the own target is what `bound_fraction` measures. |
+| D70 | A list of subjects, and the strands of one subject, aggregate to the strongest binding: fewest mismatches, lowest free energy, highest bound fraction. | "Must not bind any of these" is then one bound on one number, which is the common case; "must bind each of these" is one measurement per subject, which says more in the output table anyway. A sum of bound fractions would need abundances that a list of sequences does not have. |
+| D71 | `transcript("ID", of: GENE)` requires the gene and binding verifies it (`E0621`), as a `transcript` target does (D54). | The same argument: an id is opaque, and a wrong digit names a transcript of another gene, against which every probe would pass "must not bind". |
+| D72 | `sibling_targets()` (the other transcript targets of the same stated gene) and `sibling_transcripts()` (every other annotated transcript of the gene) are subjects of their own. | Both fall out of D54: the plan knows which targets share a gene without the reference, and the binder already reads every spliced transcript of a gene for `isoform_coverage`. They are two functions because they are two questions: the first is the designed set (isoform A against isoform B), the second depends on the annotation release and usually leaves an isoform-specific target with few candidates. For a `gene` target the siblings are the transcripts the target is not tiled over, so "specific to the MANE transcript" is writable too. |
+| D73 | The subject is the whole molecule: the full spliced transcript also under `cds()` or `utr()`, and each chosen transcript of a `gene` target whole rather than its merged segments. | A probe meets the molecule, not the part of it the windows were taken from; a junction that only one transcript has must be in the subject for the probe across it to be found. |
+| D74 | `subject_dg` and `subject_bound` use the model of the off-target recall and nothing else: its parameter sets, salt correction, loop limit, hairpin competitor and wash rule, applied to the most stable duplex found by a search of the whole subject, without seed and without `min_bound`. | One thermodynamic model in the compiler, so the number for "the other isoform" and the off-target number for the same site are the same number (tested), and an improvement of the model reaches both. No seed because a subject is short enough to search whole, and a requirement that a probe does not bind must not depend on whether a 12-nt exact match exists. |
+| D75 | The subjects enter the lock file as their own key, `subjects`: per measurement and target, what each subject is and the checksum of its sequence. | A subject read from a table or from the annotation changes without the protocol text changing in the second case; `targets` records only what is tiled. A locked run against a different subject must stop as it does for a different target (`lock.md` 3). The key is present only for a plan with a subject measurement, so every existing lock file is unchanged. |
 
 ## 15. External measurements and selection steps
 

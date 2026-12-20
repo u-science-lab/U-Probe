@@ -808,10 +808,13 @@ fn retarget(plan: &mut Plan, probes: &[Probe], spans: &[Span]) -> Vec<Span> {
         }
     }
     let all_stated = !stated.is_empty() && probes.iter().all(|p| !p.targets.is_empty());
+    // A target that a `subject_*` measurement names stays, also when no probe states it: its
+    // sequence is what the probes are measured against (`upl.md` 9.1).
+    let subjects = crate::subject::named_targets(plan);
     let mut targets = Vec::new();
     let mut out_spans = Vec::new();
     for (i, t) in plan.targets.iter().enumerate() {
-        if !all_stated || stated.contains(&t.name.as_str()) {
+        if !all_stated || stated.contains(&t.name.as_str()) || subjects.contains(&t.name) {
             targets.push(t.clone());
             out_spans.push(spans.get(i).copied().unwrap_or_default());
         }
@@ -913,7 +916,12 @@ pub fn audit(
         options.threads,
         options.backend,
     ) {
-        Ok(p) => p,
+        Ok(mut p) => {
+            if let Some(p) = p.as_mut() {
+                p.bind_subjects(&bound.subjects);
+            }
+            p
+        }
         Err(d) => {
             plugins.shutdown();
             return Err(d);

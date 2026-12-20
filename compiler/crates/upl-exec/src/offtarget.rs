@@ -337,3 +337,191 @@ fn stretch(text: &[u8], at: usize, n: usize) -> (usize, usize) {
     }
     (best.0, best.1)
 }
+
+/// The most stable duplex of a probe on one given strand ([`scan`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Placed {
+    /// The paired span on the text, `[start, end)`.
+    pub start: usize,
+    pub end: usize,
+    /// The free energy (kcal/mol) at each engine given to [`scan`], in order: the first is
+    /// that of the duplex, the others score the same site (below).
+    pub dg: Vec<f64>,
+    /// Watson-Crick pairs of the duplex (at the first engine).
+    pub pairs: usize,
+    /// Every probe base is paired, with no mismatch or loop.
+    pub perfect: bool,
+}
+
+/// The longest text [`scan`] gives the duplex search in one piece (its memory is
+/// proportional to text length times probe length).
+const SCAN_CHUNK: usize = 8192;
+
+/// The most stable duplex of `probe` (5'->3', DNA, as synthesised) anywhere on `text` (one
+/// strand, 5'->3', upper case), at `engines[0]`: what [`recall`] reports for a record, without
+/// an index, a seed or a threshold. `None` when no base of the probe can pair.
+///
+/// A letter outside `ACGT` ends a duplex and gives no dangle, as in the recall. A stretch
+/// longer than [`SCAN_CHUNK`] is searched in overlapping pieces; a piece whose best duplex
+/// touches an end that the text continues past is widened until it does not (the rule of the
+/// recall's windows), so the energy is that of a duplex in its context on the text. Of two
+/// equally stable duplexes the 5'-most on the text is kept.
+///
+/// The other engines (the wash) score the same site: the stretch of the text within one
+/// probe length of the duplex, as the recall scores the wash on the window of the site.
+pub fn scan(engines: &[&Engine], text: &[u8], probe: &[u8]) -> Option<Placed> {
+    let n = probe.len();
+    if n == 0 || probe.iter().any(|b| !b"ACGT".contains(b)) {
+        return None;
+    }
+    let max_loop = engines[0].model.spec.max_loop;
+    // No duplex pairs target bases further apart than this (every join of two pairs holds at
+    // most `max_loop` unpaired target bases), plus a base of context on each side.
+    let overlap = n * (max_loop + 1) + 2;
+    let chunk = SCAN_CHUNK.max(4 * overlap);
+    let reach = n + max_loop + 2;
+    // The best duplex so far, and the stretch of `ACGT` it lies in.
+    let mut best: Option<(Placed, (usize, usize))> = None;
+    let mut i = 0;
+    while i < text.len() {
+        if !b"ACGT".contains(&text[i]) {
+            i += 1;
+            continue;
+        }
+        let a = i;
+        while i < text.len() && b"ACGT".contains(&text[i]) {
+            i += 1;
+        }
+        let b = i;
+        let mut from = a;
+        loop {
+            let (mut lo, mut hi) = (from, (from + chunk).min(b));
+            let found = loop {
+                let Ok(Some(d)) = engines[0].best_duplex(&text[lo..hi], probe) else {
+                    break None;
+                };
+                let (t0, t1) = d.target_span;
+                let left_open = t0 == 0 && lo > a;
+                let right_open = t1 == hi - lo && hi < b;
+                if !left_open && !right_open {
+                    break Some((lo + t0, lo + t1, d));
+                }
+                if left_open {
+                    lo = lo.saturating_sub(reach).max(a);
+                }
+                if right_open {
+                    hi = (hi + reach).min(b);
+                }
+            };
+            if let Some((s0, s1, d)) = found {
+                if best.as_ref().is_none_or(|(x, _)| d.energy.dg < x.dg[0]) {
+                    let placed = Placed {
+                        start: s0,
+                        end: s1,
+                        dg: vec![d.energy.dg],
+                        pairs: d.energy.pairs,
+                        perfect: d.energy.pairs == n && s1 - s0 == n,
+                    };
+                    best = Some((placed, (a, b)));
+                }
+            }
+            if from + chunk >= b {
+                break;
+            }
+            from += chunk - overlap;
+        }
+    }
+    let (mut placed, (a, b)) = best?;
+    if engines.len() > 1 {
+        let from = placed.start.saturating_sub(n + 1).max(a);
+        let site = &text[from..(placed.end + n + 1).min(b)];
+        for eng in &engines[1..] {
+            placed.dg.push(
+                eng.best_duplex(site, probe)
+                    .ok()
+                    .flatten()
+                    .map_or(f64::INFINITY, |d| d.energy.dg),
+            );
+        }
+    }
+    Some(placed)
+}
+
+#[cfg(test)]
+mod scan_tests {
+    use super::scan;
+    use crate::align::recall::model_spec;
+    use upl_thermo::{Conditions, Model, Target};
+
+    /// A reproducible sequence (a linear congruential generator).
+    fn random(n: usize, mut state: u64) -> Vec<u8> {
+        (0..n)
+            .map(|_| {
+                state = state
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
+                b"ACGT"[(state >> 33) as usize % 4]
+            })
+            .collect()
+    }
+
+    fn revcomp(s: &[u8]) -> Vec<u8> {
+        s.iter()
+            .rev()
+            .map(|b| match b {
+                b'A' => b'T',
+                b'C' => b'G',
+                b'G' => b'C',
+                _ => b'A',
+            })
+            .collect()
+    }
+
+    /// A text longer than one piece is searched in overlapping pieces: the site found, and
+    /// its energy, are those of one search of the whole text, wherever the site lies
+    /// relative to the pieces.
+    #[test]
+    fn a_long_text_is_scanned_as_the_whole_text_is() {
+        let cond = Conditions {
+            temperature_c: 37.0,
+            monovalent_m: 0.39,
+            magnesium_m: 0.0,
+            dntp_m: 0.0,
+            formamide_pct: 10.0,
+            strand_m: 2.6e-9,
+        };
+        let model = Model::new(model_spec(Target::Rna));
+        let engine = model.at(cond).unwrap();
+        let text = random(20_000, 7);
+        // Sites inside a piece, across the end of the first piece, in the overlap of two
+        // pieces, and at both ends of the text.
+        for at in [0, 5_000, 7_950, 8_000, 8_180, 8_192, 15_900, 16_100, 19_976] {
+            let mut site = text[at..at + 24].to_vec();
+            // One mismatch, so that the context of the duplex matters.
+            site[11] = if site[11] == b'A' { b'C' } else { b'A' };
+            let probe = revcomp(&site);
+            let whole = engine.best_duplex(&text, &probe).unwrap().unwrap();
+            let placed = scan(&[&engine], &text, &probe).unwrap();
+            assert_eq!(
+                (placed.start, placed.end),
+                whole.target_span,
+                "site at {at}"
+            );
+            assert!(
+                (placed.dg[0] - whole.energy.dg).abs() < 1e-9,
+                "site at {at}"
+            );
+            assert!(placed.start >= at && placed.end <= at + 24, "site at {at}");
+        }
+        // A letter outside ACGT ends a duplex: the site is found on either side only.
+        let mut broken = text.clone();
+        broken[5_012] = b'N';
+        let probe = revcomp(&text[5_000..5_024]);
+        let placed = scan(&[&engine], &broken, &probe).unwrap();
+        let whole = scan(&[&engine], &text, &probe).unwrap();
+        assert!(whole.perfect && !placed.perfect);
+        assert!(placed.dg[0] > whole.dg[0]);
+        // A probe with a letter outside ACGT has no value.
+        assert!(scan(&[&engine], &text, b"ACGTNACGTACGT").is_none());
+    }
+}

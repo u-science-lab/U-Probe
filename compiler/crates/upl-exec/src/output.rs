@@ -223,7 +223,7 @@ pub(crate) fn lock(plan: &Plan, bound: &Bound, plugins: &[(String, String, Strin
         json["transcripts"] = Json::Object(transcripts);
         json
     });
-    json!({
+    let mut lock = json!({
         "lock_version": 2,
         // Filled by the command line (`uprobe-cli`, `lock.rs`): the protocol file, the table.
         "source": null,
@@ -236,7 +236,13 @@ pub(crate) fn lock(plan: &Plan, bound: &Bound, plugins: &[(String, String, Strin
         "plugins": plugins.iter().map(|(name, version, sha256)| json!({
             "name": name, "version": version, "sha256": sha256,
         })).collect::<Vec<_>>(),
-    })
+    });
+    // Only for a plan with a `subject_*` measurement: what each subject is and the checksum
+    // of its sequence (`lock.md` 1).
+    if !bound.subjects.is_empty() {
+        lock["subjects"] = bound.subjects.json(plan);
+    }
+    lock
 }
 
 /// `windows`: candidate windows per target; `None` when the run stopped before extraction.

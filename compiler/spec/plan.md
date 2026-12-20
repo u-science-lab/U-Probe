@@ -93,9 +93,15 @@ measurement derived from other measurements, i.e. `spread`), `backend` and `batc
 
 Cost classes come from the checked protocol: arithmetic on the sequence is `cheap`; `fold` and
 a plugin measurement without `heavy` are `fold`; `mapped_genes`, `mapped_sites` and
-`kmer_count` are `align`; a plugin measurement with `heavy` is `heavy-external`. Back ends:
+`kmer_count` are `align`; a plugin measurement with `heavy` is `heavy-external`.
+`subject_mismatches` is `fold`, `subject_dg` and `subject_bound` are `align` (`upl.md` 9.1);
+their `needs_reference` is true only when a subject is `transcript(...)` or
+`sibling_transcripts()`. A subject is an argument: `on:` holds records (`function`, fields),
+the sequence of `rna`, `dna`, `dsdna` a string or a parameter of the per-target table
+(section 2), never a column. Back ends:
 `native`, `thermo` (`tm`, `rna_dna_dg37`), `fold`, `transcriptome/end_to_end`,
-`transcriptome/local`, `genome/local`, `kmer/<k>`, `plugin/<plugin>/<function>`, `derived`.
+`transcriptome/local`, `genome/local`, `kmer/<k>`, `subject/match` (`subject_mismatches`),
+`subject/nn` (`subject_dg`, `subject_bound`), `plugin/<plugin>/<function>`, `derived`.
 
 **Filters** carry `cond` (`const`, `and`, `or`, `not`, `compare {lhs, op, rhs}`,
 `in {value, low, high}`, `test` of a `bool` column; operands are `column`, `param` or
