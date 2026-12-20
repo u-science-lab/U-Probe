@@ -7,7 +7,7 @@
 
 use crate::audit::{self as cli_audit, AuditArgs};
 use serde_json::{json, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -770,7 +770,20 @@ pub fn run(args: &ConditionsArgs) -> Result<ExitCode, ExitCode> {
         }
         name.into_owned()
     };
+    // A `transcript` target of the protocol counts as its stated gene (`upl.md` 5): the
+    // table names the target, the annotation and the sample know the gene.
+    let target_gene: HashMap<String, String> = plan_and_source
+        .as_ref()
+        .map(|(plan, _)| {
+            plan.targets
+                .iter()
+                .filter(|t| t.gene.is_some())
+                .map(|t| (t.name.clone(), t.gene_name().to_string()))
+                .collect()
+        })
+        .unwrap_or_default();
     let own_keys = |t: &str| -> BTreeSet<String> {
+        let t = target_gene.get(t).map_or(t, String::as_str);
         match &genes_table {
             Some(table) => table.target_keys(t),
             None => [t.to_string()].into_iter().collect(),
@@ -811,6 +824,7 @@ pub fn run(args: &ConditionsArgs) -> Result<ExitCode, ExitCode> {
     // A target's abundance: its gene keys' values (per transcript: summed over their
     // transcripts); `None` when the sample lists none of them.
     let target_value = |t: &str| -> Option<f64> {
+        let t = target_gene.get(t).map_or(t, String::as_str);
         let e = &sample.as_ref()?.0;
         let values: Vec<f64> = match (&genes_table, &genes_tsv) {
             (Some(table), _) => {

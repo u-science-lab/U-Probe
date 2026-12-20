@@ -284,14 +284,35 @@ impl ParamValue {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Target {
     pub name: String,
-    /// `gene`, `region` or `sequence`.
+    /// `gene`, `transcript`, `region` or `sequence`.
     pub kind: &'static str,
     /// The literal of a `sequence` target.
     pub sequence: Option<String>,
+    /// A `transcript` target: the transcript id as written (version optional).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transcript: Option<String>,
+    /// A `transcript` target: the gene it states (`of GENE`), which binding verifies.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gene: Option<String>,
     /// `(table, row)` names of the `with` bindings.
     pub rows: Vec<(String, String)>,
     /// One value per `Plan::params` entry.
     pub values: Vec<ParamValue>,
+}
+
+impl Target {
+    /// The name under which the annotation knows the target's own gene: the stated gene of a
+    /// `transcript` target, the name of every other target (a `gene` name; a `sequence` name
+    /// that is a gene id counts as that gene). This, never `name`, is what gene-level
+    /// measurements compare a hit with.
+    pub fn gene_name(&self) -> &str {
+        self.gene.as_deref().unwrap_or(&self.name)
+    }
+
+    /// Whether the target is looked up in the annotation (`gene`, `transcript`).
+    pub fn annotated(&self) -> bool {
+        matches!(self.kind, "gene" | "transcript")
+    }
 }
 
 /// An integer expression of a sequence expression: slice positions and `cycle` counters.

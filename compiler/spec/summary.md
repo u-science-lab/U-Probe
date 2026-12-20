@@ -93,7 +93,7 @@ changes to the fields UPL adds.
 |---|---|
 | `schema_version`, `upl_summary_version` | `1`, `3` (3: `targets.<t>.relaxed` and `relax.targets.<t>.level` are replaced by `relax_level_reached` / `relax_level_used` and `level_reached` / `level_used`; 2: `reference`, `inputs.transcripts`, `targets.<t>.transcripts`, `output_files.lock`, status `no_valid_targets`) |
 | `reference` | `null` without a reference; else `name`, `registry`, and for `fasta` and `gtf`: `path`, `size`, `sha256`, `checksum_scope` (`lock.md`) |
-| `inputs.transcripts`, `targets.<t>.transcripts` | as 0.7.0: the `transcripts` setting, and per gene target `{selection, chosen_by, ids}`; `null` when the run stopped before extraction |
+| `inputs.transcripts`, `targets.<t>.transcripts` | as 0.7.0: the `transcripts` setting (of the source: it applies to `gene` targets), and per gene target `{selection, chosen_by, ids}`; per `transcript` target the entry of the lock file (`lock.md` 1: `selection: "target"`, the resolved id, `gene`, `exons`, `length`, `sha256`); `null` when the run stopped before extraction |
 | `inputs.valid_targets`, `inputs.invalid_targets`, warning `invalid_targets` | as 0.7.0; with `--continue-invalid` the skipped targets are absent from `targets` and the status is `partial`, or `no_valid_targets` (exit 3) when none is left |
 | `generator` | `uprobe-upl VERSION` |
 | `protocol_name` | the protocol name |

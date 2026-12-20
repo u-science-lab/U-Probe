@@ -751,7 +751,7 @@ fn nt_of(v: &ast::Value) -> Option<usize> {
 fn target_name(t: &ast::Target) -> &ast::Name {
     match &t.kind {
         ast::TargetKind::Gene(n) => n,
-        ast::TargetKind::Sequence { name, .. } => name,
+        ast::TargetKind::Sequence { name, .. } | ast::TargetKind::Transcript { name, .. } => name,
         ast::TargetKind::Region(_) => unreachable!("regions are named by their string"),
     }
 }

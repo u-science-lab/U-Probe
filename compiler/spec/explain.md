@@ -32,9 +32,12 @@ PLUGIN: `{"name", "functions"}`; `functions` is an array of `{"kind": "measure" 
 "signature", "used"}` with the signature in the one-line canonical form (the text compared with
 the installed plugin at binding) and `used` telling whether the protocol calls the function.
 
-TARGET: `{"kind": "gene" | "region" | "sequence", "name", "sequence", "bindings", "from"}`.
-`name` is the gene name, the region text or the name of a literal sequence; `sequence` is the
-literal (else `null`); `bindings` is an array of `{"table", "row"}` for the `with` clauses.
+TARGET: `{"kind": "gene" | "transcript" | "region" | "sequence", "name", "sequence", "bindings", "from"}`.
+`name` is the gene name, the region text or the name of a literal sequence or of a transcript
+target; `sequence` is the literal (else `null`); `bindings` is an array of `{"table", "row"}`
+for the `with` clauses. A `transcript` target (and no other) has two more keys, `transcript`
+(the id as written) and `gene` (the stated gene), and the fact `transcript_in_annotation`
+among `after_binding`.
 
 ## Declarations
 

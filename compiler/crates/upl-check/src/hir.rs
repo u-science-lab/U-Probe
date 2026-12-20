@@ -663,6 +663,8 @@ impl ReferenceFiles {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TargetKind {
     Gene,
+    /// One annotated transcript of a gene (`transcript NAME = "ID" of GENE`).
+    Transcript,
     Region,
     Sequence,
 }
@@ -671,6 +673,7 @@ impl TargetKind {
     pub fn as_str(self) -> &'static str {
         match self {
             TargetKind::Gene => "gene",
+            TargetKind::Transcript => "transcript",
             TargetKind::Region => "region",
             TargetKind::Sequence => "sequence",
         }
@@ -681,10 +684,12 @@ impl TargetKind {
 pub struct Target {
     pub span: Span,
     pub kind: TargetKind,
-    /// Gene name, region text or sequence name.
+    /// Gene name, region text, or the name of a sequence or transcript target.
     pub name: String,
     /// The literal of a `sequence` target.
     pub sequence: Option<String>,
+    /// A `transcript` target: the transcript id as written and the stated gene name.
+    pub transcript: Option<(String, String)>,
     /// `(table, row)` indexes of the `with` bindings.
     pub bindings: Vec<(usize, usize)>,
     pub from: Vec<String>,

@@ -287,6 +287,8 @@ fn lowerer(p: &Protocol) -> Lowerer<'_> {
             name: t.name.clone(),
             kind: t.kind.as_str(),
             sequence: t.sequence.clone(),
+            transcript: t.transcript.as_ref().map(|(id, _)| id.clone()),
+            gene: t.transcript.as_ref().map(|(_, gene)| gene.clone()),
             rows: t
                 .bindings
                 .iter()

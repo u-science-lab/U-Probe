@@ -476,7 +476,17 @@ pub struct Target {
 pub enum TargetKind {
     Gene(Name),
     Region(StrLit),
-    Sequence { name: Name, value: StrLit },
+    Sequence {
+        name: Name,
+        value: StrLit,
+    },
+    /// `transcript NAME = "ID" of GENE`: one annotated transcript (`transcript` and `of` are
+    /// contextual words).
+    Transcript {
+        name: Name,
+        id: StrLit,
+        gene: Name,
+    },
 }
 
 /// `"with" IDENT Name`.

@@ -125,7 +125,9 @@ parameter table. The plan is **one graph with a parameter table**:
 - `params`: one entry per table column the protocol reads (`name` = `table.column`, `type`,
   `count` for a list column).
 - `targets[t].values[p]`: the value of parameter `p` for target `t` (`seq`, `int`, `number` in
-  base units, `list`), next to the target's name, kind and bound rows.
+  base units, `list`), next to the target's name, kind and bound rows; a `transcript` target
+  (`upl.md` 5.1), and no other, also has `transcript` (the id as written) and `gene` (the
+  stated gene, its own gene for the gene-level measurements).
 - A reference `param` in a sequence expression, a filter operand or a step argument means "the
   value of the row's target".
 

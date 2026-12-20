@@ -86,7 +86,8 @@ UNIT       = "nt" | "C" | "M" | "mM" | "uM" | "nM" | "kcal/mol" .
 
 Reference  = "reference" Name [ Args ] [ From ] .     (* Args: an inline reference *)
 Targets    = "targets" "{" Target { Target } "}" .
-Target     = ( "gene" Name | "region" STRING | "sequence" Name "=" STRING )
+Target     = ( "gene" Name | "region" STRING | "sequence" Name "=" STRING
+             | "transcript" Name "=" STRING "of" Name )       (* contextual words; section 5.1 *)
              { "with" IDENT Name } [ From ] .
 Table      = "table" IDENT "(" Column { "," Column } ")" [ "shared" ] "{" Row { Row } "}" [ From ] .
 Column     = IDENT ":" ( "seq" | "int" | "float" | UNIT ) [ "[" INT "]" ] .
@@ -164,6 +165,12 @@ Parsing notes (the grammar is LL(2) with these rules):
    an identifier otherwise, so no text that parsed before is read differently. The
    parameters use the `Param` production of `extern`; what a template parameter may be is a
    static rule (section 20.2), not syntax. A template has no `from`.
+
+11. `transcript` is a word only where a target starts, and `of` only after the id string of
+   that target. Neither is reserved: a table, column, row, part or target may be called
+   `transcript` or `of` (`sequence transcript = "ACGT"`, `gene X with t transcript`). Inside
+   `targets { }` nothing else starts with an identifier (before this rule an identifier
+   there was `E0010`), so **no protocol that parsed before is read differently**.
 
 Canonical form (`uprobe fmt`): declarations in the order of the `Decl` production, two-space
 indentation inside braces, one space around binary operators and after `,` and `:`, quantities
@@ -264,6 +271,10 @@ table amplifier(init1: seq, spacer1: seq, readouts: seq[4]) {
 - `gene`: annotation gene name (not id), case-sensitive. `region`: `"chrom:start-end"`, 1-based,
   both ends included, reference (+) strand. `sequence NAME = "..."`: a literal target, RNA sense;
   when `NAME` is an annotation gene id, off-target counting treats that gene as the target.
+- `transcript NAME = "ID" of GENE`: one annotated transcript as a target of its own
+  (section 5.1). `NAME` names the target everywhere a target is named; `ID` is the
+  `transcript_id` of the annotation, version optional; `GENE` is the gene name the transcript
+  belongs to.
 - `with TABLE ROW` binds one row of a table to the target; at most one row per table per target.
   Several targets may bind the same row. When that row gives a `seq` column to an emitted oligo
   (directly or through a `part`), the targets get the same sequence there, which is right for a
@@ -279,6 +290,91 @@ table amplifier(init1: seq, spacer1: seq, readouts: seq[4]) {
   unit: `table panel(count: int, min_tm: C, gap: nt)` holds plain numbers (`[24, 47.5, 2]`) and
   `panel.min_tm` is a temperature. Number columns are **per-target parameters**; where they may
   be read is stated in sections 7 and 10.
+
+### 5.1 Transcript targets
+
+A `gene` target is a gene: its windows come from the transcripts `transcripts:` chooses, the
+same choice for every gene. A design that tells two splice isoforms of one gene apart (one
+padlock per isoform-specific junction, one probe set per isoform) needs each isoform as a
+target of its own: its own windows, its own table row, its own rows in the output.
+
+```upl
+targets {
+  transcript RAC1_incl = "ENST00000356142" of RAC1 with isoform A
+  transcript RAC1_skip = "ENST00000348035.9" of RAC1 with isoform B
+  gene GAPDH with isoform C                    // gene and transcript targets may be mixed
+}
+site = windows(mrna(transcripts: mane), length: 40 nt)    // `transcripts:` is for GAPDH only
+```
+
+**Name.** `NAME` is the target: the `target` column of the table, the key in `summary.json`
+and the lock file, the key of `per_target:` maps, what `with` binds. It is a `Name` in the
+namespace of targets, so two targets with one name are `E0107` whatever their kinds
+(`gene RAC1` beside `transcript RAC1 = ...` included). The name is required: the id says
+nothing to a reader, and a name the protocol chooses does not change when the annotation
+moves to the next version of the transcript.
+
+**Id.** The `transcript_id` of the annotation, matched as `transcripts: [ids]` matches:
+as written, else without its `.N` version. The id is a string without white space (`E0539`).
+The same id twice is `E0115`, also when one of the two is written without its version
+(`"ENST1"` and `"ENST1.4"`; two different versions are two ids). At binding: an id the
+annotation does not have, an id without version that fits several versions, or an id
+annotated under two gene names is `E0607` (with the transcripts of `GENE` as a hint).
+
+**Gene.** `of GENE` is required. It is the target's **own gene** for every gene-level
+measurement below, known without the reference, and it is checked: when the annotation gives
+the transcript to another gene, binding stops with `E0608`. (A transcript id is an opaque
+number; one wrong digit names a transcript of another gene, and without the stated gene the
+run would design probes for it under the name the protocol chose.) `E0607` and `E0608` are
+invalid targets like an unknown gene: the run stops at `validate_targets`, or skips the
+target with `W0601` under `--continue-invalid`.
+
+**Windows.** A transcript target needs the source `mrna`, `cds` or `utr` (check 18) and is
+tiled over its own transcript, exactly as a gene target with one chosen transcript is:
+`mrna()` over its exons joined 5'->3' (windows cross the junctions), `cds()` over its CDS
+joined (its exons when it has no CDS), `utr()` over each of its UTR lines at least as long as
+the window, never spliced. `start`, `end` and `spacing` count along that sequence. The
+`transcripts` column holds the id as the annotation writes it. `transcripts:` of the source
+chooses among the transcripts of `gene` targets and **does not apply to a transcript target**
+(not `mane`, not a list): the target is its own choice. A choice (`canonical`, `mane`, a
+list) written in a protocol that has no `gene` target would choose nothing, which is an
+error (`E0537`; the default written out, `transcripts: all`, is accepted); in a mixed
+protocol it applies to the gene targets, and a listed id must still belong to one of them
+(`E0605`).
+
+**Several targets of one gene.** Two transcripts of one gene are two targets. A `gene`
+target and transcript targets of the same gene may also stand side by side. Shared exons are
+then tiled once per target, and the same window is a candidate of each of them, with its own
+row; nothing in this version removes or marks such a window. A probe meant to tell the
+isoforms apart is placed by position (`require` on `start`/`end` against a per-target
+number), and that it does not bind the other isoform is the user's to show
+(`isoform_coverage` below reports it for exact matches).
+
+**What the gene-level measurements say for a transcript target.** They are the measurements
+of a gene target whose gene is `GENE`; none of them looks at which transcript of the own
+gene a site lies on:
+
+| Construct | For a transcript target |
+|---|---|
+| `mapped_genes` | counts genes, the own gene (`GENE`) included: a site on the other isoform is a site on the own gene and adds nothing, so `require genes <= 1` reads as for a gene target. `.off_targets` lists genes other than `GENE`. **It does not say whether the probe also binds another transcript of `GENE`.** `exempt: copies()` compares other genes with the windows of this target; `expression:` thresholds (`min_fraction_of_target`) use the abundance of `GENE` (with `level: transcripts`, the sum over its transcripts), not of the one transcript |
+| `mapped_sites`, `kmer_count` | genome measurements: unchanged |
+| `offtarget_dg`, `offtarget_load`, `offtarget_pool` | `exclude: own_gene` (the default) leaves out every transcript of `GENE`, the other isoform included: binding to it is **not** counted as off-target. `exclude: none` counts every site, the target's own included |
+| `specificity` | the on-target load is the load on all transcripts of `GENE`; a probe that binds both isoforms equally is not less specific by this number |
+| `spacing`, `take_evenly`, `take_uniform`, `take_best`, `relax` | per target, along the target's own spliced sequence; two transcript targets of one gene are selected independently and may keep the same window |
+| `pool_limit` | per target; the off-target genes of a unit are genes other than `GENE` |
+| `cross_hybridization`, `dimer_limit` | whole set, sequences only: unchanged. Two units with the same site are not a conflict (their oligos are identical, not complementary) |
+| `isoform_coverage` | per target, over every annotated transcript of `GENE` (the targeted one included): `isoform_probe_counts` gives, per transcript, how many final units of this target have their binding region in it exactly. For a target meant to be isoform-specific a count above 0 on another transcript is the finding. With a transcript target the step must be able to read the oligos (`E0538`, check 48) |
+| `avoid_clusters` | needs the `genome` source: not available (`E0508`) |
+| `uprobe-upl audit` | probes are placed on the target's transcript; the off-target requirements have the meaning above |
+| `uprobe-upl conditions --protocol` | the on-target sites and the abundance of a target named in the table are those of `GENE` |
+
+A measurement of a probe against a named other target (the other isoform) and positions
+relative to exon junctions are not in this version.
+
+**Identity.** The plan holds the name, the id as written and the gene. The lock file holds,
+per transcript target, the id the annotation resolved it to (with its version), the gene,
+the exons and a checksum of the sequence the windows were cut from (`lock.md` 1), so a locked
+run against an annotation in which the transcript changed stops before any window is cut.
 
 ## 6. Windows: the `site` declaration
 
@@ -296,16 +392,17 @@ Sources:
 | Source | Targets | Windows |
 |---|---|---|
 | `genome(masked: keep \| drop, mask: "file")` | `region` | the region, + strand. `drop` skips windows with a soft-masked or `N` base, and with a base in `mask` (BED, or FASTA of soft-masked loci); `mask` is optional and needs `drop`. `keep` (the default) reads masked bases as upper case. |
-| `mrna(transcripts: T)` | `gene` | exon features: 5' UTR + CDS + 3' UTR |
-| `cds(transcripts: T)` | `gene` | CDS features (exons for genes without CDS) |
-| `utr(transcripts: T)` | `gene` | UTR features; never spliced |
+| `mrna(transcripts: T)` | `gene`, `transcript` | exon features: 5' UTR + CDS + 3' UTR |
+| `cds(transcripts: T)` | `gene`, `transcript` | CDS features (exons for genes without CDS) |
+| `utr(transcripts: T)` | `gene`, `transcript` | UTR features; never spliced |
 | `literal()` | `sequence` | for protocols whose targets are all literal sequences |
 
 `T` (default `all`) is `all` (union of all transcripts on the merged exon model; windows do not cross splice
 junctions), `canonical` (tag `Ensembl_canonical`), `mane` (`MANE_Select`, else
 `Ensembl_canonical`; the fallback is recorded in the lock file), or a list of transcript id
-strings (version optional; each target needs exactly one). With one transcript per target, `mrna`
-and `cds` tile the spliced sequence. `sequence` targets are always tiled over their own sequence,
+strings (version optional; each `gene` target needs exactly one). With one transcript per target, `mrna`
+and `cds` tile the spliced sequence. `T` chooses for `gene` targets only: a `transcript` target
+is always tiled over its own transcript (section 5.1). `sequence` targets are always tiled over their own sequence,
 whatever the source. `site` is the window in the target's sense orientation.
 
 ## 7. Sequence expressions: `part` and `oligo`
@@ -438,6 +535,9 @@ without them the branch may occur anywhere. Examples: `"A{5}|T{5}|C{5}|G{5}"` (a
 `"^S{2}"` (starts with two G/C), `"CCAN{6}TGG"`, `"^N{1,}$"` (only definite bases, i.e. no `N`).
 
 `mapped_genes` counts the distinct genes with a site in the transcriptome, the target included.
+The target's own gene is the gene of a `gene` target, the stated gene of a `transcript` target
+(section 5.1: sites on another transcript of that gene are sites on the own gene), and for a
+`sequence` target the gene whose id is the target's name, if any.
 
 | Parameter | Type | Meaning |
 |---|---|---|
@@ -501,7 +601,7 @@ measurements are built, and the table is written in the order the last step left
 | `take_uniform(count, per_target:, by:, normalize:, iterations:, seed:)` (`homogeneity`) | `count`, `per_target` as above, both opt.; `by`: map measurement -> weight (`float` >= 0, one > 0); `normalize`: `minmax` \| `zscore` \| `none`; `iterations`: `int` >= 0; `seed`: `int` >= 0 | Keeps the units whose weighted measurements are least dispersed. |
 | `take_best(count, per_target:, by:)` (no 0.7.0 name) | `count`, `per_target` as for `take_evenly`, at least one of the two; `by`: one sort key (`by: m ascending`) or a non-empty list of them (`by: [m ascending, n descending]`), numeric measurements | Per target, keeps the `count` best units: best to worst is the order of the keys (each in its own direction, undefined values last); units equal on every key are ranked by their start along the target, then by their candidate number (extraction order), so the choice never depends on the order the table is in. The step only removes: the kept units stay in the order they had (`order` afterwards to sort them). Fewer candidates: all kept, target status `partial`. A target with no number keeps all. Identical oligos at several sites are separate units here: put `spacing` first, which keeps each once. |
 | `order(m ascending, n descending, ...)` (`sorts`) | one or more sort keys | Stable sort of the whole table by the keys, in order. |
-| `isoform_coverage(min_probes:)` | `int` >= 1 | Evaluation only: removes nothing. Reports, per target, the share of annotated isoforms bound by at least `min_probes` final units. Must be the last step; needs a `gene` source. |
+| `isoform_coverage(min_probes:)` | `int` >= 1 | Evaluation only: removes nothing. Reports, per target, the share of annotated isoforms bound by at least `min_probes` final units. Must be the last step; needs a `gene` source. A unit binds an isoform when the binding region of its oligos occurs in it exactly; the step reads that region from the oligo expressions (`rc(site)` or `rc(site.PART)` operands, directly or through a `part`) and reports `insufficient_data` when it cannot (check 48: `W0021`, with a transcript target `E0538`). For a `transcript` target: over the transcripts of its gene (section 5.1). |
 
 `true` and `false` are enumeration words of `bool` parameters, not expressions.
 
@@ -634,7 +734,9 @@ Syntax and names
    when something reads it, check 31) are present, single ones are not repeated.
 2. Every name resolves in its namespace (protocol names, functions, parameters, enumeration
    words, targets, table rows and columns, site parts); misses get a nearest-name suggestion.
-3. No duplicate declaration, parameter, target, table row, column or map key.
+3. No duplicate declaration, parameter, target, table row, column or map key; no transcript
+   targeted twice (`E0115`), and the id of a `transcript` target is a string without white
+   space (`E0539`).
 4. The reference graph of `part`, `oligo` and `measure` has no cycle.
 5. Every `oligo` is emitted; every emitted name is an `oligo`; `modify` names an `oligo`.
 
@@ -661,8 +763,9 @@ Sequences and lengths
     of an emitted oligo (so that their span in the oligo is known).
 
 Consistency
-18. Target kind fits the source (`gene` with `mrna`/`cds`/`utr`, `region` with `genome`,
-    `literal()` only with `sequence` targets).
+18. Target kind fits the source (`gene` and `transcript` with `mrna`/`cds`/`utr`, `region`
+    with `genome`, `literal()` only with `sequence` targets). `transcripts: canonical`, `mane` or a list is
+    written only in a protocol with a `gene` target (`E0537`, section 5.1).
 19. The `at:` conditions of a measurement declare every field without a default (`temperature`,
     `sodium`, `probe`) that its method reads.
 20. `mismatches` if and only if `method: end_to_end`; `binding` needs `end_to_end` and `site`;
@@ -707,7 +810,7 @@ maximum length is below 22 nt (never aligns); `mapped_genes` with `strand: both`
 on a sense sequence (`site`, a site part or a slice of one); a `sodium` outside 1 mM - 5 M or a
 `probe` outside 0.001 nM - 100 uM (the unit is probably wrong: `sodium: 390 nM`).
 
-31. `reference` is declared when a target is a `gene` or `region`, the source is not
+31. `reference` is declared when a target is a `gene`, `transcript` or `region`, the source is not
     `literal()`, or a measurement, step or external function needs the reference (`E0517`).
 32. `relax` (section 16): at least one and at most eight levels, none empty; the threshold is a
     count; every requirement and step of a level replaces exactly one of the protocol and is
@@ -770,15 +873,29 @@ Templates (section 20)
     of its argument (`E0874`).
 47. A template that nothing calls is a warning (`W0020`), not in a library.
 
+Transcript targets (section 5.1)
+48. `isoform_coverage` can read every emitted oligo: each has an `rc(site)` or
+    `rc(site.PART)` operand (directly or through a `part`), and the window is used in no
+    other way that binds (a slice, `reverse`, `rc` of a concatenation). Otherwise the step
+    reports `insufficient_data` for every target, which U-Probe 0.7.0 does too
+    (`python-behaviours.md` 43): a warning (`W0021`) in a protocol of gene targets, where
+    that result is kept, and an error (`E0538`) in a protocol with a `transcript` target.
+    Like check 35 this check is made by the front end (`upl-front`) for a UPL file read
+    from disk: it asks the executor's own reading of the lowered plan, so `check` and `run`
+    cannot disagree. A YAML protocol is not looked at.
+
 ### Known only after binding to a reference
 
 Binding runs after planning and before any window is cut (`uprobe-upl run`, with the registry
 of `--genomes FILE` or the lookup of `yaml.md` 4, or the files of an inline reference).
-Diagnostics `E0600`-`E0606` carry the span of the `reference` declaration or of the target in
+Diagnostics `E0600`-`E0608` carry the span of the `reference` declaration or of the target in
 the UPL source; an unknown gene gets the closest names of the annotation. Invalid targets
 (unknown gene, region outside its sequence, gene on a sequence the FASTA lacks) stop the run
 as in 0.7.0 (status `error`, stopped at `validate_targets`) unless `--continue-invalid`, which
-skips them with `W0601` and the warning `invalid_targets` in the summary. `transcripts: [ids]`
+skips them with `W0601` and the warning `invalid_targets` in the summary. A `transcript`
+target whose id is not in the annotation, fits several versions or is annotated under two
+gene names (`E0607`), or whose transcript belongs to another gene than the target states
+(`E0608`), is an invalid target in the same way. `transcripts: [ids]`
 needs at least one listed transcript per gene target, each id found once (as written, or without
 its `.N` version) and belonging to a target (`E0605`). `mane` falls back to the canonical tag
 (`W0602`).
@@ -788,7 +905,7 @@ diagnostic type:
 
 - the reference exists in the registry and has the indexes and back ends the plan needs;
 - each `gene` is in the annotation; each has the tag or transcript id that `transcripts` asks
-  for; each `region` lies inside its chromosome; a `sequence` name matches a gene id or not;
+  for; the id of each `transcript` target names one transcript, of the stated gene; each `region` lies inside its chromosome; a `sequence` name matches a gene id or not;
 - the lengths of transcripts and regions, hence the number of windows per target and whether a
   target has any window at all;
 - whether the reference or `mask` has masked bases on the targets' chromosomes;
@@ -855,6 +972,13 @@ Where the strawman (DESIGN.md 3.2-3.4) was ambiguous or could not express 0.7.0:
 | D49 | Parameters are substituted, not bound: an argument is checked once and stands wherever the body reads the parameter; a parameter read `k` times counts as `k` copies under the 1024 limit; an unused parameter is an error. | Substitution is what the hand-written body is. Counting the copies closes the one way a template could grow a sequence that `join` and `repeat` cannot (`twice(twice(twice(...)))`). An unused parameter would be an argument that is checked and ordered but absent from the result, the one case where the call and the written-out body differ; it is always a mistake, so it is an error rather than a rule. |
 | D50 | No recursion (`E0881`), at most 16 nested calls (`E0882`), at most 1024 bodies per call (`E0874`). | D43: the expansion must be finite and known statically. Recursion with a constant bound is expressible as `join`. The depth limit is that of imports; the count limit bounds the work of the checker for bodies that only call (a fan of four calls per level reaches 4^15 bodies within depth 16). |
 | D51 | A template is importable; a library may hold templates; a body calls the templates of its own file, imported or not, and those are not passed on. | Sharing a probe layout between protocols is the purpose. A body resolved in its own file means that importing `tailed` does not require importing what `tailed` calls, and a helper of a library is private without a visibility keyword. `import.md` 8 excluded importing declarations that read the protocol; a template reads only its arguments, so an import is still a copy. |
+| D52 | A transcript is a target kind of its own, `transcript NAME = "ID" of GENE`, in the form of `sequence NAME = "..."`; not an option on `gene` (`gene RAC1 transcript "..."`) and not a per-target `transcripts:` map. | The target is the unit everything else is keyed by: table row, windows, `per_target`, output rows, summary, lock. Two isoforms of one gene must therefore be two targets with two names; a `gene` line cannot carry two names, and a map on the source would keep one target per gene. D3: the kind is explicit and checked against the source without the reference. |
+| D53 | The target has a required name; the id is a string, version optional; the output names the target by the name. | An `ENST` id says nothing in a table or a `per_target` map, and with its version it changes when the annotation is updated. Version optional follows `transcripts: [ids]`; the lock records the version that was resolved. One target per transcript (`E0115`), as one target per gene (`E0107`). |
+| D54 | `of GENE` is required, is the target's own gene for every gene-level measurement, and is verified at binding (`E0608`). | (a) An id is opaque: a wrong digit names a transcript of another gene and nothing else would notice. (b) What counts as off-target must not be implicit in the reference (D5, D23): with the gene in the protocol, the plan says which targets share a gene, the checker and later features (a measurement against the other isoform) know it without the reference, and the same plan cannot mean two things under two annotations. The price is one word and a name per target. |
+| D55 | `transcript` and `of` are contextual words. | D45: reserving them would break protocols with a part, column or row called `transcript`. In `targets { }` no entry started with an identifier, so nothing that parsed is read differently. |
+| D56 | `transcripts:` does not apply to a transcript target; a choice other than the default `all` is an error in a protocol without a `gene` target (`E0537`) and applies to the gene targets of a mixed one. | "Ignored" would let `mrna(transcripts: mane)` stand above a target that is not the MANE transcript; "must agree" would make the user write each id twice. An argument that can choose nothing is a mistake, so it is an error rather than a silent no-op; in a mixed protocol it has a meaning and keeps it. |
+| D57 | Gene-level measurements and steps keep their definition and take `GENE` as the own gene; nothing is rejected for transcript targets except what cannot be evaluated (`isoform_coverage` on oligos it cannot read, `E0538`). No cross-isoform measurement is added here. | The other isoform is the same gene, so with the own gene defined as `GENE` no probe fails `genes <= 1` because of it and none is counted as its own off-target. What these measurements cannot say (does the probe bind the other transcript) is stated in section 5.1 instead of being approximated: that is a measurement against a named target, a feature of its own. `isoform_coverage` is kept because its per-transcript counts are the one existing number that does look inside the gene. |
+| D58 | `isoform_coverage` on oligos it cannot read: `W0021` for gene targets, `E0538` with a transcript target; decided on the lowered plan by the front end. | The run-time result (`insufficient_data`) is the documented behaviour of U-Probe 0.7.0 (`python-behaviours.md` 43) and is pinned by the parity tests, so it cannot become an error for the protocols 0.7.0 runs; there the checker now says at `check` what the run will report. Transcript targets have no 0.7.0 behaviour to keep, so a step that would report nothing is rejected. Asking the executor's own function on the plan, rather than restating its rule over the syntax tree, is what makes "accepted by `check`" imply "evaluated by `run`". |
 
 ## 15. External measurements and selection steps
 

@@ -823,7 +823,8 @@ select {
 Arguments (all optional but `expression` on `specificity`): `at`, `target`, `wash` as in
 section 11; `scope: transcriptome | genome` (default: genome for a DNA target, else the
 transcriptome; needs the native index of that scope); `exclude: own_gene | none`
-(`offtarget_dg`, `offtarget_load`); `expression: SAMPLE` (gene- or transcript-level; not with
+(`offtarget_dg`, `offtarget_load`; the own gene of a `transcript` target is the gene it
+states, so another transcript of that gene is never an off-target: `upl.md` 5.1); `expression: SAMPLE` (gene- or transcript-level; not with
 `scope: genome`, `E0533`); `min_bound` (default 1 %, the recall threshold, 12.1);
 `seed: exact | one_mismatch` (default `exact`) and `seed_floor` (default 12 nt, 10-64 nt; at
 least 12 nt with `one_mismatch`, `E0535`): the recall's seeds and the duplexes it is complete

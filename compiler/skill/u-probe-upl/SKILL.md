@@ -112,7 +112,10 @@ Read its header (`Limitations`, `Replace`), then set:
   mouse; `gene "HLA-A"` in quotes when the name is not an identifier) and the tables (real readout,
   initiator, barcode or primer sequences; no `N` left), each target bound to its row with `with`;
 - the designated transcript in the source of `site`: `mrna(transcripts: mane)` (human) or
-  `canonical`, or `["ENST..."]` for an isoform the user names; the source as the technique file says;
+  `canonical`, or `["ENST..."]` for an isoform the user names; the source as the technique file says.
+  When two isoforms of one gene are separate targets (each with its own probes, table row and
+  rules), write each as `transcript NAME = "ENST..." of GENE` instead and leave `transcripts:`
+  out (`references/concepts/targets-and-isoforms.md`, "Isoform-specific designs");
 - `conditions`: the user's conditions (`temperature`, `sodium` with 2x SSC = `390 mM`, `formamide`,
   `probe` per oligo, `magnesium`); keep a second `conditions` and a `method:` of `tm` that reproduce
   a published Tm window under its own conditions and formula;
@@ -241,7 +244,7 @@ matter; `//` starts a comment (ASCII only: write `37 C`, not the degree sign). O
 protocol hcr_pairs "HCR v3.0 split-initiator probe pairs"
 reference hg38                              // a key of genomes.yaml
 
-targets {                                   // gene | region "chr:start-end" | sequence NAME = "ACGT"
+targets {                                   // gene | transcript NAME = "ENST..." of GENE | region "chr:start-end" | sequence NAME = "ACGT"
   gene GAPDH with amplifier B1              // `with TABLE ROW` binds one row of a table to the target
   gene ACTB with amplifier B2
 }
@@ -290,7 +293,7 @@ reference search is used. At most one each of `reference`, `targets`, `site`, `s
 
 | Declaration | Form |
 | --- | --- |
-| targets | `gene NAME`, `region "chr1:1000-2000"` (1-based, inclusive, + strand), `sequence NAME = "ACGT..."` (RNA sense); each may add `with TABLE ROW` (one row per table) |
+| targets | `gene NAME`, `transcript NAME = "ENST00000348035" of GENE` (one annotated transcript as a target of its own: several isoforms of a gene in one protocol; `transcript`, `of` are not reserved), `region "chr1:1000-2000"` (1-based, inclusive, + strand), `sequence NAME = "ACGT..."` (RNA sense); each may add `with TABLE ROW` (one row per table) |
 | table | `table T(col: seq, n: int, x: float, min_tm: C, list: seq[4]) { ROW = ["ACGT", 3, 0.5, 47.5, ["A", "C", "G", "T"]] }`; unit columns hold plain numbers |
 | conditions | `conditions N(temperature: 37 C, sodium: 390 mM, probe: 2.6 nM, magnesium = 0 mM, dntp = 0 mM, formamide = 0 %)`; several may be declared |
 | sample | `sample N(file: "quant.sf", ids: ["Name"], value: "TPM", min_value: 1, level = genes \| transcripts, absent = count \| ignore, min_fraction_of_target?: 0.05)` |
