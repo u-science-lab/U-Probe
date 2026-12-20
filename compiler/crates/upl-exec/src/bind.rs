@@ -339,6 +339,9 @@ pub struct Bound {
     pub duplicate_gene_names: Vec<(String, Vec<String>)>,
     /// Warnings of the binding (`W0600`-`W0603`).
     pub notes: Vec<Diagnostic>,
+    /// The subjects of the `subject_*` measurements, per measurement and target
+    /// (`upl.md` 9.1); empty for a plan without one.
+    pub subjects: crate::subject::Subjects,
 }
 
 /// Why binding did not give a bound plan.
@@ -448,10 +451,10 @@ pub fn selection_setting(x: &Extract) -> serde_json::Value {
     }
 }
 
-struct Binder<'a> {
-    plan: &'a Plan,
+pub(crate) struct Binder<'a> {
+    pub(crate) plan: &'a Plan,
     inputs: &'a Inputs<'a>,
-    bound: Bound,
+    pub(crate) bound: Bound,
 }
 
 fn stopped(step: &'static str, diagnostics: Vec<Diagnostic>, bound: Bound) -> Failure {
@@ -537,7 +540,7 @@ impl Binder<'_> {
 
     /// Every annotated transcript of a gene as full spliced RNA, in the order the GTF first
     /// names them; `Err`: the 0.7.0 reason why the gene has no evaluation universe.
-    fn isoforms(
+    pub(crate) fn isoforms(
         &self,
         fasta: &Fasta,
         annotation: &Annotation,
@@ -939,14 +942,23 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
     let regions: Vec<usize> = (0..n)
         .filter(|t| plan.targets[*t].kind == "region")
         .collect();
+    // A subject read from the annotation (`transcript(...)`, `sibling_transcripts()`) binds
+    // the reference also in a protocol whose targets are all literal sequences.
+    let subject_annotation = crate::subject::needs_annotation(plan);
     if genes.is_empty() && named.is_empty() && regions.is_empty() {
-        return Ok(b.bound);
-    }
-    b.bound.provenance = if x.source == "genome" {
-        Provenance::Genome
+        if !subject_annotation {
+            if let Err(problems) = b.resolve_subjects(None) {
+                return Err(stopped("resolve_subjects", problems, b.bound));
+            }
+            return Ok(b.bound);
+        }
     } else {
-        Provenance::Transcript
-    };
+        b.bound.provenance = if x.source == "genome" {
+            Provenance::Genome
+        } else {
+            Provenance::Transcript
+        };
+    }
 
     // 1. The reference.
     // At the `reference` declaration; without one, at the first target that needs it.
@@ -1023,7 +1035,7 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
             ),
         ));
     }
-    let annotation = if genes.is_empty() && named.is_empty() {
+    let annotation = if genes.is_empty() && named.is_empty() && !subject_annotation {
         // The annotation is not read for regions; its identity is recorded when it exists.
         if let Some(gtf) = entry.gtf.as_ref().filter(|p| p.exists()) {
             info.gtf = Some(record(gtf)?);
@@ -1034,7 +1046,12 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
             return Err(fatal(
                 UNKNOWN_REFERENCE,
                 format!(
-                    "reference `{name}` {origin} has no `gtf`, and the protocol has gene targets"
+                    "reference `{name}` {origin} has no `gtf`, and the protocol has {}",
+                    if genes.is_empty() && named.is_empty() {
+                        "a subject that is a transcript of the annotation"
+                    } else {
+                        "gene targets"
+                    }
                 ),
             ));
         };
@@ -1640,6 +1657,15 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
                 });
             }
         }
+    }
+    // 5. The subjects of the `subject_*` measurements: sequences, so nothing of a target's
+    // candidates is needed and two targets may name each other.
+    let reference = crate::subject::Reference {
+        fasta: &fasta,
+        annotation: annotation.as_ref(),
+    };
+    if let Err(problems) = b.resolve_subjects(Some(&reference)) {
+        return Err(stopped("resolve_subjects", problems, b.bound));
     }
     Ok(b.bound)
 }

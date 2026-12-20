@@ -950,7 +950,19 @@ impl Lowerer<'_> {
             let measure_keys = sig
                 .and_then(|s| s.param(a.name))
                 .is_some_and(|p| matches!(p.ty, Ty::Map(MapKey::Measure, _)));
-            out.push((a.name.to_string(), self.value(&a.value, measure_keys)?));
+            // The sequence of a subject (`upl.md` 9.1) is a constant of the target, never a
+            // column of the candidates: a literal, or the target's value of a table column.
+            let constant = sig
+                .and_then(|s| s.param(a.name))
+                .is_some_and(|p| matches!(p.ty, Ty::ConstSeq));
+            let value = match (constant, a.value.expr().map(|e| &e.kind)) {
+                (true, Some(ExprKind::Seq(s))) => Value::Str(s.clone()),
+                (true, Some(ExprKind::Cell { table, column, .. })) => {
+                    Value::Param(self.param(*table, *column)?)
+                }
+                _ => self.value(&a.value, measure_keys)?,
+            };
+            out.push((a.name.to_string(), value));
         }
         Ok(out)
     }
@@ -1075,6 +1087,8 @@ impl Lowerer<'_> {
             (None, "offtarget_dg" | "offtarget_load" | "specificity") => {
                 format!("thermo/recall/{}", word("scope"))
             }
+            (None, "subject_mismatches") => "subject/match".into(),
+            (None, "subject_dg" | "subject_bound") => "subject/nn".into(),
             (None, "mapped_genes") => format!("transcriptome/{}", word("method")),
             (None, "mapped_sites") => "genome/local".into(),
             (None, "kmer_count") => format!("kmer/{}", word("k")),

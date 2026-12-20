@@ -301,10 +301,42 @@ fn runtime(message: impl Into<String>) -> RunError {
 
 /// The engines of one parameter set at one temperature: the duplex model and the DNA
 /// hairpin model of the probe.
-struct At<'a> {
-    duplex: Engine<'a>,
-    hairpin: Engine<'a>,
-    cond: Conditions,
+pub(crate) struct At<'a> {
+    pub(crate) duplex: Engine<'a>,
+    pub(crate) hairpin: Engine<'a>,
+    pub(crate) cond: Conditions,
+}
+
+/// The free energy of a probe's own DNA hairpin at the hybridisation and at the wash: the
+/// competitor of every site of the probe.
+pub(crate) struct Folds {
+    hyb: f64,
+    wash: Option<f64>,
+}
+
+impl Folds {
+    pub(crate) fn of(hyb: &At, wash: Option<&At>, s: &[u8]) -> Folds {
+        let fold = |a: &At| a.hairpin.hairpin(s).map_or(0.0, |h| h.energy.dg.min(0.0));
+        Folds {
+            hyb: fold(hyb),
+            wash: wash.map(fold),
+        }
+    }
+
+    /// The bound fraction of a site with the duplex free energies `dg` (hybridisation, then
+    /// wash when there is one): `bound_fraction` at the hybridisation and, with a wash, the
+    /// smaller of that and the fraction at the wash (module documentation, "Sites"). The one
+    /// place the off-target and the subject measurements turn a site's energy into theta.
+    pub(crate) fn theta(&self, hyb: &At, wash: Option<&At>, dg: &[f64]) -> f64 {
+        let theta = |dg: f64, hp: f64, c: &Conditions| {
+            upl_thermo::bound_fraction(dg, hp, c.temperature_c, c.strand_m)
+        };
+        let mut bound = theta(dg[0], self.hyb, &hyb.cond);
+        if let (Some(w), Some(hp)) = (wash, self.wash) {
+            bound = bound.min(theta(dg[1], hp, &w.cond));
+        }
+        bound
+    }
 }
 
 /// The kept sites of one sequence (module documentation).
@@ -326,19 +358,11 @@ fn recall_one(index: &Index, hyb: &At, wash: Option<&At>, s: &[u8], p: &Params) 
         engines.push(&w.duplex);
     }
     let (sites, work) = recall_sites(index, &engines, s, &envelope, p.genome, p.seeds);
-    let fold = |a: &At| a.hairpin.hairpin(s).map_or(0.0, |h| h.energy.dg.min(0.0));
-    let hp_hyb = fold(hyb);
-    let hp_wash = wash.map(fold);
-    let theta = |dg: f64, hp: f64, c: &Conditions| {
-        upl_thermo::bound_fraction(dg, hp, c.temperature_c, c.strand_m)
-    };
+    let folds = Folds::of(hyb, wash, s);
     let hits = sites
         .into_iter()
         .filter_map(|site| {
-            let mut bound = theta(site.dg[0], hp_hyb, &hyb.cond);
-            if let (Some(w), Some(hp)) = (wash, hp_wash) {
-                bound = bound.min(theta(site.dg[1], hp, &w.cond));
-            }
+            let bound = folds.theta(hyb, wash, &site.dg);
             (bound >= p.min_bound).then_some(Hit {
                 record: site.record,
                 forward: site.forward,

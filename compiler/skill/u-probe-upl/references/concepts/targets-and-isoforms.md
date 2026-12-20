@@ -115,9 +115,17 @@ an isoform-unique exon (or exon part), or an exon-exon junction only that isofor
   (`compiler/examples/isoform_padlock.upl`.) A transcript target tiles the whole isoform, shared
   exons included: put the probes on the unique part by position (`start`, `end` against a
   per-target number) or pick the rows afterwards. Leave `transcripts:` out.
-- U-Probe does **not** score isoform specificity, for gene and transcript targets alike:
-  `mapped_genes` counts genes, so other isoforms of the target gene are always "the target", and
-  `offtarget_*` and `specificity` leave them out as the own gene. For transcript targets,
+- Isoform specificity is measured against the other isoform by name, not by the gene-level
+  measurements: `mapped_genes` counts genes, so other isoforms of the target gene are always "the
+  target", and `offtarget_*` and `specificity` leave them out as the own gene. Write
+  ```upl
+  measure leak = subject_bound(probe, on: sibling_targets())   // the other transcript targets of the gene
+  require leak <= 5 %
+  ```
+  (`sibling_transcripts()`: every other annotated transcript of the gene; `transcript("ENST...",
+  of: GENE)`: one that is not a target; catalogue, `subject_*`; `compiler/examples/
+  isoform_specific.upl`). `s` is the oligo. The number is one oligo on its strongest site of the
+  other isoform: measure each arm of a padlock; ligation is not modelled. For transcript targets,
   `isoform_coverage()` (last select step) reports per target how many of its final units occur
   exactly in each transcript of the gene (`summary.json -> optimizer.isoform_coverage.<target>
   .isoform_probe_counts`): a count above 0 on the other isoform means those units are not

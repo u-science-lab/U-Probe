@@ -624,6 +624,73 @@ const CASES: &[Case] = &[
     ),
     c("E0539", &[("gene ACTB with amp B2", "transcript b = \"ENST 2\" of ACTB with amp B2")], "\"ENST 2\""),
     c("E0539", &[("gene ACTB with amp B2", "transcript b = \"\" of ACTB with amp B2")], "\"\""),
+    // Measurements against named subjects (`upl.md` 9.1).
+    f(
+        "E0550",
+        &[("", "measure sb = subject_mismatches(site.left, on: rna(\"ACGTACGTAC\"))")],
+        "site.left",
+        "rc(site.left)",
+    ),
+    f(
+        "E0550",
+        &[("", "measure sb = subject_bound(site, on: target(ACTB), at: hyb)")],
+        "site",
+        "rc(site)",
+    ),
+    c(
+        "E0551",
+        &[("", "measure sb = subject_mismatches(left_binding, on: dna(rc(site)))")],
+        "rc(site)",
+    ),
+    c(
+        "E0551",
+        &[("", "measure sb = subject_mismatches(left_binding, on: dna(amp.n))")],
+        "amp.n",
+    ),
+    c(
+        "E0552",
+        &[("", "measure sb = subject_mismatches(left_binding, on: sibling_targets())")],
+        "sibling_targets()",
+    ),
+    c(
+        "E0552",
+        &[
+            ("  gene ACTB with amp B2\n", ""),
+            ("", "measure sb = subject_mismatches(left_binding, on: target(GAPDH))"),
+        ],
+        "target(GAPDH)",
+    ),
+    c(
+        "E0553",
+        &[(
+            "",
+            "measure sb = subject_mismatches(left_binding, on: transcript(\"ENST 9\", of: GAPDH))",
+        )],
+        "\"ENST 9\"",
+    ),
+    c(
+        "E0200",
+        &[("", "measure sb = subject_mismatches(left_binding, on: \"ACGTACGT\")")],
+        "\"ACGTACGT\"",
+    ),
+    c(
+        "E0201",
+        &[("", "measure sb = subject_mismatches(left_binding)")],
+        "subject_mismatches",
+    ),
+    c(
+        "E0304",
+        &[("", "measure sb = subject_mismatches(left_binding, on: target(MYC))")],
+        "MYC",
+    ),
+    c(
+        "E0531",
+        &[
+            ("mrna(transcripts: mane)", "literal()"),
+            ("", "measure sb = subject_mismatches(left_binding, on: target(ACTB))"),
+        ],
+        "target(ACTB)",
+    ),
     // A transcript target is tiled over a transcript: it needs a gene source.
     c(
         "E0500",

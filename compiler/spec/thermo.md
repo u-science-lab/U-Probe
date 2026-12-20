@@ -1117,3 +1117,45 @@ and [Wright et al. probe design study](https://pmc.ncbi.nlm.nih.gov/articles/PMC
 address surface or cellular fluorescence. A formamide midpoint at fixed
 temperature cannot supply an independent solution Tm series without
 further assumptions.
+
+## 15. Measurements against named subjects
+
+`subject_mismatches`, `subject_dg` and `subject_bound` (`upl.md` 9.1) measure one oligo
+against sequences the protocol names. There is no second model: the code is the recall's
+(`upl-exec/src/align/recall.rs`), without its index.
+
+| | Off-target recall (12, 13) | Subject measurements |
+|---|---|---|
+| Where | every transcript (or the genome) of the reference, through the native index | the subjects of the candidate's target, whole |
+| Candidate sites | windows around exact seeds of at least `seed_floor` | none: the duplex search runs over the whole subject strand |
+| Threshold | sites bound at `min_bound` or more | none |
+| Duplex model | `model_spec(target)`: the parameter sets of section 2, SantaLucia salt, `OFFTARGET_MAX_LOOP` 6 | the same function |
+| Site energy | `best_duplex` on the window, widened while the duplex touches an open edge | `best_duplex` on the strand; a strand longer than 8,192 nt in overlapping pieces, widened by the same rule |
+| Bound fraction | `bound_fraction(dG, min(dG_hairpin, 0), T, [probe])`; with a wash the smaller of the two, the wash scored on the window | the same function (`Folds::theta`), the wash scored on the stretch within one probe length of the site |
+| Letters outside `ACGT` in the text | end a duplex, give no dangle | the same |
+| Aggregate | per transcript, then by the measurement (`offtarget_dg`: minimum; loads: sums) | strongest site over strands and subjects |
+
+Agreement: for a probe and a transcript on which both apply (the recall finds the site, the
+transcript is the subject), `subject_dg` equals `offtarget_dg(exclude: none)` restricted to
+that transcript (`uprobe-cli/tests/subjects.rs`, on every site the recall lists), and
+`subject_bound` is that energy passed through the recall's own function for the bound
+fraction. They differ, as designed, where the recall reports
+nothing: a site without an exact seed of `seed_floor` bases (12.4), or bound below
+`min_bound`. There `offtarget_dg` is 0 and `subject_dg` is the energy of the site.
+
+Subject kinds and strands: an RNA and a single DNA strand are read as written, a
+double-stranded DNA on both strands; an RNA takes the RNA/DNA parameters, a DNA the DNA/DNA
+ones. `subject_mismatches` is not thermodynamic: the fewest mismatches of the reverse
+complement of the oligo on a subject strand, without gaps.
+
+Cost: one fill of the duplex search per subject strand, proportional to probe length times
+strand length times `max_loop`^2 in the worst case (only Watson-Crick cells start work).
+Rows that agree on the sequence and on the list of subjects are evaluated once; distinct
+sequences run in parallel (`--threads`).
+
+Not modelled (`upl.md` 9.1): the sum over the sites of a subject, cooperative binding of
+the two arms of one padlock, ligation and the mismatch discrimination of a ligase, structure
+and abundance of the subject.
+
+Lock: one `backends` entry `subject` with the parameter sets and one line per choice above;
+the subjects themselves under `subjects` (`lock.md` 1).

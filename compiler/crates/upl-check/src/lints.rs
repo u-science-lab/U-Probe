@@ -245,19 +245,18 @@ fn range_of(p: &Protocol, call: &hir::Call, depth: usize) -> Option<Range> {
         // Requirements on a length are decided from the static lengths by the plan
         // (`W0101`, `W0102`); only a bound below 1 nt is decided by the range alone.
         "length" => range(1.0, f64::INFINITY, false, "a length of at least 1 nt"),
-        "max_homopolymer" | "max_window_count" | "mapped_genes" | "kmer_count" => {
-            range(0.0, f64::INFINITY, true, "a count, 0 or more")
-        }
+        "max_homopolymer" | "max_window_count" | "mapped_genes" | "kmer_count"
+        | "subject_mismatches" => range(0.0, f64::INFINITY, true, "a count, 0 or more"),
         "mapped_sites" => range(0.0, 100.0, true, "a count between 0 and 100"),
         "fold" => range(0.0, f64::INFINITY, true, "an energy of 0 kcal/mol or more"),
-        "hairpin_dg" | "dimer_dg" | "offtarget_dg" => range(
+        "hairpin_dg" | "dimer_dg" | "offtarget_dg" | "subject_dg" => range(
             f64::NEG_INFINITY,
             0.0,
             true,
             "a free energy of 0 kcal/mol or less",
         ),
         "offtarget_load" => range(0.0, f64::INFINITY, true, "a load of 0 or more"),
-        "bound_fraction" | "specificity" => Range {
+        "bound_fraction" | "specificity" | "subject_bound" => Range {
             fraction: true,
             ..range(0.0, 1.0, true, "a fraction between 0 and 1")
         },

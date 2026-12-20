@@ -501,7 +501,16 @@ impl Call {
     pub fn needs_reference(&self) -> bool {
         match &self.external {
             Some(x) => x.needs_reference,
-            None => builtins::NEEDS_REFERENCE.contains(&self.name),
+            // A `subject_*` measurement reads the reference only for a subject taken from
+            // its annotation.
+            None => {
+                builtins::NEEDS_REFERENCE.contains(&self.name)
+                    || (builtins::SUBJECT.contains(&self.name)
+                        && self
+                            .subjects()
+                            .iter()
+                            .any(|c| builtins::SUBJECT_NEEDS_REFERENCE.contains(&c.name)))
+            }
         }
     }
 
