@@ -322,7 +322,11 @@ probes) are plain integers. GC is a fraction: `0.40 .. 0.60` or `40 % .. 60 %`, 
 depends on it can be read by `require` or `select`). Choice and repetition:
 `if mod(index, 2) == 1 then A else B` (both branches; in parentheses when it is an operand),
 `repeat(s, 3)`, `join(for k in 1 .. 3: rc(cycle(T.list, index + k)))`; counts and bounds are
-constant ints. No other operators, no general loops, no user functions.
+constant ints. A layout used more than once is a template:
+`template tailed(binding: seq, arm: seq, copies: int) = binding + join(for k in 1 .. copies: "TT" + arm)`,
+called as `tailed(rc(site), T.arm, copies: 2)` (sequences by position, the rest by name; the
+body reads only its parameters, so `site`, `index` and table columns are passed in; no
+recursion; importable from a library). No other operators, no general loops.
 
 **Measurements** (first argument: any sequence expression; units and options in
 `references/upl/catalogue.md`):

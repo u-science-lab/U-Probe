@@ -70,7 +70,8 @@ measurement columns; false on an undefined value). A build whose condition reads
 measurement column *reads* that column: it stands after the measurement, and everything said
 about the inputs of a node (liveness, order, the verifier's "defined before read") applies to
 it. Conditionals are expressions inside `build`, not a node kind: `repeat` and `join` do not
-appear at all, the checker having expanded them into `concat`.
+appear at all, the checker having expanded them into `concat`, and neither do templates
+(`upl.md` section 20): a call is lowered as its body with the arguments in place.
 
 **Arguments** of measurements, steps, sources and records are values: `column`, `param`,
 `int`, `float`, `quantity {value, dim}` (base units), `bool`, `word`, `str`, `range [a, b]`,

@@ -143,7 +143,11 @@ impl Parser<'_> {
         match self.kind() {
             TokenKind::Eof => true,
             TokenKind::Ident => {
-                self.at_import() || self.at_relax() || self.at_experiment() || self.at_encoding()
+                self.at_import()
+                    || self.at_relax()
+                    || self.at_experiment()
+                    || self.at_encoding()
+                    || self.at_template()
             }
             // `table: ...` is a keyword misused as an argument name, not a declaration.
             TokenKind::Kw(_) if self.kind_at(1) == &TokenKind::Colon => false,
@@ -176,6 +180,32 @@ impl Parser<'_> {
             && matches!(self.text(self.span()), "codebook" | "imaging")
             && self.kind_at(1) == &TokenKind::Ident
             && self.kind_at(2) == &TokenKind::LParen
+    }
+
+    /// True at `template NAME (`: the contextual start of a template declaration
+    /// (`upl.md` section 20). No other construct has two identifiers and a parenthesis in a
+    /// row, so `template` stays an ordinary identifier everywhere else.
+    fn at_template(&self) -> bool {
+        self.kind() == &TokenKind::Ident
+            && self.text(self.span()) == "template"
+            && self.kind_at(1) == &TokenKind::Ident
+            && self.kind_at(2) == &TokenKind::LParen
+    }
+
+    /// `"template" IDENT "(" Params ")" "=" Expr`.
+    fn template(&mut self) -> PResult<Template> {
+        self.bump();
+        let name = self.ident("a name for the template")?;
+        let open = self.expect(&TokenKind::LParen, "`(` and the parameters")?;
+        let params = self.delimited(open, &TokenKind::RParen, ")", Self::param, |_, _| ())?;
+        self.expect_eq()?;
+        let body = self.expr()?;
+        Ok(Template {
+            name,
+            params,
+            body,
+            scope: TemplateScope::default(),
+        })
     }
 
     /// True at the first word of a line of an `experiment` block.
@@ -756,6 +786,16 @@ impl Parser<'_> {
             } else {
                 DeclKind::Imaging(self.record("a name for the imaging plan")?)
             };
+            let (trivia, span) = self.finish(item, true);
+            return Ok(Decl {
+                span,
+                trivia,
+                blank_before,
+                kind,
+            });
+        }
+        if self.at_template() {
+            let kind = DeclKind::Template(self.template()?);
             let (trivia, span) = self.finish(item, true);
             return Ok(Decl {
                 span,

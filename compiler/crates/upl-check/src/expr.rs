@@ -66,6 +66,15 @@ pub const MAX_COPIES: u64 = 1024;
 /// The values a slice position takes: one per table row (`Some(row)`), or one constant.
 type RowValues = Vec<(Option<usize>, i64)>;
 
+/// A checked slice position.
+enum SlicePos {
+    At(hir::Pos, RowValues),
+    /// A parameter of the template being declared.
+    Unknown,
+}
+
+const SLICE_RULE: &str = "a slice position is an int literal or an int table column, 1-based (`1` is the first base, `-1` the last); there is no position 0";
+
 impl Checker<'_> {
     // -----------------------------------------------------------------------------------------
     // Calls
@@ -738,7 +747,7 @@ impl Checker<'_> {
     }
 
     /// Reports a scalar of the wrong type or unit for `want`.
-    fn coerce(&mut self, e: &Expr, want: &Type, what: &str) {
+    pub(crate) fn coerce(&mut self, e: &Expr, want: &Type, what: &str) {
         let literal = e.literal();
         let percent = matches!(
             literal.map(|l| &l.kind),
@@ -836,6 +845,16 @@ impl Checker<'_> {
             Some((decl, _)) => {
                 self.used.insert(*decl);
                 Some(*decl)
+            }
+            None if self.template_named(name).is_some() => {
+                self.error(
+                    codes::TEMPLATE_NOT_CALLED,
+                    span,
+                    format!(
+                        "`{name}` is a template; it has a value only when it is called: `{name}(...)`"
+                    ),
+                );
+                None
             }
             None => {
                 let mut names = self.decl_names(|_| true);
@@ -974,6 +993,18 @@ impl Checker<'_> {
     /// Checks an expression. `seq` says a sequence is expected, so a string is a sequence literal.
     pub fn expr(&mut self, e: &ast::Expr, seq: bool) -> Expr {
         let span = e.span;
+        // In a template body a name is a parameter or a loop variable of the body.
+        match &e.kind {
+            ast::ExprKind::Name(n) => {
+                if let Some(x) = self.template_name(n, span) {
+                    return x;
+                }
+            }
+            ast::ExprKind::Site if !self.frames.is_empty() => {
+                return self.not_a_parameter("`site`", span);
+            }
+            _ => {}
+        }
         match &e.kind {
             ast::ExprKind::Name(n) if n == "index" => {
                 if !self.ctx.allow_index {
@@ -993,13 +1024,17 @@ impl Checker<'_> {
                 }
             }
             ast::ExprKind::Name(n) if self.loop_vars.iter().any(|(v, _)| v == n) => {
-                let value = self
+                match self
                     .loop_vars
                     .iter()
                     .rev()
                     .find(|(v, _)| v == n)
-                    .map_or(0, |(_, value)| *value);
-                plain(span, Type::Int, ExprKind::Int(value, value.to_string()))
+                    .and_then(|(_, value)| *value)
+                {
+                    Some(value) => plain(span, Type::Int, ExprKind::Int(value, value.to_string())),
+                    // The bounds are parameters of the template being declared.
+                    None => plain(span, Type::Int, ExprKind::Word(n.clone())),
+                }
             }
             ast::ExprKind::Name(n) => {
                 if self.ctx.cond {
@@ -1299,6 +1334,8 @@ impl Checker<'_> {
                     Type::Measurement(t) if matches!(**t, Type::Bool | Type::Error) => {
                         self.if_measurement(&x)
                     }
+                    // A `bool` parameter of the template being declared.
+                    Type::Bool if self.defining() => {}
                     ty => self.error(
                         codes::IF_CONDITION,
                         e.span,
@@ -1358,6 +1395,14 @@ impl Checker<'_> {
         if l.ty == Type::Error || rest.iter().any(|r| r.ty == Type::Error) {
             return;
         }
+        // In a template declaration a parameter may stand for a measurement: the types are
+        // compared here, the kind of comparison at each call.
+        if self.defining() {
+            for r in rest {
+                self.comparable(l, r);
+            }
+            return;
+        }
         if matches!(l.ty, Type::Measurement(_)) {
             self.if_measurement(l);
             for r in rest {
@@ -1414,6 +1459,8 @@ impl Checker<'_> {
         match (&e.ty, e.constant()) {
             (Type::Error, _) => None,
             (Type::Int, Some(v)) => Some(v as i64),
+            // Computed from the parameters of the template being declared.
+            (Type::Int, None) if self.defining() => None,
             _ => {
                 self.error(
                     codes::NOT_COMPILE_TIME,
@@ -1482,6 +1529,20 @@ impl Checker<'_> {
                 ),
             );
             ok = false;
+        } else if !self.frames.is_empty() {
+            // A template body sees its parameters, not the names of a protocol.
+            if let Some(declared) = self.template_parameter(&var.name) {
+                self.error(
+                    codes::LOOP_VARIABLE,
+                    var.span,
+                    format!(
+                        "the loop variable `{}` hides a parameter of the template; choose another name",
+                        var.name
+                    ),
+                );
+                self.label(declared, "declared here");
+                ok = false;
+            }
         } else if let Some((decl, declared)) = self.names.get(var.name.as_str()).copied() {
             let what = self.describe(decl);
             self.error(
@@ -1496,6 +1557,26 @@ impl Checker<'_> {
             ok = false;
         }
         let (Some(a), Some(b)) = bounds else {
+            if self.defining() && ok && lo.ty == Type::Int && hi.ty == Type::Int {
+                // The range is known at each call; here the body is checked for an unknown
+                // value of the variable.
+                self.loop_vars.push((var.name.clone(), None));
+                let x = self.expr(body, true);
+                self.loop_vars.pop();
+                if !matches!(x.ty, Type::Seq | Type::Error) {
+                    self.error(
+                        codes::TYPE_MISMATCH,
+                        body.span,
+                        format!("the body of `join` is a sequence, found {}", article(&x.ty)),
+                    );
+                    return Expr::error(span);
+                }
+                return Expr {
+                    span,
+                    len: None,
+                    ..x
+                };
+            }
             return Expr::error(span);
         };
         if a > b {
@@ -1519,11 +1600,12 @@ impl Checker<'_> {
         }
         let outer = self.copies;
         self.copies = outer * count;
+        self.peak = self.peak.max(self.copies);
         let before = self.diags.len();
         let mut out: Option<Expr> = None;
         let mut failed = false;
         for k in a..=b {
-            self.loop_vars.push((var.name.clone(), k));
+            self.loop_vars.push((var.name.clone(), Some(k)));
             // Defaults of the calls in the body are written out once, not once per copy.
             if k > a {
                 self.in_default += 1;
@@ -1597,7 +1679,11 @@ impl Checker<'_> {
                 return Expr::error(span);
             }
             None => {
-                let names = builtins::names(&[Kind::SeqFn, Kind::Measurement]);
+                if let Some(i) = self.template_named(&c.name.name) {
+                    return self.template_call(c, span, i);
+                }
+                let mut names = builtins::names(&[Kind::SeqFn, Kind::Measurement]);
+                names.extend(self.template_candidates());
                 self.unknown(
                     codes::UNKNOWN_FUNCTION,
                     c.name.span,
@@ -1621,7 +1707,7 @@ impl Checker<'_> {
         if sig.name == "mod" {
             let ok = match call.arg("n").and_then(|a| a.value.expr()).cloned() {
                 Some(n) if n.ty == Type::Int => {
-                    self.compile_time(&n, "the modulus of `mod`").is_some()
+                    self.compile_time(&n, "the modulus of `mod`").is_some() || self.defining()
                 }
                 _ => false,
             };
@@ -1670,10 +1756,15 @@ impl Checker<'_> {
                 _ => None,
             });
         let before = self.diags.len();
+        // The count is a parameter of the template being declared: known at each call.
+        let mut unknown = false;
         let n = count.and_then(|e| {
             let x = self.expr(e, false);
             match x.ty {
-                Type::Int => self.compile_time(&x, "the count of `repeat`"),
+                Type::Int => {
+                    unknown = self.defining() && x.constant().is_none();
+                    self.compile_time(&x, "the count of `repeat`")
+                }
                 _ => None,
             }
         });
@@ -1692,6 +1783,7 @@ impl Checker<'_> {
         let outer = self.copies;
         if let (Some(n), true) = (known, within) {
             self.copies *= n;
+            self.peak = self.peak.max(self.copies);
         }
         let call = self.call(c.name.span, &c.args, c.span, sig);
         self.copies = outer;
@@ -1706,6 +1798,7 @@ impl Checker<'_> {
                     max: l.max.saturating_mul(n),
                 }),
             ),
+            (Some(s), None, _) if unknown && s.ty == Type::Seq => (Type::Seq, None),
             _ => (Type::Error, None),
         };
         Expr {
@@ -1719,6 +1812,30 @@ impl Checker<'_> {
     }
 
     fn field(&mut self, base: &ast::Expr, name: &ast::Ident, span: Span) -> Expr {
+        if !self.frames.is_empty() {
+            // `site.part` and `table.column` are values of the protocol that calls.
+            return match &base.kind {
+                ast::ExprKind::Site => self.not_a_parameter(&format!("`site.{}`", name.name), span),
+                ast::ExprKind::Name(t) if self.template_parameter(t).is_none() => {
+                    self.not_a_parameter(&format!("`{t}.{}`", name.name), span)
+                }
+                _ => {
+                    let b = self.expr(base, false);
+                    if b.ty != Type::Error {
+                        self.error(
+                            codes::NO_SUCH_FIELD,
+                            name.span,
+                            format!(
+                                "{} has no `.{}`; only `site.<part>` and `<table>.<column>` exist",
+                                article(&b.ty),
+                                name.name
+                            ),
+                        );
+                    }
+                    Expr::error(span)
+                }
+            };
+        }
         if matches!(base.kind, ast::ExprKind::Site) {
             let Some(site) = &self.site else {
                 return Expr::error(span);
@@ -1829,76 +1946,32 @@ impl Checker<'_> {
 
     /// A slice position: a non-zero int literal, or an int column of a table (one value per
     /// row). Returns the position and its possible values with the row each comes from.
-    fn slice_pos(&mut self, e: &ast::Expr) -> Option<(hir::Pos, RowValues)> {
-        const RULE: &str = "a slice position is an int literal or an int table column, 1-based (`1` is the first base, `-1` the last); there is no position 0";
+    fn slice_pos(&mut self, e: &ast::Expr) -> Option<SlicePos> {
         if let ast::ExprKind::Field { base, name } = &e.kind {
             let x = self.field(base, name, e.span);
-            let ExprKind::Cell {
-                table,
-                column,
-                text,
-            } = &x.kind
-            else {
-                if x.ty != Type::Error {
-                    self.error(codes::BAD_SLICE, e.span, RULE);
-                }
-                return None;
-            };
-            if x.ty != Type::Int {
-                self.error(
-                    codes::BAD_SLICE,
-                    e.span,
-                    format!("{RULE}; `{text}` is {}", article(&x.ty)),
-                );
-                return None;
-            }
-            let t = &self.tables[*table];
-            let values: Vec<(Option<usize>, i64)> = t
-                .rows
-                .iter()
-                .enumerate()
-                .filter_map(|(ri, r)| match r.cells.get(*column) {
-                    Some(hir::Cell::Int(v)) => Some((Some(ri), *v)),
-                    _ => None,
-                })
-                .collect();
-            // A row with a wrong cell was reported with the table.
-            if values.len() != t.rows.len() || values.is_empty() {
-                return None;
-            }
-            if let Some((Some(ri), _)) = values.iter().find(|(_, v)| *v == 0) {
-                let row = t.rows[*ri].name.clone();
-                self.error(
-                    codes::BAD_SLICE,
-                    e.span,
-                    format!("`{text}` is 0 in row `{row}`; positions are 1-based and there is no position 0"),
-                );
-                return None;
-            }
-            let pos = hir::Pos::Cell {
-                table: *table,
-                column: *column,
-                text: text.clone(),
-                min: values.iter().map(|(_, v)| *v).min().unwrap_or(0),
-                max: values.iter().map(|(_, v)| *v).max().unwrap_or(0),
-            };
-            return Some((pos, values));
+            return self.cell_pos(&x, e.span);
         }
-        // Inside `join` a position may be computed from the loop variable.
+        // Inside `join` a position may be computed from the loop variable; in a template
+        // body it may be a parameter, which stands for a constant or an int table column.
         let literal = match &e.kind {
             ast::ExprKind::Number(_) => true,
             ast::ExprKind::Neg(inner) => matches!(inner.kind, ast::ExprKind::Number(_)),
             _ => false,
         };
-        if !literal && !self.loop_vars.is_empty() {
+        if !literal && (!self.loop_vars.is_empty() || !self.frames.is_empty()) {
             let x = self.expr(e, false);
             return match (&x.ty, x.constant()) {
                 (Type::Error, _) => None,
-                (Type::Int, Some(v)) if v != 0.0 => {
-                    Some((hir::Pos::Lit(v as i64), vec![(None, v as i64)]))
+                (Type::Int, Some(v)) if v != 0.0 => Some(SlicePos::At(
+                    hir::Pos::Lit(v as i64),
+                    vec![(None, v as i64)],
+                )),
+                (Type::Int, None) if matches!(x.kind, ExprKind::Cell { .. }) => {
+                    self.cell_pos(&x, e.span)
                 }
+                (Type::Int, None) if self.defining() => Some(SlicePos::Unknown),
                 _ => {
-                    self.error(codes::BAD_SLICE, e.span, RULE);
+                    self.error(codes::BAD_SLICE, e.span, SLICE_RULE);
                     None
                 }
             };
@@ -1913,10 +1986,66 @@ impl Checker<'_> {
         };
         let v = number.and_then(|n| self.int(n)).filter(|v| *v != 0);
         if v.is_none() {
-            self.error(codes::BAD_SLICE, e.span, RULE);
+            self.error(codes::BAD_SLICE, e.span, SLICE_RULE);
         }
         let v = v.map(|v| if negative { -v } else { v })?;
-        Some((hir::Pos::Lit(v), vec![(None, v)]))
+        Some(SlicePos::At(hir::Pos::Lit(v), vec![(None, v)]))
+    }
+
+    /// A slice position read from an int column of a table: one value per row.
+    fn cell_pos(&mut self, x: &Expr, span: Span) -> Option<SlicePos> {
+        let ExprKind::Cell {
+            table,
+            column,
+            text,
+        } = &x.kind
+        else {
+            if x.ty != Type::Error {
+                self.error(codes::BAD_SLICE, span, SLICE_RULE);
+            }
+            return None;
+        };
+        if x.ty != Type::Int {
+            self.error(
+                codes::BAD_SLICE,
+                span,
+                format!("{SLICE_RULE}; `{text}` is {}", article(&x.ty)),
+            );
+            return None;
+        }
+        let t = &self.tables[*table];
+        let values: Vec<(Option<usize>, i64)> = t
+            .rows
+            .iter()
+            .enumerate()
+            .filter_map(|(ri, r)| match r.cells.get(*column) {
+                Some(hir::Cell::Int(v)) => Some((Some(ri), *v)),
+                _ => None,
+            })
+            .collect();
+        // A row with a wrong cell was reported with the table.
+        if values.len() != t.rows.len() || values.is_empty() {
+            return None;
+        }
+        if let Some((Some(ri), _)) = values.iter().find(|(_, v)| *v == 0) {
+            let row = t.rows[*ri].name.clone();
+            self.error(
+                codes::BAD_SLICE,
+                span,
+                format!(
+                    "`{text}` is 0 in row `{row}`; positions are 1-based and there is no position 0"
+                ),
+            );
+            return None;
+        }
+        let pos = hir::Pos::Cell {
+            table: *table,
+            column: *column,
+            text: text.clone(),
+            min: values.iter().map(|(_, v)| *v).min().unwrap_or(0),
+            max: values.iter().map(|(_, v)| *v).max().unwrap_or(0),
+        };
+        Some(SlicePos::At(pos, values))
     }
 
     fn slice(&mut self, base: &ast::Expr, start: &ast::Expr, end: &ast::Expr, span: Span) -> Expr {
@@ -1940,8 +2069,19 @@ impl Checker<'_> {
             }
             return Expr::error(span);
         }
-        let (Some((a, a_values)), Some((z, z_values))) = (a, z) else {
+        let (Some(a), Some(z)) = (a, z) else {
             return Expr::error(span);
+        };
+        let (SlicePos::At(a, a_values), SlicePos::At(z, z_values)) = (a, z) else {
+            // A position is a parameter of the template being declared: checked at each call.
+            return Expr {
+                span,
+                ty: Type::Seq,
+                len: None,
+                index_dependent: b.index_dependent,
+                sense: b.sense,
+                kind: ExprKind::Slice(Box::new(b), hir::Pos::Lit(1), hir::Pos::Lit(-1)),
+            };
         };
         let mut len = None;
         if let Some(l) = b.len {

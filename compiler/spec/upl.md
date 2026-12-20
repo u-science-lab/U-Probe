@@ -50,7 +50,8 @@ called `step`). `reference` is a keyword everywhere; inside an `extern` block it
 declaration (section 16), which is recognised by the two words `relax when` where a declaration
 starts; they stay ordinary identifiers (`measure count = ...` is legal). `join` is a word
 only in `join(for` (section 19), `repeat` and `mod` are function names: none of the three is
-reserved.
+reserved. `template` is a word only in `template NAME (` where a declaration starts
+(section 20); it stays an ordinary identifier (`part template = ...` is legal).
 
 **Sequence literals** are `STRING` tokens used where a sequence is expected. Allowed letters:
 upper-case IUPAC DNA codes `ACGTRYSWKMBDHVN`. `U`, lower case, white space and synthesis notation
@@ -67,7 +68,8 @@ names, provenance) are uninterpreted text.
 ```ebnf
 File       = ( "protocol" | "library" ) IDENT [ STRING ] { Decl } .   (* library: import.md *)
 Decl       = Import | Extern | Reference | Targets | Table | Conditions | Sample | Experiment
-           | Site | Part | Oligo | Modify | Measure | Require | Select | Relax | Emit | Summary .
+           | Site | Template | Part | Oligo | Modify | Measure | Require | Select | Relax | Emit
+           | Summary .
 
 Import     = "import" IDENT { "," IDENT } "from" STRING .         (* import.md *)
 Extern     = "extern" IDENT "{" { ExternSig } "}" .
@@ -95,6 +97,7 @@ Sample     = "sample" IDENT Args [ From ] .
 Experiment = "experiment" "{" { ExpItem } "}" .        (* section 18; contextual words *)
 ExpItem    = "target" IDENT | "salt_model" IDENT | "hybridize" IDENT "at" IDENT | "wash" "at" IDENT .
 Site       = "site" "=" Call [ From ] .
+Template   = "template" IDENT "(" Params ")" "=" Expr .     (* section 20; contextual word *)
 Part       = "part" IDENT "=" Expr [ From ] .
 Oligo      = "oligo" IDENT "=" Expr [ From ] .
 Modify     = "modify" IDENT Args [ From ] .
@@ -157,6 +160,10 @@ Parsing notes (the grammar is LL(2) with these rules):
    from the grammar.
 9. `join ( for` starts a `Join`; `join (` followed by anything else is an ordinary `Call`
    (there is no function `join`, so it is reported as unknown).
+10. `template IDENT (` where a declaration starts is a `Template`; no declaration starts with
+   an identifier otherwise, so no text that parsed before is read differently. The
+   parameters use the `Param` production of `extern`; what a template parameter may be is a
+   static rule (section 20.2), not syntax. A template has no `from`.
 
 Canonical form (`uprobe fmt`): declarations in the order of the `Decl` production, two-space
 indentation inside braces, one space around binary operators and after `,` and `:`, quantities
@@ -193,7 +200,9 @@ counts (mismatches, probes, iterations) are `int`; fractions and percentages are
   and the predefined name `index`. Declaring a name twice, or declaring `index`, is an error.
 - Declarations are order-free. References form a directed acyclic graph; a cycle is an error.
 - Built-in functions are a separate namespace, used only in call position, so
-  `measure gc = gc(site)` is legal. Keywords cannot be used as names, argument names or
+  `measure gc = gc(site)` is legal. Templates (section 20) are in the protocol namespace, not
+  in this one: `template gc(...)` is an error (`E0877`), and so is a template called like a
+  part. Keywords cannot be used as names, argument names or
   enumeration words (hence `file:` and `genes`, not `table:` and `gene`). Enumeration words are looked up only where a parameter of
   that enumeration type is expected. Argument names belong to the function called.
 - Plugins (`extern NAME`) are a namespace of their own, used only before the `.` of a call:
@@ -204,9 +213,14 @@ counts (mismatches, probes, iterations) are `int`; fractions and percentages are
   row that the current target binds with `with <table> <row>`.
 - `index` is the number of the unit within its target, counted along the target after `select`
   has run: **1 for the first unit**, then 2, 3, ... (0.7.0 `probe_index` + 1).
-- The loop variable of `join(for K in ...)` (section 19) is the only local name: an immutable
+- The loop variable of `join(for K in ...)` (section 19) is a local name: an immutable
   `int`, in scope in the body of that `join`. It hides nothing: a variable called like a
   protocol name, like `index` or like the variable of an enclosing `join` is an error.
+- The parameters of a `template` (section 20) are the other local names, in scope in its
+  body. The body is a scope of its own: it sees its parameters, the loop variables of its
+  own `join`s and the templates of its file, and nothing else, not `site`, not `index`, not
+  a name of the protocol. So a parameter may be called like a protocol name; inside a body a
+  loop variable may not be called like a parameter.
 
 ## 5. Protocol, reference, targets, tables
 
@@ -318,7 +332,8 @@ Both must have type `seq`. Operators and functions:
 
 Unary `-` binds tighter than `+`. There are no other operators (no subtraction, no
 multiplication; the remainder is the function `mod`), no loops other than `join` over a
-constant range, and no user functions (section 19, decisions D35-D42). Every position in UPL is
+constant range (section 19, decisions D35-D42). A `template` (section 20) names an expression
+with parameters; a call of one is the expression written out. Every position in UPL is
 1-based: slices, list elements, `index`, `positions:`, `start`/`end`, regions.
 
 A `part` or `oligo` whose expression depends on `index` (directly or through another name) is
@@ -731,6 +746,29 @@ Conditionals and compile-time repetition (section 19)
 41. Checks 12, 13 and 16 use the length interval of a conditional (both branches); the body
     of a `join` passes every check for every value of its variable.
 
+Templates (section 20)
+42. A template has a name of the protocol namespace (`E0100`, `E0101`) that is not the name
+    of a built-in function (`E0877`). Its parameters are `seq`, `int`, `float`, `bool` or a
+    unit, have no default, have distinct names and are not called `index` (`E0878`).
+43. The body is closed: every name it reads is a parameter, a loop variable of a `join` of
+    the body or, in call position, a built-in sequence function or a template of the same
+    file (`E0879`). It reads every parameter (`E0880`). Its type is `seq` or `int`
+    (`E0883`). All other checks of an expression apply to it with each parameter standing
+    for any value of its type; a check that needs the value (a slice position against a
+    length, a count, the sides of a condition) is made at each call.
+44. No template calls itself, directly or through other templates (`E0881`, with the
+    cycle); calls nest at most 16 deep (`E0882`).
+45. A call gives every parameter exactly once: `seq` parameters by position in the order of
+    the declaration or by name, the others by name (`E0200`-`E0202`, `E0205`, `E0302`). An
+    unknown template is an unknown function (`E0301`). A template named without a call is
+    `E0884`.
+46. The body with the arguments of the call passes every check of this section, as the same
+    expression written in place of the call would. A problem is reported at the call, with
+    the place in the body as a label. One call of the protocol expands at most 1024 bodies,
+    and the limit of check 38 counts a parameter that a body reads `k` times as `k` copies
+    of its argument (`E0874`).
+47. A template that nothing calls is a warning (`W0020`), not in a library.
+
 ### Known only after binding to a reference
 
 Binding runs after planning and before any window is cut (`uprobe-upl run`, with the registry
@@ -807,7 +845,15 @@ Where the strawman (DESIGN.md 3.2-3.4) was ambiguous or could not express 0.7.0:
 | D40 | `join` is expanded by the checker into the concatenation, not kept as a node of the checked protocol or of the plan. | The hand-written concatenation and the comprehension are then the same protocol by construction: same checks, same plan, same lock. Nothing downstream (planner, passes, verifier, executor, audit) learns a new form. The price: `explain` and `plan` print the expansion. |
 | D41 | A condition compares ints of the candidate, or a measurement with a constant, column or measurement as `require` does; branches are `seq` or `int`; a measurement read by a condition must be index-free; a per-candidate conditional is allowed only inside a sequence expression. | These are the values the plan already has per row. Conditions on index-dependent measurements would need builds and measurements to alternate inside `finalize`, and conditional arguments of measurements or select steps would make their arguments differ per row, which D31 excludes; both are left out until a design needs them. |
 | D42 | Index-dependence of a conditional is syntactic (either branch counts, also one a constant condition never takes); its static length is exact for a constant condition and the range of both branches otherwise. | "Mentions `index`" is a rule a reader can check by eye and it never changes when a constant is edited; the over-approximation only moves a build after selection, which is sound. Lengths are worth the precision: they decide slices and `modify` positions. |
-| D43 | No general loops, no recursion, no user-defined functions in this version. | A protocol must compile to a finite plan known before any reference is read: that is what makes the static checks complete, lets filters be reordered, and makes a lock file reproduce a run. Unbounded loops and recursion break it. User functions that are non-recursive and expanded at compile time (as `join` is) would keep it and are the candidate for a second stage; they are not needed for the designs at hand, which repeat one expression over a short range. |
+| D43 | No general loops and no recursion. (Until D44 also: no user-defined functions.) | A protocol must compile to a finite plan known before any reference is read: that is what makes the static checks complete, lets filters be reordered, and makes a lock file reproduce a run. Unbounded loops and recursion break it. User functions that are non-recursive and expanded at compile time (as `join` is) would keep it and are the candidate for a second stage; they are not needed for the designs at hand, which repeat one expression over a short range. |
+| D44 | A template is a named expression with typed parameters, expanded by the checker at each call; no template and no call reaches the checked protocol or the plan. | As D40 for `join`: the call and the body written out by hand are the same protocol by construction, so nothing downstream learns a new form and D43's finite plan is kept. Expansion rather than a call node also keeps every static fact exact per use: lengths, index-dependence, the dependencies of a build. The price is the same: `explain` and `plan` print the expansion. |
+| D45 | `template` is a contextual word, recognised as `template NAME (` at the start of a declaration. | A reserved word would break every protocol that has a part, column or argument called `template`. No declaration starts with an identifier, so the three tokens cannot be anything else and no existing file changes meaning. |
+| D46 | Calls follow D28: `seq` parameters by position or by name, every other parameter by name. No defaults: every call gives every parameter. | One calling convention for built-ins, plugins and templates. `tailed(rc(site), arm, copies: 2)` reads as a built-in call does, and a number is never positional, so `f(x, 2, 3)` cannot be misread. Defaults would make the expansion depend on text that is not at the call; they can be added later without breaking a call. |
+| D47 | The body is closed: parameters, its own loop variables, built-in sequence functions and templates of its file. `site`, `index`, table columns, parts and measurements are passed as arguments. | Hygiene without renaming: a body cannot capture a name of the caller because it can read none, so a template means the same in every file and a library with templates is checked alone. `index` as an argument keeps D42 a rule read by eye: a declaration is index-dependent when `index` is written in it. Constants and tables in a body would need the namespace of the declaring file at the call; left out until a design needs it (open questions). |
+| D48 | The body is checked twice: once at the declaration with unknown values of the parameter types, and at each call with the arguments. Parameter types are those of `extern` signatures without `conditions`, `measure` and word sets; a numeric or `bool` parameter also takes a measurement, so a condition can be written over a parameter. | The first check makes a library checkable alone and reports a type error once, at its cause. The second exists because lengths are values: a slice of a parameter is in range for one argument and not for another. Checking the body per call is what makes "same as written out" exact. A condition needs the measurement, not its type: which side it stands on and whether it is index-free is known only at the call. |
+| D49 | Parameters are substituted, not bound: an argument is checked once and stands wherever the body reads the parameter; a parameter read `k` times counts as `k` copies under the 1024 limit; an unused parameter is an error. | Substitution is what the hand-written body is. Counting the copies closes the one way a template could grow a sequence that `join` and `repeat` cannot (`twice(twice(twice(...)))`). An unused parameter would be an argument that is checked and ordered but absent from the result, the one case where the call and the written-out body differ; it is always a mistake, so it is an error rather than a rule. |
+| D50 | No recursion (`E0881`), at most 16 nested calls (`E0882`), at most 1024 bodies per call (`E0874`). | D43: the expansion must be finite and known statically. Recursion with a constant bound is expressible as `join`. The depth limit is that of imports; the count limit bounds the work of the checker for bodies that only call (a fan of four calls per level reaches 4^15 bodies within depth 16). |
+| D51 | A template is importable; a library may hold templates; a body calls the templates of its own file, imported or not, and those are not passed on. | Sharing a probe layout between protocols is the purpose. A body resolved in its own file means that importing `tailed` does not require importing what `tailed` calls, and a helper of a library is private without a visibility keyword. `import.md` 8 excluded importing declarations that read the protocol; a template reads only its arguments, so an import is still a copy. |
 
 ## 15. External measurements and selection steps
 
@@ -1187,3 +1233,134 @@ lets the plan stay one graph (`plan.md` 2).
 
 `join` and `repeat` together make at most **1024 copies** of any expression; nested
 repetitions multiply (`join(for i in 1 .. 64: repeat(s, 32))` is 2048 copies: `E0874`).
+
+## 20. Templates
+
+A template names an expression and gives it parameters. A call is replaced, while the
+protocol is checked, by the body with the arguments in the place of the parameters; nothing
+after the checker knows about templates. A protocol that calls a template and the protocol
+with the body written out by hand have the same resolved protocol (`explain`), the same
+plan, the same plan hash and the same output, and their lock files differ only in `source`
+(the checksums of the files read).
+
+```upl
+// A binding part followed by `copies` arms, each after a spacer.
+template tailed(binding: seq, spacer: seq, arm: seq, copies: int) =
+  binding + join(for k in 1 .. copies: spacer + arm)
+
+// Odd and even units carry the arms at opposite ends.
+template alternating(binding: seq, arm: seq, unit: int) =
+  if mod(unit, 2) == 1 then binding + "TT" + arm else arm + "TT" + binding
+
+// An `int` template.
+template slot(unit: int, colours: int) = mod(unit, colours) + 1
+
+oligo probe = alternating(rc(site), readout.arm, unit: index)
+part tail = tailed(rc(site), "TT", cycle(code.readouts, slot(unit: index, colours: 4)), copies: 2)
+```
+
+The first call is `if mod(index, 2) == 1 then rc(site) + "TT" + readout.arm else readout.arm +
+"TT" + rc(site)`, and is checked, planned and printed as that.
+
+### 20.1 Declaration
+
+`template NAME(PARAMS) = BODY`, in a protocol or a library, anywhere among the declarations
+(canonical place: after `site`). `NAME` is a name of the protocol namespace (section 4): it
+clashes with a table, part, measurement or imported name of the same file (`E0100`), and it
+is not the name of a built-in function (`E0877`), so that a call always means one thing. A
+template has no `from` and is not a column of the output.
+
+### 20.2 Parameters
+
+| Type | An argument is | In the body it is |
+|---|---|---|
+| `seq` | a sequence expression | a sequence: operand of `+`, of a slice, argument of `rc`, `reverse`, `repeat`, of a template |
+| `int` | an `int` expression (`index`, an `int` column, a compile-time int), or an `int` measurement | an `int`: slice position, count, bound, modulus, operand of `+`, side of a condition |
+| `float`, `bool`, a unit (`nt`, `C`, `M`, `mM`, `uM`, `nM`, `kcal/mol`) | a constant of that type, or a measurement of that type; for `bool` a measurement | a side of the condition of an `if`; a `bool` is a condition |
+
+`conditions`, `measure` and word sets, which an `extern` signature may have, are not
+parameter types; a parameter has no default and is not called `index`; two parameters have
+different names (`E0878`). A template may have no parameters (`template linker() = "TTTT"`).
+
+### 20.3 The body
+
+An expression of section 7 and section 19: literals, `+`, unary `-`, slices, `rc`,
+`reverse`, `mod`, `repeat`, `join`, `if`, and calls of templates. It is **closed**: a name in it is a parameter, a loop variable of
+one of its own `join`s, or (in call position) a built-in function or a template of the same
+file. `site`, `site.part`, `index`, `table.column`, a part, a measurement and a loop
+variable of the caller are not visible (`E0879`): the caller passes them. Measurement
+functions (`gc`, `tm`, ...) are called only in `measure` (`E0309`), in a body as anywhere:
+the caller declares the measurement and passes it.
+
+The body reads every parameter (`E0880`) and is a `seq` or an `int` (`E0883`); the type is
+inferred, not written. It is checked once at the declaration, whether or not anything calls
+the template, with each parameter standing for an unknown value of its type: names, types,
+units, argument lists, the form of conditions. What depends on a value is left to the calls:
+slice positions against lengths, whether a count is a compile-time int and at least 1,
+whether the measurement of a condition stands on the left.
+
+### 20.4 Calls
+
+`NAME(ARGS)` wherever a sequence or `int` expression may stand: in a `part`, an `oligo`, the
+sequence argument of a measurement, another template. `seq` parameters are given by position,
+in the order of the declaration, or by name; every other parameter by name; each exactly
+once (`E0200`, `E0201`, `E0202`, `E0205`, `E0302`, as for a built-in). An argument has the
+type of its parameter (`E0200`, `E0203` for a number without its unit); an `int` constant is
+accepted for a `float`.
+
+The value of the call is the body in which every read of a parameter is the argument. So:
+
+- An argument is checked once, where the call stands, with the names of the caller. A read
+  of the parameter is that checked expression; if the body reads it twice, the result holds
+  it twice. Nothing is evaluated, there is no order of evaluation and no effect to order.
+- Everything known of the argument is known in the body: its length (a slice of a parameter
+  is checked against the length of this argument, `E0402`), whether it is a compile-time
+  int (`repeat(s, n)` needs `n: 3`, not `n: code.n`: `E0873`), whether it depends on
+  `index` (the declaration that holds the call is then index-dependent, section 7), which
+  declarations it reads.
+- The rules of section 19 hold for the result: a condition over an index-dependent
+  measurement is `E0872` at the call, a list element chosen by an argument that depends on
+  `index` needs `cycle` (`E0405`).
+- A problem that the body has with these arguments is reported **at the call**, with a
+  label "in the body of template `NAME`" at the place in the body; through nested calls
+  there is one label per body, innermost first. A body in a library is labelled in the
+  library file.
+
+### 20.5 Limits
+
+- **No recursion.** A template that calls itself, directly or through others, is `E0881` at
+  the declaration; the message gives the cycle (`a -> b -> a`).
+- **Depth.** Calls nest at most 16 deep: a body that calls a template whose body calls a
+  template, and so on (`E0882`, at the declaration).
+- **Size.** One call in the protocol expands at most 1024 bodies, counting the calls its
+  bodies make. The limit of 1024 copies of section 19.5 covers templates: a parameter that
+  the body reads `k` times is `k` copies of its argument, multiplied with the repetitions
+  around the call and with the copies inside the argument (`twice(twice(s))` with
+  `template twice(s: seq) = s + s` is four copies of `s`). Both are `E0874`.
+
+### 20.6 Libraries
+
+A library may hold templates, and `import NAME from "lib.upl"` imports one (`import.md`).
+The body of an imported template is resolved in the library: it calls the templates that
+the library declares or imports, whether or not the importing file imports them, and never
+a template of the importing file. Those templates are not visible in the importing file
+(`E0301` when called there). Two files may each have a template `linker`; each body calls
+its own.
+
+### 20.7 Tools
+
+`fmt` prints `template NAME(PARAMS) = BODY` on one line when it fits, otherwise the body on
+the next line, one level deeper (`format.md`). `explain` and `plan` print the expansion:
+templates are not declarations of the resolved protocol, an imported one is listed under
+`imports` with `kind` `template`. `fmt --explicit` keeps templates and calls as written.
+
+### 20.8 Not in this version
+
+| Not supported | Why, and what would change it |
+|---|---|
+| Declaration templates (a bundle of `part`, `measure`, `require` instantiated with a prefix) | Open question. It would generate names, which the flat namespace and "every name used in a file is written in that file" exclude, and columns of the output would appear that no line of the protocol names. An expression template covers the layouts at hand; the measurements of a design stay written in the protocol. |
+| Reading `site`, `index` or a table in a body | D47. A library template that carries its own constant (a spacer, a table of arms) is the first thing to add if lab libraries ask for it; today the caller imports the constant and passes it. |
+| Parameters of list type (`seq[4]`), `conditions` or measurement functions | The argument `cycle(code.readouts, index + k)` is passed instead of the list. A list parameter needs a list type in expressions, which the language does not have outside table columns. |
+| Defaults; a declared result type | D46; the type of the body is evident from it. |
+| Templates as select steps, measurements or conditions (`bool` result) | A condition is not an expression of the language (section 19.1); measurements belong to the protocol (`import.md` 8). |
+| Recursion, a `while`, a count that is not a compile-time int | D43. |

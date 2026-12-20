@@ -1,0 +1,57 @@
+// `control_flow.upl` with every sequence written through a template (compiler/spec/upl.md
+// section 20): the plan tests hold its plans to the pinned plans of that protocol.
+protocol control_flow "conditionals, repeat and join"
+
+reference hg38
+
+targets {
+  gene GAPDH with code a
+  gene ACTB with code b
+}
+
+table code(tags: seq[4], short: seq, long: seq, n: int) shared {
+  a = [["ACGT", "CCGT", "GGTT", "TTAA"], "AC", "ACGTAC", 1]
+  b = [["TGCA", "TTTT", "CCCC", "GGGG"], "GT", "GTACGT", 2]
+}
+
+conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 2 nM)
+
+site = windows(mrna(transcripts: mane), length: 20 nt, parts: [left 10 nt, right 10 nt])
+
+// A measurement, a constant, a table column and `index` are passed as arguments.
+template trimmed(s: seq, tm: C, floor: C) = if tm > floor then s[1 .. 15] else s
+template chosen(n: int, short: seq, long: seq) = if n == 1 then short else long
+template capped(s: seq, k: int) = if mod(k, 4) == 3 then "ACG" else rc(s)
+template padding(n: int) = repeat("AT", n)
+template reversed(s: seq) = rc(s)
+template mark(k: int) = if k == 2 then "GG" else "A"
+// An `int` template.
+template slot(unit: int, n: int) = if mod(unit, 2) == 1 then 1 else n + 2
+template alternating(a: seq, b: seq, unit: int) = if mod(unit, 2) == 1 then a + b else b + a
+// A template that calls a template.
+template assembled(a: seq, b: seq, unit: int, spacer: seq, cap: seq, pad: seq, marks: seq, tag: seq) =
+  alternating(a, b, unit: unit) + spacer + cap + pad + marks + tag
+
+part arm = trimmed(rc(site), tm: site_tm, floor: 60 C)
+part spacer = chosen(code.short, code.long, n: code.n)
+part cap = capped(site.left, k: 7)
+part pad = padding(n: 3)
+part tags = join(for k in 1 .. 3: reversed(cycle(code.tags, index + k)))
+part marks = join(for k in 1 .. 3: mark(k: k))
+part tag = cycle(code.tags, slot(unit: index, n: code.n))
+
+oligo probe = assembled(tags, arm, spacer, cap, pad, marks, tag, unit: index)
+
+measure site_tm = tm(site, at: hyb)
+measure arm_gc = gc(arm)
+measure unread = gc(site.left)
+
+require arm_gc in 0.3 .. 0.7
+
+select {
+  spacing(2 nt)
+}
+
+emit probe
+
+summary(columns: [arm_gc])

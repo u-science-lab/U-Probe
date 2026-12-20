@@ -1,0 +1,20 @@
+// Shared by the protocols of the lab: how a probe is put together from its pieces. A layout
+// is a template: it reads only its parameters, so it holds no sequence of its own and a
+// protocol passes its binding part, spacer and readout arm in the call:
+//   import alternating from "lab/layouts.upl"
+library layouts "Probe layouts of the lab"
+
+// The binding part, then `copies` readout arms, each after a spacer.
+template tailed(binding: seq, spacer: seq, arm: seq, copies: int) =
+  binding + join(for k in 1 .. copies: spacer + arm)
+
+// The same with the arms in front of the binding part.
+template headed(binding: seq, spacer: seq, arm: seq, copies: int) =
+  join(for k in 1 .. copies: arm + spacer) + binding
+
+// Neighbouring probes carry their arms at opposite ends: odd units at the 3' end, even
+// units at the 5' end. `unit` is the number of the unit, `index` in the protocol.
+template alternating(binding: seq, spacer: seq, arm: seq, unit: int) =
+  if mod(unit, 2) == 1
+    then tailed(binding, spacer, arm, copies: 2)
+    else headed(binding, spacer, arm, copies: 2)

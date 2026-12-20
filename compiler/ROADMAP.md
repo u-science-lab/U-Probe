@@ -16,6 +16,10 @@ manuscript. Decisions are dated; times are Pacific.
   (`spec/native-index.md`); checked on the human genome. Default since 2026-12-16.
 - Native folding equal to RNAfold 2.8.0 (`spec/native-fold.md`).
 - Agent skill `skill/u-probe-upl`.
+- Control flow in UPL: `if`/`then`/`else`, `mod`, `repeat`, `join(for ...)` (`spec/upl.md` 19)
+  and non-recursive templates, `template NAME(params) = Expr`, expanded by the checker and
+  importable from libraries (`spec/upl.md` 20; example `examples/template_demo.upl` with
+  `examples/lab/layouts.upl`).
 
 ## 1. In progress
 

@@ -200,6 +200,8 @@ pub enum DeclKind {
     Codebook(Record),
     /// `imaging NAME(...) [from]` (`spec/encoding.md` 5; `imaging` is a contextual word).
     Imaging(Record),
+    /// `template NAME(params) = Expr` (`upl.md` section 20; `template` is a contextual word).
+    Template(Template),
 }
 
 impl DeclKind {
@@ -226,6 +228,7 @@ impl DeclKind {
             DeclKind::Experiment(_) => "experiment",
             DeclKind::Codebook(_) => "codebook",
             DeclKind::Imaging(_) => "imaging",
+            DeclKind::Template(_) => "template",
         }
     }
 
@@ -244,6 +247,7 @@ impl DeclKind {
             DeclKind::Sample(_) => 10,
             DeclKind::Experiment(_) => 11,
             DeclKind::Site(_) => 12,
+            DeclKind::Template(_) => 13,
             DeclKind::Part(_) => 14,
             DeclKind::Oligo(_) => 16,
             DeclKind::Modify(_) => 18,
@@ -277,6 +281,7 @@ impl DeclKind {
             | DeclKind::Emit(_)
             | DeclKind::Summary(_)
             | DeclKind::Relax(_)
+            | DeclKind::Template(_)
             | DeclKind::Experiment(_) => &[],
         }
     }
@@ -290,6 +295,30 @@ pub struct Import {
     pub names: Vec<Ident>,
     /// The path of the library, as written.
     pub path: StrLit,
+}
+
+/// `"template" IDENT "(" Params ")" "=" Expr`: a named expression with typed parameters,
+/// expanded where it is called (`upl.md` section 20).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Template {
+    pub name: Ident,
+    pub params: Vec<Param>,
+    pub body: Expr,
+    /// Where the declaration is visible and where the calls in its body are resolved:
+    /// `(0, 0)` as parsed, the file itself. Import resolution gives a copied template the
+    /// scopes of the importing file and of its library (`upl-check/src/import.rs`).
+    #[serde(skip)]
+    pub scope: TemplateScope,
+}
+
+/// The scopes of a [`Template`]: each is the offset of a file in the span address space
+/// (0: the main file).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct TemplateScope {
+    /// The file whose calls see the template.
+    pub visible: usize,
+    /// The file that declares it: the templates its body may call.
+    pub body: usize,
 }
 
 /// `"extern" IDENT "{" { ExternSig } "}"`: the interface of a plugin (`upl.md` section 15).

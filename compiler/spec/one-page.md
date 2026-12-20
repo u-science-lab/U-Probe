@@ -88,6 +88,12 @@ Rules that are easy to get wrong:
 - Keywords cannot be names: `protocol extern reference targets gene region sequence with table
   conditions sample site part oligo modify measure require select emit summary from and or not
   in ascending descending if then else for`.
+- A template names an expression with typed parameters (`upl.md` 20):
+  `template tailed(binding: seq, arm: seq, copies: int) = binding + join(for k in 1 .. copies: "TT" + arm)`,
+  called as `tailed(rc(site), code.arm, copies: 2)` (sequences by position, the rest by name,
+  no defaults). The body reads only its parameters: `site`, `index` and table columns are
+  passed as arguments. A call is the body written out; no recursion. Libraries may hold
+  templates and `import` brings them in.
 
 Functions (`s` = a sequence expression; `L` = a length such as `20 nt`):
 
