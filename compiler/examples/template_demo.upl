@@ -1,0 +1,28 @@
+// Readout-tailed probes whose layout is not written here: `alternating` is a template of
+// the lab's library, expanded where it is called. The plan is the one of the protocol with
+// the layout written out in `oligo probe` (`uprobe-upl plan` prints the expansion).
+protocol template_demo "Readout-tailed probes with a layout shared by the lab"
+
+import readout, hyb, spacer from "lab/readouts.upl"
+import alternating from "lab/layouts.upl"
+
+targets {
+  sequence reporter_a = "ATGGCGTTCAGGCTAAGCTTGGACTCAGGATCCGATTACGGCTAAGCTTCGGATCCAAGG" with readout R1
+  sequence reporter_b = "TTGACCGTAGCATCGGATACCTGAAGCTTGCATGCCTGCAGGTCGACTCTAGAGGATCCC" with readout R2
+}
+
+site = windows(literal(), length: 25 nt)
+
+oligo probe = alternating(rc(site), spacer, readout.arm, unit: index)
+
+measure target_gc = gc(site)
+measure probe_tm = tm(site, at: hyb)
+
+require target_gc in 0.40 .. 0.65
+require probe_tm >= 37 C
+
+select {
+  spacing(2 nt)
+}
+
+emit probe

@@ -47,7 +47,7 @@ every span carries `start`, `end` and the line and column of both ends (`from`, 
 | `E0820`-`E0839`, `W0820`-`W0839` | probe audit: findings about given probes (`audit.md` 7; section "Probe audit" below) | `upl-exec::audit`, `uprobe-upl audit` |
 | `E0840`-`E0849`, `W0840`-`W0849` | condition sweep: invalid grids and criteria, notes of the sweep (`conditions.md` 7; section "Condition sweep" below) | `upl-exec::conditions`, `uprobe-upl conditions` |
 | `E0850`-`E0869`, `W0850`-`W0869`, `W0610` | encoding, amplification, imaging (`encoding.md` 7, 9; section "Encoding" below) | `upl-check` (`encoding`), `upl-front` (`W0851`, `W0852`), `uprobe-upl run` (`W0853`, `W0610`) |
-| `E0870`-`E0889` | conditionals and compile-time repetition (`upl.md` 19, checks 36-41; section "Conditionals and repetition" below) | `upl-check` |
+| `E0870`-`E0889`, `W0020` | conditionals and compile-time repetition (`upl.md` 19, checks 36-41), templates (`upl.md` 20, checks 42-47; section "Conditionals, repetition and templates" below) | `upl-check` |
 | `M0001`-`M0099` | migration of 0.7.0 protocol YAML | `upl-migrate` |
 
 ## Lexical
@@ -265,7 +265,7 @@ of zero elements.
 | `E0535` | `seed: one_mismatch` with a `seed_floor` below 12 nt on `offtarget_dg`, `offtarget_load` or `specificity` (`thermo.md` 12.4). Span: the `seed_floor` value | `seed: one_mismatch` needs a `seed_floor` of at least 12 nt, not 10 nt: copies of shorter stretches with a substitution occur thousands of times per seed in a transcriptome, and the recall would search most of it for every probe | `seed_floor: 12 nt` or more, or `seed: exact` |
 | `E0536` | unknown `salt_model` in `experiment`. Span: the word | unknown value of `salt_model` | `auto` or `santalucia` |
 
-### Conditionals and repetition (`E0870`-`E0889`)
+### Conditionals, repetition and templates (`E0870`-`E0889`)
 
 `upl.md` section 19. A missing `else` and a conditional used as an operand without
 parentheses are syntax errors (`E0010`, `E0015`); a reversed range of `for` is `E0208`, a
@@ -278,9 +278,29 @@ through a condition `E0103`.
 | `E0871` | condition of `if` is not a comparison of ints or of a measurement: a sequence or a float compared, a measurement on the right, a measurement compared with `index`, a bare value that is not a `bool` measurement. Span: the offending side | the condition of `if` compares two ints, or a measurement with a constant; `site.left` is a seq |  |
 | `E0872` | condition of `if` reads an index-dependent measurement. Label: its declaration | the condition of `if` cannot read `tag_gc`: it is measured on a sequence that depends on `index`, so it exists only after the sequences are built |  |
 | `E0873` | repetition count, modulus or loop bound is not a constant int: the count of `repeat`, the modulus of `mod` or a bound of `for` reads a table column, `index` or a measurement, or is not an int | the count of `repeat` is a constant int (a literal, a loop variable, or `+` of them), but `amp.n` is known only per target or per candidate |  |
-| `E0874` | repetition expands to too many copies: `join` and `repeat` make more than 1024 copies of an expression, nesting multiplied. Span: the range or the count | `repeat(..., 32)` makes 2048 copies (64 x 32 with the enclosing repetitions); the limit is 1024 |  |
+| `E0874` | repetition or template call expands to too many copies: `join`, `repeat` and the parameters a template body reads several times make more than 1024 copies of an expression, nesting multiplied (span: the range, the count or the argument); or one call expands more than 1024 template bodies (span: the name called) | `repeat(..., 32)` makes 2048 copies (64 x 32 with the enclosing repetitions); the limit is 1024 |  |
 | `E0875` | loop variable hides another name: `index`, a name of the protocol or the variable of an enclosing `join`. Label: the declaration | the loop variable `genes` hides a measurement of the protocol; choose another name |  |
 | `E0876` | per-candidate conditional outside a sequence expression: a conditional or `mod` that is not a constant as an argument of `windows`, a measurement, a record or a select step, or as a bound of `require` | `count` cannot be chosen per candidate: `if amp.n == 1 then 20 else 10` is not a constant; a conditional or `mod` over `index`, a table column or a measurement is written inside a `part` or `oligo` |  |
+
+Templates (`upl.md` section 20). A call with a wrong argument list reports the codes of any
+call (`E0200`-`E0202`, `E0205`, `E0302`; an unknown template is `E0301`); a template name
+declared twice is `E0100`, `template index` `E0101`, a library with a name that is a
+template and a plugin `E0811`. An error of a body with the arguments of one call keeps its
+own code, has the call as its span and one label per body, "in the body of template
+`NAME`", innermost first; it carries no fix.
+
+| Code | Meaning | Example message | Fix |
+|---|---|---|---|
+| `E0877` | template has the name of a built-in function. Span: the name | `rc` is a built-in function; a template needs a name of its own |  |
+| `E0878` | invalid template parameter: a type that is not `seq`, `int`, `float`, `bool` or a unit (span: the type); a default (span: the default); a name declared twice (label: the first); the name `index` | a template parameter has no default: every call gives `copies` |  |
+| `E0879` | template body reads a name that is not a parameter: `site`, `index`, a table column, a declaration of the protocol or of the library, a loop variable of the caller. Span: the name | `spacer` is not a parameter: a template body reads only its parameters (the parameters are `binding`, `arm`); add a parameter and pass `spacer` in the call |  |
+| `E0880` | template parameter that the body does not read. Span: the parameter | the body of `tailed` does not read the parameter `copies`; remove it |  |
+| `E0881` | template calls itself, directly or through others. Span: the name of the first template of the cycle; label: its declaration | template `a` calls itself: a -> b -> a; a template is expanded where it is called, so it cannot call itself, directly or through other templates |  |
+| `E0882` | template calls nested deeper than 16. Span: the name called in the body that exceeds the depth | template calls are nested deeper than 16: the body of `t16` already nests 16 calls |  |
+| `E0883` | template body is not a sequence or an int | a template gives a sequence or an int, but the body of `t` is a float |  |
+| `E0884` | template named without a call (as an operand, an argument, in `emit`). Span: the name | `tailed` is a template; it has a value only when it is called: `tailed(...)` |  |
+
+`E0885`-`E0889` are reserved.
 
 ### Plugins (`E0700`-`E0719`)
 
@@ -338,6 +358,7 @@ Warnings do not fail `check` (exit code 0) and do not prevent `explain`.
 | `W0017` | `target` of `experiment` disagrees with the source (`upl.md` 18). Span: the word | `target dna`, but the site source `mrna` gives rna: the thermodynamic measurements use the dna parameters | the inferred type, or keep it if meant |
 | `W0018` | `duplex_dg` or `bound_fraction` of a sense sequence on an RNA target. Span: the sequence | `duplex_dg` scores `site` as the probe, but it is the sense sequence of the RNA target, which no probe binds; measure the probe-side sequence, e.g. `rc(site)` | `rc(site)` or the probe part |
 | `W0019` | `search: budgeted` on `mapped_genes(method: local)` or `mapped_sites` (`native-local.md` 6): the search bounds its work per sequence and may report fewer sites than the exhaustive search. Span: the argument | `search: budgeted` bounds the work per sequence: sites in repeats and alignments without a long exact run may be missed, so `mapped_sites` can count fewer sites than there are | `search: exhaustive` (the default) when every site must count |
+| `W0020` | template that nothing calls (not in a library). Span: the name, or the name in the `import` | template `spare` is never called |  |
 
 `W0001` is not reported for a numeric measurement when `summary` or its `columns:` is left
 out: the default `columns` lists it. A `conditions` declaration that no measurement names is

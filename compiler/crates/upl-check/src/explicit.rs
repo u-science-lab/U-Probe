@@ -144,6 +144,7 @@ pub fn explicit(file: &ast::File, checked: &Checked) -> ast::File {
             }
             DeclKind::Site(s) => walk_args(&mut s.call.args, &mut add),
             DeclKind::Part(d) | DeclKind::Oligo(d) => walk_expr(&mut d.expr, &mut add),
+            DeclKind::Template(t) => walk_expr(&mut t.body, &mut add),
             DeclKind::Measure(m) => walk_args(&mut m.call.args, &mut add),
             DeclKind::Select(s) => s
                 .steps

@@ -60,7 +60,7 @@ pub mod codes {
 pub const MAX_DEPTH: usize = 16;
 
 /// The warnings about declarations nothing reads; they do not apply to a library.
-const UNUSED: &[&str] = &["W0001", "W0002", "W0003", "W0004", "W0010"];
+const UNUSED: &[&str] = &["W0001", "W0002", "W0003", "W0004", "W0010", "W0020"];
 
 /// A file as a [`Loader`] hands it over.
 pub struct Loaded {
@@ -99,7 +99,7 @@ pub struct ImportedFile {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImportedName {
     pub name: String,
-    /// `table`, `conditions`, `part` or `extern`.
+    /// `table`, `conditions`, `part`, `template` or `extern`.
     pub kind: &'static str,
     /// The path of the library, relative to the directory of the main file.
     pub file: String,
@@ -148,6 +148,7 @@ fn importable(kind: &DeclKind) -> Option<(&ast::Ident, &'static str, bool)> {
         DeclKind::Table(t) => Some((&t.name, "table", false)),
         DeclKind::Conditions(r) => Some((&r.name, "conditions", false)),
         DeclKind::Part(d) => Some((&d.name, "part", false)),
+        DeclKind::Template(t) => Some((&t.name, "template", false)),
         DeclKind::Extern(e) => Some((&e.name, "extern", true)),
         _ => None,
     }
@@ -168,6 +169,7 @@ fn set_name_span(kind: &mut DeclKind, span: Span) {
         DeclKind::Table(t) => t.name.span = span,
         DeclKind::Conditions(r) => r.name.span = span,
         DeclKind::Part(d) => d.name.span = span,
+        DeclKind::Template(t) => t.name.span = span,
         DeclKind::Extern(e) => e.name.span = span,
         _ => {}
     }
@@ -210,8 +212,8 @@ fn not_constant(e: &ast::Expr) -> Option<(Span, &'static str)> {
     }
 }
 
-/// The rules of a library file: only `import`, `extern`, `table`, `conditions` and constant
-/// `part` declarations, and no name that is both a plugin and data.
+/// The rules of a library file: only `import`, `extern`, `table`, `conditions`, `template`
+/// and constant `part` declarations, and no name that is both a plugin and data.
 pub fn library_rules(file: &ast::File) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     let mut names: HashMap<&str, (Span, bool)> = HashMap::new();
@@ -220,6 +222,7 @@ pub fn library_rules(file: &ast::File) -> Vec<Diagnostic> {
             DeclKind::Import(_)
             | DeclKind::Extern(_)
             | DeclKind::Table(_)
+            | DeclKind::Template(_)
             | DeclKind::Conditions(_) => {}
             DeclKind::Part(d) => {
                 if let Some((span, what)) = not_constant(&d.expr) {
@@ -240,7 +243,8 @@ pub fn library_rules(file: &ast::File) -> Vec<Diagnostic> {
                 head(decl),
                 format!(
                     "`{}` cannot be declared in a library; a library holds only `table`, \
-                     `conditions`, constant `part`, `extern` and `import` declarations",
+                     `conditions`, constant `part`, `template`, `extern` and `import` \
+                     declarations",
                     other.keyword()
                 ),
             )),
@@ -321,6 +325,9 @@ struct Resolver<'l> {
     files: Vec<ImportedFile>,
     /// Libraries by path; `None`: read before and not usable.
     libraries: HashMap<String, Option<Rc<ast::File>>>,
+    /// Per library: its templates and those they may call, each with its scopes
+    /// ([`ast::TemplateScope`]). They follow a template that is imported from the library.
+    templates: HashMap<String, Rc<Vec<ast::Decl>>>,
     diags: Vec<Diagnostic>,
     next_base: usize,
 }
@@ -427,17 +434,26 @@ impl Resolver<'_> {
         self.diags.extend(library_rules(&file));
         // The library's own imports: checked, counted as files of the protocol, not passed on.
         chain.push(key.to_string());
-        self.resolve(&file, key, chain);
+        let (decls, _) = self.resolve(&file, key, base, chain);
         chain.pop();
+        let templates = decls
+            .into_iter()
+            .filter(|d| matches!(d.kind, DeclKind::Template(_)))
+            .collect();
+        self.templates.insert(key.to_string(), Rc::new(templates));
         Some(Rc::new(file))
     }
 
     /// Resolves the imports of `file` (at `path`): its declarations with every imported one
-    /// in the place of its `import`, and the names imported.
+    /// in the place of its `import`, and the names imported. `scope` is the offset of the
+    /// file in the span address space: the scope of its templates. The templates of a library
+    /// that an imported template may call are appended; they are visible in that library
+    /// only.
     fn resolve(
         &mut self,
         file: &ast::File,
         path: &str,
+        scope: usize,
         chain: &mut Vec<String>,
     ) -> (Vec<ast::Decl>, Vec<ImportedName>) {
         // (namespace is the plugin one, name) -> where it comes from.
@@ -462,9 +478,19 @@ impl Resolver<'_> {
         }
         let mut decls = Vec::new();
         let mut names = Vec::new();
+        // Libraries whose templates were appended.
+        let mut carried: Vec<String> = Vec::new();
+        let mut support: Vec<ast::Decl> = Vec::new();
         for decl in &file.decls {
             let DeclKind::Import(import) = &decl.kind else {
-                decls.push(decl.clone());
+                let mut own = decl.clone();
+                if let DeclKind::Template(t) = &mut own.kind {
+                    t.scope = ast::TemplateScope {
+                        visible: scope,
+                        body: scope,
+                    };
+                }
+                decls.push(own);
                 continue;
             };
             let written = &import.path.value;
@@ -539,6 +565,24 @@ impl Resolver<'_> {
                 );
                 let mut copy = source.clone();
                 set_name_span(&mut copy.kind, name.span);
+                if let DeclKind::Template(t) = &mut copy.kind {
+                    // Called from this file; its body calls the templates of its library.
+                    let home = self
+                        .files
+                        .iter()
+                        .find(|f| f.path == key)
+                        .map_or(0, |f| f.base);
+                    t.scope = ast::TemplateScope {
+                        visible: scope,
+                        body: home,
+                    };
+                    if !carried.contains(&key) {
+                        carried.push(key.clone());
+                        if let Some(templates) = self.templates.get(&key) {
+                            support.extend(templates.iter().cloned());
+                        }
+                    }
+                }
                 decls.push(copy);
                 names.push(ImportedName {
                     name: name.name.clone(),
@@ -548,6 +592,7 @@ impl Resolver<'_> {
                 });
             }
         }
+        decls.append(&mut support);
         (decls, names)
     }
 
@@ -613,11 +658,12 @@ pub fn analyze_parsed(
         loader,
         files: Vec::new(),
         libraries: HashMap::new(),
+        templates: HashMap::new(),
         diags: Vec::new(),
         next_base: parsed.file.span.end + 1,
     };
     let mut chain = vec![path.to_string()];
-    let (decls, names) = resolver.resolve(&parsed.file, path, &mut chain);
+    let (decls, names) = resolver.resolve(&parsed.file, path, 0, &mut chain);
     diagnostics.append(&mut resolver.diags);
     let imports = Imports {
         files: resolver.files,

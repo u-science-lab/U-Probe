@@ -116,13 +116,41 @@ pub(crate) struct Checker<'a> {
     pub seq_args: bool,
     /// The loop variables in scope (`join(for k in ...)`), innermost last, with the value of
     /// the iteration being expanded.
-    pub loop_vars: Vec<(String, i64)>,
+    /// `None` while a template declaration is checked and the bounds are parameters.
+    pub loop_vars: Vec<(String, Option<i64>)>,
     /// How many copies of the expression being checked the enclosing `join` and `repeat`
     /// make.
     pub copies: u64,
+    /// The most copies made of any expression inside the one being checked.
+    pub peak: u64,
+    /// The templates of the file and of the libraries its templates come from
+    /// (`template.rs`).
+    pub(crate) templates: Vec<crate::template::TemplateDef<'a>>,
+    /// (file, name) -> index into `templates`: the templates a call in that file may name.
+    pub(crate) template_names: HashMap<(usize, &'a str), usize>,
+    /// Where the templates of the file itself are declared: they share the protocol
+    /// namespace.
+    pub(crate) template_spans: HashMap<&'a str, Span>,
+    /// The template bodies being checked, innermost last.
+    pub(crate) frames: Vec<crate::template::Frame>,
+    /// The templates whose declarations are being checked, innermost last (recursion).
+    pub(crate) defining_templates: Vec<usize>,
+    /// Template bodies expanded by the outermost call being checked.
+    pub(crate) expansions: u64,
     pub plugins: Vec<crate::externs::Plugin>,
     pub used_plugins: HashSet<usize>,
     pub has_reference: bool,
+}
+
+/// The state of the checker that belongs to the expression being checked
+/// (`Checker::enter_declaration`).
+pub(crate) struct Local {
+    loop_vars: Vec<(String, Option<i64>)>,
+    frames: Vec<crate::template::Frame>,
+    copies: u64,
+    peak: u64,
+    cells: Cells,
+    seq_args: bool,
 }
 
 pub(crate) fn froms(from: &[ast::From]) -> Vec<String> {
@@ -287,6 +315,28 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// A declaration is checked on first use, possibly from inside a `join` or a template
+    /// call of the declaration that reads it: nothing local to that place is in scope.
+    fn enter_declaration(&mut self) -> Local {
+        Local {
+            loop_vars: std::mem::take(&mut self.loop_vars),
+            frames: std::mem::take(&mut self.frames),
+            copies: std::mem::replace(&mut self.copies, 1),
+            peak: std::mem::replace(&mut self.peak, 1),
+            cells: std::mem::take(&mut self.cells),
+            seq_args: std::mem::replace(&mut self.seq_args, false),
+        }
+    }
+
+    fn leave_declaration(&mut self, outer: Local) {
+        self.loop_vars = outer.loop_vars;
+        self.frames = outer.frames;
+        self.copies = outer.copies;
+        self.peak = outer.peak;
+        self.cells = outer.cells;
+        self.seq_args = outer.seq_args;
+    }
+
     /// Checks sequence `i` on first use; `at` is the reference that asks for it.
     pub fn ensure_seq(&mut self, i: usize, at: Span) -> Option<&hir::Sequence> {
         if let Slot::Todo = self.seqs[i] {
@@ -301,7 +351,9 @@ impl<'a> Checker<'a> {
                 },
             );
             self.deps.push(Deps::default());
+            let outer = self.enter_declaration();
             let expr = self.expr(&def.expr, true);
+            self.leave_declaration(outer);
             let deps = self.deps.pop().unwrap_or_default();
             self.ctx = saved;
             self.stack.pop();
@@ -349,6 +401,7 @@ impl<'a> Checker<'a> {
             self.stack.push(DeclRef::Measure(i));
             let saved = std::mem::take(&mut self.ctx);
             self.deps.push(Deps::default());
+            let outer = self.enter_declaration();
             let c = &m.call;
             let external = c
                 .plugin
@@ -396,6 +449,7 @@ impl<'a> Checker<'a> {
                     Type::Error,
                 ),
             };
+            self.leave_declaration(outer);
             let deps = self.deps.pop().unwrap_or_default();
             self.ctx = saved;
             self.stack.pop();
@@ -736,7 +790,12 @@ impl<'a> Checker<'a> {
                 name.span,
                 "`index` is predefined (the number of the unit within its target) and cannot be declared",
             );
-        } else if let Some((_, first)) = self.names.get(name.name.as_str()).copied() {
+        } else if let Some(first) = self
+            .names
+            .get(name.name.as_str())
+            .map(|(_, span)| *span)
+            .or_else(|| self.template_spans.get(name.name.as_str()).copied())
+        {
             self.error(
                 codes::DUPLICATE_NAME,
                 name.span,
@@ -1847,6 +1906,13 @@ pub fn check_dialect(file: &ast::File, python: bool) -> Checked {
         seq_args: false,
         loop_vars: Vec::new(),
         copies: 1,
+        peak: 1,
+        templates: Vec::new(),
+        template_names: HashMap::new(),
+        template_spans: HashMap::new(),
+        frames: Vec::new(),
+        defining_templates: Vec::new(),
+        expansions: 0,
         plugins: Vec::new(),
         used_plugins: HashSet::new(),
         has_reference: false,
@@ -2092,6 +2158,7 @@ impl<'a> Checker<'a> {
                     self.a_measures.push((decl, m));
                     self.measures.push(Slot::Todo);
                 }
+                DeclKind::Template(t) => self.register_template(t),
                 DeclKind::Emit(e) => {
                     self.emitted.extend(e.names.iter().map(|n| n.name.as_str()));
                     self.emit_names
@@ -2136,6 +2203,9 @@ impl<'a> Checker<'a> {
         if let Some((_, DeclKind::Experiment(e))) = find("experiment").map(|d| (d, &d.kind)) {
             self.experiment(e);
         }
+
+        // Templates are declared before anything calls them.
+        self.templates_declared();
 
         // Pass 3: parts, oligos and measurements, each after what it reads.
         for i in 0..self.a_seqs.len() {
@@ -2266,6 +2336,7 @@ impl<'a> Checker<'a> {
         order.push(Item::Summary);
 
         // Unused declarations.
+        self.templates_unused();
         for (name, (decl, span)) in self.names.clone() {
             if self.used.contains(&decl) {
                 continue;

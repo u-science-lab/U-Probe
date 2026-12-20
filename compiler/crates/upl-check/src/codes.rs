@@ -121,9 +121,18 @@ codes! {
     IF_CONDITION = "E0871", "condition of `if` is not a comparison of ints or of a measurement";
     IF_INDEX_MEASUREMENT = "E0872", "condition of `if` reads an index-dependent measurement";
     NOT_COMPILE_TIME = "E0873", "repetition count, modulus or loop bound is not a constant int";
-    EXPANSION_LIMIT = "E0874", "repetition expands to too many copies";
+    EXPANSION_LIMIT = "E0874", "repetition or template call expands to too many copies";
     LOOP_VARIABLE = "E0875", "loop variable hides another name";
     CONDITIONAL_PLACE = "E0876", "per-candidate conditional outside a sequence expression";
+    // E0877-E0884: templates (`upl.md` section 20).
+    TEMPLATE_NAME = "E0877", "template with the name of a built-in function";
+    TEMPLATE_PARAMETER = "E0878", "invalid template parameter";
+    TEMPLATE_CLOSED = "E0879", "template body reads a name that is not a parameter";
+    TEMPLATE_UNUSED_PARAMETER = "E0880", "template parameter that the body does not read";
+    TEMPLATE_RECURSION = "E0881", "template calls itself";
+    TEMPLATE_DEPTH = "E0882", "template calls nested too deep";
+    TEMPLATE_RESULT = "E0883", "template body is not a sequence or an int";
+    TEMPLATE_NOT_CALLED = "E0884", "template named without a call";
 
     // E0700-E0719: extern declarations and external calls (E0720-E0739: binding, below).
     DUPLICATE_PLUGIN = "E0700", "plugin declared twice";
@@ -157,6 +166,7 @@ codes! {
     TARGET_TYPE_SOURCE = "W0017", "stated target type disagrees with the source";
     THERMO_ON_SENSE = "W0018", "thermodynamic measurement of a sense sequence on an RNA target";
     BUDGETED_SEARCH = "W0019", "`search: budgeted` may miss sites";
+    UNUSED_TEMPLATE = "W0020", "template that nothing calls";
 }
 
 /// Binding an `extern` block to an installed plugin (`uprobe-upl plugin check`, later `run`).

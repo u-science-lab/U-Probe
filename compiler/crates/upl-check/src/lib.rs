@@ -29,6 +29,7 @@ pub mod hir;
 pub mod import;
 mod lints;
 pub mod relax;
+mod template;
 pub mod util;
 
 pub use check::{check, check_dialect, Checked, KEYWORDS};

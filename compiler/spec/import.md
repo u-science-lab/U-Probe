@@ -41,8 +41,9 @@ Both files are in `compiler/examples/`.
 
 A lab orders its readout sequences once and hybridizes in one buffer. Without imports every
 protocol carries a copy of the table and of the conditions, and the copies drift apart. An
-import shares the **data** of a protocol: tables, conditions, constant sequences and plugin
-interfaces. It does not share logic. The design keeps the goals of `DESIGN.md` section 3.1:
+import shares the **data** of a protocol (tables, conditions, constant sequences and plugin
+interfaces) and its **templates** (`upl.md` section 20): expressions with parameters, such as
+the layout of a probe. It shares nothing that reads the importing protocol. The design keeps the goals of `DESIGN.md` section 3.1:
 
 - **One form, explicit names.** `import NAME, ... from "file.upl"` is the only form: no
   wildcard, no alias, no qualified name. Every name used in a file is written in that file,
@@ -55,7 +56,8 @@ interfaces. It does not share logic. The design keeps the goals of `DESIGN.md` s
   plan hash and the same output.
 - **Still declarative and static.** A library holds closed declarations: nothing in it
   depends on the file that imports it, so a library can be checked on its own and an import
-  is a copy. There are no parameters, templates or conditionals.
+  is a copy. A template is closed in the same sense: its body reads its parameters and
+nothing of the file that calls it.
 
 ## 2. Grammar
 
@@ -96,18 +98,20 @@ the description document the file; nothing refers to the name.
      `rc(...)`, `reverse(...)`, parentheses and slices with integer literal positions. No
      `site`, no table cell, no `index`, no other name (`E0810`);
    - `extern NAME { ... }`, the interface of a plugin;
+   - `template NAME(...) = Expr` (`upl.md` section 20). Its body is closed, so it does not
+     read the tables or parts of its own library either (`E0879`); it calls the templates
+     that the library declares or imports;
    - `import`.
 2. A library needs no `targets`, `site` or `emit`, and the warnings about declarations that
-   nothing reads (`W0001`-`W0004`, `W0010`) do not apply to it. All other rules of the
+   nothing reads (`W0001`-`W0004`, `W0010`, `W0020`) do not apply to it. All other rules of the
    language hold (`E0100` for a name declared twice, the cell and unit checks, slice bounds).
-3. One name may not be declared both as a plugin and as a table, conditions or part in one
-   library (`E0811`): `import NAME` has to mean one declaration.
+3. One name may not be declared both as a plugin and as a table, conditions, part or
+   template in one library (`E0811`): `import NAME` has to mean one declaration.
 4. `check`, `fmt` and `parse` accept a library. `explain`, `plan` and `run` need a protocol
    and say so.
 5. A library may import from other libraries. The names it imports are its own: they are
-   **not passed on** to a file that imports from it (no re-export). With the declarations a
-   library can hold there is little use for this; it exists so that the rule "an import may
-   stand in any file" has no exception.
+   **not passed on** to a file that imports from it (no re-export). The use of it: a
+   template of a library calls templates the library imports from another one.
 
 A protocol file cannot be imported from (`E0802`). To share declarations of a protocol, move
 them into a library and import them in both protocols.
@@ -124,10 +128,10 @@ them into a library and import them in both protocols.
    the errors themselves are reported in that file) and be a library (`E0802`). It must obey
    the rules of section 3; a violation is reported in the library.
 3. **Names.** Each imported name must be declared in the named file by a `table`,
-   `conditions`, `part` or `extern` (`E0806`; with the nearest name when there is one, and a
+   `conditions`, `part`, `template` or `extern` (`E0806`; with the nearest name when there is one, and a
    label in the library listing what it declares). A name the library itself imports is not
    declared there.
-4. **Namespace.** An imported `table`, `conditions` or `part` enters the flat protocol
+4. **Namespace.** An imported `table`, `conditions`, `part` or `template` enters the flat protocol
    namespace of the importing file; an imported `extern` enters its plugin namespace
    (`upl.md` section 4). A name that is already there, declared in the file or imported from
    another file, is `E0807` (both places are shown). The same name imported twice from the
@@ -136,11 +140,16 @@ them into a library and import them in both protocols.
    (`E0804`, with the chain). A chain of imports may be at most 16 files long, the importing
    file included (`E0805`).
 6. **Unused.** An imported name that nothing reads gets the warning of its kind (`W0002`
-   part, `W0003` table, `W0010` plugin) at the name in the `import` declaration.
+   part, `W0003` table, `W0010` plugin, `W0020` template) at the name in the `import` declaration.
 7. **Errors.** When an import does not resolve, the import errors are reported alone (the
    checker would only repeat every missing name).
 8. **Only what is imported.** The declarations of a library that a file does not import are
-   not checked on its behalf, beyond syntax and the rules of section 3.
+   not checked on its behalf, beyond syntax and the rules of section 3. The exception
+   follows from the meaning of a template: the templates that an imported template calls
+   are checked with it, although the file does not import them and cannot call them.
+9. **Templates.** The body of an imported template is resolved in its library (`upl.md`
+   20.6). A problem of the body with the arguments of a call is reported in the importing
+   file, at the call, with a label in the library.
 
 ## 5. Meaning
 
@@ -174,7 +183,7 @@ name in the `import`; what is said about its *content* is said in the library.
 | `E0806` | name not declared in the library | `spacr` is not declared in `lib.upl`; did you mean `spacer`? |
 | `E0807` | imported name clashes with another declaration | the part `spacer` imported from `lib.upl` has the name of a `oligo` declared in this file; a name can be declared once: rename one of the two declarations |
 | `E0808` | name imported twice | `spacer` is imported twice from `lib.upl` |
-| `E0809` | declaration not allowed in a library | `measure` cannot be declared in a library; a library holds only `table`, `conditions`, constant `part`, `extern` and `import` declarations |
+| `E0809` | declaration not allowed in a library | `measure` cannot be declared in a library; a library holds only `table`, `conditions`, constant `part`, `template`, `extern` and `import` declarations |
 | `E0810` | `part` of a library is not a sequence constant | part `x` of a library must be a sequence constant (string literals, `+`, `rc`, `reverse`, slices with literal positions); `site` is not allowed |
 | `E0811` | library declares one name as a plugin and as data | `hyb` is declared in this library as a plugin (`extern`) and as a conditions; `import hyb` could mean either: rename one of them |
 
@@ -192,7 +201,7 @@ present only when the protocol imports:
 ]
 ```
 
-`kind` is `table`, `conditions`, `part` or `extern`; `file` is relative to the directory of
+`kind` is `table`, `conditions`, `part`, `template` or `extern`; `file` is relative to the directory of
 the protocol file; `sha256` is of the bytes of the library file. The front end gives the list
 of every imported file, directly or through a library, as `(path, sha256)` sorted by path
 (`upl_front::Source::imports`), for the lock file.
@@ -203,10 +212,10 @@ of every imported file, directly or through a library, as `(path, sha256)` sorte
 |---|---|
 | `import "file.upl"` or `import *` (everything) | the origin of a name would no longer be visible in the file that uses it, and a new declaration in a library could clash in every importer |
 | `import a as b`, `lib.a` | a second name for one thing; one flat namespace is a goal |
-| importing `measure`, `require`, `select`, `oligo`, `site`, `targets` | they read `site` and other names of the protocol: importing them would make templates, a second way to write a protocol. A protocol states its own logic |
+| importing `measure`, `require`, `select`, `oligo`, `site`, `targets` | they read `site` and other names of the protocol: a protocol states its own logic. What can be shared of it is an expression with parameters: a `template` (`upl.md` section 20), which reads only its arguments |
 | importing `sample` | it names an expression file by path; the directory that path is relative to would differ between library and importer |
 | re-export (importing a name through a library that imports it) | one hop from use to declaration |
 | importing from a protocol | a file is either run or shared; a shared declaration has one home |
 | absolute paths, URLs, a search path, an environment variable | a protocol must mean the same on every machine and without a network |
 | tables read from CSV/TSV files | not in this version |
-| parts of a library that read another name | keeps every importable declaration closed, so that an import is a copy |
+| parts of a library that read another name, templates that read a declaration of their library | keeps every importable declaration closed, so that an import is a copy |

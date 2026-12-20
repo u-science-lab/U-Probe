@@ -446,6 +446,22 @@ fn decl_doc(kind: &DeclKind) -> Doc {
             out.push(text(format!("{} {} = ", kind.keyword(), d.name.name)));
             out.push(expr_doc(&d.expr));
         }
+        DeclKind::Template(d) => {
+            let params = d
+                .params
+                .iter()
+                .map(|p| (text(param_text(p)), Vec::new()))
+                .collect();
+            // On one line when it fits; else the body starts a line of its own, one level
+            // deeper, and the parameters are broken only when the head alone is too long.
+            let head = Doc::Concat(vec![
+                text(format!("template {}", d.name.name)),
+                bracketed("(", params, ")"),
+                text(" ="),
+            ]);
+            let body = Doc::Indent(vec![Doc::Line, expr_doc(&d.body)]);
+            return group(vec![head, body]);
+        }
         DeclKind::Measure(d) => {
             out.push(text(format!("measure {} = ", d.name.name)));
             out.push(call_doc(&d.call));

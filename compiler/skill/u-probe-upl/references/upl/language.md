@@ -178,9 +178,10 @@ candidate. `length` may be left out when every part has a fixed length.
 | `mod(a, n)` | remainder of `a` by the constant `n`, in `0 .. n - 1` |
 | `repeat(s, n)` | `s` concatenated `n` times, `n` a constant int >= 1 |
 | `join(for k in a .. b: e)` | `e` for `k = a, ..., b`, concatenated; `a`, `b` constant ints; the same protocol as the concatenation written out |
+| `NAME(s, ..., p: v)` | call of `template NAME(s: seq, ..., p: int) = BODY`, a declaration of the file or imported from a library: the body with the arguments in place of the parameters, the same protocol as the body written out. `seq` arguments by position or name, others (`int`, `float`, `bool`, units) by name, no defaults. The body reads only its parameters (not `site`, `index`, tables, parts: pass them; `E0879`), must read each (`E0880`), may call other templates but not itself (`E0881`); errors of a body for one call are reported at the call |
 
 There is no subtraction or multiplication, no loop other than `join` over a constant range
-(at most 1024 copies), and no user functions. A `part` or `oligo` that
+(at most 1024 copies). A `part` or `oligo` that
 depends on `index` is built after selection: no `require`, select step, or measurement read by one
 may read it (`E0506`).
 
