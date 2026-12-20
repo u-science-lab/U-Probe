@@ -59,6 +59,10 @@ fn unit_suffix(ty: &Type) -> &'static str {
     }
 }
 
+/// The most copies `join` and `repeat` may make of one expression, nesting multiplied
+/// (`upl.md` section 19).
+pub const MAX_COPIES: u64 = 1024;
+
 /// The values a slice position takes: one per table row (`Some(row)`), or one constant.
 type RowValues = Vec<(Option<usize>, i64)>;
 
@@ -151,6 +155,7 @@ impl Checker<'_> {
             Kind::Measurement | Kind::Record => Cells::Constant,
             Kind::Helper => outer,
         };
+        let outer_seq_args = std::mem::replace(&mut self.seq_args, sig.kind == Kind::SeqFn);
         let mut out = Vec::new();
         for (p, given) in sig.params.iter().zip(slots) {
             if given.is_empty() {
@@ -217,6 +222,7 @@ impl Checker<'_> {
             }
         }
         self.cells = outer;
+        self.seq_args = outer_seq_args;
         hir::Call {
             span,
             name: sig.name,
@@ -383,6 +389,9 @@ impl Checker<'_> {
                 let x = self.expr(e, false);
                 self.coerce(&x, &want, what);
                 self.number_cell(&x, what);
+                if !self.seq_args {
+                    self.conditional_place(&x, &format!("`{what}`"));
+                }
                 Self::of_expr(x)
             }
             (Ty::Str | Ty::Bases | Ty::Pattern, _) => {
@@ -983,6 +992,15 @@ impl Checker<'_> {
                     ..plain(span, Type::Int, ExprKind::Index)
                 }
             }
+            ast::ExprKind::Name(n) if self.loop_vars.iter().any(|(v, _)| v == n) => {
+                let value = self
+                    .loop_vars
+                    .iter()
+                    .rev()
+                    .find(|(v, _)| v == n)
+                    .map_or(0, |(_, value)| *value);
+                plain(span, Type::Int, ExprKind::Int(value, value.to_string()))
+            }
             ast::ExprKind::Name(n) => {
                 if self.ctx.cond {
                     return self.measure_ref(n, span, MeasureOf::Any);
@@ -1173,6 +1191,385 @@ impl Checker<'_> {
                 }
             }
             ast::ExprKind::Slice { base, start, end } => self.slice(base, start, end, span),
+            ast::ExprKind::If {
+                cond,
+                then,
+                otherwise,
+            } => self.if_expr(cond, then, otherwise, span, seq),
+            ast::ExprKind::Join {
+                var,
+                low,
+                high,
+                body,
+            } => self.join(var, low, high, body, span),
+        }
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Conditionals and compile-time repetition (`upl.md` section 19)
+
+    /// A value chosen per candidate by a conditional or `mod` where one constant, a table
+    /// column or a measurement is needed.
+    fn conditional_place(&mut self, x: &Expr, what: &str) {
+        if x.ty != Type::Error && x.per_candidate() {
+            self.error(
+                codes::CONDITIONAL_PLACE,
+                x.span,
+                format!(
+                    "{what} cannot be chosen per candidate: `{}` is not a constant; a conditional or `mod` over `index`, a table column or a measurement is written inside a `part` or `oligo`",
+                    x.text()
+                ),
+            );
+        }
+    }
+
+    fn if_expr(
+        &mut self,
+        cond: &ast::Cond,
+        then: &ast::Expr,
+        otherwise: &ast::Expr,
+        span: Span,
+        seq: bool,
+    ) -> Expr {
+        let c = self.if_cond(cond);
+        let a = self.expr(then, seq);
+        let b = self.expr(otherwise, seq || a.ty == Type::Seq);
+        let ty = match (&a.ty, &b.ty) {
+            (Type::Error, _) | (_, Type::Error) => Type::Error,
+            (Type::Seq, Type::Seq) => Type::Seq,
+            (Type::Int, Type::Int) => Type::Int,
+            (x, y) => {
+                let at = if matches!(x, Type::Seq | Type::Int) {
+                    otherwise.span
+                } else {
+                    then.span
+                };
+                self.error(
+                    codes::IF_BRANCHES,
+                    at,
+                    format!(
+                        "the branches of a conditional are two sequences or two ints, found {} and {}",
+                        article(x),
+                        article(y)
+                    ),
+                );
+                self.label(then.span, "the `then` branch");
+                Type::Error
+            }
+        };
+        // A constant condition decides the length; otherwise it is the range of the two.
+        let len = match (ty == Type::Seq, c.constant()) {
+            (false, _) => None,
+            (true, Some(true)) => a.len,
+            (true, Some(false)) => b.len,
+            (true, None) => a.len.zip(b.len).map(|(x, y)| x.union(y)),
+        };
+        let reads_index = |c: &hir::Cond| {
+            let mut found = false;
+            c.each_expr(&mut |e| found |= e.index_dependent);
+            found
+        };
+        Expr {
+            span,
+            ty,
+            len,
+            index_dependent: reads_index(&c) || a.index_dependent || b.index_dependent,
+            sense: a.sense && b.sense,
+            kind: ExprKind::If(Box::new(c), Box::new(a), Box::new(b)),
+        }
+    }
+
+    /// The condition of `if`: `and`, `or`, `not` over comparisons of two ints (`index`, int
+    /// table columns, loop variables, `mod`, constants) and comparisons with a measurement
+    /// on the left, as in `require`.
+    fn if_cond(&mut self, c: &ast::Cond) -> hir::Cond {
+        match &c.kind {
+            ast::CondKind::Or { lhs, rhs } => {
+                hir::Cond::Or(Box::new(self.if_cond(lhs)), Box::new(self.if_cond(rhs)))
+            }
+            ast::CondKind::And { lhs, rhs } => {
+                hir::Cond::And(Box::new(self.if_cond(lhs)), Box::new(self.if_cond(rhs)))
+            }
+            ast::CondKind::Not(inner) => hir::Cond::Not(Box::new(self.if_cond(inner))),
+            ast::CondKind::Paren(inner) => self.if_cond(inner),
+            ast::CondKind::Expr(e) => {
+                let x = self.expr(e, false);
+                match &x.ty {
+                    Type::Error => {}
+                    Type::Measurement(t) if matches!(**t, Type::Bool | Type::Error) => {
+                        self.if_measurement(&x)
+                    }
+                    ty => self.error(
+                        codes::IF_CONDITION,
+                        e.span,
+                        format!(
+                            "the condition of `if` is a comparison or a bool measurement, but `{}` is {}",
+                            x.text(),
+                            article(ty.scalar())
+                        ),
+                    ),
+                }
+                hir::Cond::Test(x)
+            }
+            ast::CondKind::Compare { lhs, op, rhs } => {
+                let l = self.expr(lhs, false);
+                let r = self.expr(rhs, false);
+                self.if_comparable(&l, &[&r]);
+                hir::Cond::Compare(l, *op, r)
+            }
+            ast::CondKind::In { value, low, high } => {
+                let v = self.expr(value, false);
+                let lo = self.expr(low, false);
+                let hi = self.expr(high, false);
+                self.if_comparable(&v, &[&lo, &hi]);
+                self.reversed(&lo, &hi, low.span.to(high.span));
+                hir::Cond::In(v, lo, hi)
+            }
+        }
+    }
+
+    /// A measurement read by the condition of `if` exists before selection.
+    fn if_measurement(&mut self, x: &Expr) {
+        let ExprKind::Ref {
+            decl: DeclRef::Measure(i),
+            name,
+        } = &x.kind
+        else {
+            return;
+        };
+        let Some(m) = self.ensure_measure(*i, x.span) else {
+            return;
+        };
+        if m.index_dependent {
+            let declared = m.span;
+            self.error(
+                codes::IF_INDEX_MEASUREMENT,
+                x.span,
+                format!(
+                    "the condition of `if` cannot read `{name}`: it is measured on a sequence that depends on `index`, so it exists only after the sequences are built"
+                ),
+            );
+            self.label(declared, "declared here");
+        }
+    }
+
+    /// The sides of a comparison in the condition of `if`.
+    fn if_comparable(&mut self, l: &Expr, rest: &[&Expr]) {
+        if l.ty == Type::Error || rest.iter().any(|r| r.ty == Type::Error) {
+            return;
+        }
+        if matches!(l.ty, Type::Measurement(_)) {
+            self.if_measurement(l);
+            for r in rest {
+                if matches!(r.ty, Type::Measurement(_)) {
+                    self.if_measurement(r);
+                } else if r.constant().is_none() && !matches!(r.kind, ExprKind::Cell { .. }) {
+                    self.error(
+                        codes::IF_CONDITION,
+                        r.span,
+                        format!(
+                            "`{}` is compared with a constant, a table column or another measurement, not with `{}`",
+                            l.text(),
+                            r.text()
+                        ),
+                    );
+                    continue;
+                }
+                self.comparable(l, r);
+            }
+            return;
+        }
+        for side in std::iter::once(&l).chain(rest) {
+            if let Type::Measurement(_) = side.ty {
+                self.error(
+                    codes::IF_CONDITION,
+                    side.span,
+                    format!(
+                        "a measurement stands on the left of a comparison: write `{} ...` first",
+                        side.text()
+                    ),
+                );
+                return;
+            }
+        }
+        for side in std::iter::once(&l).chain(rest) {
+            if side.ty != Type::Int {
+                self.error(
+                    codes::IF_CONDITION,
+                    side.span,
+                    format!(
+                        "the condition of `if` compares two ints, or a measurement with a constant; `{}` is {}",
+                        side.text(),
+                        article(&side.ty)
+                    ),
+                );
+                return;
+            }
+        }
+    }
+
+    /// The value of a compile-time int: literals, loop variables, `+`, `-`, `mod` and
+    /// conditionals over them.
+    fn compile_time(&mut self, e: &Expr, what: &str) -> Option<i64> {
+        match (&e.ty, e.constant()) {
+            (Type::Error, _) => None,
+            (Type::Int, Some(v)) => Some(v as i64),
+            _ => {
+                self.error(
+                    codes::NOT_COMPILE_TIME,
+                    e.span,
+                    format!(
+                        "{what} is a constant int (a literal, a loop variable, or `+` of them), but `{}` is known only per target or per candidate",
+                        e.text()
+                    ),
+                );
+                None
+            }
+        }
+    }
+
+    /// Whether `count` more copies of an expression stay within [`MAX_COPIES`].
+    fn copies(&mut self, count: u64, span: Span, what: &str) -> bool {
+        let total = self.copies.saturating_mul(count);
+        if total <= MAX_COPIES {
+            return true;
+        }
+        let nested = if self.copies > 1 {
+            format!(
+                " ({} x {count} with the enclosing repetitions)",
+                self.copies
+            )
+        } else {
+            String::new()
+        };
+        self.error(
+            codes::EXPANSION_LIMIT,
+            span,
+            format!("{what} makes {total} copies{nested}; the limit is {MAX_COPIES}"),
+        );
+        false
+    }
+
+    /// `join(for var in low .. high: body)`: the body once per value, concatenated. The
+    /// result is the same expression as the hand-written `body(low) + ... + body(high)`.
+    fn join(
+        &mut self,
+        var: &ast::Ident,
+        low: &ast::Expr,
+        high: &ast::Expr,
+        body: &ast::Expr,
+        span: Span,
+    ) -> Expr {
+        let lo = self.expr(low, false);
+        let hi = self.expr(high, false);
+        let bounds = (
+            self.compile_time(&lo, "a bound of `for`"),
+            self.compile_time(&hi, "a bound of `for`"),
+        );
+        let mut ok = true;
+        if var.name == "index" || self.loop_vars.iter().any(|(v, _)| *v == var.name) {
+            let what = if var.name == "index" {
+                "the unit number `index`"
+            } else {
+                "the variable of an enclosing `for`"
+            };
+            self.error(
+                codes::LOOP_VARIABLE,
+                var.span,
+                format!(
+                    "the loop variable `{}` hides {what}; choose another name",
+                    var.name
+                ),
+            );
+            ok = false;
+        } else if let Some((decl, declared)) = self.names.get(var.name.as_str()).copied() {
+            let what = self.describe(decl);
+            self.error(
+                codes::LOOP_VARIABLE,
+                var.span,
+                format!(
+                    "the loop variable `{}` hides {what} of the protocol; choose another name",
+                    var.name
+                ),
+            );
+            self.label(declared, "declared here");
+            ok = false;
+        }
+        let (Some(a), Some(b)) = bounds else {
+            return Expr::error(span);
+        };
+        if a > b {
+            self.error(
+                codes::REVERSED_RANGE,
+                low.span.to(high.span),
+                format!(
+                    "the range is reversed: `{a}` is above `{b}`; `for` needs at least one value"
+                ),
+            );
+            return Expr::error(span);
+        }
+        let count = (b - a) as u64 + 1;
+        if !self.copies(
+            count,
+            low.span.to(high.span),
+            &format!("`for {} in {a} .. {b}`", var.name),
+        ) || !ok
+        {
+            return Expr::error(span);
+        }
+        let outer = self.copies;
+        self.copies = outer * count;
+        let before = self.diags.len();
+        let mut out: Option<Expr> = None;
+        let mut failed = false;
+        for k in a..=b {
+            self.loop_vars.push((var.name.clone(), k));
+            // Defaults of the calls in the body are written out once, not once per copy.
+            if k > a {
+                self.in_default += 1;
+            }
+            let x = self.expr(body, true);
+            if k > a {
+                self.in_default -= 1;
+            }
+            self.loop_vars.pop();
+            if !matches!(x.ty, Type::Seq | Type::Error) {
+                self.error(
+                    codes::TYPE_MISMATCH,
+                    body.span,
+                    format!("the body of `join` is a sequence, found {}", article(&x.ty)),
+                );
+                failed = true;
+            }
+            // The first value with a problem ends the expansion: one report, not one per value.
+            failed |= x.ty == Type::Error || self.diags[before..].iter().any(|d| d.is_error());
+            if failed {
+                break;
+            }
+            out = Some(match out {
+                None => Expr { span, ..x },
+                Some(acc) => Expr {
+                    span,
+                    ty: Type::Seq,
+                    len: acc.len.zip(x.len).map(|(l, r)| l.plus(r)),
+                    index_dependent: acc.index_dependent || x.index_dependent,
+                    sense: false,
+                    kind: ExprKind::Add(Box::new(acc), Box::new(x)),
+                },
+            });
+        }
+        self.copies = outer;
+        // One report per problem of the body, not one per copy.
+        let mut seen: Vec<Diagnostic> = Vec::new();
+        for d in self.diags.split_off(before) {
+            if !seen.contains(&d) {
+                seen.push(d);
+            }
+        }
+        self.diags.extend(seen);
+        match out {
+            Some(e) if !failed => e,
+            _ => Expr::error(span),
         }
     }
 
@@ -1212,18 +1609,103 @@ impl Checker<'_> {
                 return Expr::error(span);
             }
         };
+        if sig.name == "repeat" {
+            return self.repeat(c, span, sig);
+        }
         let call = self.call(c.name.span, &c.args, c.span, sig);
         let first = call.args.first().and_then(|a| a.value.expr());
         let index_dependent = call
             .args
             .iter()
             .any(|a| a.value.expr().is_some_and(|e| e.index_dependent));
+        if sig.name == "mod" {
+            let ok = match call.arg("n").and_then(|a| a.value.expr()).cloned() {
+                Some(n) if n.ty == Type::Int => {
+                    self.compile_time(&n, "the modulus of `mod`").is_some()
+                }
+                _ => false,
+            };
+            let int = call.arg("value").is_some_and(|a| a.value.ty == Type::Int);
+            return Expr {
+                index_dependent,
+                ..plain(
+                    span,
+                    if ok && int { Type::Int } else { Type::Error },
+                    ExprKind::Call(Box::new(call)),
+                )
+            };
+        }
         let (ty, len) = match (sig.result, first) {
             (Res::Seq, Some(s)) if s.ty == Type::Seq => (Type::Seq, s.len),
             (Res::Element, Some(list)) => match &list.ty {
                 Type::List(elem, _) => ((**elem).clone(), list.len),
                 _ => (Type::Error, None),
             },
+            _ => (Type::Error, None),
+        };
+        Expr {
+            span,
+            ty,
+            len,
+            index_dependent,
+            sense: false,
+            kind: ExprKind::Call(Box::new(call)),
+        }
+    }
+
+    /// `repeat(s, n)`: `s` concatenated `n` times, `n` a compile-time int.
+    fn repeat(&mut self, c: &ast::Call, span: Span, sig: &'static Sig) -> Expr {
+        // The count first: it multiplies the copies of everything inside `s`.
+        let count = c
+            .args
+            .args
+            .iter()
+            .enumerate()
+            .find(|(i, a)| match &a.name {
+                Some(n) => n.name == "n",
+                None => *i == 1,
+            })
+            .and_then(|(_, a)| match &a.value.kind {
+                ast::ValueKind::Expr(e) => Some(e),
+                _ => None,
+            });
+        let before = self.diags.len();
+        let n = count.and_then(|e| {
+            let x = self.expr(e, false);
+            match x.ty {
+                Type::Int => self.compile_time(&x, "the count of `repeat`"),
+                _ => None,
+            }
+        });
+        // `call` reports the count's type and bound; keep only what it does not.
+        let own: Vec<Diagnostic> = self
+            .diags
+            .split_off(before)
+            .into_iter()
+            .filter(|d| d.code == codes::NOT_COMPILE_TIME)
+            .collect();
+        let known = n.filter(|n| *n >= 1).map(|n| n as u64);
+        let within = match (known, count) {
+            (Some(n), Some(e)) => self.copies(n, e.span, &format!("`repeat(..., {n})`")),
+            _ => true,
+        };
+        let outer = self.copies;
+        if let (Some(n), true) = (known, within) {
+            self.copies *= n;
+        }
+        let call = self.call(c.name.span, &c.args, c.span, sig);
+        self.copies = outer;
+        self.diags.extend(own);
+        let s = call.args.first().and_then(|a| a.value.expr());
+        let index_dependent = s.is_some_and(|s| s.index_dependent);
+        let (ty, len) = match (s, known, within) {
+            (Some(s), Some(n), true) if s.ty == Type::Seq => (
+                Type::Seq,
+                s.len.map(|l| Len {
+                    min: l.min.saturating_mul(n),
+                    max: l.max.saturating_mul(n),
+                }),
+            ),
             _ => (Type::Error, None),
         };
         Expr {
@@ -1402,6 +1884,25 @@ impl Checker<'_> {
             };
             return Some((pos, values));
         }
+        // Inside `join` a position may be computed from the loop variable.
+        let literal = match &e.kind {
+            ast::ExprKind::Number(_) => true,
+            ast::ExprKind::Neg(inner) => matches!(inner.kind, ast::ExprKind::Number(_)),
+            _ => false,
+        };
+        if !literal && !self.loop_vars.is_empty() {
+            let x = self.expr(e, false);
+            return match (&x.ty, x.constant()) {
+                (Type::Error, _) => None,
+                (Type::Int, Some(v)) if v != 0.0 => {
+                    Some((hir::Pos::Lit(v as i64), vec![(None, v as i64)]))
+                }
+                _ => {
+                    self.error(codes::BAD_SLICE, e.span, RULE);
+                    None
+                }
+            };
+        }
         let (negative, number) = match &e.kind {
             ast::ExprKind::Number(n) if !n.float => (false, Some(n)),
             ast::ExprKind::Neg(inner) => match &inner.kind {
@@ -1546,6 +2047,7 @@ impl Checker<'_> {
                 self.measured_side(&l);
                 let r = self.expr(rhs, false);
                 self.comparable(&l, &r);
+                self.conditional_place(&r, "the bound of a requirement");
                 hir::Cond::Compare(l, *op, r)
             }
             ast::CondKind::In { value, low, high } => {
@@ -1556,6 +2058,8 @@ impl Checker<'_> {
                 self.comparable(&v, &lo);
                 self.comparable(&v, &hi);
                 self.reversed(&lo, &hi, low.span.to(high.span));
+                self.conditional_place(&lo, "the bound of a requirement");
+                self.conditional_place(&hi, "the bound of a requirement");
                 hir::Cond::In(v, lo, hi)
             }
         }

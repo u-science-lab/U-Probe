@@ -30,7 +30,7 @@ pub fn examples() -> Vec<(String, String)> {
             .all(|l| l.ends_with("from \"std:encoding\""))
     });
     out.sort();
-    assert_eq!(out.len(), 12);
+    assert_eq!(out.len(), 13);
     out
 }
 
@@ -326,6 +326,31 @@ impl Machine<'_> {
                     .int()
                     .unwrap()
             }
+            IntExpr::Mod { value, modulus } => self.int(value, row).rem_euclid(*modulus),
+            IntExpr::If {
+                cond,
+                then,
+                otherwise,
+            } => {
+                if self.bool(cond, row) {
+                    self.int(then, row)
+                } else {
+                    self.int(otherwise, row)
+                }
+            }
+        }
+    }
+
+    fn bool(&self, c: &BoolExpr, row: &Row) -> bool {
+        match c {
+            BoolExpr::Const(b) => *b,
+            BoolExpr::And(items) => items.iter().all(|i| self.bool(i, row)),
+            BoolExpr::Or(items) => items.iter().any(|i| self.bool(i, row)),
+            BoolExpr::Not(a) => !self.bool(a, row),
+            BoolExpr::Int { lhs, op, rhs } => {
+                op.holds(self.int(lhs, row) as f64, self.int(rhs, row) as f64)
+            }
+            BoolExpr::Columns(c) => self.cond(c, row),
         }
     }
 
@@ -356,6 +381,17 @@ impl Machine<'_> {
                 let (a, b) = (pos(self.int(from, row)), pos(self.int(to, row)));
                 assert!(1 <= a && a <= b && b <= n, "slice {a}..{b} of {n} nt");
                 s[(a - 1) as usize..b as usize].to_string()
+            }
+            SeqExpr::If {
+                cond,
+                then,
+                otherwise,
+            } => {
+                if self.bool(cond, row) {
+                    self.seq(then, row)
+                } else {
+                    self.seq(otherwise, row)
+                }
             }
         }
     }

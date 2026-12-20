@@ -116,6 +116,15 @@ codes! {
     ONE_MISMATCH_SEED_SHORT = "E0535", "`seed: one_mismatch` with a `seed_floor` below 12 nt";
     SALT_MODEL = "E0536", "unknown experiment salt model";
 
+    // E0870-E0889: conditionals and compile-time repetition (`upl.md` section 19).
+    IF_BRANCHES = "E0870", "branches of a conditional are not two sequences or two ints";
+    IF_CONDITION = "E0871", "condition of `if` is not a comparison of ints or of a measurement";
+    IF_INDEX_MEASUREMENT = "E0872", "condition of `if` reads an index-dependent measurement";
+    NOT_COMPILE_TIME = "E0873", "repetition count, modulus or loop bound is not a constant int";
+    EXPANSION_LIMIT = "E0874", "repetition expands to too many copies";
+    LOOP_VARIABLE = "E0875", "loop variable hides another name";
+    CONDITIONAL_PLACE = "E0876", "per-candidate conditional outside a sequence expression";
+
     // E0700-E0719: extern declarations and external calls (E0720-E0739: binding, below).
     DUPLICATE_PLUGIN = "E0700", "plugin declared twice";
     DUPLICATE_SIGNATURE = "E0701", "function declared twice in one plugin";

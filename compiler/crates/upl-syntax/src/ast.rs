@@ -839,6 +839,19 @@ pub enum ExprKind {
         start: Box<Expr>,
         end: Box<Expr>,
     },
+    /// `if cond then a else b` (`upl.md` section 19).
+    If {
+        cond: Box<Cond>,
+        then: Box<Expr>,
+        otherwise: Box<Expr>,
+    },
+    /// `join(for var in low .. high: body)`: `body` once per value of `var`, concatenated.
+    Join {
+        var: Ident,
+        low: Box<Expr>,
+        high: Box<Expr>,
+        body: Box<Expr>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

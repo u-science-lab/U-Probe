@@ -1,0 +1,100 @@
+// MERFISH encoding probes with the readouts laid out by unit parity: the design of
+// merfish.upl (a 30-nt target region, three of the gene's four 20-nt readouts per probe),
+// written with the conditional and the compile-time repetition of compiler/spec/upl.md
+// section 19.
+// Citations:
+//   Moffitt et al. 2016, PNAS, doi:10.1073/pnas.1612826113
+//   Chen et al. 2015, Science, doi:10.1126/science.aaa6090
+//   Moffitt and Zhuang 2016, Methods in Enzymology, doi:10.1016/bs.mie.2016.03.020
+//   ZhuangLab MERFISH_analysis: library design example and target region designer (code)
+
+protocol merfish_alternating "MERFISH encoding probes, three of four readouts per probe, laid out by unit parity"
+
+import merfish_moffitt2016 from "std:encoding"
+
+reference hg38
+
+targets {
+  gene GAPDH
+}
+
+// The 16-bit MHD4 code (140 words); bit k is read by row k of the Moffitt 2016 readouts. In
+// declaration order GAPDH takes the first word, bits 1-4: RS0015, RS0083, RS0095, RS0109. The
+// 139 words no target takes are written to the codebooks as blanks.
+codebook code(binary(bits: 16, weight: 4, distance: 4), readouts: merfish_moffitt2016)
+  from "Chen 2015 (MHD4 code); Moffitt 2016, Table S1 (readouts)"
+
+// Encoding-probe hybridization: 2x SSC (390 mM Na+), 30 % formamide, 37 C.
+// No measurement of this protocol reads `hyb`; it documents the experiment.
+conditions hyb(temperature: 37 C, sodium: 390 mM, formamide: 30 %)
+  from "Chen 2015 and Moffitt 2016, encoding-probe hybridization"
+
+// The design conditions of the published 66-76 C window, not the buffer.
+conditions window(sodium: 300 mM, probe: 5 nM) from "Moffitt 2016, SI Methods"
+
+// Two colours, two bits per round (Moffitt 2016).
+imaging two_colour(rounds: 8, channels: ["Cy5", "Alexa750"], map: sequential)
+  from "Moffitt 2016, two-colour imaging"
+
+experiment {
+  image code with two_colour
+}
+
+site = windows(
+  mrna(transcripts: mane) from "Chen 2015, Methods; Moffitt and Zhuang 2016",
+  length: 30 nt from "Moffitt 2016, Fig. S1 legend"
+)
+
+part encoding_probe_binding = rc(site)
+
+// PLACEHOLDERS for the 20-nt forward PCR primer and the reverse complement of the 20-nt
+// reverse PCR primer: `repeat("N", 20)` is the 20-nt literal of merfish.upl.
+part primer_forward = repeat("N", 20)
+part primer_reverse_rc = repeat("N", 20)
+
+// The probe with index k (1, 2, ... along the RNA) carries the readouts of on-bits k+1, k+2
+// and k+3, counted cyclically over the gene's 4, as in merfish.upl. Where they stand depends
+// on the parity of k: an odd unit has one readout 5' of the target region and two 3' of it,
+// an even unit two and one. The published libraries place the readouts on either side of the
+// target region; alternating by unit is this example's way of doing so, not a published rule.
+// `join(for k in 2 .. 3: ...)` is `rc(code.readout(index + 2)) + rc(code.readout(index + 3))`.
+// One conditional holds the whole middle of the probe, so both branches are 91 nt and the
+// probe has one static length, 132 nt; two conditionals, one per side, would give a range.
+oligo encoding_probe = primer_forward
+  + "A"
+  + (if mod(index, 2) == 1
+    then rc(code.readout(index + 1))
+      + encoding_probe_binding
+      + "A"
+      + join(for k in 2 .. 3: rc(code.readout(index + k)))
+    else join(for k in 1 .. 2: rc(code.readout(index + k)))
+      + encoding_probe_binding
+      + "A"
+      + rc(code.readout(index + 3)))
+  + primer_reverse_rc
+  from "ZhuangLab library_design_example.m" from "Moffitt 2016, SI Methods"
+
+measure target_gc = gc(site)
+// The design code's Tm formula under the window's conditions.
+measure binding_tm = tm(encoding_probe_binding, at: window, method: merfish_design)
+measure target_mapped_genes = mapped_genes(
+  site,
+  method: end_to_end,
+  mismatches: 2,
+  strand: sense,
+  exempt: copies(kmer: 30 nt, shared: 0.5) from "U-Probe"
+)
+
+require target_gc in 0.43 .. 0.63 from "Moffitt 2016, SI Methods"
+require binding_tm in 66 C .. 76 C from "Moffitt 2016, SI Methods"
+require target_mapped_genes <= 1 from "U-Probe approximation of Chen 2015"
+
+select {
+  spacing(0 nt) from "Moffitt 2016, SI Methods; threePrimeSpace default in TRDesigner.m"
+  take_evenly(92) from "Moffitt 2016 (92 encoding probes per gene)"
+  order(target_mapped_genes ascending)
+}
+
+emit encoding_probe
+
+summary(columns: [target_gc, binding_tm, target_mapped_genes], report: rna)

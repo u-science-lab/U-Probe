@@ -60,7 +60,12 @@ Rules that are easy to get wrong:
   binds RNA is `rc(site)`.
 - Everything is 1-based. Slices are inclusive: `site[1 .. 13]`, last 13 nt `site[-13 .. -1]`.
   List elements: `code.readouts[1]` is the first. `cycle(list, k)` counts round the list:
-  `cycle(code.readouts, index + 1)`. There is no remainder operator.
+  `cycle(code.readouts, index + 1)`. There is no remainder operator; the function is
+  `mod(a, n)`.
+- Choice and repetition are expressions (`upl.md` 19): `if COND then A else B` (both
+  branches; in parentheses when it is an operand), `repeat(s, 3)`,
+  `join(for k in 1 .. 3: rc(cycle(code.readouts, index + k)))`. Counts and bounds are constant
+  ints; a condition compares ints (`mod(index, 2) == 1`) or a measurement (`tm > 60 C`).
 - `TABLE.column` reads the row the target binds with `with TABLE ROW`.
 - `extern P { measure f(s: seq, at: conditions, w: nt = 2 nt, mode: a | b = a) -> C  step g(by: measure, n: int) }`
   declares functions of plugin `P` (flags after a signature: `heavy`, `reference`, `per_target`); call them as
@@ -82,7 +87,7 @@ Rules that are easy to get wrong:
   Unused `measure` (not in `summary` columns), `part`, `table` and `sample` are warnings.
 - Keywords cannot be names: `protocol extern reference targets gene region sequence with table
   conditions sample site part oligo modify measure require select emit summary from and or not
-  in ascending descending`.
+  in ascending descending if then else for`.
 
 Functions (`s` = a sequence expression; `L` = a length such as `20 nt`):
 
@@ -99,6 +104,7 @@ modify OLIGO(five_prime?: M, three_prime?: M, internal?: [disulfide(after: n), p
   M: phosphate | hydroxyl | fluorophore("dye")
 rc(s)  reverse(s)                                            -> seq
 list[i]  cycle(list, k)                                      -> element (1-based; cycle wraps round)
+repeat(s, n)  mod(value, n)                                 -> seq (s n times); int (0 .. n - 1); n a constant int >= 1
 gc(s)  base_fraction(s, bases: "A", positions?: a .. b)      -> float 0-1
 length(s)  start(site)  end(site)                            -> nt
 max_homopolymer(s, bases = "ACGT", positions?:)  max_window_count(s, bases:, window: L, positions?:)  -> int

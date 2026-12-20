@@ -59,8 +59,18 @@ speaks of "the current order", that is the row order of the table.
 
 **Sequence expressions** (`build.expr`): `lit`, `column`, `param`, `element {list, index}`
 (1-based element of a list parameter), `cycle {list, k}`, `concat [...]`, `rc`, `reverse`,
-`slice {base, from, to}` (1-based, both ends included, negative from the 3' end). Integer
-expressions inside them: `const`, `param`, `index`, `add`, `neg`, `element`, `cycle`.
+`slice {base, from, to}` (1-based, both ends included, negative from the 3' end),
+`if {cond, then, otherwise}`. Integer expressions inside them: `const`, `param`, `index`,
+`add`, `neg`, `element`, `cycle`, `mod {value, modulus}` (floored, `modulus >= 1`),
+`if {cond, then, otherwise}`.
+
+**Conditions of conditional expressions** (`upl.md` section 19): `const`, `and`, `or`, `not`,
+`int {lhs, op, rhs}` (two integer expressions) and `columns` (a filter condition, below, over
+measurement columns; false on an undefined value). A build whose condition reads a
+measurement column *reads* that column: it stands after the measurement, and everything said
+about the inputs of a node (liveness, order, the verifier's "defined before read") applies to
+it. Conditionals are expressions inside `build`, not a node kind: `repeat` and `join` do not
+appear at all, the checker having expanded them into `concat`.
 
 **Arguments** of measurements, steps, sources and records are values: `column`, `param`,
 `int`, `float`, `quantity {value, dim}` (base units), `bool`, `word`, `str`, `range [a, b]`,
@@ -139,7 +149,10 @@ The unoptimised plan follows `upl.md` sections 9-11 literally:
 
 1. `extract`;
 2. every index-free `build`, in dependency order;
-3. every index-free `measure`, in dependency order;
+3. every index-free `measure`, in dependency order; a build whose condition reads a
+   measurement (`upl.md` section 19) stands after that measurement and before the
+   measurements that read the build: builds come first as far as their inputs allow, so
+   a protocol without such a condition has all builds, then all measurements;
 4. one `filter`: the conjunction of all `require` declarations, one item each;
 5. the select steps, top to bottom;
 6. `finalize`: `index`, then **every** build and **every** measurement again (the full second
@@ -187,11 +200,11 @@ this for plugins); (P2) the requirements are one conjunction of pure row-wise pr
 
 | Pass | What it does | Why the result is the same |
 |---|---|---|
-| `fold` | Folds constant integer arithmetic and operations on literals (`"AC" + "GT"`, `rc("ACG")`, slices of literals). A `length(s)` measurement has the static length of `s` as its value, per target; a requirement that is decided by it for every target is removed (`W0101`: always true) or replaced by the constant `false` (`W0102`: no candidate can pass). | An expression is replaced by its value. Static lengths are exact bounds of the built sequences, so a removed requirement holds for every row. |
-| `dead` | Removes a measurement that no filter, select step, `summary(columns:)` or live measurement reads, with its output columns and the unnamed builds only it read. An external measurement with `on_error: drop` is always live. | P1: a column nothing reads cannot change which rows survive. A `drop` measurement removes rows, so it is kept. |
+| `fold` | Folds constant integer arithmetic (`mod` included) and operations on literals (`"AC" + "GT"`, `rc("ACG")`, slices of literals). A conditional whose condition folds to a constant is replaced by the branch taken; the column keeps its index mark (section 5). A `length(s)` measurement has the static length of `s` as its value, per target; a requirement that is decided by it for every target is removed (`W0101`: always true) or replaced by the constant `false` (`W0102`: no candidate can pass). | An expression is replaced by its value. Static lengths are exact bounds of the built sequences, so a removed requirement holds for every row. |
+| `dead` | Removes a measurement that no filter, select step, `summary(columns:)`, live measurement or condition of a build (of a named sequence, or of an unnamed one something live reads) reads, with its output columns and the unnamed builds only it read. An external measurement with `on_error: drop` is always live. | P1: a column nothing reads cannot change which rows survive. A `drop` measurement removes rows, so it is kept. |
 | `cse` | Two builds with the same expression, or two measurements with the same function, arguments, plugin and `on_error`, are computed once. The later name becomes an alias (`aliases`; the output keeps both names). An unnamed build equal to a named one takes its name. | P1: equal arguments give equal columns. |
 | `finalize` | Leaves in `finalize` only the index-dependent builds and the measurements that read them. | P1: the removed operations read nothing that `finalize` changes; evaluating them again gives the same values. |
-| `filters` | Splits the conjunction into its conjuncts (one filter each, at top-level `and`). Measurements that a filter depends on come first, ordered by cost class (a derived measurement has the class of its most expensive input), then by declaration; each filter stands immediately after the last measurement it reads; a constant filter stands first. Measurements no filter depends on follow the last filter. A build stands in front of the first group of measurements that needs it; other builds follow the last filter. | P2: the survivors are the rows that satisfy every conjunct, in any order of evaluation. P3: their order is that of `extract`. P1: a measurement computed after rows were removed has the same values on the rows that remain. |
+| `filters` | Splits the conjunction into its conjuncts (one filter each, at top-level `and`). Measurements that a filter depends on come first, ordered by cost class (a derived measurement has the class of its most expensive input), then by declaration; each filter stands immediately after the last measurement it reads; a constant filter stands first. Measurements no filter depends on follow the last filter. A build stands in front of the first group of measurements that needs it; other builds follow the last filter. A measurement that reads a build whose condition reads another measurement counts that measurement among its inputs (cost class, order), and the two are never in one group: the first is computed, then the build, then the second. | P2: the survivors are the rows that satisfy every conjunct, in any order of evaluation. P3: their order is that of `extract`. P1: a measurement computed after rows were removed has the same values on the rows that remain. |
 | `batch` | Groups measurements of one back end (for a plugin: one function with the same constant arguments) that have no row-removing node between them into `batches`. Only annotations change. | Nothing moves. |
 
 Special cases of `filters`:
@@ -217,7 +230,7 @@ pass in debug builds and in all tests.
 | `type` | operations get and produce columns of the right type; comparisons have comparable sides (`int` with `float`, or the same dimension); the dedup key is the sequence arguments |
 | `filter` | a filter reads only columns computed before it, lists them in `waits_for`, and reads nothing index-dependent |
 | `selection` | select steps see only surviving candidates: no filter and no measurement stands after the first step; steps read nothing index-dependent |
-| `index` | a column is index-dependent exactly when it reads `index` or an index-dependent column, and is then defined only inside `finalize` |
+| `index` | a column is index-dependent exactly when it reads `index` or an index-dependent column, and is then defined only inside `finalize`. One exception: a *build* may be marked index-dependent without reading `index`. The mark is that of the expression as written (`upl.md` section 19: either branch of a conditional counts), and `fold` may remove the branch that read `index`; evaluating the column in `finalize` is sound, the reverse (reading `index` unmarked) is an error |
 | `param` | every parameter reference exists with the right type; every target has a value of that type |
 | `length` | a sequence column has one static length per target, equal to that of its expression |
 | `batch` | batch members share a back end, have no row-removing node between them, and need nothing computed after the first member |

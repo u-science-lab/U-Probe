@@ -62,6 +62,41 @@ impl Plan {
             IntExpr::Cycle { list, k } => {
                 format!("cycle({}, {})", self.par(*list), self.int_text(k))
             }
+            IntExpr::Mod { value, modulus } => {
+                format!("mod({}, {modulus})", self.int_text(value))
+            }
+            IntExpr::If {
+                cond,
+                then,
+                otherwise,
+            } => format!(
+                "(if {} then {} else {})",
+                self.bool_text(cond),
+                self.int_text(then),
+                self.int_text(otherwise)
+            ),
+        }
+    }
+
+    /// The condition of a conditional expression.
+    pub fn bool_text(&self, c: &BoolExpr) -> String {
+        let group = |c: &BoolExpr| match c {
+            BoolExpr::And(_) | BoolExpr::Or(_) => format!("({})", self.bool_text(c)),
+            BoolExpr::Columns(Cond::And(_) | Cond::Or(_)) => format!("({})", self.bool_text(c)),
+            _ => self.bool_text(c),
+        };
+        match c {
+            BoolExpr::Const(b) => b.to_string(),
+            BoolExpr::And(items) => items.iter().map(group).collect::<Vec<_>>().join(" and "),
+            BoolExpr::Or(items) => items.iter().map(group).collect::<Vec<_>>().join(" or "),
+            BoolExpr::Not(c) => format!("not {}", group(c)),
+            BoolExpr::Int { lhs, op, rhs } => format!(
+                "{} {} {}",
+                self.int_text(lhs),
+                op.as_str(),
+                self.int_text(rhs)
+            ),
+            BoolExpr::Columns(c) => self.cond_text(c),
         }
     }
 
@@ -75,18 +110,36 @@ impl Plan {
                 format!("cycle({}, {})", self.par(*list), self.int_text(k))
             }
             SeqExpr::Concat(items) => {
-                let items: Vec<String> = items.iter().map(|i| self.seq_text(i)).collect();
+                let items: Vec<String> = items
+                    .iter()
+                    .map(|i| match i {
+                        SeqExpr::If { .. } => format!("({})", self.seq_text(i)),
+                        _ => self.seq_text(i),
+                    })
+                    .collect();
                 items.join(" + ")
             }
             SeqExpr::Rc(a) => format!("rc({})", self.seq_text(a)),
             SeqExpr::Reverse(a) => format!("reverse({})", self.seq_text(a)),
             SeqExpr::Slice { base, from, to } => {
                 let b = match **base {
-                    SeqExpr::Concat(_) => format!("({})", self.seq_text(base)),
+                    SeqExpr::Concat(_) | SeqExpr::If { .. } => {
+                        format!("({})", self.seq_text(base))
+                    }
                     _ => self.seq_text(base),
                 };
                 format!("{b}[{} .. {}]", self.int_text(from), self.int_text(to))
             }
+            SeqExpr::If {
+                cond,
+                then,
+                otherwise,
+            } => format!(
+                "if {} then {} else {}",
+                self.bool_text(cond),
+                self.seq_text(then),
+                self.seq_text(otherwise)
+            ),
         }
     }
 

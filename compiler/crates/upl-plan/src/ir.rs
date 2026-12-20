@@ -321,6 +321,94 @@ pub enum IntExpr {
         list: ParamId,
         k: Box<IntExpr>,
     },
+    /// `mod(value, modulus)`: the remainder in `0 .. modulus - 1` (floored, also for a
+    /// negative `value`); `modulus >= 1`.
+    Mod {
+        value: Box<IntExpr>,
+        modulus: i64,
+    },
+    /// `if cond then a else b` (`upl.md` section 19).
+    If {
+        cond: Box<BoolExpr>,
+        then: Box<IntExpr>,
+        otherwise: Box<IntExpr>,
+    },
+}
+
+/// The condition of a conditional expression (`upl.md` section 19): a boolean over the
+/// integers of a candidate (`index`, per-target parameters, constants) and over measurement
+/// columns.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BoolExpr {
+    Const(bool),
+    And(Vec<BoolExpr>),
+    Or(Vec<BoolExpr>),
+    Not(Box<BoolExpr>),
+    /// A comparison of two integer expressions.
+    Int {
+        lhs: IntExpr,
+        op: Cmp,
+        rhs: IntExpr,
+    },
+    /// A comparison on measurement columns, with the meaning it has in a filter: false on an
+    /// undefined value.
+    Columns(Cond),
+}
+
+impl BoolExpr {
+    pub fn reads_index(&self) -> bool {
+        match self {
+            BoolExpr::And(items) | BoolExpr::Or(items) => items.iter().any(BoolExpr::reads_index),
+            BoolExpr::Not(a) => a.reads_index(),
+            BoolExpr::Int { lhs, rhs, .. } => lhs.reads_index() || rhs.reads_index(),
+            BoolExpr::Const(_) | BoolExpr::Columns(_) => false,
+        }
+    }
+    pub fn columns(&self, out: &mut Vec<ColumnId>) {
+        match self {
+            BoolExpr::And(items) | BoolExpr::Or(items) => items.iter().for_each(|i| i.columns(out)),
+            BoolExpr::Not(a) => a.columns(out),
+            BoolExpr::Int { lhs, rhs, .. } => {
+                lhs.columns(out);
+                rhs.columns(out);
+            }
+            BoolExpr::Columns(c) => out.extend(c.columns()),
+            BoolExpr::Const(_) => {}
+        }
+    }
+    pub fn map_columns(&mut self, f: &dyn Fn(ColumnId) -> ColumnId) {
+        match self {
+            BoolExpr::And(items) | BoolExpr::Or(items) => {
+                items.iter_mut().for_each(|i| i.map_columns(f))
+            }
+            BoolExpr::Not(a) => a.map_columns(f),
+            BoolExpr::Int { lhs, rhs, .. } => {
+                lhs.map_columns(f);
+                rhs.map_columns(f);
+            }
+            BoolExpr::Columns(c) => c.map_columns(f),
+            BoolExpr::Const(_) => {}
+        }
+    }
+    pub fn params(&self, out: &mut Vec<ParamId>) {
+        match self {
+            BoolExpr::And(items) | BoolExpr::Or(items) => items.iter().for_each(|i| i.params(out)),
+            BoolExpr::Not(a) => a.params(out),
+            BoolExpr::Int { lhs, rhs, .. } => {
+                lhs.params(out);
+                rhs.params(out);
+            }
+            BoolExpr::Columns(c) => {
+                for o in c.operands() {
+                    if let Operand::Param(p) = o {
+                        out.push(*p);
+                    }
+                }
+            }
+            BoolExpr::Const(_) => {}
+        }
+    }
 }
 
 /// A sequence expression over columns, per-target parameters and literals.
@@ -351,6 +439,12 @@ pub enum SeqExpr {
         from: IntExpr,
         to: IntExpr,
     },
+    /// `if cond then a else b` (`upl.md` section 19).
+    If {
+        cond: BoolExpr,
+        then: Box<SeqExpr>,
+        otherwise: Box<SeqExpr>,
+    },
 }
 
 impl IntExpr {
@@ -361,7 +455,56 @@ impl IntExpr {
             IntExpr::Add(a, b) => a.reads_index() || b.reads_index(),
             IntExpr::Neg(a) => a.reads_index(),
             IntExpr::Cycle { k, .. } => k.reads_index(),
+            IntExpr::Mod { value, .. } => value.reads_index(),
+            IntExpr::If {
+                cond,
+                then,
+                otherwise,
+            } => cond.reads_index() || then.reads_index() || otherwise.reads_index(),
             _ => false,
+        }
+    }
+    /// The measurement columns the conditions inside the expression read.
+    pub fn columns(&self, out: &mut Vec<ColumnId>) {
+        match self {
+            IntExpr::Add(a, b) => {
+                a.columns(out);
+                b.columns(out);
+            }
+            IntExpr::Neg(a) | IntExpr::Cycle { k: a, .. } | IntExpr::Mod { value: a, .. } => {
+                a.columns(out)
+            }
+            IntExpr::If {
+                cond,
+                then,
+                otherwise,
+            } => {
+                cond.columns(out);
+                then.columns(out);
+                otherwise.columns(out);
+            }
+            _ => {}
+        }
+    }
+    pub fn map_columns(&mut self, f: &dyn Fn(ColumnId) -> ColumnId) {
+        match self {
+            IntExpr::Add(a, b) => {
+                a.map_columns(f);
+                b.map_columns(f);
+            }
+            IntExpr::Neg(a) | IntExpr::Cycle { k: a, .. } | IntExpr::Mod { value: a, .. } => {
+                a.map_columns(f)
+            }
+            IntExpr::If {
+                cond,
+                then,
+                otherwise,
+            } => {
+                cond.map_columns(f);
+                then.map_columns(f);
+                otherwise.map_columns(f);
+            }
+            _ => {}
         }
     }
     pub fn params(&self, out: &mut Vec<ParamId>) {
@@ -371,10 +514,19 @@ impl IntExpr {
                 a.params(out);
                 b.params(out);
             }
-            IntExpr::Neg(a) => a.params(out),
+            IntExpr::Neg(a) | IntExpr::Mod { value: a, .. } => a.params(out),
             IntExpr::Cycle { list, k } => {
                 out.push(*list);
                 k.params(out);
+            }
+            IntExpr::If {
+                cond,
+                then,
+                otherwise,
+            } => {
+                cond.params(out);
+                then.params(out);
+                otherwise.params(out);
             }
             IntExpr::Const(_) | IntExpr::Index | IntExpr::Candidate => {}
         }
@@ -390,24 +542,59 @@ impl SeqExpr {
             SeqExpr::Slice { base, from, to } => {
                 base.reads_index() || from.reads_index() || to.reads_index()
             }
+            SeqExpr::If {
+                cond,
+                then,
+                otherwise,
+            } => cond.reads_index() || then.reads_index() || otherwise.reads_index(),
             _ => false,
         }
     }
+    /// The columns the expression reads: sequence columns, and the measurement columns of
+    /// the conditions inside it.
     pub fn columns(&self, out: &mut Vec<ColumnId>) {
         match self {
             SeqExpr::Column(c) => out.push(*c),
+            SeqExpr::Cycle { k, .. } => k.columns(out),
             SeqExpr::Concat(items) => items.iter().for_each(|i| i.columns(out)),
             SeqExpr::Rc(a) | SeqExpr::Reverse(a) => a.columns(out),
-            SeqExpr::Slice { base, .. } => base.columns(out),
+            SeqExpr::Slice { base, from, to } => {
+                base.columns(out);
+                from.columns(out);
+                to.columns(out);
+            }
+            SeqExpr::If {
+                cond,
+                then,
+                otherwise,
+            } => {
+                cond.columns(out);
+                then.columns(out);
+                otherwise.columns(out);
+            }
             _ => {}
         }
     }
     pub fn map_columns(&mut self, f: &dyn Fn(ColumnId) -> ColumnId) {
         match self {
             SeqExpr::Column(c) => *c = f(*c),
+            SeqExpr::Cycle { k, .. } => k.map_columns(f),
             SeqExpr::Concat(items) => items.iter_mut().for_each(|i| i.map_columns(f)),
             SeqExpr::Rc(a) | SeqExpr::Reverse(a) => a.map_columns(f),
-            SeqExpr::Slice { base, .. } => base.map_columns(f),
+            SeqExpr::Slice { base, from, to } => {
+                base.map_columns(f);
+                from.map_columns(f);
+                to.map_columns(f);
+            }
+            SeqExpr::If {
+                cond,
+                then,
+                otherwise,
+            } => {
+                cond.map_columns(f);
+                then.map_columns(f);
+                otherwise.map_columns(f);
+            }
             _ => {}
         }
     }
@@ -424,6 +611,15 @@ impl SeqExpr {
                 base.params(out);
                 from.params(out);
                 to.params(out);
+            }
+            SeqExpr::If {
+                cond,
+                then,
+                otherwise,
+            } => {
+                cond.params(out);
+                then.params(out);
+                otherwise.params(out);
             }
             SeqExpr::Lit(_) | SeqExpr::Column(_) => {}
         }

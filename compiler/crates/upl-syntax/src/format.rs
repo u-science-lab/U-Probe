@@ -774,6 +774,52 @@ fn expr_doc(e: &Expr) -> Doc {
             expr_doc(end),
             text("]"),
         ]),
+        ExprKind::If { .. } => {
+            // `if c then a else b` on one line, else every `then` and `else` on its own line;
+            // an `else if` chain is one group.
+            let mut head = Vec::new();
+            let mut rest = Vec::new();
+            let mut cursor = e;
+            while let ExprKind::If {
+                cond,
+                then,
+                otherwise,
+            } = &cursor.kind
+            {
+                if head.is_empty() {
+                    head.push(text("if "));
+                    head.push(cond_doc(cond));
+                } else {
+                    rest.push(Doc::Line);
+                    rest.push(text("else if "));
+                    rest.push(cond_doc(cond));
+                }
+                rest.push(Doc::Line);
+                rest.push(text("then "));
+                rest.push(expr_doc(then));
+                cursor = otherwise;
+            }
+            rest.push(Doc::Line);
+            rest.push(text("else "));
+            rest.push(expr_doc(cursor));
+            head.push(Doc::Indent(rest));
+            group(head)
+        }
+        ExprKind::Join {
+            var,
+            low,
+            high,
+            body,
+        } => group(vec![
+            text(format!("join(for {} in ", var.name)),
+            expr_doc(low),
+            text(" .. "),
+            expr_doc(high),
+            text(":"),
+            Doc::Indent(vec![Doc::Line, expr_doc(body)]),
+            Doc::Soft,
+            text(")"),
+        ]),
     }
 }
 

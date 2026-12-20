@@ -1,0 +1,53 @@
+// Conditionals and compile-time repetition (compiler/spec/upl.md section 19) in one protocol:
+// the plan tests pin its unoptimised and its optimised plan.
+protocol control_flow "conditionals, repeat and join"
+
+reference hg38
+
+targets {
+  gene GAPDH with code a
+  gene ACTB with code b
+}
+
+table code(tags: seq[4], short: seq, long: seq, n: int) shared {
+  a = [["ACGT", "CCGT", "GGTT", "TTAA"], "AC", "ACGTAC", 1]
+  b = [["TGCA", "TTTT", "CCCC", "GGGG"], "GT", "GTACGT", 2]
+}
+
+conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 2 nM)
+
+site = windows(mrna(transcripts: mane), length: 20 nt, parts: [left 10 nt, right 10 nt])
+
+// A condition on a measurement: `arm` is built after `site_tm`, `arm_gc` after `arm`.
+part arm = if site_tm > 60 C then rc(site)[1 .. 15] else rc(site)
+// A condition that is a constant per target: the static length is exact per target.
+part spacer = if code.n == 1 then code.short else code.long
+// A compile-time constant condition: `fold` keeps the branch taken.
+part cap = if mod(7, 4) == 3 then "ACG" else rc(site.left)
+part pad = repeat("AT", 3)
+// A comprehension: the plan holds the concatenation.
+part tags = join(for k in 1 .. 3: rc(cycle(code.tags, index + k)))
+// A constant condition inside a comprehension, and an `int` conditional.
+part marks = join(for k in 1 .. 3: if k == 2 then "GG" else "A")
+part tag = cycle(code.tags, if mod(index, 2) == 1 then 1 else code.n + 2)
+
+oligo probe = (if mod(index, 2) == 1 then tags + arm else arm + tags)
+  + spacer
+  + cap
+  + pad
+  + marks
+  + tag
+
+measure site_tm = tm(site, at: hyb)
+measure arm_gc = gc(arm)
+measure unread = gc(site.left)
+
+require arm_gc in 0.3 .. 0.7
+
+select {
+  spacing(2 nt)
+}
+
+emit probe
+
+summary(columns: [arm_gc])

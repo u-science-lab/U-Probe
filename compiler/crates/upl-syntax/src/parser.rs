@@ -1612,6 +1612,7 @@ impl Parser<'_> {
                 | TokenKind::Quantity { .. }
                 | TokenKind::LParen
                 | TokenKind::Minus
+                | TokenKind::Kw(Kw::If)
         ) && !self.at_decl_start()
     }
 
@@ -1630,6 +1631,11 @@ impl Parser<'_> {
 
     fn expr(&mut self) -> PResult<Expr> {
         self.enter()?;
+        if self.at_kw(Kw::If) {
+            let e = self.if_expr()?;
+            self.depth -= 1;
+            return Ok(e);
+        }
         let mut lhs = self.unary()?;
         let mut links = 0;
         while self.eat(&TokenKind::Plus).is_some() {
@@ -1645,6 +1651,81 @@ impl Parser<'_> {
         }
         self.depth -= 1;
         Ok(lhs)
+    }
+
+    /// `if Cond then Expr else Expr`. The `else` branch reaches as far as an expression can,
+    /// so a conditional inside a sum stands in parentheses.
+    fn if_expr(&mut self) -> PResult<Expr> {
+        let start = self.bump();
+        let cond = self.cond()?;
+        if self.eat(&TokenKind::Kw(Kw::Then)).is_none() {
+            self.expected("`then` after the condition of `if`");
+            return Err(());
+        }
+        let then = self.expr()?;
+        if self.eat(&TokenKind::Kw(Kw::Else)).is_none() {
+            let message = format!(
+                "expected `else`, found {}; a conditional always has both branches: `if c then a else b`",
+                self.found()
+            );
+            self.error(codes::EXPECTED_TOKEN, self.span(), message);
+            return Err(());
+        }
+        let otherwise = self.expr()?;
+        Ok(Expr {
+            span: start.to(otherwise.span),
+            kind: ExprKind::If {
+                cond: Box::new(cond),
+                then: Box::new(then),
+                otherwise: Box::new(otherwise),
+            },
+        })
+    }
+
+    /// Whether the tokens are `join ( for`: the comprehension, not a call.
+    fn at_join(&self) -> bool {
+        self.kind() == &TokenKind::Ident
+            && self.text(self.span()) == "join"
+            && self.kind_at(1) == &TokenKind::LParen
+            && self.kind_at(2) == &TokenKind::Kw(Kw::For)
+    }
+
+    /// `join ( for IDENT in Expr .. Expr : Expr )`.
+    fn join(&mut self) -> PResult<ExprKind> {
+        self.bump();
+        let open = self.bump();
+        self.bump();
+        let var = self.ident("the name of the loop variable after `for`")?;
+        if self.eat(&TokenKind::Kw(Kw::In)).is_none() {
+            self.expected(&format!("`in` after `for {}`", var.name));
+            return Err(());
+        }
+        let low = self.expr()?;
+        if self.eat(&TokenKind::DotDot).is_none() {
+            let message = format!(
+                "`for {} in` needs a range `low .. high`: expected `..`, found {}",
+                var.name,
+                self.found()
+            );
+            self.error(codes::BAD_RANGE, self.span(), message);
+            return Err(());
+        }
+        let high = self.range_end()?;
+        if self.eat(&TokenKind::Colon).is_none() {
+            self.expected("`:` between the range and the body of `for`");
+            return Err(());
+        }
+        let body = self.expr()?;
+        if self.eat(&TokenKind::RParen).is_none() {
+            self.unclosed(open, ")");
+            return Err(());
+        }
+        Ok(ExprKind::Join {
+            var,
+            low: Box::new(low),
+            high: Box::new(high),
+            body: Box::new(body),
+        })
     }
 
     fn unary(&mut self) -> PResult<Expr> {
@@ -1706,6 +1787,7 @@ impl Parser<'_> {
     fn primary(&mut self) -> PResult<Expr> {
         let start = self.span();
         let kind = match self.kind() {
+            TokenKind::Ident if self.at_join() => self.join()?,
             TokenKind::Ident if self.kind_at(1) == &TokenKind::LParen || self.at_plugin_call() => {
                 ExprKind::Call(self.call("a function name")?)
             }
@@ -1738,6 +1820,14 @@ impl Parser<'_> {
                     codes::BAD_RANGE,
                     start,
                     "a range `a .. b` needs a start before `..`",
+                );
+                return Err(());
+            }
+            TokenKind::Kw(Kw::If) => {
+                self.error(
+                    codes::EXPECTED_EXPRESSION,
+                    start,
+                    "a conditional that is an operand stands in parentheses: `a + (if c then x else y)`",
                 );
                 return Err(());
             }

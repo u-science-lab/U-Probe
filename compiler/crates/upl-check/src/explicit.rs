@@ -78,7 +78,43 @@ fn walk_expr(e: &mut ast::Expr, f: &mut impl FnMut(&mut ast::Args)) {
             walk_expr(start, f);
             walk_expr(end, f);
         }
+        ExprKind::If {
+            cond,
+            then,
+            otherwise,
+        } => {
+            walk_cond(cond, f);
+            walk_expr(then, f);
+            walk_expr(otherwise, f);
+        }
+        ExprKind::Join {
+            low, high, body, ..
+        } => {
+            walk_expr(low, f);
+            walk_expr(high, f);
+            walk_expr(body, f);
+        }
         _ => {}
+    }
+}
+
+fn walk_cond(c: &mut ast::Cond, f: &mut impl FnMut(&mut ast::Args)) {
+    match &mut c.kind {
+        ast::CondKind::Or { lhs, rhs } | ast::CondKind::And { lhs, rhs } => {
+            walk_cond(lhs, f);
+            walk_cond(rhs, f);
+        }
+        ast::CondKind::Not(x) | ast::CondKind::Paren(x) => walk_cond(x, f),
+        ast::CondKind::Expr(e) => walk_expr(e, f),
+        ast::CondKind::Compare { lhs, rhs, .. } => {
+            walk_expr(lhs, f);
+            walk_expr(rhs, f);
+        }
+        ast::CondKind::In { value, low, high } => {
+            walk_expr(value, f);
+            walk_expr(low, f);
+            walk_expr(high, f);
+        }
     }
 }
 
