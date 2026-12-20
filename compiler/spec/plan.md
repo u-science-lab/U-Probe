@@ -337,7 +337,7 @@ the same columns and the same node order (they differ in constants only); when a
 this (a relaxed requirement that is always true is folded away), every plan is compiled without
 passes and the note `W0104` is attached. `uprobe-upl plan` prints, after the plan, each level
 with its replacements and the nodes that differ from the level before; `plan.sha256` of the lock
-covers this text.
+covers the levels and their plans (it hashes the plan with `relax`, not this text: `lock.md` 1).
 
 Execution (`upl-exec`):
 
