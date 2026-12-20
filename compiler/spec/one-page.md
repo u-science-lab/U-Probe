@@ -48,7 +48,7 @@ Rules that are easy to get wrong:
   Every length in nucleotides needs `nt`; counts are plain integers. `tm >= 37` is an error.
 - `gc` and `base_fraction` are fractions (0 .. 1): `require gc in 40 % .. 60 %` or `0.40 .. 0.60`;
   `gc in 40 .. 60` is an error (`E0219`: no value can satisfy it), a bound every value satisfies
-  a warning (`W0015`).
+  a warning (`W0015`), with or without a `from` source.
 - Each target normally binds its own table row. Two targets on one row that gives a sequence
   to an emitted oligo draw `W0013`; write `table t(...) shared { ... }` when the sharing is
   meant (a common amplifier). A row no target binds draws `W0014`.

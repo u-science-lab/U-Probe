@@ -721,7 +721,8 @@ on a sense sequence (`site`, a site part or a slice of one); a `sodium` outside 
     is an error (`E0219`); one that every value satisfies, or an `in` with one bound outside
     the range, is a warning (`W0015`). Only conjunctions are judged (not the sides of `or`,
     nor `not`), only the requirements of the protocol (not those of `relax` levels, which
-    check 32 compares with them), and only built-in measurements.
+    check 32 compares with them), and only built-in measurements. A `from` clause on the
+    requirement changes nothing: a cited bound is judged like an uncited one.
 35. Sample files (section 8), when the protocol is a UPL file read from disk: the file exists
     (`E0518`), has the `ids` and `value` columns and a numeric value column (`E0519`). This
     check is made by the front end that reads the file (`upl-front`), which knows its
