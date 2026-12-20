@@ -193,6 +193,35 @@ fn counts_lengths_and_temperatures() {
     }
 }
 
+/// A source says where a bound comes from; it does not change what the bound is.
+#[test]
+fn cited_requirement_is_judged_like_an_uncited_one() {
+    for (requirement, code) in [
+        ("require g in 40 .. 60", "E0219"),
+        ("require g >= 40", "E0219"),
+        ("require t >= 370 C", "E0219"),
+        ("require run < 0", "E0219"),
+        ("require g <= 60", "W0015"),
+        ("require g in 0.4 .. 60", "W0015"),
+        ("require run >= 0", "W0015"),
+    ] {
+        let plain = only(&with(&format!("{requirement}\n")), code);
+        let cited = only(&with(&format!("{requirement} from \"a source\"\n")), code);
+        assert_eq!(plain, cited, "{requirement}");
+        let twice = format!("{requirement} from \"a source\" from \"another\"\n");
+        assert_eq!(only(&with(&twice), code), plain, "{requirement}");
+    }
+    // An impossible bound is an error with a source as without: no protocol.
+    let cited = format!("{HEAD}{TABLE}{BODY}require g in 40 .. 60 from \"a source\"\n");
+    assert!(analyze(&cited).protocol.is_none());
+    // A satisfiable bound stays silent, cited or not.
+    assert_eq!(
+        with("require g in 40 % .. 60 % from \"a source\"\n"),
+        vec![]
+    );
+    assert_eq!(with("require t >= 37 C from \"a source\"\n"), vec![]);
+}
+
 #[test]
 fn alternatives_are_not_judged() {
     let found = with("require g >= 40 or run <= 3\nrequire not g >= 40\n");

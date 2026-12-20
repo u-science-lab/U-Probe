@@ -14,9 +14,7 @@ pub(crate) fn lints(file: &ast::File, p: &Protocol, earlier: &[Diagnostic]) -> V
     let mut out = Vec::new();
     rows(file, p, earlier, &mut out);
     for r in &p.requires {
-        if r.from.is_empty() {
-            cond(p, &r.cond, &mut out);
-        }
+        cond(p, &r.cond, &mut out);
     }
     out
 }
