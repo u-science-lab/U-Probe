@@ -44,6 +44,7 @@ every span carries `start`, `end` and the line and column of both ends (`from`, 
 | `E0545`-`E0547`, `E0613`, `E0614`, `W0606` | positions relative to exon-exon junctions (`upl.md` 9.2, check 53); `absent_from` also reports `E0552`, `E0553`, `E0620`, `E0621` | `upl-check` (`E0545`-`E0547`), `upl-exec` (`bind`: `E0613`, `E0614`, `W0606`) |
 | `E0408`, `E0409`, `E0554`-`E0560`, `W0026` | modifications (`upl.md` 7.1, check 16) | `upl-check` (`modify`) |
 | `E0550`-`E0553`, `E0620`-`E0622` | measurements against named subjects (`upl.md` 9.1, checks 49-52) | `upl-check` (`E0550`-`E0553`), `upl-exec` (`bind`: `E0620`-`E0622`) |
+| `E0570`, `E0571`, `W0611` | accepted reference hits (`upl.md` 21.8, check 59) | `upl-check` (`E0570`, `E0571`), `uprobe-upl run` (`W0611`) |
 | `E0562`-`E0569`, `W0031`, `W0032` | design-level oligos (`upl.md` 21, checks 54-58) | `upl-check` (`design`: `E0562`-`E0567`, `E0569`, `W0031`), `upl-exec` (`design`: `E0568`, reported by `run`), `uprobe-upl audit` and `conditions` (`W0032`) |
 | `E0518`, `E0519` | sample files (`upl.md` 13, check 35): need the directory of the protocol file | `upl-front` (constants in `upl-check`) |
 | `E0760`-`E0769`, `W0760`-`W0769` | lock verification (`lock.md`) | `uprobe-upl run --locked`, `lock` |
@@ -51,7 +52,7 @@ every span carries `start`, `end` and the line and column of both ends (`from`, 
 | `E0800`-`E0819`, `W0800`-`W0809` | `import` and libraries; the table of codes is in `import.md` 6 | `upl-check`, `upl-front` |
 | `E0820`-`E0839`, `W0820`-`W0839` | probe audit: findings about given probes (`audit.md` 7; section "Probe audit" below) | `upl-exec::audit`, `uprobe-upl audit` |
 | `E0840`-`E0849`, `W0840`-`W0849` | condition sweep: invalid grids and criteria, notes of the sweep (`conditions.md` 7; section "Condition sweep" below) | `upl-exec::conditions`, `uprobe-upl conditions` |
-| `E0850`-`E0869`, `W0850`-`W0869`, `W0610` | encoding, amplification, imaging (`encoding.md` 7, 9; section "Encoding" below) | `upl-check` (`encoding`), `upl-front` (`W0851`, `W0852`), `uprobe-upl run` (`W0853`, `W0610`) |
+| `E0850`-`E0869`, `W0850`-`W0869`, `W0610`, `W0611` | encoding, amplification, imaging (`encoding.md` 7, 9; section "Encoding" below) | `upl-check` (`encoding`), `upl-front` (`W0851`, `W0852`), `uprobe-upl run` (`W0853`, `W0610`, `W0611`) |
 | `E0870`-`E0889`, `W0020` | conditionals and compile-time repetition (`upl.md` 19, checks 36-41), templates (`upl.md` 20, checks 42-47; section "Conditionals, repetition and templates" below) | `upl-check` |
 | `M0001`-`M0099` | migration of 0.7.0 protocol YAML | `upl-migrate` |
 
@@ -295,6 +296,8 @@ of zero elements.
 | `E0567` | a `require` reads a measurement of a design-level oligo together with a measurement of a candidate, or design-level measurements of two levels (check 57). Span: the `require` | a `require` is a filter of candidates or a check of design-level oligos, not both: `uni_gc` measures a design-level oligo, `gc_left` a candidate; write two `require`s |  |
 | `E0568` | at run: an instance of a design-level oligo fails a design-level `require` (`upl.md` 21.4). Reported by `uprobe-upl run` before any window is cut, one per requirement; the run stops with status `error`. Span: the `require` | design-level requirement `readout_gc >= readout.min_gc` is not met by 1 of 3 instance(s) built `per row of readout` (R3: readout_gc = 0.45) |  |
 | `E0569` | a design-level oligo or a measurement of one where candidates are processed: an argument of a select step, of `summary`, `hybridize` of `experiment`, a restated `require` of `relax`; such a measurement read by a part, oligo or measurement of a candidate (check 58). Span: the name | `order` reads measurements of candidates; `uni_gc` is a measurement of a design-level oligo (it may be read by a `require` of its own) |  |
+| `E0570` | `accept reference_hits` with a reason that is empty or only white space (check 59, `upl.md` 21.8). Span: the string | `accept reference_hits` on oligo `anchor` needs a reason: say in the string why this sequence may share runs with the reference ("binds poly(A) by design") | a reason in the string |
+| `E0571` | `accept reference_hits` on a declaration the reference check does not read: a `part`, an oligo built per candidate, a table without a sequence column (check 59). Span: the clause | oligo `probe` is built per candidate: the reference check `W0610` reads design-level oligos (`oligo NAME per ...`) and the sequences of tables, not the probes, so there is nothing to accept here; the specificity of a probe is measured (`mapped_genes`, `offtarget_dg`); remove the clause | remove the clause |
 
 ### Conditionals, repetition and templates (`E0870`-`E0889`)
 
@@ -644,12 +647,12 @@ the command (exit 2) and are printed as `error[CODE]: message`; the notes are in
 | `W0848` | a target not expressed in the sample: its off-targets count at equal abundance | ``target `X` is not listed in the sample`` |
 | `W0849` | no point is feasible with the copies of a target counted, some would without | `the copies of GAPDH decide: 40 grid point(s) would meet the criteria without them` |
 
-### Encoding (`upl-check::encoding`, `E0850`-`E0869`, `W0850`-`W0869`, `W0610`)
+### Encoding (`upl-check::encoding`, `E0850`-`E0869`, `W0850`-`W0869`, `W0610`, `W0611`)
 
 The codebook, imaging and component checks of `encoding.md` 7. The constants are in
 `upl_check::encoding::codes`. `W0851` and `W0852` need the expression of the sample of
 `assign: balanced(...)` and are reported when the file is read (`upl-front`); `W0853` and
-`W0610` after the design, by `uprobe-upl run`.
+`W0610` and `W0611` after the design, by `uprobe-upl run`.
 
 | Code | Meaning | Example |
 |---|---|---|
@@ -672,4 +675,5 @@ The codebook, imaging and component checks of `encoding.md` 7. The constants are
 | `W0851` | slots whose expression load exceeds 1.5 x the mean slot load (balanced assignment) | bit 1 (100.0), bit 2 (100.0) carry an expression load above 1.5 x the mean slot load 42.5 |
 | `W0852` | expected spots per cell in a round above the plan's `max_spots:` | expected spots per cell above `max_spots` 50 in round 1 (200): `PARA1` carry most |
 | `W0853` | an encoded target with fewer probes than `min_probes:` (default: the `take` of `select`) after the design | `INS` has 12 probes (fewer than 24): it keeps word 0001001000100100 but will be detected less often |
-| `W0610` | an auxiliary sequence (readout of a used slot, component cell of a bound row) sharing a run of at least 14 nt with a transcript of the reference | readout `RS0015` shares 16 nt with transcript `X` (gene `Y`) |
+| `W0610` | an auxiliary sequence (readout of a used slot, component cell of a bound row) sharing a run of at least 14 nt with a transcript of the reference. A sequence whose table or oligo carries `accept reference_hits` gets a `note:` line with the reason and the hit count instead (`upl.md` 21.8) | readout `RS0015` shares 16 nt with transcript `X` (gene `Y`) |
+| `W0611` | at run: `accept reference_hits` on a table or a design-level oligo none of whose checked sequences has a hit in the reference (or, for a table, none of whose sequences the check reads in this protocol): the acceptance is unnecessary. One per declaration; not reported when no reference check ran. No span (a line of `run`) | `accept reference_hits` on oligo `anchor` is unnecessary: none of its checked sequences shares 14 nt or more with a transcript of reference `hg38`; remove the clause (reason given: "binds poly(A) by design") |

@@ -270,12 +270,24 @@ fn flat_width(doc: &Doc) -> Option<usize> {
 /// The `from` clauses after an item: on its last line if they fit, else on continuation lines.
 /// With `own_line` they always start a continuation line.
 fn from_tail(from: &[From], own_line: bool, out: &mut Vec<Doc>) {
-    if from.is_empty() {
+    clause_tail(None, from, own_line, out)
+}
+
+/// [`from_tail`] of a declaration that may end in `accept reference_hits "reason"`
+/// (`upl.md` 21.8): the clause is laid out as the first of the `from` clauses.
+fn clause_tail(accept: Option<&Accept>, from: &[From], own_line: bool, out: &mut Vec<Doc>) {
+    if from.is_empty() && accept.is_none() {
         return;
     }
     let mut clauses = Vec::new();
-    for (i, f) in from.iter().enumerate() {
-        if i > 0 {
+    if let Some(a) = accept {
+        clauses.push(text(format!(
+            "accept reference_hits {}",
+            quote(&a.reason.value)
+        )));
+    }
+    for f in from {
+        if !clauses.is_empty() {
             clauses.push(Doc::Line);
         }
         clauses.push(text(format!("from {}", quote(&f.source.value))));
@@ -506,7 +518,7 @@ fn decl_doc(kind: &DeclKind) -> Doc {
             .iter()
             .try_fold(0, |sum, d| Some(sum + flat_width(d)?))
             .is_none_or(|w| w > WIDTH);
-    from_tail(kind.from(), own_line, &mut out);
+    clause_tail(kind.accept(), kind.from(), own_line, &mut out);
     Doc::Concat(out)
 }
 

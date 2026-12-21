@@ -393,6 +393,10 @@ expressions, parameters and measurements take the code paths of the candidates. 
 group, and wherever a candidate reads a design-level oligo, a name that is not a column of
 the group is written out (the expression of a part, of another design-level oligo): the plan
 of the candidates has no column for a design-level oligo and none for a part only they read.
+An unnamed build of a group (a sequence argument that is no column of the group: the part
+named by `of:` of a modification, `rc(bridge)` as the argument of two measurements) is one
+column however many arguments name it: lowering returns the column of the build with the
+same name and expression (`upl.md` D87), since no pass merges builds here.
 The passes do not touch the groups. `plan.sha256` covers them (they are part of the
 serialised plan); the plans of `relax` levels carry none.
 

@@ -1,0 +1,62 @@
+// Sequences that are meant to bind broadly, and say so (compiler/spec/upl.md 21.8).
+// With a reference, `run` checks every design-level oligo and every auxiliary sequence of a
+// table for runs of 14 nt or more shared with a transcript (W0610). Two reagents of this
+// design share such runs on purpose:
+//   anchor      a poly(T) oligo that holds every polyadenylated RNA in the gel
+//   amplifier   a published amplifier strand, used as published
+// `accept reference_hits "reason"` on the declaration keeps the search and replaces the
+// warning by one line with the reason and the number of transcripts; summary.json lists the
+// sequence under `accepted_reference_hits` and the lock file records the clause. The readout
+// probes carry no clause: a hit of one of them is still W0610. A clause that accepts
+// nothing is reported too (W0611), so remove it when the sequence changes.
+//
+// The same clause closes a `table`, after `}` and before `from`, and then covers every
+// sequence the check reads from that table (the readouts of a codebook, the components of
+// bound rows):
+//   table myreadouts(probe: readout) { ... } accept reference_hits "..." from "..."
+//
+// The readout arms are R1 and R2 of lab/readouts.upl; the amplifier strand is the pair of
+// B1 initiator halves of hcr_v3.upl joined, a placeholder that shows the syntax: this is not
+// a published probe design.
+protocol accepted_hits "smFISH probes with a poly(T) anchor and an amplifier: accepted reference hits"
+
+reference hg38
+
+targets {
+  gene GAPDH with readout R1
+  gene ACTB with readout R2
+}
+
+table readout(arm: seq) {
+  R1 = ["ATCCTCCTTCAATACATCCC"]
+  R2 = ["ACACTACCACCATTTCCTAT"]
+} from "Lab order 2026-03, plate 2"
+
+conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 5 nM, formamide: 30 %)
+
+site = windows(mrna(), length: 30 nt)
+
+// The clause closes the declaration of the sequence it is about, before `from`.
+oligo anchor per design = repeat("T", 30)
+  accept reference_hits "binds the poly(A) tail of every mRNA by design"
+oligo amplifier per design = "GAGGAGGGCAGCAAACGGGAAGAGTCTTCCTTTACG"
+  accept reference_hits "amplifier strand used as published; its hits are known" from "hcr_v3.upl"
+oligo readout_probe per row of readout = readout.arm
+
+oligo probe = rc(site) + "TT" + rc(readout_probe)
+
+modify anchor(five_prime: anchor("acrydite"))
+modify readout_probe(three_prime: fluorophore("Cy5"))
+
+measure target_gc = gc(site)
+measure probe_tm = tm(site, at: hyb)
+
+require target_gc in 0.40 .. 0.60
+require probe_tm >= 45 C
+
+select {
+  spacing(2 nt)
+  take_evenly(24)
+}
+
+emit probe

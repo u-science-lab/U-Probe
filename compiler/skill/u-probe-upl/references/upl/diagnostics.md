@@ -78,6 +78,8 @@ that is silently wrong. Fix the first error of a declaration first; later ones m
 | `E0567` | one `require` reads a design-level measurement and a measurement of a candidate, or two levels | write two `require`s |
 | `E0568` | at run: an instance of a design-level oligo fails its `require`; the run stops before any window | change the sequence or the requirement; nothing is filtered |
 | `E0569` | a design-level oligo or its measurement in a select step, `summary`, `experiment`, `relax`, or such a measurement read per candidate | those work on candidates; read the oligo itself by name in a probe or a measurement of the probe |
+| `E0570` | `accept reference_hits` with an empty reason | write why the sequence may share runs with the reference |
+| `E0571` | `accept reference_hits` on a `part`, a per-candidate oligo or a table without a sequence column | the reference check reads design-level oligos and table sequences only; remove the clause |
 | `E0537` | `transcripts: mane`, `canonical` or a list in a protocol without a `gene` target | remove it: a `transcript` target is tiled over its own transcript |
 | `E0538` | `isoform_coverage` cannot read an emitted oligo, with a `transcript` target | as `W0021`; or remove the step |
 | `E0710` - `E0713` | unknown plugin or function; step used as a measurement; plugin needs a reference | paste the block of `uprobe-upl plugin describe NAME` |
@@ -106,6 +108,8 @@ that is silently wrong. Fix the first error of a declaration first; later ones m
 | `W0031` | an oligo `per target` / `per row of T` that reads no table column: every instance is the same | the fix: `per design` |
 | `W0032` | `audit` / `conditions` with a protocol that has design-level oligos: they are not checked there | `uprobe-upl run` builds them and checks their requirements |
 | `W0033` | an emitted or design-level oligo without a `modify` concatenates an oligo that has one: the modifications are not carried over | give the oligo its own `modify` with everything it carries; nothing to do when the copy is meant to be unmodified |
+| `W0610` | at run: a readout, a component or a design-level oligo shares 14 nt or more with a transcript of the reference | use another sequence; if it is meant to bind there, `accept reference_hits "reason"` on its table or oligo |
+| `W0611` | at run: `accept reference_hits` on a table or oligo none of whose checked sequences has a hit | remove the clause |
 | `W0101` | (plan) requirement that always holds | harmless; often a length requirement on a fixed length |
 | `W0102` | (plan) requirement no candidate can pass | the design will be empty: fix the bound |
 

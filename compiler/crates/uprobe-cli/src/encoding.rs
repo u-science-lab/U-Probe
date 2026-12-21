@@ -381,40 +381,112 @@ pub fn write(
     Ok((written, log))
 }
 
+pub use upl_check::hir::Acceptance;
+
+/// The acceptances a protocol declares (`accept reference_hits`, `upl.md` 21.8), in
+/// declaration order, imported declarations included.
+pub fn acceptances(protocol: Option<&upl_check::hir::Protocol>) -> Vec<Acceptance> {
+    protocol.map_or(Vec::new(), |p| p.accepted_reference_hits.clone())
+}
+
+/// `source.accepted_reference_hits` of the lock file (`lock.md` 1).
+pub fn acceptances_json(list: &[Acceptance]) -> Value {
+    list.iter()
+        .map(|a| json!({"declaration": a.declaration, "name": a.name, "reason": a.reason}))
+        .collect()
+}
+
+/// One sequence of the reference check.
+struct Query {
+    name: String,
+    sequence: String,
+    /// What the message calls it.
+    what: &'static str,
+    /// The index of the acceptance that covers it.
+    accept: Option<usize>,
+}
+
+/// What a reference check found.
+#[derive(Debug, Default)]
+pub struct Checked {
+    /// The lines for the log.
+    pub log: Vec<String>,
+    /// The search ran (`false`: nothing to search, or a `note:` line says why it could not).
+    pub ran: bool,
+    /// Per acceptance (by index): the sequences searched for it, and those with hits.
+    pub searched: Vec<(usize, usize)>,
+}
+
 /// `W0610` (`spec/encoding.md` 7): the auxiliary sequences of the protocol sharing a run of
 /// `>= MAX_SHARED_REFERENCE` nt with a transcript of the reference, in either orientation
 /// (`upl_exec::reference_check::auxiliary_hits`). Appends one entry per sequence with hits to
-/// `summary["warnings"]` and returns the lines for the log; never fails the run (a check that
-/// cannot run gives a `note:` line). Nothing when the protocol has no auxiliary sequence.
+/// `summary["warnings"]`, or to `summary["accepted_reference_hits"]` when its table carries
+/// `accept reference_hits`, and returns the lines for the log; never fails the run (a check
+/// that cannot run gives a `note:` line). Nothing when the protocol has no auxiliary sequence.
 pub fn reference_check(
     plan: &upl_plan::Plan,
     genomes: Option<&Path>,
     base_dir: Option<&Path>,
     enc: &Encoding,
+    accepted: &[Acceptance],
     summary: &mut Value,
-) -> Vec<String> {
+) -> Checked {
     let what = |name: &str| match &enc.codebook {
         Some(cb) if cb.readouts.iter().any(|r| r.name == *name) => "readout",
         _ => "auxiliary sequence",
     };
-    reference_check_of(plan, genomes, base_dir, &enc.auxiliary, &what, summary)
+    let queries: Vec<Query> = enc
+        .auxiliary
+        .iter()
+        .enumerate()
+        .map(|(i, (name, sequence))| Query {
+            name: name.clone(),
+            sequence: sequence.clone(),
+            what: what(name),
+            accept: enc.auxiliary_tables.get(i).and_then(|table| {
+                accepted
+                    .iter()
+                    .position(|a| a.declaration == "table" && a.name == *table)
+            }),
+        })
+        .collect();
+    reference_check_of(plan, genomes, base_dir, &queries, accepted, summary)
 }
 
 /// [`reference_check`] for the design-level oligos of a run (`upl.md` 21.5): each distinct
 /// sequence once, under the name of its oligo and instance; `skip` holds the sequences the
-/// encoding check has reported already.
+/// encoding check has reported already. The instances of an oligo with `accept
+/// reference_hits` are searched under that oligo whatever else holds their sequence: the
+/// clause is about this declaration (`upl.md` 21.8).
 pub fn reference_check_design(
     plan: &upl_plan::Plan,
     genomes: Option<&Path>,
     base_dir: Option<&Path>,
     design: &upl_exec::design::Built,
     skip: &[(String, String)],
+    accepted: &[Acceptance],
     summary: &mut Value,
-) -> Vec<String> {
-    let mut sequences: Vec<(String, String)> = Vec::new();
+) -> Checked {
+    let mut queries: Vec<Query> = Vec::new();
     for row in &design.rows {
-        let known = |list: &[(String, String)]| list.iter().any(|(_, s)| *s == row.sequence);
-        if row.sequence.is_empty() || known(skip) || known(&sequences) {
+        if row.sequence.is_empty() {
+            continue;
+        }
+        let accept = accepted
+            .iter()
+            .position(|a| a.declaration == "oligo" && a.name == row.oligo);
+        let known = match accept {
+            Some(_) => queries
+                .iter()
+                .any(|q| q.accept == accept && q.sequence == row.sequence),
+            None => {
+                skip.iter().any(|(_, s)| *s == row.sequence)
+                    || queries
+                        .iter()
+                        .any(|q| q.accept.is_none() && q.sequence == row.sequence)
+            }
+        };
+        if known {
             continue;
         }
         let instance = match (row.level, row.targets.first()) {
@@ -422,39 +494,44 @@ pub fn reference_check_design(
             ("target", Some(target)) => format!(" ({target})"),
             _ => String::new(),
         };
-        sequences.push((format!("{}{instance}", row.oligo), row.sequence.clone()));
+        queries.push(Query {
+            name: format!("{}{instance}", row.oligo),
+            sequence: row.sequence.clone(),
+            what: "design-level oligo",
+            accept,
+        });
     }
-    reference_check_of(
-        plan,
-        genomes,
-        base_dir,
-        &sequences,
-        &|_| "design-level oligo",
-        summary,
-    )
+    reference_check_of(plan, genomes, base_dir, &queries, accepted, summary)
 }
 
 fn reference_check_of(
     plan: &upl_plan::Plan,
     genomes: Option<&Path>,
     base_dir: Option<&Path>,
-    auxiliary: &[(String, String)],
-    what: &dyn Fn(&str) -> &'static str,
+    queries: &[Query],
+    accepted: &[Acceptance],
     summary: &mut Value,
-) -> Vec<String> {
+) -> Checked {
     use upl_check::encoding::MAX_SHARED_REFERENCE as K;
-    if auxiliary.is_empty() {
-        return Vec::new();
+    let mut out = Checked::default();
+    if queries.is_empty() {
+        return out;
     }
+    let auxiliary: Vec<(String, String)> = queries
+        .iter()
+        .map(|q| (q.name.clone(), q.sequence.clone()))
+        .collect();
     let hits =
-        match upl_exec::reference_check::auxiliary_hits(plan, genomes, base_dir, auxiliary, K) {
+        match upl_exec::reference_check::auxiliary_hits(plan, genomes, base_dir, &auxiliary, K) {
             Ok(hits) => hits,
             Err(e) => {
-                return vec![format!(
+                out.log.push(format!(
                 "note: the auxiliary sequences were not checked against the reference (W0610): {e}"
-            )]
+            ));
+                return out;
             }
         };
+    out.ran = true;
     let reference = plan.reference.as_deref().unwrap_or("");
     let orientation = |rc: bool| {
         if rc {
@@ -463,22 +540,61 @@ fn reference_check_of(
             "as written"
         }
     };
-    let mut log = Vec::new();
-    for ((name, _), hits) in auxiliary.iter().zip(hits) {
+    for (query, hits) in queries.iter().zip(hits) {
+        let (name, what) = (&query.name, query.what);
+        if let Some(a) = query.accept {
+            match out.searched.iter_mut().find(|(i, _)| *i == a) {
+                Some(entry) => entry.1 += usize::from(!hits.is_empty()),
+                None => out.searched.push((a, usize::from(!hits.is_empty()))),
+            }
+        }
         let Some(first) = hits.first() else {
             continue;
         };
-        let what = what(name);
+        if let Some(a) = query.accept.map(|a| &accepted[a]) {
+            // `accept reference_hits` on the declaration (`upl.md` 21.8): searched all the
+            // same, reported with the reason and the count, and recorded.
+            out.log.push(format!(
+                "note: reference hits accepted: {what} `{name}` shares {K} nt or more with {} transcript(s) of reference `{reference}` (longest run {} nt: transcript {}, gene {}, {}); accepted by `accept reference_hits` on {} `{}`: {:?}",
+                hits.len(),
+                first.shared,
+                first.transcript,
+                first.gene,
+                orientation(first.reverse_complement),
+                a.declaration,
+                a.name,
+                a.reason,
+            ));
+            let entry = json!({
+                "name": name,
+                "declaration": a.declaration,
+                "declared": a.name,
+                "reason": a.reason,
+                "hits": hits.len(),
+                "shared": first.shared,
+                "max_shared": K,
+            });
+            match summary["accepted_reference_hits"].as_array_mut() {
+                Some(list) => list.push(entry),
+                None => summary["accepted_reference_hits"] = json!([entry]),
+            }
+            continue;
+        }
         let more = match hits.len() {
             1 => String::new(),
             n => format!(" and {} more transcripts", n - 1),
         };
-        log.push(format!(
-            "warning[W0610]: {what} `{name}` shares {} nt with transcript {} (gene {}, {}){more}: it could bind that RNA in the sample; every transcript of reference `{reference}` was checked for exact runs of {K} nt or more in either orientation (default threshold, inferred from Moffitt 2016's 11-nt rule; expression not weighed); use another sequence",
+        out.log.push(format!(
+            "warning[W0610]: {what} `{name}` shares {} nt with transcript {} (gene {}, {}){more}: it could bind that RNA in the sample; every transcript of reference `{reference}` was checked for exact runs of {K} nt or more in either orientation (default threshold, inferred from Moffitt 2016's 11-nt rule; expression not weighed); use another sequence, or, if it is meant to bind there, say so with `accept reference_hits \"reason\"` on {}",
             first.shared,
             first.transcript,
             first.gene,
             orientation(first.reverse_complement),
+            if what == "design-level oligo" {
+                "the oligo"
+            } else {
+                "its table"
+            },
         ));
         if let Some(warnings) = summary["warnings"].as_array_mut() {
             let hits: Vec<Value> = hits
@@ -494,6 +610,63 @@ fn reference_check_of(
                 .collect();
             warnings
                 .push(json!({"code": "W0610", "sequence": name, "max_shared": K, "hits": hits}));
+        }
+    }
+    out
+}
+
+/// `W0611` (`upl.md` 21.8): the acceptances that accepted nothing. `checks` are the reference
+/// checks of the run; an acceptance is unnecessary when the check of its kind ran and none of
+/// its sequences has a hit, or (a table) when no check reads a sequence of it. `tables_read`
+/// and `oligos_read`: whether the auxiliary sequences, and the design-level oligos, were
+/// looked at (`false` without a reference, and when their check could not run): nothing is
+/// said about a clause whose sequences were not. Appends to `summary["warnings"]` and
+/// returns the lines for the log.
+pub fn unnecessary_acceptances(
+    reference: &str,
+    accepted: &[Acceptance],
+    checks: &[&Checked],
+    tables_read: bool,
+    oligos_read: bool,
+    summary: &mut Value,
+) -> Vec<String> {
+    use upl_check::encoding::codes::ACCEPTED_NO_HIT;
+    use upl_check::encoding::MAX_SHARED_REFERENCE as K;
+    let mut log = Vec::new();
+    for (i, a) in accepted.iter().enumerate() {
+        let read = match a.declaration {
+            "table" => tables_read,
+            _ => oligos_read,
+        };
+        if !read {
+            continue;
+        }
+        let found: Vec<(usize, usize)> = checks
+            .iter()
+            .flat_map(|c| c.searched.iter().filter(|(j, _)| *j == i).copied())
+            .collect();
+        let (searched, with_hits) = (found.len(), found.iter().map(|f| f.1).sum::<usize>());
+        if with_hits > 0 {
+            continue;
+        }
+        let why = if searched == 0 && a.declaration == "table" {
+            "the reference check reads none of its sequences in this protocol (it reads the readouts of used slots and the component cells of bound rows; a design-level oligo built from the table takes the clause itself)".to_string()
+        } else {
+            format!(
+                "none of its checked sequences shares {K} nt or more with a transcript of reference `{reference}`"
+            )
+        };
+        log.push(format!(
+            "warning[{ACCEPTED_NO_HIT}]: `accept reference_hits` on {} `{}` is unnecessary: {why}; remove the clause (reason given: {:?})",
+            a.declaration, a.name, a.reason
+        ));
+        if let Some(warnings) = summary["warnings"].as_array_mut() {
+            warnings.push(json!({
+                "code": ACCEPTED_NO_HIT,
+                "declaration": a.declaration,
+                "declared": a.name,
+                "reason": a.reason,
+            }));
         }
     }
     log

@@ -42,6 +42,7 @@ pub mod codes {
     pub const DENSITY: &str = "W0852";
     pub const UNDER_PROBED: &str = "W0853";
     pub const REFERENCE_HIT: &str = "W0610";
+    pub const ACCEPTED_NO_HIT: &str = "W0611";
 
     /// Every encoding code with its one-line title.
     pub const ALL: &[(&str, &str)] = &[
@@ -97,6 +98,10 @@ pub mod codes {
         (
             REFERENCE_HIT,
             "an auxiliary sequence with a hit in the reference",
+        ),
+        (
+            ACCEPTED_NO_HIT,
+            "`accept reference_hits` on a declaration without a hit in the reference",
         ),
     ];
 }
@@ -490,6 +495,9 @@ pub struct Encoding {
     /// Auxiliary sequences of the protocol: `(name, sequence)` (readouts of used slots,
     /// component cells read for bound rows), for the reference check `W0610`.
     pub auxiliary: Vec<(String, String)>,
+    /// The table each entry of `auxiliary` is read from, in the same order: the table whose
+    /// `accept reference_hits` covers it (`upl.md` 21.8).
+    pub auxiliary_tables: Vec<String>,
 }
 
 /// The result of [`lower`].
@@ -1012,6 +1020,9 @@ pub(crate) fn lower(file: &ast::File) -> Result<Lowered, Vec<Diagnostic>> {
                         encoding
                             .auxiliary
                             .push((r.name.clone(), r.sequence.clone()));
+                        encoding
+                            .auxiliary_tables
+                            .push(c.readouts_table.clone().unwrap_or_default());
                     }
                 }
             }
@@ -1178,6 +1189,7 @@ fn components(lw: &mut Lowering<'_>, out: &mut ast::File, encoding: &mut Encodin
                             let name = format!("{}.{column}", row.name.text());
                             if !encoding.auxiliary.iter().any(|(n, _)| *n == name) && s.len() >= 8 {
                                 encoding.auxiliary.push((name, s.clone()));
+                                encoding.auxiliary_tables.push(t.name.name.clone());
                             }
                         }
                     }
@@ -2402,6 +2414,7 @@ fn synthesize_table(lw: &mut Lowering<'_>, out: &mut ast::File, cb: &Codebook) {
         });
     }
     let table = ast::Table {
+        accept: None,
         orthogonal: None,
         name: ident(&cb.name),
         columns: vec![ast::Column {

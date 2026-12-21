@@ -295,13 +295,24 @@ require readout_tm >= 30 C                                  // a design-level ch
   used in `select`, `summary` or `relax` (`E0569`).
 - With a `reference`, `run` checks each design-level sequence against the transcriptome
   (`W0610`). `audit` and `conditions` do not cover design-level oligos (`W0032`).
+- A sequence that is meant to bind broadly (a poly(T) anchor, a published amplifier) says so
+  on its own declaration, with a reason: `oligo anchor per design = repeat("T", 30) accept
+  reference_hits "binds poly(A) by design"`. The same clause closes a `table`, after `}` and
+  before `from`, and covers every sequence the check reads from that table (readouts,
+  components). The search still runs: instead of `W0610`, `run` prints a `note:` line with the
+  reason and the number of transcripts, and `summary.json` lists it under
+  `accepted_reference_hits`. Do not add the clause to silence a warning you have not read: an
+  empty reason is `E0570`, a clause on a `part` or on a per-candidate oligo is `E0571`, and a
+  clause that accepts nothing is `W0611` at run time (remove it). `accept` and
+  `reference_hits` are not reserved words.
 - `modify` works on them with every kind and position rule. A name from a `text` column
   follows the level: `oligo readout_probe per row of readout = ...` with
   `modify readout_probe(three_prime: fluorophore(readout.dye))` gives one labelled oligo per
   row, each with its own dye; on a `per design` oligo a table column is `E0564`.
 - `per`, `design`, `target`, `row`, `of` are not reserved words.
 
-Example: `compiler/examples/design_oligos.upl`. Specification: `compiler/spec/upl.md` 21.
+Examples: `compiler/examples/design_oligos.upl`, `compiler/examples/accepted_hits.upl` (accepted
+reference hits). Specification: `compiler/spec/upl.md` 21.
 
 ### measure, require, select, summary
 

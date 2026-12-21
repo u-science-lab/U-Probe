@@ -76,6 +76,16 @@ pub struct From {
     pub source: StrLit,
 }
 
+/// `accept reference_hits "reason"` closing an `oligo` or a `table` (`upl.md` 21.8): the
+/// reference check `W0610` still searches the sequences of the declaration and reports their
+/// hits as accepted. The two words are contextual.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Accept {
+    /// From `accept` to the end of the reason.
+    pub span: Span,
+    pub reason: StrLit,
+}
+
 /// An `INT` or `FLOAT` literal, as written.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Number {
@@ -257,6 +267,15 @@ impl DeclKind {
             DeclKind::Emit(_) => 28,
             DeclKind::Summary(_) => 30,
             DeclKind::Relax(_) => 26,
+        }
+    }
+
+    /// The `accept reference_hits` clause of the declaration (`upl.md` 21.8).
+    pub fn accept(&self) -> Option<&Accept> {
+        match self {
+            DeclKind::Table(d) => d.accept.as_ref(),
+            DeclKind::Part(d) | DeclKind::Oligo(d) => d.accept.as_ref(),
+            _ => None,
         }
     }
 
@@ -497,7 +516,8 @@ pub struct Binding {
     pub row: Name,
 }
 
-/// `"table" IDENT "(" Column { "," Column } ")" [ "shared" ] "{" Row { Row } "}" [ From ]`.
+/// `"table" IDENT "(" Column { "," Column } ")" [ "shared" ] "{" Row { Row } "}" [ Accept ]
+/// [ From ]`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Table {
     /// Generated readout table, expanded before ordinary table checking.
@@ -512,6 +532,9 @@ pub struct Table {
     pub rows: Vec<Row>,
     /// Comments before the closing brace.
     pub dangling: Vec<Comment>,
+    /// `accept reference_hits "reason"` after the rows (`upl.md` 21.8).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accept: Option<Accept>,
     pub from: Vec<From>,
 }
 
@@ -640,7 +663,8 @@ pub struct Site {
     pub from: Vec<From>,
 }
 
-/// `part` and `oligo`: `IDENT [ Per ] "=" Expr [ From ]` (`Per` on an `oligo` only).
+/// `part` and `oligo`: `IDENT [ Per ] "=" Expr [ Accept ] [ From ]` (`Per` on an `oligo`
+/// only; `Accept` is parsed on both and refused by the checker where it does not apply).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct SeqDef {
     pub name: Ident,
@@ -649,6 +673,9 @@ pub struct SeqDef {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub per: Option<Per>,
     pub expr: Expr,
+    /// `accept reference_hits "reason"` after the expression (`upl.md` 21.8).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accept: Option<Accept>,
     pub from: Vec<From>,
 }
 

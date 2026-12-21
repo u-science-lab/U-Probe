@@ -54,6 +54,9 @@ split, so a line holding one may be longer.
   continuation line one level deeper, before the item itself is broken; if they do not fit on
   one continuation line either, each clause gets its own. After a `part`, `oligo` or `require`
   whose operator chain had to be broken, `from` always starts its own line.
+- `accept reference_hits "reason"` (`upl.md` 21.8) is laid out with the `from` clauses of its
+  declaration, as the first of them: on the last line of the oligo, or after the `}` of the
+  table, if it fits there with them; else on a continuation line one level deeper.
 
 ```upl
 conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 30 nM, formamide: 10 %)

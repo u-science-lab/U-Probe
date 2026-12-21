@@ -999,7 +999,26 @@ impl Lowerer<'_> {
                 e.len,
                 &[],
             ),
-            expr => self.build(e.text(), Origin::Temp, expr, e.index_dependent, e.len, &[]),
+            expr => {
+                let name = e.text();
+                // In a design group nothing merges builds afterwards (the passes work on
+                // the candidates' schedule), and a part that is no column of the group is
+                // written out wherever an argument names it (`seq_expr`): two `of: arm`
+                // of one `modify` would build `arm` twice. The same unnamed build is one
+                // column.
+                if self.design.is_some() {
+                    let columns = &self.plan.columns;
+                    let same = |b: &&Build| {
+                        b.expr == expr
+                            && columns[b.out].origin == Origin::Temp
+                            && columns[b.out].name == name
+                    };
+                    if let Some(b) = self.builds.iter().find(same) {
+                        return Ok(b.out);
+                    }
+                }
+                self.build(name, Origin::Temp, expr, e.index_dependent, e.len, &[])
+            }
         }
     }
 

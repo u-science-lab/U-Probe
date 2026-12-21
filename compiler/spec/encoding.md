@@ -462,6 +462,13 @@ table has fewer rows than slots is `E0858` too.
 `design-level oligo` with the oligo and its instance; a sequence already reported as an
 auxiliary sequence is not checked twice.
 
+A table or a design-level oligo declared with `accept reference_hits "reason"` (`upl.md`
+21.8) is searched all the same: for its sequences `run` prints one `note:` line with the
+reason and the number of transcripts instead of `W0610`, and `summary.json` records them
+under `accepted_reference_hits`. On a table the clause covers every sequence the check
+reads from it (the readouts of used slots, the component cells of bound rows). A clause on
+a declaration none of whose checked sequences has a hit is `W0611`.
+
 The thresholds 12 nt (auxiliary vs auxiliary) and 14 nt (auxiliary vs reference) are defaults
 with sources to confirm: Moffitt 2016 required no cross-homology over 11 contiguous nt among
 readouts and against the transcriptome (SI, transcribed in `fish-methods-corpus/MERFISH`), which
@@ -485,7 +492,7 @@ All written after the design, so `W0853` can be reported in the same run.
 ## 9. Diagnostics codes
 
 Range `E0850`-`E0869`, `W0850`-`W0869` (encoding), owner `upl-check` (static) and `upl-exec`
-(after a run), plus `W0610` in the binding range for the reference check. Each code in section 7;
+(after a run), plus `W0610` and `W0611` in the binding range for the reference check. Each code in section 7;
 messages follow `diagnostics.md` (what, where, the fix). Examples:
 
 | Code | Message |

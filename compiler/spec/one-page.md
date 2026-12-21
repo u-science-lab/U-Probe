@@ -118,6 +118,13 @@ Rules that are easy to get wrong:
   hairpin_dg dimer_dg duplex_dg bound_fraction ...`, `E0566`), and `require m >= 50 C` a design-level check: an
   instance that fails stops `run` (`E0568`), nothing is filtered. `modify` applies as to any
   oligo. `per`, `design`, `target`, `row`, `of` are not reserved.
+- A table sequence or design-level oligo that is meant to share runs with the transcriptome
+  (a poly(T) anchor, a published amplifier) says so where it is declared:
+  `oligo anchor per design = repeat("T", 30) accept reference_hits "binds poly(A) by design"`;
+  on a table, `} accept reference_hits "reason" from "..."` (`upl.md` 21.8). The reason is
+  required (`E0570`); not on a `part` or a per-window oligo (`E0571`). `run` still searches
+  and prints the count instead of `W0610`; a clause that accepts nothing is `W0611`.
+  `accept` and `reference_hits` are not reserved.
 - A template names an expression with typed parameters (`upl.md` 20):
   `template tailed(binding: seq, arm: seq, copies: int) = binding + join(for k in 1 .. copies: "TT" + arm)`,
   called as `tailed(rc(site), code.arm, copies: 2)` (sequences by position, the rest by name,

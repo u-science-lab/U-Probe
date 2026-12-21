@@ -404,12 +404,14 @@ const CASES: &[Case] = &[
 #[test]
 fn every_static_code_has_a_case() {
     // W0851 and W0852 need a sample (balanced_assignment_is_applied_by_rebalance), W0853 a
-    // design and W0610 a reference: tested with `run`.
+    // design, W0610 and W0611 a reference: tested with `run`
+    // (`uprobe-cli/tests/encoding_reference.rs`, `accept_reference_hits.rs`).
     let after_check = [
         codes::LOAD,
         codes::DENSITY,
         codes::UNDER_PROBED,
         codes::REFERENCE_HIT,
+        codes::ACCEPTED_NO_HIT,
     ];
     for (code, title) in codes::ALL {
         assert!(!title.is_empty());

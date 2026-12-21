@@ -72,7 +72,11 @@ the window length and the other parts. The length of a table column covers all r
 table. `index_dependent` is `true` for a name that depends on `index` (built after selection).
 A design-level oligo (`upl.md` 21) has `per` (`per design`, `per target`, `per row of TABLE`)
 and `emitted: false`; a part that only design-level oligos read has `design_only: true`. The
-text form notes both in the brackets after the declaration.
+text form notes both in the brackets after the declaration. A table or a design-level oligo
+declared with `accept reference_hits "reason"` (`upl.md` 21.8) has `accept_reference_hits`:
+the reason as written; the key is absent without the clause. (A readouts table that a
+codebook consumes is no item of `explain`; its clause is still applied by `run`.) The text form notes
+`reference hits accepted: "reason"`.
 
 ## Arguments
 

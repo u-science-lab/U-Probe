@@ -144,6 +144,11 @@ Keys to read first:
   `effective_isoform_coverage`, `covered_isoforms`, `total_isoforms`) when those steps ran;
   `take_uniform` writes no `optimizer` entry: compare the `attributes` statistics (`std`, `min`,
   `max`) of its measurements.
+- `accepted_reference_hits` (only with `accept reference_hits`, `language.md`): per accepted
+  sequence `name`, `declaration` and `declared` (the table or oligo with the clause), `reason`,
+  `hits` (transcripts sharing 14 nt or more) and `shared` (the longest run). Report these to the
+  user with the reason: they are hits the protocol chose to keep. A `W0610` entry of `warnings`
+  is a hit nobody accepted; a `W0611` entry is a clause that accepted nothing.
 - `reference`: name, registry, and for `fasta` and `gtf` path, size and `sha256`; `generator`:
   the compiler version. The conditions of each Tm are in the protocol (`explain`), not in the
   summary.
@@ -153,7 +158,8 @@ Keys to read first:
 `<protocol>.lock.json` records the compiler version, the hash of the protocol file and its
 imports, the plan, the reference files, the indexes and programs (`backends`), the plugins and the
 table (`output.sha256`, `rows`), and for a protocol with design-level oligos their table
-(`design_oligos.sha256`, `rows`). Deliver it with the table.
+(`design_oligos.sha256`, `rows`), and the accepted reference hits the protocol declares
+(`source.accepted_reference_hits`). Deliver it with the table.
 
 ```bash
 uprobe-upl run protocol.upl -g genomes.yaml -o out/run1 --locked   # same inputs? then same table, else exit 1
