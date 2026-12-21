@@ -803,6 +803,47 @@ const CASES: &[Case] = &[
         ],
         "uni_gc",
     ),
+    // `accept reference_hits` (`upl.md` 21.8, check 59).
+    c(
+        "E0570",
+        &[(
+            "",
+            "oligo uni per design = \"ACGTACGT\" accept reference_hits \"\"",
+        )],
+        "\"\"",
+    ),
+    c(
+        "E0570",
+        &[(
+            "ACGT\", \"CCGT\"]]\n  B2 = [\"CCTCGTAA\", 2, [\"GGTT\", \"TTAA\"]]\n}",
+            "ACGT\", \"CCGT\"]]\n  B2 = [\"CCTCGTAA\", 2, [\"GGTT\", \"TTAA\"]]\n} accept reference_hits \"  \"",
+        )],
+        "\"  \"",
+    ),
+    c(
+        "E0571",
+        &[(
+            "oligo probe_a = amp.init + \"AA\" + left_binding",
+            "oligo probe_a = amp.init + \"AA\" + left_binding accept reference_hits \"why\"",
+        )],
+        "accept reference_hits \"why\"",
+    ),
+    c(
+        "E0571",
+        &[(
+            "part left_binding = rc(site.left)",
+            "part left_binding = rc(site.left) accept reference_hits \"why\"",
+        )],
+        "accept reference_hits \"why\"",
+    ),
+    c(
+        "E0571",
+        &[(
+            "",
+            "table plain(n: int) { r = [1] } accept reference_hits \"why\"",
+        )],
+        "accept reference_hits \"why\"",
+    ),
     f(
         "W0031",
         &[("", "oligo uni per row of amp = \"ACGTACGT\"")],

@@ -145,6 +145,10 @@ codes! {
     DESIGN_REQUIRE_MIXED = "E0567", "`require` that mixes design-level and candidate measurements, or two levels";
     DESIGN_REQUIREMENT_FAILED = "E0568", "design-level requirement not met";
     DESIGN_IN_SELECTION = "E0569", "design-level oligo or measurement used where candidates are processed";
+    // E0570, E0571: `accept reference_hits` (`upl.md` 21.8). `W0611` is reported by `run`
+    // (`encoding::codes::ACCEPTED_NO_HIT`).
+    ACCEPT_REASON = "E0570", "`accept reference_hits` without a reason";
+    ACCEPT_NOT_CHECKED = "E0571", "`accept reference_hits` on a declaration the reference check does not read";
 
     // E0870-E0889: conditionals and compile-time repetition (`upl.md` section 19).
     IF_BRANCHES = "E0870", "branches of a conditional are not two sequences or two ints";

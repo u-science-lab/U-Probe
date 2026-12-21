@@ -255,3 +255,28 @@ fn an_unnamed_build_of_a_design_group_is_built_once() {
         assert!(of.len() >= 2 && of.iter().all(|c| *c == of[0]), "{of:?}");
     }
 }
+
+/// `accept reference_hits` (`upl.md` 21.8) is no part of the plan: the same nodes, the same
+/// serialisation with and without the clause.
+#[test]
+fn accepted_reference_hits_do_not_change_the_plan() {
+    let with = SRC
+        .replace(
+            "oligo bridge per design = repeat(\"ACGT\", 3) + spacer",
+            "oligo bridge per design = repeat(\"ACGT\", 3) + spacer accept reference_hits \"a repeat\"",
+        )
+        .replace(
+            "  R3 = [\"ATCCTCCTTCAATACATCCC\", 0.3]\n}",
+            "  R3 = [\"ATCCTCCTTCAATACATCCC\", 0.3]\n} accept reference_hits \"published\"",
+        );
+    assert_ne!(with, SRC);
+    assert_eq!(with.matches("accept reference_hits").count(), 2);
+    for passes in [None, Some(&[][..])] {
+        let (a, b) = (plan(SRC, passes), plan(&with, passes));
+        assert_eq!(
+            serde_json::to_string(&a).unwrap(),
+            serde_json::to_string(&b).unwrap()
+        );
+        assert_eq!(a.to_text(), b.to_text());
+    }
+}

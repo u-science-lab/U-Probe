@@ -855,10 +855,12 @@ impl Parser<'_> {
                 };
                 self.expect_eq()?;
                 let expr = self.expr()?;
+                let accept = self.accept_clause()?;
                 let def = SeqDef {
                     name,
                     per,
                     expr,
+                    accept,
                     from: self.froms()?,
                 };
                 if kw == Kw::Part {
@@ -968,6 +970,25 @@ impl Parser<'_> {
         Ok(Some(Per {
             span: Span::new(start, self.prev_end()),
             level,
+        }))
+    }
+
+    /// `accept reference_hits "reason"` where an `oligo`, a `part` or a `table` ends
+    /// (`upl.md` 21.8, parsing note 13). `accept` and `reference_hits` are words only here:
+    /// an identifier in this place started no declaration before, so it was an error.
+    fn accept_clause(&mut self) -> PResult<Option<Accept>> {
+        if !(self.kind() == &TokenKind::Ident && self.text(self.span()) == "accept") {
+            return Ok(None);
+        }
+        let start = self.bump().start;
+        self.word(
+            "reference_hits",
+            "`reference_hits \"reason\"` after `accept` (the one thing a declaration can accept)",
+        )?;
+        let reason = self.string("a string with the reason after `accept reference_hits`")?;
+        Ok(Some(Accept {
+            span: Span::new(start, reason.span.end),
+            reason,
         }))
     }
 
@@ -1107,6 +1128,7 @@ impl Parser<'_> {
             let args = self.args()?;
             self.word("as", "`as readout`")?;
             self.word("readout", "`readout`")?;
+            let accept = self.accept_clause()?;
             return Ok(Table {
                 name,
                 orthogonal: Some(args),
@@ -1114,6 +1136,7 @@ impl Parser<'_> {
                 rows: vec![],
                 shared: false,
                 dangling: vec![],
+                accept,
                 from: self.froms()?,
             });
         }
@@ -1162,6 +1185,7 @@ impl Parser<'_> {
                 }
             }
         };
+        let accept = self.accept_clause()?;
         Ok(Table {
             orthogonal: None,
             name,
@@ -1169,6 +1193,7 @@ impl Parser<'_> {
             shared,
             rows,
             dangling,
+            accept,
             from: self.froms()?,
         })
     }

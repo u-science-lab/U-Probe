@@ -873,6 +873,11 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
             source_record["generated_tables"] = serde_json::json!(enc.generated);
         }
     }
+    // What the protocol accepts of the reference check (`upl.md` 21.8): declared, so locked.
+    let accepted = encoding::acceptances(source.protocol());
+    if !accepted.is_empty() {
+        source_record["accepted_reference_hits"] = encoding::acceptances_json(&accepted);
+    }
     let profile_name = match source.profile {
         upl_front::Profile::Upl => "upl",
         upl_front::Profile::Uprobe => "uprobe",
@@ -1159,6 +1164,7 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
             warnings.push(report::excel_warning(excel_limits));
         }
     }
+    let mut checks: Vec<encoding::Checked> = Vec::new();
     // The codebook files and the encoding sections of summary.json (`spec/encoding.md` 8).
     if let (Some(enc), true) = (
         source.analysis.as_ref().and_then(|a| a.encoding.as_ref()),
@@ -1169,15 +1175,27 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
         for line in log {
             eprintln!("{line}");
         }
-        for line in
-            encoding::reference_check(&plan, genomes, path.parent(), enc, &mut outcome.summary)
-        {
+        let checked = encoding::reference_check(
+            &plan,
+            genomes,
+            path.parent(),
+            enc,
+            &accepted,
+            &mut outcome.summary,
+        );
+        for line in &checked.log {
             eprintln!("{line}");
         }
         for file in files {
             eprintln!("wrote {}", file.display());
         }
+        checks.push(checked);
     }
+    // A check that had nothing to search read everything there was; one that could not run
+    // (its `note:` line) read nothing.
+    let read = |checks: &[encoding::Checked]| checks.iter().all(|c| c.ran || c.log.is_empty());
+    let tables_read = reached && plan.reference.is_some() && read(&checks);
+    let mut oligos_read = false;
     // The design-level oligos against the reference (`W0610`, `upl.md` 21.5).
     if let (Some(design), true, true) = (&outcome.design, reached, plan.reference.is_some()) {
         let design = design.clone();
@@ -1186,16 +1204,31 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
             .as_ref()
             .and_then(|a| a.encoding.as_ref())
             .map_or(Vec::new(), |enc| enc.auxiliary.clone());
-        for line in encoding::reference_check_design(
+        let checked = encoding::reference_check_design(
             &plan,
             genomes,
             path.parent(),
             &design,
             &skip,
+            &accepted,
             &mut outcome.summary,
-        ) {
+        );
+        for line in &checked.log {
             eprintln!("{line}");
         }
+        oligos_read = read(std::slice::from_ref(&checked));
+        checks.push(checked);
+    }
+    // `accept reference_hits` that accepted nothing (`W0611`, `upl.md` 21.8).
+    for line in encoding::unnecessary_acceptances(
+        plan.reference.as_deref().unwrap_or(""),
+        &accepted,
+        &checks.iter().collect::<Vec<_>>(),
+        tables_read,
+        oligos_read,
+        &mut outcome.summary,
+    ) {
+        eprintln!("{line}");
     }
     let written = outcome
         .write_table(&output, table.as_deref(), &name)

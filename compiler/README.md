@@ -135,6 +135,15 @@ amplifier, bridge or readout probe that exists once per design, per target or pe
 `examples/design_oligos.upl`), written to `<protocol>_design_oligos.tsv` beside the probe
 table.
 
+**Accepted reference hits.** With a reference, `run` reports a readout, an amplifier
+component or a design-level oligo that shares 14 nt or more with a transcript (`W0610`). A
+sequence that is meant to bind there says so on its own declaration, with a reason:
+`oligo anchor per design = repeat("T", 30) accept reference_hits "binds poly(A) by design"`
+(the same clause closes a `table`). The search still runs; the hits are counted in a `note:`
+line and under `accepted_reference_hits` of `summary.json`, the clause is recorded in the
+lock, and a clause that accepts nothing is `W0611` (`spec/upl.md` 21.8; example
+`examples/accepted_hits.upl`).
+
 **Plugin result cache.** External measurements are pure functions (`spec/upl.md` 15.3), so
 `uprobe-upl run` keeps their results on disk and sends a plugin only the items it has not
 computed before; table, `summary.json` and lock file are byte-identical with or without it.

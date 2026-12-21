@@ -104,11 +104,19 @@ fn column_type(c: &hir::Column) -> String {
     }
 }
 
+/// The reason of `accept reference_hits` on a table or oligo (`upl.md` 21.8).
+fn accepted<'p>(p: &'p Protocol, declaration: &str, name: &str) -> Option<&'p str> {
+    p.accepted_reference_hits
+        .iter()
+        .find(|a| a.declaration == declaration && a.name == name)
+        .map(|a| a.reason.as_str())
+}
+
 fn item_json(p: &Protocol, item: Item) -> Json {
     match item {
         Item::Decl(DeclRef::Table(i)) => {
             let t = &p.tables[i];
-            json!({
+            let mut out = json!({
                 "kind": "table",
                 "name": t.name,
                 "columns": t.columns.iter().map(|c| {
@@ -124,7 +132,11 @@ fn item_json(p: &Protocol, item: Item) -> Json {
                     "from": r.from,
                 })).collect::<Vec<_>>(),
                 "from": t.from,
-            })
+            });
+            if let Some(reason) = accepted(p, "table", &t.name) {
+                out["accept_reference_hits"] = json!(reason);
+            }
+            out
         }
         Item::Decl(DeclRef::Conditions(i)) => record_json("conditions", &p.conditions[i]),
         Item::Decl(DeclRef::Sample(i)) => record_json("sample", &p.samples[i]),
@@ -163,6 +175,9 @@ fn item_json(p: &Protocol, item: Item) -> Json {
             }
             if s.design_only {
                 out["design_only"] = json!(true);
+            }
+            if let Some(reason) = accepted(p, "oligo", &s.name).filter(|_| s.oligo) {
+                out["accept_reference_hits"] = json!(reason);
             }
             out
         }
@@ -567,8 +582,11 @@ pub fn to_text(p: &Protocol) -> String {
                         format!("{}: {}{length}", c.name, column_type(c))
                     })
                     .collect();
+                let accepted = accepted(p, "table", &t.name)
+                    .map(|r| format!("    [reference hits accepted: {r:?}]"))
+                    .unwrap_or_default();
                 out.push_str(&format!(
-                    "table {}({}), {} rows\n",
+                    "table {}({}), {} rows{accepted}\n",
                     t.name,
                     columns.join(", "),
                     t.rows.len()
@@ -613,6 +631,9 @@ pub fn to_text(p: &Protocol) -> String {
                 }
                 if s.design_only {
                     notes.push("read by design-level oligos only: no column".to_string());
+                }
+                if let Some(reason) = accepted(p, "oligo", &s.name).filter(|_| s.oligo) {
+                    notes.push(format!("reference hits accepted: {reason:?}"));
                 }
                 out.push_str(&format!(
                     "{} {} = {}    [{}]\n",

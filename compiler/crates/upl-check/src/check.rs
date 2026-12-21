@@ -2118,15 +2118,19 @@ pub fn check(file: &ast::File) -> Checked {
 /// types (the difference of the plain numbers, with warning `W0011`; `E0514` otherwise).
 pub fn check_dialect(file: &ast::File, python: bool) -> Checked {
     // Codebooks, imaging plans and component tables are checked and lowered to tables first.
+    let mut accept_diagnostics = Vec::new();
+    let accepted = acceptances(file, &mut accept_diagnostics);
     let lowered = match crate::encoding::lower(file) {
         Ok(lowered) => lowered,
-        Err(diagnostics) => {
+        Err(mut diagnostics) => {
+            diagnostics.append(&mut accept_diagnostics);
+            diagnostics.sort_by_key(|d| (d.span.start, d.span.end));
             return Checked {
                 diagnostics,
                 protocol: None,
                 inserts: Vec::new(),
                 encoding: None,
-            }
+            };
         }
     };
     let file = lowered.file.as_ref().unwrap_or(file);
@@ -2173,7 +2177,11 @@ pub fn check_dialect(file: &ast::File, python: bool) -> Checked {
         design: crate::design::Design::default(),
     };
     let mut protocol = c.run(file);
+    if let Some(p) = &mut protocol {
+        p.accepted_reference_hits = accepted;
+    }
     let mut diagnostics = c.diags;
+    diagnostics.append(&mut accept_diagnostics);
     diagnostics.extend(lowered.diagnostics);
     for sample in &lowered.samples {
         let read = format!("sample `{sample}`");
@@ -2706,6 +2714,77 @@ impl<'a> Checker<'a> {
             summary_written: summary_decl.is_some(),
             order,
             relax: None,
+            accepted_reference_hits: Vec::new(),
         })
     }
+}
+
+/// The `accept reference_hits` clauses of a file (`upl.md` 21.8, check 59), in declaration
+/// order, read before the encoding declarations are lowered (a codebook consumes its
+/// readouts table). The reason is required (`E0570`); the clause stands on a declaration
+/// the reference check reads: a design-level oligo, or a table with a sequence column
+/// (`E0571`).
+fn acceptances(file: &ast::File, diags: &mut Vec<Diagnostic>) -> Vec<hir::Acceptance> {
+    let mut out = Vec::new();
+    for decl in &file.decls {
+        let Some(accept) = decl.kind.accept() else {
+            continue;
+        };
+        let (declaration, name, refused) = match &decl.kind {
+            DeclKind::Table(t) => {
+                let sequences = t.orthogonal.is_some()
+                    || t.columns
+                        .iter()
+                        .any(|c| matches!(c.ty.base, BaseType::Seq | BaseType::Component(_)));
+                let refused = (!sequences).then(|| {
+                    format!(
+                        "table `{}` has no sequence column: the reference check `W0610` reads nothing from it, so there is nothing to accept; remove the clause",
+                        t.name.name
+                    )
+                });
+                ("table", &t.name.name, refused)
+            }
+            DeclKind::Oligo(d) | DeclKind::Part(d) => {
+                let oligo = matches!(decl.kind, DeclKind::Oligo(_));
+                let refused = d.per.is_none().then(|| {
+                    format!(
+                        "{} `{}` {}: the reference check `W0610` reads design-level oligos (`oligo NAME per ...`) and the sequences of tables, not the probes, so there is nothing to accept here; the specificity of a probe is measured (`mapped_genes`, `offtarget_dg`); remove the clause",
+                        if oligo { "oligo" } else { "part" },
+                        d.name.name,
+                        if oligo {
+                            "is built per candidate"
+                        } else {
+                            "is a part"
+                        },
+                    )
+                });
+                ("oligo", &d.name.name, refused)
+            }
+            _ => continue,
+        };
+        if let Some(message) = refused {
+            diags.push(Diagnostic::error(
+                codes::ACCEPT_NOT_CHECKED,
+                accept.span,
+                message,
+            ));
+            continue;
+        }
+        if accept.reason.value.trim().is_empty() {
+            diags.push(Diagnostic::error(
+                codes::ACCEPT_REASON,
+                accept.reason.span,
+                format!(
+                    "`accept reference_hits` on {declaration} `{name}` needs a reason: say in the string why this sequence may share runs with the reference (\"binds poly(A) by design\")"
+                ),
+            ));
+            continue;
+        }
+        out.push(hir::Acceptance {
+            declaration,
+            name: name.clone(),
+            reason: accept.reason.value.clone(),
+        });
+    }
+    out
 }

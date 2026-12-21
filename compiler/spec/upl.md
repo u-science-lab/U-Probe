@@ -51,7 +51,9 @@ declaration (section 16), which is recognised by the two words `relax when` wher
 starts; they stay ordinary identifiers (`measure count = ...` is legal). `join` is a word
 only in `join(for` (section 19), `repeat` and `mod` are function names: none of the three is
 reserved. `template` is a word only in `template NAME (` where a declaration starts
-(section 20); it stays an ordinary identifier (`part template = ...` is legal).
+(section 20); it stays an ordinary identifier (`part template = ...` is legal). `accept` and
+`reference_hits` are words only in the clause `accept reference_hits "reason"` that closes an
+`oligo` or a `table` declaration (section 21.8); a table, part or oligo may carry either name.
 
 **Sequence literals** are `STRING` tokens used where a sequence is expected. Allowed letters:
 upper-case IUPAC DNA codes `ACGTRYSWKMBDHVN`. `U`, lower case, white space and synthesis notation
@@ -89,7 +91,8 @@ Targets    = "targets" "{" Target { Target } "}" .
 Target     = ( "gene" Name | "region" STRING | "sequence" Name "=" STRING
              | "transcript" Name "=" STRING "of" Name )       (* contextual words; section 5.1 *)
              { "with" IDENT Name } [ From ] .
-Table      = "table" IDENT "(" Column { "," Column } ")" [ "shared" ] "{" Row { Row } "}" [ From ] .
+Table      = "table" IDENT "(" Column { "," Column } ")" [ "shared" ] "{" Row { Row } "}"
+             [ Accept ] [ From ] .
 Column     = IDENT ":" ( "seq" | "int" | "float" | "text" | UNIT ) [ "[" INT "]" ] .
 Row        = Name "=" "[" Cell { "," Cell } "]" [ From ] .
 Cell       = STRING | [ "-" ] ( INT | FLOAT ) | "[" Cell { "," Cell } "]" .
@@ -100,8 +103,9 @@ ExpItem    = "target" IDENT | "salt_model" IDENT | "hybridize" IDENT "at" IDENT 
 Site       = "site" "=" Call [ From ] .
 Template   = "template" IDENT "(" Params ")" "=" Expr .     (* section 20; contextual word *)
 Part       = "part" IDENT "=" Expr [ From ] .
-Oligo      = "oligo" IDENT [ Per ] "=" Expr [ From ] .
+Oligo      = "oligo" IDENT [ Per ] "=" Expr [ Accept ] [ From ] .
 Per        = "per" ( "design" | "target" | "row" "of" IDENT ) .   (* section 21; contextual words *)
+Accept     = "accept" "reference_hits" STRING .       (* section 21.8; contextual words *)
 Modify     = "modify" IDENT Args [ From ] .
 Measure    = "measure" IDENT "=" Call [ From ] .
 Require    = "require" Cond [ From ] .
@@ -177,6 +181,14 @@ Parsing notes (the grammar is LL(2) with these rules):
    `target`, `row` and `of` are words only there. None is reserved: before this rule only
    `=` could follow the name, so **no protocol that parsed before is read differently**.
    A `part` has no `Per` clause.
+
+13. `accept` after the expression of an `oligo` (or of a `part`, where the checker refuses
+   it: `E0571`), after the closing `}` of a `table` or after `as readout` of a generated
+   table starts an `Accept` clause (section 21.8): the word `reference_hits` and a string
+   follow, then the `from` clauses. Neither word is reserved. An identifier in that place
+   started no declaration before this rule (it was `E0012`), so **no protocol that parsed
+   before is read differently**; `part accept = "ACGT"` and `table reference_hits(...)`
+   stay legal.
 
 Canonical form (`uprobe fmt`): declarations in the order of the `Decl` production, two-space
 indentation inside braces, one space around binary operators and after `,` and `:`, quantities
@@ -1354,6 +1366,11 @@ Design-level oligos (section 21)
     `summary`, of `experiment`, of a level of `relax`, and such a measurement is not read
     by a part, oligo or measurement of a candidate (`E0569`). A candidate's part, oligo or
     measurement may read the design-level *oligo* itself (section 21.2).
+59. `accept reference_hits "reason"` (section 21.8) has a reason that is not empty and not
+    only white space (`E0570`), and stands on a declaration the reference check reads: a
+    design-level oligo, or a table with a sequence column (`seq` or a component type). On
+    a `part`, on an oligo built per candidate or on a table without a sequence column it
+    is `E0571`.
 
 ### Known only after binding to a reference
 
@@ -1489,6 +1506,11 @@ Where the strawman (DESIGN.md 3.2-3.4) was ambiguous or could not express 0.7.0:
 | D85 | A measurement that reads only design-level oligos has one value per instance and is reported in the second table; a `require` on such measurements is a design-level check, and an instance that fails it stops the run (`E0568`) before any window is cut. | Nothing can be filtered: there is one candidate. Dropping it silently would leave an order without a reagent, and writing the probes with a failed reagent beside them is an order that the protocol itself says is wrong. The check is cheap and runs first, so nothing is lost by stopping. |
 | D86 | Only sequence-and-conditions functions measure a design-level oligo; the reference check is the existing `W0610`, applied to every design-level sequence; `audit` and `conditions` say that they do not cover design-level oligos (`W0032`). | A design-level oligo has no target, no window and no own gene, which is what the reference searches are defined on. `W0610` already answers "does an auxiliary sequence occur in the transcriptome". `audit` and `conditions` take a probe table as input, and the second table is not one. |
 | D87 | In a design group an unnamed build (a sequence argument that is no column of the group, such as the part named by `of:`) is one column however many arguments name it. | The optimisation passes, `cse` among them, work on the candidates' schedule; a design group is lowered directly, and a part that is no column of the group is written out wherever an argument names it, so two `of: arm` of one `modify` built `arm` twice. Lowering now returns the column of the equal build. The candidates' schedule is unchanged (there the part is a named column, and `cse` merges the rest). |
+| D88 | Reference hits are accepted on the declaration of the sequence: `accept reference_hits "reason"` closes an `oligo` or a `table`, before `from`. `accept` and `reference_hits` are contextual words. | The sequence and the statement that it may bind broadly are one fact and are read together; a list of exceptions elsewhere (a flag of `run`, an argument of `summary`) goes stale when the sequence is renamed and does not travel with an imported table. The clause stands at the end, like `from`, so an oligo and a table take it in the same place. No word is reserved: an identifier after a complete declaration was an error before, so nothing that parsed is read differently. |
+| D89 | On a table the clause is per table: it covers every sequence the check reads from the table. No per-column or per-row form. | The simplest form that is coherent: a table of auxiliary sequences is one set with one provenance (it has one `from`), and the check names a sequence by its row. A table whose columns need different answers can be split in two. |
+| D90 | The reason is required and not empty (`E0570`); the clause is an error on a `part`, on an oligo built per candidate and on a table without a sequence column (`E0571`). | An acceptance without a reason is a silenced warning. The reference check does not read candidates' probes (their specificity is measured and filtered per candidate), so a clause there would promise something the compiler does not do. |
+| D91 | An accepted sequence is still searched: one `note:` line with the reason and the hit count instead of `W0610`, an entry of `accepted_reference_hits` in `summary.json`. An acceptance on a declaration none of whose checked sequences has a hit is `W0611`, at run time, once per declaration; nothing is said when no reference check ran. | The count is what the reader checks the reason against (a poly(T) anchor with 3 hits is not doing what the reason says). A stale acceptance would silently cover a later change of the sequence, so it is visible; it needs the reference, hence run time. Per declaration, because a set of readouts is accepted as a set and need not hit with every member. |
+| D92 | The acceptance is not in the plan and is recorded in the lock as `source.accepted_reference_hits` (declaration, name, reason), absent without the clause. The hit counts are not in the lock. | It changes no node and no output table, so plans and `plan.sha256` stay as they were, with and without the clause. It is part of what the protocol declares, and the lock is where a reader looks for what a run was held to: an imported library that gains an acceptance changes this key next to the import's hash. Counts are a result of the reference, which the lock identifies already; they are in `summary.json`. |
 
 ## 15. External measurements and selection steps
 
@@ -2152,6 +2174,7 @@ No multi-strand complex is modelled. What exists once the oligo has a name:
 | two reagents against each other | `dimer_dg(a, with: b, at:)`, design-level when both are |
 | a probe against a reagent | `dimer_dg(probe, with: amplifier, at:)`: a measurement of the candidate, usable in `require` and `select` |
 | the reagent does not occur in the transcriptome | `W0610` (`encoding.md` 7): with a `reference`, `run` checks every distinct design-level sequence for an exact run of 14 nt or more with a transcript, either orientation, and reports it under `oligo (instance)` |
+| the reagent is meant to occur there (a poly(T) anchor, a published amplifier) | `accept reference_hits "reason"` on its declaration (21.8): the search runs, the hits are counted and recorded instead of `W0610` |
 | orthogonality among auxiliary sequences | unchanged: `E0854` over component tables and constant parts (`encoding.md` 7) |
 
 `subject_*` (section 9.1) still takes a literal or a table column as `rna(...)` / `dna(...)`;
@@ -2184,3 +2207,67 @@ a design-level oligo that is a table cell is measured through the cell.
 | Reference searches on a design-level oligo (`mapped_genes`, `offtarget_*`) | they are defined per target and own gene; `W0610` is the reference check |
 | Multi-strand complexes, stoichiometry | out of scope: no construct exists |
 | The second table in the workbook and the HTML report | the reports are of the probe table |
+
+### 21.8 Accepted reference hits: `accept reference_hits`
+
+The reference check `W0610` (21.5, `encoding.md` 7) reports every design-level sequence and
+every auxiliary sequence of a table (a readout of a used slot, a component cell of a bound
+row) that shares a run of 14 nt or more with a transcript. Some of these sequences are meant
+to bind broadly: a poly(T) anchor binds every poly(A) tail, a published amplifier is used as
+published. The declaration of the sequence says so:
+
+```upl
+oligo anchor per design = repeat("T", 30) accept reference_hits "binds poly(A) by design"
+
+table amp(initiator: seq) {
+  B1 = ["GAGGAGGGCAGCAAACGGGAAGAGTCTTCCTTTACG"]
+} accept reference_hits "published HCR initiators, used as published"
+  from "Choi 2014"
+```
+
+- **Where.** The clause closes the declaration, after the expression of a design-level
+  `oligo` or after the `}` of a `table` (after `as readout` of a generated table), before
+  its `from` clauses. A `part`, an oligo built per candidate and a table without a
+  sequence column are not read by the check: `E0571` (check 59).
+- **Scope: the declaration.** On an oligo it covers every instance of that oligo. On a
+  table it covers every sequence the check reads from that table, all sequence columns and
+  all rows: one clause per table, none per column or per row (D89). It does not cover
+  another declaration that happens to hold the same sequence: an oligo `per row of T` is
+  accepted on the oligo, the cells of `T` on the table. A design-level sequence that
+  equals an auxiliary sequence is checked once, under the table (21.5), unless its oligo
+  carries the clause: then it is also checked, and accepted, under the oligo.
+- **The reason** is required: a string that is not empty and not only white space
+  (`E0570`). It is uninterpreted text, printed and recorded as written.
+- The line of `W0610` names the clause next to its fix ("use another sequence, or, if it
+  is meant to bind there, say so with `accept reference_hits "reason"` on its table", or
+  "on the oligo").
+- **The search still runs.** For each accepted sequence with hits, `run` prints one line
+  instead of `W0610`,
+
+  ```
+  note: reference hits accepted: design-level oligo `anchor` shares 14 nt or more with 214 transcript(s) of reference `hg38` (longest run 30 nt: transcript ENST00000229239.10, gene GAPDH, reverse complement); accepted by `accept reference_hits` on oligo `anchor`: "binds poly(A) by design"
+  ```
+
+  and `summary.json` gains an entry of `accepted_reference_hits` (`summary.md` 3): `name`
+  (the sequence as `W0610` names it), `declaration` (`oligo` or `table`) and `declared`
+  (its name), `reason`, `hits` (the number of transcripts with a shared run), `shared` (the
+  longest run, nt) and `max_shared` (the threshold). No entry of `warnings` is written for
+  it. The key is absent when no hit was accepted.
+- **An acceptance that accepts nothing is reported.** When the check ran and no sequence
+  of the declaration has a hit, `run` prints `W0611` (the clause is unnecessary: remove
+  it), also for a table none of whose sequences the check reads in this protocol (a table
+  that only a `per row of` oligo reads: the clause belongs on the oligo); the entry of
+  `warnings` has `code`, `declaration`, `declared` and `reason`. One per
+  declaration: a table or a `per row of` oligo with one hit among its sequences is not
+  stale. Without a `reference`, or when the check could not run (its `note:` line),
+  nothing is accepted and nothing is reported: `W0610` cannot fire there either.
+- **Plan, lock.** The clause is not part of the plan: the same nodes run, and no plan,
+  `plan.sha256`, probe table or table of design-level oligos changes when it is added or
+  removed. It is part of what the protocol declares, so the lock records it:
+  `source.accepted_reference_hits`, one `{declaration, name, reason}` per clause in
+  declaration order, the clauses of imported declarations included (`lock.md` 1). The key is
+  absent from the lock of a protocol without the clause, so no existing lock changes.
+  `--locked` compares it with the other inputs.
+- `uprobe-upl explain` shows the clause on its table or oligo (`accept_reference_hits`,
+  `explain.md` 3); `fmt` keeps it on the last line of the declaration when it fits, else
+  on a continuation line, before `from` (`format.md`).

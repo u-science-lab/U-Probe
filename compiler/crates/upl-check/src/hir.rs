@@ -937,6 +937,22 @@ pub struct Protocol {
     pub order: Vec<Item>,
     /// The `relax` declaration (`upl.md` 16); `None` without one, and in every level.
     pub relax: Option<Relax>,
+    /// The `accept reference_hits` clauses (`upl.md` 21.8), in declaration order. Read from
+    /// the file as written: a readouts table that a codebook consumes is no entry of
+    /// `tables`, and its clause is here.
+    pub accepted_reference_hits: Vec<Acceptance>,
+}
+
+/// `accept reference_hits "reason"` on a table or a design-level oligo (`upl.md` 21.8): the
+/// reference check `W0610` searches its sequences all the same and reports their hits as
+/// accepted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Acceptance {
+    /// `table` or `oligo`.
+    pub declaration: &'static str,
+    /// The name of the table or oligo.
+    pub name: String,
+    pub reason: String,
 }
 
 /// A checked `relax when count < N { level { ... } ... }`.
