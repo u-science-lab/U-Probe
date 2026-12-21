@@ -70,6 +70,9 @@ LENGTH is `{"min", "max"}` in nt, both included; `min == max` for an exact lengt
 part, `declared` is the range written in `parts:` and `length` the range that is possible given
 the window length and the other parts. The length of a table column covers all rows of the
 table. `index_dependent` is `true` for a name that depends on `index` (built after selection).
+A design-level oligo (`upl.md` 21) has `per` (`per design`, `per target`, `per row of TABLE`)
+and `emitted: false`; a part that only design-level oligos read has `design_only: true`. The
+text form notes both in the brackets after the declaration.
 
 ## Arguments
 

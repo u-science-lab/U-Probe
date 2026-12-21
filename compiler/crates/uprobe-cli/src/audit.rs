@@ -388,6 +388,7 @@ pub fn run(args: &AuditArgs) -> Result<ExitCode, ExitCode> {
     }
     let mut plan =
         upl_plan::compile(protocol, Some(&["cse", "finalize", "batch"])).map_err(usage)?;
+    crate::design_note(&plan, "audit");
     if let (Some(r), false) = (&args.reference, default) {
         plan.reference = Some(r.clone());
         plan.reference_files = None;

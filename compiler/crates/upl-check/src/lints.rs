@@ -255,7 +255,12 @@ fn rows(file: &ast::File, p: &Protocol, earlier: &[Diagnostic], out: &mut Vec<Di
         // The rows of an imported library are not this file's to remove: a library offers
         // more rows than one protocol binds. Imported declarations lie after the file.
         let imported = t.span.start > file.span.end;
-        if !bound || unread || imported || a.rows.len() != t.rows.len() {
+        // An oligo built per row of the table uses every row (`upl.md` 21).
+        let per_row = p
+            .sequences
+            .iter()
+            .any(|s| s.per == Some(crate::hir::Per::Row(table)));
+        if !bound || unread || imported || per_row || a.rows.len() != t.rows.len() {
             continue;
         }
         for (row, (r, ar)) in t.rows.iter().zip(&a.rows).enumerate() {

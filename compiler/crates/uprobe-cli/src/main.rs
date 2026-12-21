@@ -1177,6 +1177,25 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
             eprintln!("wrote {}", file.display());
         }
     }
+    // The design-level oligos against the reference (`W0610`, `upl.md` 21.5).
+    if let (Some(design), true, true) = (&outcome.design, reached, plan.reference.is_some()) {
+        let design = design.clone();
+        let skip = source
+            .analysis
+            .as_ref()
+            .and_then(|a| a.encoding.as_ref())
+            .map_or(Vec::new(), |enc| enc.auxiliary.clone());
+        for line in encoding::reference_check_design(
+            &plan,
+            genomes,
+            path.parent(),
+            &design,
+            &skip,
+            &mut outcome.summary,
+        ) {
+            eprintln!("{line}");
+        }
+    }
     let written = outcome
         .write_table(&output, table.as_deref(), &name)
         .map_err(|e| {
@@ -1200,6 +1219,25 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
         emit(&outcome.summary_text());
     }
     Ok(ExitCode::from(outcome.status.exit_code()))
+}
+
+/// `W0032`: `audit` and `conditions` work on the probes of the candidates; the design-level
+/// oligos of the protocol (`upl.md` 21.6) are not built, measured or checked by them.
+pub(crate) fn design_note(plan: &upl_plan::Plan, command: &str) {
+    let names: Vec<&str> = plan
+        .design
+        .iter()
+        .flat_map(|g| g.oligos.iter().map(|o| o.name.as_str()))
+        .collect();
+    if !names.is_empty() {
+        eprintln!(
+            "warning[{}]: `{command}` does not build or check the design-level oligos of the \
+             protocol ({}): it works on the probes of the candidates; `uprobe-upl run` builds \
+             them and checks their requirements",
+            upl_check::codes::DESIGN_NOT_AUDITED,
+            names.join(", ")
+        );
+    }
 }
 
 fn fmt(files: &[PathBuf], check: bool, write: bool, explicit: bool) -> Result<ExitCode, ExitCode> {

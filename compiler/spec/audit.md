@@ -17,6 +17,11 @@ Code: `upl-exec::audit` (the checks), `uprobe-cli::audit` (input, report). The m
 the executor's own (`measure_any`, the select-step conflict search of `cross_hybridization`,
 `pool_limit`, ...): there is no second implementation of any measure.
 
+A protocol with design-level oligos (`upl.md` 21): the audit works on the probes of the
+candidates. It does not build, measure or check the design-level oligos and says so on
+standard error (`W0032`); a design-level oligo that a probe reads is part of that probe's
+construction as in `run`.
+
 ## 1. Input
 
 `PROBES` is FASTA or a table.

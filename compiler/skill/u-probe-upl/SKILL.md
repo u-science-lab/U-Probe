@@ -366,6 +366,12 @@ is a simple bound on one measurement (`m <= v`, `m >= v`, `m in a .. b`; it repl
 same form) or `spacing(G nt)`, and may only loosen. Only with the steps `spacing`, `take_evenly`,
 `take_best`, `order`, `isoform_coverage`.
 
+**Design-level oligos** (`spec/upl.md` 21). A reagent that exists once is not a constant
+`part` repeated on every probe row: `oligo bridge per design = ...`, `oligo readout_probe per
+row of readout = readout.arm`, `oligo primer per target = ...`. Not emitted; written to
+`<protocol>_design_oligos.tsv`; measured with sequence-only functions; a `require` on such a
+measurement stops the run when an instance fails (`E0568`). See `references/upl/language.md`.
+
 **Encoding** (`spec/encoding.md`). Readouts and amplifiers come from the standard library,
 `import merfish_moffitt2016, merfish_chen2015, seqfish_takei2025, hcr from "std:encoding"` (no
 file; SABER sequences are placeholders: `E0856` until transcribed), or from the user's

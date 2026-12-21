@@ -71,6 +71,13 @@ that is silently wrong. Fix the first error of a declaration first; later ones m
 | `E0556`, `E0557` | a position rule names no site (an empty list, `each("T")` on a fixed sequence without T); two rules on one region whose sites cannot be told apart before the run (`every(4)` next to `each("T")`) | another rule or letters; put the two on different parts, or use numbers |
 | `E0558`, `E0560` | a `text` column read outside a modification name, or declared as a list; a name that is empty, has a space at an end or a control character | `text` holds names of dyes and labels only: sequences are `seq` |
 | `E0559` | a position argument that does not fit: `at:` on an end, an internal `fluorophore` without `at:`, `each` with `after:`, `boundary` with `at:` or `of:` | the table of kinds in `language.md`; a kind in the wrong place (`blocker` at the 5' end, `anchor` in `internal:`) is `E0310`, which names the place it belongs to |
+| `E0562`, `E0563` | a design-level oligo (`oligo NAME per ...`) reads `site`, a part built from it or a measurement; or `index` | it is built once, not per window: keep the window-dependent piece in the probe, or drop `per ...` |
+| `E0564` | a design-level oligo reads a table column its level has no value for (`per design`: any column; `per row of T`: another table), or an oligo of a finer level | declare it `per row of TABLE` or `per target` |
+| `E0565` | `emit` names a design-level oligo | remove it from `emit`: it is written to `<protocol>_design_oligos.tsv` |
+| `E0566` | a measurement of a design-level oligo with a function that needs a window or the reference (`mapped_genes`, `start`, an external function, ...) | use a sequence-only function (`gc`, `tm`, `fold`, `hairpin_dg`, `dimer_dg`, ...); the reference check is `W0610` at run |
+| `E0567` | one `require` reads a design-level measurement and a measurement of a candidate, or two levels | write two `require`s |
+| `E0568` | at run: an instance of a design-level oligo fails its `require`; the run stops before any window | change the sequence or the requirement; nothing is filtered |
+| `E0569` | a design-level oligo or its measurement in a select step, `summary`, `experiment`, `relax`, or such a measurement read per candidate | those work on candidates; read the oligo itself by name in a probe or a measurement of the probe |
 | `E0537` | `transcripts: mane`, `canonical` or a list in a protocol without a `gene` target | remove it: a `transcript` target is tiled over its own transcript |
 | `E0538` | `isoform_coverage` cannot read an emitted oligo, with a `transcript` target | as `W0021`; or remove the step |
 | `E0710` - `E0713` | unknown plugin or function; step used as a measurement; plugin needs a reference | paste the block of `uprobe-upl plugin describe NAME` |
@@ -96,6 +103,8 @@ that is silently wrong. Fix the first error of a declaration first; later ones m
 | `W0021` | `isoform_coverage` cannot read an emitted oligo (gene targets): the run will report `insufficient_data` | `rc(site)` / `rc(site.PART)` operands; `rc(site.b) + rc(site.a)` for `rc(site.a + site.b)` |
 | `W0022` | a literal with an ambiguity code (`R`, `N` among bases, ...) in an emitted oligo | write the base; a literal of `N` only (placeholder, spacer) is not reported and must be replaced before ordering |
 | `W0026` | a thermodynamic measurement (`tm`, `dg`, `fold`, ...) of a sequence that carries `nucleotide(...)` or `spacer(...)`: the value is that of unmodified DNA | expected for LNA and similar: say so in the report, the real duplex is more stable (LNA) or interrupted (spacer); no correction exists in U-Probe |
+| `W0031` | an oligo `per target` / `per row of T` that reads no table column: every instance is the same | the fix: `per design` |
+| `W0032` | `audit` / `conditions` with a protocol that has design-level oligos: they are not checked there | `uprobe-upl run` builds them and checks their requirements |
 | `W0101` | (plan) requirement that always holds | harmless; often a length requirement on a fixed length |
 | `W0102` | (plan) requirement no candidate can pass | the design will be empty: fix the bound |
 

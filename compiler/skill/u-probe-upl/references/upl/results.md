@@ -41,6 +41,11 @@ A measurement nothing reads does not appear (and gets no column). Warnings `W010
 `uprobe-upl run protocol.upl -g genomes.yaml -o out/run1` writes into `out/run1`:
 
 - `<protocol>_probes.tsv`: the final table (not written when there is no probe);
+- `<protocol>_design_oligos.tsv`, only when the protocol declares design-level oligos
+  (`oligo NAME per ...`): one row per oligo and instance, columns `oligo`, `level`
+  (`design` / `target` / `row`), `table`, `row`, `targets`, `sequence`, `length`,
+  `modifications` (when one is modified: the same JSON cell as `OLIGO.modifications`) and one column per measurement of such an oligo.
+  These oligos are ordered once each; they are not in the probe table;
 - `summary.json` (also on standard output with `--json`; the log goes to standard error);
 - `<protocol>.lock.json`;
 - with `--timings`, `timings.json` (wall-clock seconds per step).
@@ -147,7 +152,8 @@ Keys to read first:
 
 `<protocol>.lock.json` records the compiler version, the hash of the protocol file and its
 imports, the plan, the reference files, the indexes and programs (`backends`), the plugins and the
-table (`output.sha256`, `rows`). Deliver it with the table.
+table (`output.sha256`, `rows`), and for a protocol with design-level oligos their table
+(`design_oligos.sha256`, `rows`). Deliver it with the table.
 
 ```bash
 uprobe-upl run protocol.upl -g genomes.yaml -o out/run1 --locked   # same inputs? then same table, else exit 1

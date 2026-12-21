@@ -19,6 +19,7 @@
 pub mod builtins;
 mod check;
 pub mod codes;
+pub mod design;
 pub mod encoding;
 mod experiment;
 pub mod explain;

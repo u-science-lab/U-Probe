@@ -393,13 +393,61 @@ pub fn reference_check(
     enc: &Encoding,
     summary: &mut Value,
 ) -> Vec<String> {
+    let what = |name: &str| match &enc.codebook {
+        Some(cb) if cb.readouts.iter().any(|r| r.name == *name) => "readout",
+        _ => "auxiliary sequence",
+    };
+    reference_check_of(plan, genomes, base_dir, &enc.auxiliary, &what, summary)
+}
+
+/// [`reference_check`] for the design-level oligos of a run (`upl.md` 21.5): each distinct
+/// sequence once, under the name of its oligo and instance; `skip` holds the sequences the
+/// encoding check has reported already.
+pub fn reference_check_design(
+    plan: &upl_plan::Plan,
+    genomes: Option<&Path>,
+    base_dir: Option<&Path>,
+    design: &upl_exec::design::Built,
+    skip: &[(String, String)],
+    summary: &mut Value,
+) -> Vec<String> {
+    let mut sequences: Vec<(String, String)> = Vec::new();
+    for row in &design.rows {
+        let known = |list: &[(String, String)]| list.iter().any(|(_, s)| *s == row.sequence);
+        if row.sequence.is_empty() || known(skip) || known(&sequences) {
+            continue;
+        }
+        let instance = match (row.level, row.targets.first()) {
+            ("row", _) => format!(" ({} {})", row.table, row.row),
+            ("target", Some(target)) => format!(" ({target})"),
+            _ => String::new(),
+        };
+        sequences.push((format!("{}{instance}", row.oligo), row.sequence.clone()));
+    }
+    reference_check_of(
+        plan,
+        genomes,
+        base_dir,
+        &sequences,
+        &|_| "design-level oligo",
+        summary,
+    )
+}
+
+fn reference_check_of(
+    plan: &upl_plan::Plan,
+    genomes: Option<&Path>,
+    base_dir: Option<&Path>,
+    auxiliary: &[(String, String)],
+    what: &dyn Fn(&str) -> &'static str,
+    summary: &mut Value,
+) -> Vec<String> {
     use upl_check::encoding::MAX_SHARED_REFERENCE as K;
-    if enc.auxiliary.is_empty() {
+    if auxiliary.is_empty() {
         return Vec::new();
     }
     let hits =
-        match upl_exec::reference_check::auxiliary_hits(plan, genomes, base_dir, &enc.auxiliary, K)
-        {
+        match upl_exec::reference_check::auxiliary_hits(plan, genomes, base_dir, auxiliary, K) {
             Ok(hits) => hits,
             Err(e) => {
                 return vec![format!(
@@ -416,14 +464,11 @@ pub fn reference_check(
         }
     };
     let mut log = Vec::new();
-    for ((name, _), hits) in enc.auxiliary.iter().zip(hits) {
+    for ((name, _), hits) in auxiliary.iter().zip(hits) {
         let Some(first) = hits.first() else {
             continue;
         };
-        let what = match &enc.codebook {
-            Some(cb) if cb.readouts.iter().any(|r| r.name == *name) => "readout",
-            _ => "auxiliary sequence",
-        };
+        let what = what(name);
         let more = match hits.len() {
             1 => String::new(),
             n => format!(" and {} more transcripts", n - 1),

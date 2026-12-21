@@ -111,7 +111,9 @@ fn compile_relaxed(
     let mut plan = compile_one(protocol, passes)?;
     let mut levels = Vec::new();
     for level in &relax.levels {
-        let level_plan = compile_one(&level.protocol, passes)?;
+        let mut level_plan = compile_one(&level.protocol, passes)?;
+        // The design-level oligos are those of the plan: a level relaxes candidates only.
+        level_plan.design.clear();
         if !same_shape(&plan, &level_plan) {
             return Ok(None);
         }

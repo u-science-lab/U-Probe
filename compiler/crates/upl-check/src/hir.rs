@@ -771,11 +771,68 @@ pub struct Site {
 }
 
 /// A `part` or an `oligo`.
+/// The multiplicity of a design-level oligo (`upl.md` 21); also the group its measurements
+/// and requirements are evaluated in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Per {
+    /// Once for the whole design.
+    Design,
+    /// Once per target.
+    Target,
+    /// Once per row of the table (index into `Protocol::tables`).
+    Row(usize),
+}
+
+impl Per {
+    /// Whether something built at level `self` may read something built at level `other`:
+    /// a design constant from anywhere, a row from the same table or from a target (the row
+    /// the target binds), a target from a target.
+    pub fn may_read(self, other: Per) -> bool {
+        match (self, other) {
+            (_, Per::Design) | (Per::Target, _) => true,
+            (Per::Row(a), Per::Row(b)) => a == b,
+            _ => false,
+        }
+    }
+
+    /// Whether a column of `table` has a value at this level.
+    pub fn has_table(self, table: usize) -> bool {
+        match self {
+            Per::Design => false,
+            Per::Target => true,
+            Per::Row(t) => t == table,
+        }
+    }
+
+    /// The clause as written: `per design`, `per target`, `per row of TABLE`.
+    pub fn text(self, tables: &[Table]) -> String {
+        match self {
+            Per::Row(t) => format!("per row of {}", tables[t].name),
+            other => format!("per {}", other.word()),
+        }
+    }
+
+    /// `design`, `target`, `row`.
+    pub fn word(self) -> &'static str {
+        match self {
+            Per::Design => "design",
+            Per::Target => "target",
+            Per::Row(_) => "row",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Sequence {
     pub span: Span,
     pub name: String,
     pub oligo: bool,
+    /// A design-level oligo (`oligo NAME per ...`, `upl.md` 21): built once per design, per
+    /// target or per table row, never per candidate; not a column of the probe table.
+    pub per: Option<Per>,
+    /// A part that only design-level oligos and their measurements read: not a column of
+    /// the probe table either.
+    pub design_only: bool,
     pub expr: Expr,
     pub len: Option<Len>,
     pub index_dependent: bool,
@@ -793,6 +850,9 @@ pub struct Measure {
     pub index_dependent: bool,
     pub reads: Vec<DeclRef>,
     pub from: Vec<String>,
+    /// A measurement of a design-level oligo (index into `Protocol::sequences`): one value
+    /// per instance of that oligo, reported in the design-level table (`upl.md` 21.4).
+    pub of: Option<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -801,6 +861,9 @@ pub struct Require {
     pub cond: Cond,
     pub reads: Vec<DeclRef>,
     pub from: Vec<String>,
+    /// A requirement on design-level measurements: checked once per instance of the level,
+    /// not a filter of candidates (`upl.md` 21.4).
+    pub design: Option<Per>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

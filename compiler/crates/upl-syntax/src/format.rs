@@ -443,7 +443,11 @@ fn decl_doc(kind: &DeclKind) -> Doc {
             out.push(call_doc(&d.call));
         }
         DeclKind::Part(d) | DeclKind::Oligo(d) => {
-            out.push(text(format!("{} {} = ", kind.keyword(), d.name.name)));
+            let per = d
+                .per
+                .as_ref()
+                .map_or(String::new(), |p| format!(" {}", p.text()));
+            out.push(text(format!("{} {}{per} = ", kind.keyword(), d.name.name)));
             out.push(expr_doc(&d.expr));
         }
         DeclKind::Template(d) => {

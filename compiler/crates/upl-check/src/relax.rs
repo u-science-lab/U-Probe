@@ -438,6 +438,17 @@ pub(crate) fn check(
         let mut looser = false;
         let mut verdicts: Vec<(Verdict, &ast::LevelItem, String, String)> = Vec::new();
         for (i, item) in &replaced {
+            if previous.requires[*i].design.is_some() {
+                out.push(Diagnostic::error(
+                    codes::DESIGN_IN_SELECTION,
+                    level.span,
+                    format!(
+                        "`require {}` is a check of design-level oligos: `relax` re-designs \
+                         the candidates of a target and cannot loosen it",
+                        previous.requires[*i].cond.text()
+                    ),
+                ));
+            }
             let (old, new) = (&previous.requires[*i].cond, &next.requires[*i].cond);
             verdicts.push((
                 cond_verdict(old, new),
