@@ -718,6 +718,95 @@ const CASES: &[Case] = &[
         )],
         "\"ENST 9\"",
     ),
+    // Design-level oligos (`upl.md` 21).
+    c(
+        "E0562",
+        &[("", "oligo uni per design = \"ACGT\" + rc(site.left)")],
+        "site.left",
+    ),
+    c(
+        "E0562",
+        &[("", "oligo uni per target = \"ACGT\" + left_binding")],
+        "left_binding",
+    ),
+    c(
+        "E0563",
+        &[("", "oligo uni per target = cycle(amp.readouts, index)")],
+        "index",
+    ),
+    c(
+        "E0564",
+        &[("", "oligo uni per design = amp.init + \"ACGT\"")],
+        "amp.init",
+    ),
+    c(
+        "E0564",
+        &[(
+            "",
+            "oligo arm per target = amp.init\noligo uni per design = arm + \"ACGT\"",
+        )],
+        "arm",
+    ),
+    c(
+        "E0565",
+        &[
+            ("", "oligo uni per design = \"ACGTACGT\""),
+            ("emit probe_a, probe_b", "emit probe_a, probe_b, uni"),
+        ],
+        "uni",
+    ),
+    c(
+        "E0566",
+        &[(
+            "",
+            "oligo uni per design = \"ACGTACGTACGTACGTACGTACGTACGT\"\nmeasure uni_sites = mapped_sites(uni)",
+        )],
+        "mapped_sites",
+    ),
+    c(
+        "E0567",
+        &[(
+            "",
+            "oligo uni per design = \"ACGTACGT\"\nmeasure uni_gc = gc(uni)\nrequire uni_gc >= 0.4 and gc_left >= 0.4",
+        )],
+        "require uni_gc >= 0.4 and gc_left >= 0.4",
+    ),
+    c(
+        "E0567",
+        &[(
+            "",
+            "oligo uni per design = \"ACGTACGT\"\noligo arm per target = amp.init\nmeasure uni_gc = gc(uni)\nmeasure arm_gc = gc(arm)\nrequire uni_gc >= 0.4 and arm_gc >= 0.4",
+        )],
+        "require uni_gc >= 0.4 and arm_gc >= 0.4",
+    ),
+    c(
+        "E0569",
+        &[
+            ("", "oligo uni per design = \"ACGTACGT\"\nmeasure uni_gc = gc(uni)"),
+            ("order(genes ascending)", "order(uni_gc ascending)"),
+        ],
+        "uni_gc ascending",
+    ),
+    c(
+        "E0569",
+        &[
+            ("", "oligo uni per design = \"ACGTACGT\"\nmeasure uni_gc = gc(uni)"),
+            ("columns: [gc_left,", "columns: [uni_gc, gc_left,"),
+        ],
+        "uni_gc",
+    ),
+    f(
+        "W0031",
+        &[("", "oligo uni per row of amp = \"ACGTACGT\"")],
+        "per row of amp",
+        "per design",
+    ),
+    f(
+        "E0300",
+        &[("", "oligo uni per row of amps = \"ACGTACGT\"")],
+        "amps",
+        "amp",
+    ),
     c(
         "E0200",
         &[("", "measure sb = subject_mismatches(left_binding, on: \"ACGTACGT\")")],
@@ -959,12 +1048,18 @@ const DIALECT_ONLY: &[&str] = &["W0011"];
 /// `W0021`: `upl-front/tests/isoform_oligos.rs`).
 const FILE_ONLY: &[&str] = &["E0518", "E0519", "E0538", "W0021"];
 
+/// Codes of the design-level oligos that are not the checker's to report: `E0568` is a
+/// requirement an instance fails (`upl-exec`, `tests/design.rs` there), `W0032` the note of
+/// `uprobe-upl audit` and `conditions` (`uprobe-cli/tests/design_oligos.rs`).
+const RUN_ONLY: &[&str] = &["E0568", "W0032"];
+
 #[test]
 fn every_code_has_a_case() {
     for (code, _) in upl_check::codes::ALL {
         assert!(
             DIALECT_ONLY.contains(code)
                 || FILE_ONLY.contains(code)
+                || RUN_ONLY.contains(code)
                 || CASES.iter().any(|c| c.code == *code),
             "no negative test for {code}"
         );

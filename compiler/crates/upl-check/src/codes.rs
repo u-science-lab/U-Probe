@@ -136,6 +136,15 @@ codes! {
     TEXT_COLUMN = "E0558", "`text` column read where no modification name is expected";
     MODIFICATION_PLACE = "E0559", "modification kind or position rule where it cannot stand";
     MODIFICATION_NAME = "E0560", "modification name that is empty or not usable text";
+    // E0562-E0569: design-level oligos (`upl.md` 21). `E0568` is reported by `run`.
+    DESIGN_READS_WINDOW = "E0562", "design-level oligo reads `site` or a measurement of a candidate";
+    DESIGN_READS_INDEX = "E0563", "design-level oligo reads `index`";
+    DESIGN_LEVEL_READ = "E0564", "design-level oligo reads a table column or an oligo its level does not have";
+    DESIGN_EMITTED = "E0565", "design-level oligo named by `emit`";
+    DESIGN_MEASURE_FUNCTION = "E0566", "measurement function not available for a design-level oligo";
+    DESIGN_REQUIRE_MIXED = "E0567", "`require` that mixes design-level and candidate measurements, or two levels";
+    DESIGN_REQUIREMENT_FAILED = "E0568", "design-level requirement not met";
+    DESIGN_IN_SELECTION = "E0569", "design-level oligo or measurement used where candidates are processed";
 
     // E0870-E0889: conditionals and compile-time repetition (`upl.md` section 19).
     IF_BRANCHES = "E0870", "branches of a conditional are not two sequences or two ints";
@@ -191,6 +200,8 @@ codes! {
     ISOFORM_OLIGO_NOTE = "W0021", "`isoform_coverage` cannot evaluate an emitted oligo";
     AMBIGUOUS_BASE = "W0022", "emitted oligo with an ambiguity code from a literal";
     MODIFIED_AS_DNA = "W0026", "thermodynamic measurement of a sequence with a modified nucleotide or a spacer";
+    DESIGN_LEVEL_CONSTANT = "W0031", "design-level oligo declared per target or per row with the same sequence everywhere";
+    DESIGN_NOT_AUDITED = "W0032", "design-level oligos are not part of `audit` or `conditions`";
 }
 
 /// Binding an `extern` block to an installed plugin (`uprobe-upl plugin check`, later `run`).

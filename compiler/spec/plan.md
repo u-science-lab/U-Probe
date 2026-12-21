@@ -282,6 +282,7 @@ that `finalize` unfolds into `assign_index`, its builds and its measurements.
 | `columns` | section 1 |
 | `nodes` | execution order; each node has `id`, `stage`, `op` and the fields of its kind (section 1) |
 | `batches` | `id`, `backend`, `stage`, `measures` (output columns of the members), `sequences` (the distinct sequence columns the call needs) |
+| `design` | only with design-level oligos (section 11): the groups |
 | `schedule` | section 6 |
 | `diagnostics` | notes of the passes, as in `check --json` |
 
@@ -372,3 +373,29 @@ Execution (`upl-exec`):
    plan. `summary.json` `relax.measurements` counts values `computed` and `reused`; the stages of
    the summary describe step 1.
 
+## 11. Design-level oligos
+
+A protocol with design-level oligos (`upl.md` 21) has `Plan::design` (JSON key `design`,
+absent otherwise): one group per level that has an oligo, in the order `design`, `target`,
+then `row` of each table in declaration order. A group is a small plan of its own:
+
+| Field | Content |
+|---|---|
+| `level`, `table` | `design`, `target` or `row`; the table of a `row` group |
+| `instances` | one per row of the group's table: `name` (the target or the table row; empty for the design), `targets` (the targets it belongs to), `values` (one per `params` entry) |
+| `params`, `columns` | as in the plan (sections 1, 2), numbered within the group; a table column is a per-instance parameter |
+| `nodes` | `build` and `measure` nodes in dependency order |
+| `requires` | the design-level requirements as a filter (`cond`: the conjunction, one item per `require`); it removes nothing, a failing instance is `E0568` |
+| `oligos` | `name`, `column`, `modification`, `measures` (the output columns of its measurements) |
+
+Lowering: each group is lowered as the protocol with the group's instances as targets, so
+expressions, parameters and measurements take the code paths of the candidates. Inside a
+group, and wherever a candidate reads a design-level oligo, a name that is not a column of
+the group is written out (the expression of a part, of another design-level oligo): the plan
+of the candidates has no column for a design-level oligo and none for a part only they read.
+The passes do not touch the groups. `plan.sha256` covers them (they are part of the
+serialised plan); the plans of `relax` levels carry none.
+
+Execution (`upl-exec::design`): after binding and before any window, each group runs on a
+table with one row per instance through `eval::build` and `measure_any`; the requirements are
+evaluated per instance; the rows of `<protocol>_design_oligos.tsv` are collected.

@@ -1426,6 +1426,100 @@ pub struct Plan {
     /// Where the declarations of the plan are in the source, for run-time diagnostics.
     #[serde(skip)]
     pub spans: Spans,
+    /// The design-level oligos (`upl.md` 21), one group per level: built, measured and
+    /// checked once, before any window is cut. Empty, and absent from the serialised plan,
+    /// for a protocol without one.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub design: Vec<DesignGroup>,
+}
+
+/// One instance of a design-level group: the design itself, a target, or a table row.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct DesignInstance {
+    /// The target or the row; empty for the design.
+    pub name: String,
+    /// The targets the instance belongs to: the target itself; the targets that bind the
+    /// row (none for a row no target binds); none for the design.
+    pub targets: Vec<String>,
+    /// One value per `DesignGroup::params` entry.
+    pub values: Vec<ParamValue>,
+}
+
+/// A design-level oligo: a column of its group.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct DesignOligo {
+    pub name: String,
+    pub column: ColumnId,
+    /// The record of its `modify` declaration.
+    pub modification: Option<Value>,
+    /// The measurements of this oligo, in declaration order.
+    pub measures: Vec<OutColumn>,
+}
+
+/// The design-level oligos of one level (`design`, `target`, `row` of one table) with their
+/// measurements and requirements. A small plan of its own: `columns` and `params` are
+/// numbered within the group, and row `i` of its table is `instances[i]`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct DesignGroup {
+    /// `design`, `target` or `row`.
+    pub level: &'static str,
+    /// The table of a `row` group.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub table: Option<String>,
+    pub instances: Vec<DesignInstance>,
+    pub params: Vec<Param>,
+    pub columns: Vec<Column>,
+    /// Builds and measurements in execution order.
+    pub nodes: Vec<Node>,
+    /// The design-level requirements: `cond` is the conjunction, one item per `require`.
+    /// Unlike the filter of the plan it removes nothing: an instance that fails is an error
+    /// of the run (`E0568`).
+    pub requires: Option<Filter>,
+    pub oligos: Vec<DesignOligo>,
+}
+
+impl DesignGroup {
+    /// `per design`, `per target`, `per row of TABLE`.
+    pub fn per(&self) -> String {
+        match &self.table {
+            Some(table) => format!("per row of {table}"),
+            None => format!("per {}", self.level),
+        }
+    }
+
+    /// The group as a plan the executor's builds and measurements run on: one "target" per
+    /// instance, no windows.
+    pub fn as_plan(&self, parent: &Plan) -> Plan {
+        Plan {
+            legacy_salt: parent.legacy_salt,
+            protocol: parent.protocol.clone(),
+            description: None,
+            reference: None,
+            reference_files: None,
+            passes: Vec::new(),
+            params: self.params.clone(),
+            targets: self
+                .instances
+                .iter()
+                .map(|i| Target {
+                    name: i.name.clone(),
+                    kind: "sequence",
+                    sequence: Some(String::new()),
+                    transcript: None,
+                    gene: None,
+                    rows: Vec::new(),
+                    values: i.values.clone(),
+                })
+                .collect(),
+            columns: self.columns.clone(),
+            nodes: self.nodes.clone(),
+            batches: Vec::new(),
+            notes: Vec::new(),
+            relax: None,
+            spans: parent.spans.clone(),
+            design: Vec::new(),
+        }
+    }
 }
 
 /// The source spans of the declarations a plan comes from. They are no part of the plan's

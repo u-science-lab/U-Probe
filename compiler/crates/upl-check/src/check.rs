@@ -84,8 +84,8 @@ pub(crate) struct Checker<'a> {
     pub python: bool,
     pub diags: Vec<Diagnostic>,
     pub names: HashMap<&'a str, (DeclRef, Span)>,
-    a_seqs: Vec<(&'a ast::Decl, &'a ast::SeqDef, bool)>,
-    a_measures: Vec<(&'a ast::Decl, &'a ast::Measure)>,
+    pub(crate) a_seqs: Vec<(&'a ast::Decl, &'a ast::SeqDef, bool)>,
+    pub(crate) a_measures: Vec<(&'a ast::Decl, &'a ast::Measure)>,
     pub targets: Vec<hir::Target>,
     pub tables: Vec<hir::Table>,
     /// Per table: the first target that binds no row of it.
@@ -99,7 +99,7 @@ pub(crate) struct Checker<'a> {
     order: Vec<Item>,
     pub used: HashSet<DeclRef>,
     /// Names of the declarations being checked, innermost last (cycle detection).
-    stack: Vec<DeclRef>,
+    pub(crate) stack: Vec<DeclRef>,
     pub deps: Vec<Deps>,
     pub ctx: Ctx,
     /// Above zero while a default value is being checked.
@@ -142,6 +142,8 @@ pub(crate) struct Checker<'a> {
     pub plugins: Vec<crate::externs::Plugin>,
     pub used_plugins: HashSet<usize>,
     pub has_reference: bool,
+    /// Design-level oligos (`design.rs`).
+    pub(crate) design: crate::design::Design,
 }
 
 /// The state of the checker that belongs to the expression being checked
@@ -388,6 +390,8 @@ impl<'a> Checker<'a> {
                 span: decl.span,
                 name: def.name.name.clone(),
                 oligo,
+                per: None,
+                design_only: false,
                 len: expr.len.filter(|_| expr.ty == Type::Seq),
                 index_dependent: deps.index,
                 reads: deps.reads,
@@ -481,6 +485,7 @@ impl<'a> Checker<'a> {
                 index_dependent: deps.index,
                 reads: deps.reads,
                 from: froms(&m.from),
+                of: None,
             });
             self.order.push(Item::Decl(DeclRef::Measure(i)));
         }
@@ -931,8 +936,26 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Reports a table read whose table some target does not bind (check 15).
+    /// A table read whose table some target does not bind (check 15). Held until the levels
+    /// of the design-level oligos are known (`design.rs`): an oligo built per row of a table
+    /// reads it without a target binding it.
     pub fn table_read(&mut self, table: usize, span: Span) {
+        if self.unbound[table].is_none() {
+            return;
+        }
+        if self.design.flushed {
+            self.report_unbound(table, span);
+            return;
+        }
+        let owner = match (self.stack.last(), self.design.current_require) {
+            (Some(decl), _) => crate::design::Owner::Decl(*decl),
+            (None, Some(r)) => crate::design::Owner::Require(r),
+            _ => crate::design::Owner::Other,
+        };
+        self.design.pending.push((table, span, owner));
+    }
+
+    pub(crate) fn report_unbound(&mut self, table: usize, span: Span) {
         if let Some(target) = self.unbound[table] {
             if self.reported_unbound.insert(table) {
                 let name = self.tables[table].name.clone();
@@ -2020,8 +2043,9 @@ impl<'a> Checker<'a> {
     fn numeric_measures(&mut self) -> String {
         let mut names = Vec::new();
         for i in 0..self.measures.len() {
+            let design = self.design.is_measure(i);
             if let Some(m) = self.ensure_measure(i, Span::default()) {
-                if m.ty.is_numeric() {
+                if m.ty.is_numeric() && !design {
                     names.push(m.name.clone());
                 }
             }
@@ -2135,6 +2159,7 @@ pub fn check_dialect(file: &ast::File, python: bool) -> Checked {
         plugins: Vec::new(),
         used_plugins: HashSet::new(),
         has_reference: false,
+        design: crate::design::Design::default(),
     };
     let mut protocol = c.run(file);
     let mut diagnostics = c.diags;
@@ -2443,6 +2468,7 @@ impl<'a> Checker<'a> {
             self.ensure_measure(i, self.a_measures[i].1.name.span);
         }
         order.append(&mut self.order);
+        self.design_levels();
 
         // Pass 4: modify, require, select, emit, summary.
         let mut modifications = Vec::new();
@@ -2465,7 +2491,9 @@ impl<'a> Checker<'a> {
                     allow_index: false,
                 };
                 self.deps.push(Deps::default());
+                self.design.current_require = Some(requires.len());
                 let cond = self.cond(&r.cond);
+                self.design.current_require = None;
                 let deps = self.deps.pop().unwrap_or_default();
                 Self::at_most_one(&cond, &mut at_most_one);
                 order.push(Item::Require(requires.len()));
@@ -2474,6 +2502,7 @@ impl<'a> Checker<'a> {
                     cond,
                     reads: deps.reads,
                     from: froms(&r.from),
+                    design: None,
                 });
             }
         }
@@ -2493,6 +2522,24 @@ impl<'a> Checker<'a> {
             let mut seen: HashMap<&str, Span> = HashMap::new();
             for n in &e.names {
                 match self.names.get(n.name.as_str()).copied() {
+                    Some((DeclRef::Sequence(i), span)) if self.a_seqs[i].1.per.is_some() => {
+                        let per = self.a_seqs[i]
+                            .1
+                            .per
+                            .as_ref()
+                            .map_or(String::new(), |p| p.text());
+                        self.error(
+                            codes::DESIGN_EMITTED,
+                            n.span,
+                            format!(
+                                "`emit` names the oligos of a unit, one set per candidate; \
+                                 `{}` is built `{per}` and is written to the design-level \
+                                 table without being emitted",
+                                n.name
+                            ),
+                        );
+                        self.label(span, "declared here");
+                    }
                     Some((DeclRef::Sequence(i), _)) if self.is_oligo(i) => {
                         if let Some(first) = seen.insert(&n.name, n.span) {
                             self.error(
@@ -2526,7 +2573,7 @@ impl<'a> Checker<'a> {
                 }
             }
             for (_, def, oligo) in self.a_seqs.clone() {
-                if oligo && !self.emitted.contains(def.name.name.as_str()) {
+                if oligo && def.per.is_none() && !self.emitted.contains(def.name.name.as_str()) {
                     let mut names: Vec<&str> = e.names.iter().map(|n| n.name.as_str()).collect();
                     names.push(&def.name.name);
                     self.error(
@@ -2562,6 +2609,7 @@ impl<'a> Checker<'a> {
             }
         };
         order.push(Item::Summary);
+        self.design_uses(&mut requires, select.as_deref(), &summary);
 
         // Unused declarations.
         self.templates_unused();

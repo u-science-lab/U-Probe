@@ -100,7 +100,8 @@ ExpItem    = "target" IDENT | "salt_model" IDENT | "hybridize" IDENT "at" IDENT 
 Site       = "site" "=" Call [ From ] .
 Template   = "template" IDENT "(" Params ")" "=" Expr .     (* section 20; contextual word *)
 Part       = "part" IDENT "=" Expr [ From ] .
-Oligo      = "oligo" IDENT "=" Expr [ From ] .
+Oligo      = "oligo" IDENT [ Per ] "=" Expr [ From ] .
+Per        = "per" ( "design" | "target" | "row" "of" IDENT ) .   (* section 21; contextual words *)
 Modify     = "modify" IDENT Args [ From ] .
 Measure    = "measure" IDENT "=" Call [ From ] .
 Require    = "require" Cond [ From ] .
@@ -171,6 +172,11 @@ Parsing notes (the grammar is LL(2) with these rules):
    `transcript` or `of` (`sequence transcript = "ACGT"`, `gene X with t transcript`). Inside
    `targets { }` nothing else starts with an identifier (before this rule an identifier
    there was `E0010`), so **no protocol that parsed before is read differently**.
+
+12. `per` after the name of an `oligo` starts a `Per` clause (section 21); `per`, `design`,
+   `target`, `row` and `of` are words only there. None is reserved: before this rule only
+   `=` could follow the name, so **no protocol that parsed before is read differently**.
+   A `part` has no `Per` clause.
 
 Canonical form (`uprobe fmt`): declarations in the order of the `Decl` production, two-space
 indentation inside braces, one space around binary operators and after `,` and `:`, quantities
@@ -561,6 +567,12 @@ another oligo that is built from the same part without a `modify`.
 
 **Output** (section 11): a modified oligo has the column `OLIGO.modifications` after its
 sequence column.
+
+A design-level oligo (section 21) is modified the same way; its modifications are written to
+the column `modifications` of the second table (section 21.3).
+
+`oligo NAME per design | per target | per row of TABLE = Expr` declares an oligo that is not
+built per candidate: section 21.
 
 ## 8. Conditions and samples
 
@@ -1026,6 +1038,10 @@ A YAML protocol run for the `uprobe` profile is not changed by this: its table i
 from the named columns of `uprobe run` (`yaml.md`) and has no `.modifications` column, as
 before.
 
+Design-level oligos (section 21) are not columns of `probes.tsv` and are not named by `emit`:
+a protocol that declares one gets a second table, `<protocol>_design_oligos.tsv` (section
+21.3). A protocol without one writes no such file.
+
 `literal()` adds none; a literal target next to gene targets has empty cells. The number of
 transcripts is the number of ids in `transcripts`. The run also writes `<protocol>.lock.json`
 (`lock.md`).
@@ -1302,6 +1318,31 @@ Junction measurements (section 9.2)
     for any target (an empty list, `sibling_targets()` without two transcript targets of
     one gene) is an error (`E0552`).
 
+Design-level oligos (section 21)
+54. A design-level oligo reads nothing of a candidate: not `site` or a site part, not a
+    measurement (`E0562`), not `index` (`E0563`), directly or through a part. It reads a
+    table column only where its level has one: none `per design`, the columns of its own
+    table `per row of TABLE`, any column `per target` (every target then binds a row,
+    check 15); and another design-level oligo only of a level it can see: a `per design`
+    oligo from anywhere, a `per row of T` oligo from the same table or `per target` (the
+    row the target binds), a `per target` oligo `per target` (`E0564`). The table of
+    `per row of` is a declared table (`E0300`, `E0311`).
+55. A design-level oligo is not named by `emit` (`E0565`) and need not be (`E0104` does not
+    apply). An oligo `per target` or `per row of T` that reads no table column (no column
+    of `T`) has the same sequence everywhere: `W0031`, with the fix `per design`.
+56. A measurement that reads a design-level oligo and nothing of a candidate is a
+    measurement of that oligo (the first one its arguments read). Its function is one of
+    `gc base_fraction length max_homopolymer max_window_count tm fold rna_dna_dg37
+    self_match matches hairpin_dg dimer_dg duplex_dg` (`E0566`: the others need a window,
+    a target or the reference; so does an external function), and it reads what that
+    oligo's level may read (`E0564`).
+57. A `require` reads measurements of candidates, or measurements of design-level oligos of
+    one level, not both and not two levels (`E0567`).
+58. A design-level oligo or a measurement of one is not an argument of a select step, of
+    `summary`, of `experiment`, of a level of `relax`, and such a measurement is not read
+    by a part, oligo or measurement of a candidate (`E0569`). A candidate's part, oligo or
+    measurement may read the design-level *oligo* itself (section 21.2).
+
 ### Known only after binding to a reference
 
 Binding runs after planning and before any window is cut (`uprobe-upl run`, with the registry
@@ -1429,6 +1470,12 @@ Where the strawman (DESIGN.md 3.2-3.4) was ambiguous or could not express 0.7.0:
 | D78 | Two modifications that the checker cannot show to fall on different sites are an error (`E0557`), not a run-time finding. | A collision found per candidate would either drop candidates for a reason no `require` states or write a table with two groups on one base. The undecidable case is narrow (an `each` rule on a window-derived sequence next to another rule on the same region with a common letter) and has an obvious rewriting (different letters, or different parts). |
 | D79 | A `text` column of a table is the only new type: one string per row, read only as the name of a modification. | The dye per target is a per-target parameter like a count or a Tm floor (D31), and the plan already has the parameter table. A general string type in expressions would need string operations nobody asked for; a name that is only passed through needs none. Kinds and positions stay constants of the protocol, so every target has the same structure and the static checks are made once. |
 | D80 | Measurements treat a modified oligo as unmodified DNA; no stability correction is built in. A thermodynamic measurement that reads an oligo or part with a `nucleotide` or a `spacer` gets a warning (`W0026`); the other kinds do not. The table gets one column per modified oligo, `OLIGO.modifications`, with the records U-Probe writes for the `modifications` of a probe and `at_base` next to `after_base`; it is written at `emit`, and the plan of a protocol that uses none of the new forms is unchanged. | Published corrections exist for some LNA contexts and for few dyes, each for one parameter set; applying one silently would give numbers that look exact and are not comparable between kinds. A warning where the error is known to be large, and silence where the unmodified value is the customary approximation, is what can be stated honestly. The Python tool already has this column, under this name, as JSON records per site; a second notation for the same fact would have to be kept equal to it, and a reader of one table could not read the other. One record per site (not per rule) keeps `after_base` and `at_base` plain numbers. The sequence column, every other column and every existing plan and lock file stay as they were. |
+| D81 | A design-level oligo is an `oligo` with a multiplicity clause between its name and `=`: `per design`, `per target`, `per row of TABLE`. No new declaration keyword, no reserved word. | It is an oligo in every other respect: a sequence expression that is synthesised, with `modify` and `from`. The clause sits where nothing but `=` could stand, so no existing file changes meaning; a keyword of its own would repeat the whole of `oligo`. |
+| D82 | `per row of TABLE` builds one oligo for **every** row of the table, bound by a target or not; the `targets` column of the result says who binds it. | The reagents of a design are a function of the protocol text. A readout or channel table is often bound by no target at all (a codebook assigns it), and a list that changes with which targets survive selection cannot be ordered in advance. An unbound row of a table the targets do bind still shows as an empty `targets` cell. |
+| D83 | Design-level oligos are not emitted and not columns of the probe table: they go to a second table, `<protocol>_design_oligos.tsv`, one row per oligo and instance. A part that only they read leaves the probe table too. | The probe table stays one row per unit, byte-identical for every existing protocol. Repeating a reagent on every probe row is the workaround this replaces. |
+| D84 | In an expression a design-level oligo is read like a part, by name, wherever its level is visible: a candidate's oligo may contain `rc(readout_probe)`, a measurement may take it as `with:`. | Its value does not depend on where it is evaluated, so nothing new is needed to say "the arm on the probe is the complement of this reagent": the probe is built from it. No multi-strand model. |
+| D85 | A measurement that reads only design-level oligos has one value per instance and is reported in the second table; a `require` on such measurements is a design-level check, and an instance that fails it stops the run (`E0568`) before any window is cut. | Nothing can be filtered: there is one candidate. Dropping it silently would leave an order without a reagent, and writing the probes with a failed reagent beside them is an order that the protocol itself says is wrong. The check is cheap and runs first, so nothing is lost by stopping. |
+| D86 | Only sequence-and-conditions functions measure a design-level oligo; the reference check is the existing `W0610`, applied to every design-level sequence; `audit` and `conditions` say that they do not cover design-level oligos (`W0032`). | A design-level oligo has no target, no window and no own gene, which is what the reference searches are defined on. `W0610` already answers "does an auxiliary sequence occur in the transcriptome". `audit` and `conditions` take a probe table as input, and the second table is not one. |
 
 ## 15. External measurements and selection steps
 
@@ -1943,3 +1990,158 @@ templates are not declarations of the resolved protocol, an imported one is list
 | Defaults; a declared result type | D46; the type of the body is evident from it. |
 | Templates as select steps, measurements or conditions (`bool` result) | A condition is not an expression of the language (section 19.1); measurements belong to the protocol (`import.md` 8). |
 | Recursion, a `while`, a count that is not a compile-time int | D43. |
+
+## 21. Design-level oligos
+
+Every `oligo` of sections 7 and 11 is built per candidate window and is a column of the
+probe table. A design also has oligos that exist once: an amplifier strand, a bridge, a
+common primer or anchor (once for the design); a labelled readout oligo per readout, a
+detection oligo per colour (once per row of a table); a gene-specific primer that reads the
+row its gene binds (once per target). Written as a constant `part` they are repeated on every
+probe row and nothing says that each is one reagent.
+
+```upl
+table readout(arm: seq, min_tm: C) { R1 = ["ATCCTCCTTCAATACATCCC", 50]  R2 = [...] }
+
+oligo amplifier per design = layer("GTTGAAGA", arm, copies: 4)      // one for the design
+oligo readout_probe per row of readout = readout.arm                 // one per table row
+oligo gene_primer per target = "TAATACGACTCACTATAGGG" + panel.tag    // one per target
+modify readout_probe(three_prime: fluorophore("Cy5"))
+
+oligo probe = rc(site) + "TT" + rc(readout_probe)     // a candidate reads it like a part
+emit probe                                              // design-level oligos are not emitted
+
+measure readout_tm = tm(readout_probe, at: hyb)
+require readout_tm >= readout.min_tm                    // a design-level check
+```
+
+### 21.1 Declaration and multiplicity
+
+`oligo NAME per LEVEL = Expr [From]`, with `LEVEL` one of:
+
+| Clause | Instances | A table column `T.c` is |
+|---|---|---|
+| `per design` | one | not available (`E0564`) |
+| `per row of TABLE` | one per row of `TABLE`, in row order, **bound by a target or not** (D82) | the cell of that row, for `TABLE` only |
+| `per target` | one per target, in target order | the cell of the row the target binds (every target binds one, check 15) |
+
+The expression is an ordinary sequence expression (section 7): literals, `+`, `rc`,
+`reverse`, slices, `list[i]`, `cycle` with a constant count, `repeat`, `join`, `if` on
+constant ints, template calls, and parts that themselves read nothing of a candidate. `site`,
+a site part and a measurement are static errors (`E0562`), `index` is `E0563`; there is no
+window and no unit number. The static length is checked as for any oligo, and `modify`
+applies unchanged (positions against that length).
+
+A row no target binds draws no `W0014` in a table a `per row of` oligo is built from: the row
+is used. An oligo `per row of T` that reads no column of `T`, or `per target` that reads no
+column, is the same sequence in every instance: `W0031`, fix `per design`.
+
+### 21.2 Reading a design-level oligo
+
+A design-level oligo is in the protocol namespace and is read by name like a part:
+
+- by another design-level oligo whose level sees it: `per design` from anywhere; `per row of
+  T` from `per row of T` and from `per target` (the row the target binds); `per target` from
+  `per target` (`E0564` otherwise);
+- by a part, an oligo or a measurement of a candidate: the value for the candidate's target
+  (the oligo itself for `per design` and `per target`, the one of the bound row for `per row
+  of T`, which every target then has to bind). `oligo probe = rc(site) + rc(readout_probe)`
+  makes the probe's arm the complement of the reagent by construction, and
+  `measure x = dimer_dg(probe, with: readout_probe, at: hyb)` measures one against the
+  other. These are measurements of the candidate and columns of the probe table.
+
+A part read only by design-level oligos and their measurements belongs to them: it is not a
+column of the probe table, and its table reads follow the level of its readers. A part that a
+candidate also reads stays a column, with the rules of section 7.
+
+### 21.3 Output: `<protocol>_design_oligos.tsv`
+
+Written by `run` next to the probe table whenever the protocol declares a design-level
+oligo, also when no probe was designed; not written (and a file of that name from an earlier
+run removed) when the run fails. One row per oligo and instance: the levels in the order
+design, target, then the tables in declaration order; within a level the oligos in
+declaration order, each with its instances in order. Tab-separated, one header line:
+
+| Column | Content |
+|---|---|
+| `oligo` | the name |
+| `level` | `design`, `target` or `row` |
+| `table`, `row` | the table and the row of a `row` oligo; empty otherwise |
+| `targets` | the target of a `target` oligo; the targets that bind the row, joined by `;` (empty for a row no target binds); empty for `design` |
+| `sequence`, `length` | 5'->3', and its length in nt |
+| `modification` | only when some design-level oligo has a `modify`: its arguments in canonical form (`three_prime: fluorophore("Cy5")`), empty for the others |
+| one per design-level measurement | in the order of the oligos, then of declaration; the value on the rows of its oligo, empty elsewhere; numbers as in the probe table |
+
+`summary.json` gains `design_oligos`: `file`, `rows`, `oligos` (per oligo: `name`, `level`,
+`table` for a `row` oligo, `instances`, `length.min` / `length.max`, `measures`,
+`modification` when modified) and `requirements` (per design-level `require`: `require`,
+`level`, `table`, `instances`, `failed`); and `output_files.design_oligos`. The table is not
+part of the workbook, of the HTML report or of the raw table of `--raw`.
+
+### 21.4 Measurements and requirements
+
+A `measure` whose arguments read a design-level oligo and nothing of a candidate (no `site`,
+no `index`, no other measurement) is a **measurement of that oligo**, the first one its
+arguments read: one value per instance, a column of the second table and not of the probe
+table, left out of the default `summary(columns:)`. The functions are those that need only
+sequences and conditions:
+
+`gc base_fraction length max_homopolymer max_window_count tm fold rna_dna_dg37 self_match
+matches hairpin_dg dimer_dg duplex_dg`
+
+(`dimer_dg(a, with: b)` between two design-level oligos included). Any other function, and
+any external function, is `E0566`. The executor computes them with the kernels and back ends
+of the candidates' measurements. Such a measurement is not `W0001` when no `require` reads
+it: it is reported.
+
+A `require` over design-level measurements is a **design-level check**: evaluated once per
+instance of its level, with table columns on the right-hand side as in section 10
+(`require readout_tm >= readout.min_tm`). It filters nothing. `run` evaluates all of them
+before any window is cut; when an instance fails, the run stops with one `E0568` per
+requirement, at the `require`, naming the instances and their values (D85). An undefined
+value fails. One `require` reads either measurements of candidates or design-level
+measurements of one level (`E0567`). Design-level measurements cannot be read by select
+steps, `summary`, `relax`, or by anything built per candidate (`E0569`).
+
+### 21.5 Cross-checks with the probes and the reference
+
+No multi-strand complex is modelled. What exists once the oligo has a name:
+
+| Question | Construct |
+|---|---|
+| the probe's arm pairs with the reagent | build the arm from it: `rc(readout_probe)` (21.2) |
+| the reagent's own hairpin, self-dimer, Tm | `hairpin_dg`, `dimer_dg`, `fold`, `tm` on it, with a design-level `require` (21.4) |
+| two reagents against each other | `dimer_dg(a, with: b, at:)`, design-level when both are |
+| a probe against a reagent | `dimer_dg(probe, with: amplifier, at:)`: a measurement of the candidate, usable in `require` and `select` |
+| the reagent does not occur in the transcriptome | `W0610` (`encoding.md` 7): with a `reference`, `run` checks every distinct design-level sequence for an exact run of 14 nt or more with a transcript, either orientation, and reports it under `oligo (instance)` |
+| orthogonality among auxiliary sequences | unchanged: `E0854` over component tables and constant parts (`encoding.md` 7) |
+
+`subject_*` (section 9.1) still takes a literal or a table column as `rna(...)` / `dna(...)`;
+a design-level oligo that is a table cell is measured through the cell.
+
+### 21.6 Plan, lock, `audit`, `conditions`
+
+- **Plan.** `Plan::design` holds one group per level (`design`, `target`, `row` of one
+  table) with its instances, per-instance parameters, builds, measurements, requirements and
+  oligos (`plan.md` 11). `uprobe-upl plan` prints them after the candidates' schedule. The
+  key is absent from the plan of a protocol without design-level oligos, so no existing plan
+  or `plan.sha256` changes.
+- **Order.** After binding, before any window is cut.
+- **Lock.** `design_oligos: {table, sha256, rows}` (`lock.md` 1), compared by `--locked`,
+  `lock verify` and `lock diff`; the back ends of design-level measurements are entries of
+  `backends`. Absent without design-level oligos.
+- **`audit`, `conditions`.** Both take a probe table and work on candidates. They do not
+  build, measure or check design-level oligos and say so (`W0032`); a design-level oligo
+  read by a probe is part of that probe's sequence there as it is in `run`.
+- **`relax`.** Levels re-design candidates; a design-level `require` cannot be restated
+  (`E0569`).
+
+### 21.7 Not in this version
+
+| Not supported | Why |
+|---|---|
+| A modification that differs per row (a dye per colour from a table) | a `modify` holds constants; it needs string table columns in records |
+| A design-level oligo as `rna(...)` / `dna(...)` subject, or in `cross_hybridization` / `dimer_limit` lists | the first reads cells and literals only (`E0551`); the steps work on emitted oligos |
+| Reference searches on a design-level oligo (`mapped_genes`, `offtarget_*`) | they are defined per target and own gene; `W0610` is the reference check |
+| Multi-strand complexes, stoichiometry | out of scope: no construct exists |
+| The second table in the workbook and the HTML report | the reports are of the probe table |

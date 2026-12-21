@@ -254,6 +254,49 @@ sequence that carries a `nucleotide` or a `spacer` are warned (`W0026`), because
 change duplex stability and no correction is applied; an LNA probe's real Tm is higher than
 the reported one. Example: `compiler/examples/modified_probes.upl`.
 
+#### Design-level oligos: `oligo NAME per ...`
+
+An oligo that exists once (an amplifier strand, a bridge, a common primer, a labelled readout
+probe per readout) is not built per window. Declare its multiplicity between the name and `=`:
+
+```upl
+oligo bridge per design = tailed("GAGGAGGGCAGCAAACGG", spacer, "GAAGAGTCTTCCTTTACG", copies: 2)
+oligo readout_probe per row of readout = readout.arm      // one per row, bound by a target or not
+oligo displacer per target = rc(readout_probe) + "TTTTTT" // the row the target binds
+modify readout_probe(three_prime: fluorophore("Cy5"))
+
+oligo probe = rc(site) + "TT" + rc(readout_probe)         // a probe reads it by name, like a part
+emit probe                                                  // design-level oligos are NOT emitted
+
+measure readout_tm = tm(readout_probe, at: hyb)            // a measurement of that oligo
+require readout_tm >= 30 C                                  // a design-level check
+```
+
+| Clause | Instances | Table columns it may read |
+| --- | --- | --- |
+| `per design` | one | none (`E0564`) |
+| `per row of TABLE` | one per row of `TABLE` | the columns of `TABLE` |
+| `per target` | one per target | any (every target binds a row) |
+
+- The expression is an ordinary sequence expression: literals, `+`, `rc`, slices, `repeat`,
+  `join`, `if` on constant ints, template calls, parts. `site`, a site part or a measurement
+  inside is `E0562`, `index` is `E0563`: there is no window and no unit number.
+- Not listed in `emit` (`E0565`). They go to `<protocol>_design_oligos.tsv` (`results.md`), not to
+  the probe table; a part only they read leaves the probe table too.
+- A `measure` that reads a design-level oligo and nothing of a window is a measurement of that
+  oligo: one value per instance, in the second table. Functions: `gc base_fraction length
+  max_homopolymer max_window_count tm fold rna_dna_dg37 self_match matches hairpin_dg dimer_dg
+  duplex_dg` (`E0566` for the others). `dimer_dg(probe, with: bridge, at: hyb)` reads a window
+  too, so it is an ordinary measurement of the probe.
+- A `require` on such measurements filters nothing: an instance that fails stops `run` with
+  `E0568` before any window is cut. Keep it in a `require` of its own (`E0567`); it cannot be
+  used in `select`, `summary` or `relax` (`E0569`).
+- With a `reference`, `run` checks each design-level sequence against the transcriptome
+  (`W0610`). `audit` and `conditions` do not cover design-level oligos (`W0032`).
+- `per`, `design`, `target`, `row`, `of` are not reserved words.
+
+Example: `compiler/examples/design_oligos.upl`. Specification: `compiler/spec/upl.md` 21.
+
 ### measure, require, select, summary
 
 - `measure NAME = fn(args)`. Measurement functions are called only here (`E0309` elsewhere);

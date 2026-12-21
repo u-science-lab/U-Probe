@@ -128,7 +128,11 @@ followed by every other UPL column under its UPL name (`spec/yaml.md` 3a).
 Language features beyond a 0.7.0 protocol (`spec/upl.md`): per-target parameters from tables,
 plugins (`extern`, section 15), stepwise relaxation for targets with too few probes (`relax`,
 section 16; example `examples/relax/relax_panel.upl`; the table gets a column `relaxed`) and
-`import` of shared tables and conditions (`spec/import.md`).
+`import` of shared tables and conditions (`spec/import.md`), and design-level oligos: an
+amplifier, bridge or readout probe that exists once per design, per target or per table row
+(`oligo NAME per design | per target | per row of TABLE`, `spec/upl.md` 21; example
+`examples/design_oligos.upl`), written to `<protocol>_design_oligos.tsv` beside the probe
+table.
 
 **Plugin result cache.** External measurements are pure functions (`spec/upl.md` 15.3), so
 `uprobe-upl run` keeps their results on disk and sends a plugin only the items it has not

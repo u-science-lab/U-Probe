@@ -156,7 +156,7 @@ fn is_note(path: &[String]) -> bool {
     matches!(first, Some("lock_version" | "platform"))
         || matches!(last, Some("path" | "registry"))
         || (first == Some("source") && last == Some("file"))
-        || (first == Some("output") && last == Some("table"))
+        || (matches!(first, Some("output" | "design_oligos")) && last == Some("table"))
 }
 
 /// `a.b[label].c`
@@ -500,7 +500,7 @@ impl Session {
             let mut found = compare(
                 &self.locked,
                 &current,
-                Keys::Except(&["backends", "output"]),
+                Keys::Except(&["backends", "output", "design_oligos"]),
             );
             // The profile decides which table is written: known before the run.
             if let Some(locked) = self.locked.pointer("/output/profile") {
@@ -574,7 +574,7 @@ impl Session {
             }
             return false;
         }
-        let found = compare(&self.locked, lock, Keys::Only(&["output"]));
+        let found = compare(&self.locked, lock, Keys::Only(&["output", "design_oligos"]));
         self.found.borrow_mut().extend(found);
         if self.failed() {
             self.report("output", "no file was written", json);
@@ -743,11 +743,38 @@ fn verify(dir: &Path, lock: Option<&Path>, json: bool) -> Result<ExitCode, ExitC
     if record.get("profile").is_none() {
         record["profile"] = json!(profile);
     }
-    let found = compare(
+    let mut found = compare(
         &json!({ "output": record }),
         &json!({ "output": current }),
         Keys::All,
     );
+    // The table of the design-level oligos (`upl.md` 21), when the run wrote one.
+    if let Some(design) = locked.get("design_oligos").filter(|v| v.is_object()) {
+        let name = design["table"].as_str().unwrap_or("");
+        let table = dir.join(name);
+        let current = match std::fs::read_to_string(&table) {
+            Ok(text) => json!({
+                "table": name,
+                "sha256": upl_exec::sha256_hex(text.as_bytes()),
+                "rows": rows(&text),
+            }),
+            Err(e) => {
+                return nothing(
+                    format!(
+                        "the table {} recorded in {} cannot be read: {e}",
+                        table.display(),
+                        path.display()
+                    ),
+                    head,
+                )
+            }
+        };
+        found.extend(compare(
+            &json!({ "design_oligos": design }),
+            &json!({ "design_oligos": current }),
+            Keys::All,
+        ));
+    }
     let (errors, _) = count(&found);
     print_lines(&found);
     if json {

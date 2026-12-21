@@ -848,10 +848,16 @@ impl Parser<'_> {
             }
             Kw::Part | Kw::Oligo => {
                 let name = self.ident("a name")?;
+                let per = if kw == Kw::Oligo {
+                    self.per_clause()?
+                } else {
+                    None
+                };
                 self.expect_eq()?;
                 let expr = self.expr()?;
                 let def = SeqDef {
                     name,
+                    per,
                     expr,
                     from: self.froms()?,
                 };
@@ -921,6 +927,48 @@ impl Parser<'_> {
             self.kind(),
             TokenKind::Kw(Kw::Gene | Kw::Region | Kw::Sequence)
         ) || self.at_transcript_target()
+    }
+
+    /// `per design | per target | per row of TABLE` after the name of an `oligo`
+    /// (`upl.md` 21). `per`, `design`, `target`, `row` and `of` are words only here: before
+    /// this clause nothing but `=` could follow the name.
+    fn per_clause(&mut self) -> PResult<Option<Per>> {
+        if !(self.kind() == &TokenKind::Ident && self.text(self.span()) == "per") {
+            return Ok(None);
+        }
+        let start = self.bump().start;
+        let word = match self.kind() {
+            TokenKind::Ident => self.text(self.span()).to_string(),
+            _ => String::new(),
+        };
+        let level = match word.as_str() {
+            "design" => {
+                self.bump();
+                PerLevel::Design
+            }
+            "target" => {
+                self.bump();
+                PerLevel::Target
+            }
+            "row" => {
+                self.bump();
+                if self.kind() == &TokenKind::Ident && self.text(self.span()) == "of" {
+                    self.bump();
+                } else {
+                    self.expected("`of TABLE` after `per row`");
+                    return Err(());
+                }
+                PerLevel::Row(self.ident("the name of a table")?)
+            }
+            _ => {
+                self.expected("`design`, `target` or `row of TABLE` after `per`");
+                return Err(());
+            }
+        };
+        Ok(Some(Per {
+            span: Span::new(start, self.prev_end()),
+            level,
+        }))
     }
 
     /// `transcript` where a target starts: a contextual word (`upl.md` 2, note 11). Nothing

@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use upl_check::builtins::{self, Cost, MapKey, Sig, Ty};
 use upl_check::hir::{self, DeclRef, ExprKind, Item, Protocol, ValueKind};
 use upl_syntax::ast::{BaseType, CmpOp};
+use upl_syntax::Span;
 
 /// The checked protocol uses something the plan cannot express. The checker rejects every such
 /// file today; the error exists so that a later language feature fails loudly here.
@@ -222,6 +223,9 @@ struct Lowerer<'a> {
     provisional: bool,
     shadow_seqs: Vec<Option<ColumnId>>,
     shadow_measures: Vec<Option<ColumnId>>,
+    /// Lowering the design-level oligos of this level (`design_groups`); `None`: the plan
+    /// of the candidates.
+    design: Option<hir::Per>,
 }
 
 /// Where the declarations are in the source, for the diagnostics of a run.
@@ -256,7 +260,127 @@ fn source_spans(p: &Protocol) -> Spans {
 pub fn lower(p: &Protocol) -> Res<Plan> {
     let mut lw = lowerer(p);
     lw.run()?;
-    Ok(lw.plan)
+    let mut plan = lw.plan;
+    plan.design = design_groups(p)?;
+    Ok(plan)
+}
+
+/// The design-level oligos of the protocol (`upl.md` 21), one group per level that has one:
+/// the design, the targets, then each table in declaration order. Each group is lowered as
+/// a protocol whose targets are its instances, so a table column is a per-instance
+/// parameter exactly as it is a per-target parameter in the plan.
+fn design_groups(p: &Protocol) -> Res<Vec<DesignGroup>> {
+    let mut levels = vec![hir::Per::Design, hir::Per::Target];
+    levels.extend((0..p.tables.len()).map(hir::Per::Row));
+    let mut groups = Vec::new();
+    for level in levels {
+        let members: Vec<usize> = (0..p.sequences.len())
+            .filter(|&i| p.sequences[i].per == Some(level))
+            .collect();
+        if members.is_empty() {
+            continue;
+        }
+        let instance = |name: &str, bindings: Vec<(usize, usize)>| hir::Target {
+            span: Span::default(),
+            kind: hir::TargetKind::Sequence,
+            name: name.to_string(),
+            sequence: Some(String::new()),
+            transcript: None,
+            bindings,
+            from: Vec::new(),
+        };
+        let mut q = p.clone();
+        let mut owners: Vec<Vec<String>> = Vec::new();
+        match level {
+            hir::Per::Design => {
+                q.targets = vec![instance("", Vec::new())];
+                owners.push(Vec::new());
+            }
+            hir::Per::Target => {
+                owners.extend(p.targets.iter().map(|t| vec![t.name.clone()]));
+            }
+            hir::Per::Row(table) => {
+                q.targets = Vec::new();
+                for (row, r) in p.tables[table].rows.iter().enumerate() {
+                    q.targets.push(instance(&r.name, vec![(table, row)]));
+                    owners.push(
+                        p.targets
+                            .iter()
+                            .filter(|t| t.bindings.contains(&(table, row)))
+                            .map(|t| t.name.clone())
+                            .collect(),
+                    );
+                }
+            }
+        }
+        let mut lw = lowerer(&q);
+        lw.design = Some(level);
+        for &i in &members {
+            lw.sequence(i)?;
+        }
+        let of = |m: &hir::Measure| m.of.filter(|o| members.contains(o));
+        for (i, m) in q.measures.iter().enumerate() {
+            if of(m).is_some() {
+                lw.measure(i)?;
+            }
+        }
+        let requires = lw.filter()?;
+        let mut oligos = Vec::new();
+        for &i in &members {
+            let name = &q.sequences[i].name;
+            let modification = match q.modifications.iter().find(|m| &m.name == name) {
+                Some(m) => Some(lw.record("modify", m)?),
+                None => None,
+            };
+            let measures = q
+                .measures
+                .iter()
+                .enumerate()
+                .filter(|(_, m)| of(m) == Some(i))
+                .filter_map(|(mi, m)| {
+                    Some(OutColumn {
+                        name: m.name.clone(),
+                        column: lw.measure_cols[mi]?,
+                    })
+                })
+                .collect();
+            oligos.push(DesignOligo {
+                name: name.clone(),
+                column: lw.seq_cols[i].expect("the oligo was lowered"),
+                modification,
+                measures,
+            });
+        }
+        let builds = std::mem::take(&mut lw.builds);
+        let measures = std::mem::take(&mut lw.measures);
+        let mut plan = lw.plan;
+        for op in crate::passes::in_dependency_order(builds, measures) {
+            plan.push(op);
+        }
+        groups.push(DesignGroup {
+            level: level.word(),
+            table: match level {
+                hir::Per::Row(t) => Some(p.tables[t].name.clone()),
+                _ => None,
+            },
+            instances: plan
+                .targets
+                .into_iter()
+                .zip(owners)
+                .map(|(t, targets)| DesignInstance {
+                    name: t.name,
+                    targets,
+                    values: t.values,
+                })
+                .collect(),
+            params: plan.params,
+            columns: plan.columns,
+            nodes: plan.nodes,
+            requires,
+            oligos,
+        });
+    }
+    Ok(groups)
 }
 
 /// The `conditions` declarations of a protocol as values (`Value::Record`, defaults
@@ -277,6 +401,12 @@ pub fn declared_samples(p: &Protocol) -> Vec<Value> {
         .iter()
         .filter_map(|r| lw.record("sample", r).ok())
         .collect()
+}
+
+/// A sequence that is no column of the probe table: a design-level oligo, or a part only
+/// design-level declarations read (`upl.md` 21).
+fn design_seq(s: &hir::Sequence) -> bool {
+    s.per.is_some() || s.design_only
 }
 
 fn lowerer(p: &Protocol) -> Lowerer<'_> {
@@ -325,6 +455,7 @@ fn lowerer(p: &Protocol) -> Lowerer<'_> {
             notes: Vec::new(),
             relax: None,
             spans: source_spans(p),
+            design: Vec::new(),
         },
         params: HashMap::new(),
         seq_cols: vec![None; p.sequences.len()],
@@ -336,6 +467,7 @@ fn lowerer(p: &Protocol) -> Lowerer<'_> {
         provisional: false,
         shadow_seqs: vec![None; p.sequences.len()],
         shadow_measures: vec![None; p.measures.len()],
+        design: None,
     }
 }
 
@@ -373,19 +505,21 @@ impl Lowerer<'_> {
         let p = self.p;
         for item in &p.order {
             match *item {
-                Item::Decl(DeclRef::Sequence(i)) => self.sequence(i)?,
-                Item::Decl(DeclRef::Measure(i)) => self.measure(i)?,
+                Item::Decl(DeclRef::Sequence(i)) if !design_seq(&p.sequences[i]) => {
+                    self.sequence(i)?
+                }
+                Item::Decl(DeclRef::Measure(i)) if p.measures[i].of.is_none() => self.measure(i)?,
                 _ => {}
             }
         }
         // Declarations the order does not list (defensive: the checker lists all of them).
         for i in 0..self.p.sequences.len() {
-            if self.seq_cols[i].is_none() {
+            if self.seq_cols[i].is_none() && !design_seq(&p.sequences[i]) {
                 self.sequence(i)?;
             }
         }
         for i in 0..self.p.measures.len() {
-            if self.measure_cols[i].is_none() {
+            if self.measure_cols[i].is_none() && p.measures[i].of.is_none() {
                 self.measure(i)?;
             }
         }
@@ -678,6 +812,18 @@ impl Lowerer<'_> {
     fn seq_expr(&mut self, e: &hir::Expr) -> Res<SeqExpr> {
         Ok(match &e.kind {
             ExprKind::Seq(s) => SeqExpr::Lit(s.clone()),
+            // A design-level oligo read by a candidate, and anything a design-level
+            // declaration reads that is not a column of its group, is written out: the
+            // value is the same wherever it is evaluated (`upl.md` 21.2).
+            ExprKind::Ref {
+                decl: DeclRef::Sequence(i),
+                ..
+            } if self.seq_cols[*i].is_none()
+                && (self.design.is_some() || design_seq(&self.p.sequences[*i])) =>
+            {
+                let p = self.p;
+                self.seq_expr(&p.sequences[*i].expr)?
+            }
             ExprKind::Ref {
                 decl: DeclRef::Sequence(i),
                 name,
@@ -860,6 +1006,14 @@ impl Lowerer<'_> {
         Ok(match &e.kind {
             ExprKind::Ref { decl, name } => match *decl {
                 DeclRef::Measure(i) => Value::Column(self.measure_col(i, name)?),
+                // An oligo named as an argument (`with:`); a design-level one is written
+                // out as a column of its own (`seq_expr`).
+                DeclRef::Sequence(i)
+                    if self.seq_cols[i].is_none()
+                        && (self.design.is_some() || design_seq(&p.sequences[i])) =>
+                {
+                    Value::Column(self.seq_column(e)?)
+                }
                 DeclRef::Sequence(i) => Value::Column(self.seq_col(i, name)?),
                 DeclRef::Conditions(i) => self.record("conditions", &p.conditions[i])?,
                 DeclRef::Sample(i) => self.record("sample", &p.samples[i])?,
@@ -1189,13 +1343,17 @@ impl Lowerer<'_> {
         let p = self.p;
         let mut items = Vec::new();
         let mut requires = Vec::new();
-        for r in &p.requires {
+        let level = self.design;
+        for r in p.requires.iter().filter(|r| r.design == level) {
             items.push(self.cond(&r.cond)?);
             requires.push(Require {
                 text: r.cond.text(),
                 span: r.span,
                 from: r.from.clone(),
             });
+        }
+        if items.is_empty() {
+            return Ok(None);
         }
         let cond = Cond::And(items);
         Ok(Some(Filter {
@@ -1305,10 +1463,15 @@ impl Lowerer<'_> {
         columns.extend(oligos.iter().map(|o| o.column));
         columns.extend(
             (0..p.sequences.len())
-                .filter(|&i| !p.sequences[i].oligo)
+                .filter(|&i| !p.sequences[i].oligo && !design_seq(&p.sequences[i]))
                 .map(|i| seq(self, i)),
         );
-        for (i, _) in p.measures.iter().enumerate() {
+        for (i, _) in p
+            .measures
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| m.of.is_none())
+        {
             let c = self.measure_cols[i].expect("every measurement is lowered");
             columns.push(c);
             let m = self.measures.iter().find(|m| m.out == c);

@@ -1,0 +1,56 @@
+// Readout-tailed probes together with the reagents that exist once for the design
+// (compiler/spec/upl.md 21). The probes are built per candidate window as in
+// template_demo.upl; the three oligos below are not:
+//   readout_probe  one labelled readout probe per row of the lab's readout table
+//   displacer      one per target: the strand that takes that target's readout probe off
+//   bridge         one for the whole design
+// They are written to reagents_demo_design_oligos.tsv, one row per oligo and instance, and
+// are not columns of the probe table. Sequences: the lab library of these examples and the
+// B1 initiator halves of hcr_v3.upl.
+protocol reagents_demo "Readout-tailed probes with their design-level oligos"
+
+import readout, hyb, spacer from "lab/readouts.upl"
+import tailed from "lab/layouts.upl"
+
+targets {
+  sequence reporter_a = "ATGGCGTTCAGGCTAAGCTTGGACTCAGGATCCGATTACGGCTAAGCTTCGGATCCAAGG" with readout R1
+  sequence reporter_b = "TTGACCGTAGCATCGGATACCTGAAGCTTGCATGCCTGCAGGTCGACTCTAGAGGATCCC" with readout R2
+}
+
+site = windows(literal(), length: 25 nt)
+
+// Every row of `readout`, R3 included although no target binds it: the readout probes are
+// ordered as a set.
+oligo readout_probe per row of readout = readout.arm
+
+// Reads the row its target binds.
+oligo displacer per target = rc(readout_probe) + "TTTTTT"
+
+// Templates, `join` and `repeat` work as in any oligo; `site` and `index` do not exist here.
+oligo bridge per design = tailed("GAGGAGGGCAGCAAACGG", spacer, "GAAGAGTCTTCCTTTACG", copies: 2)
+
+// The probe carries the complement of its target's readout probe, by construction.
+oligo probe = tailed(rc(site), spacer, rc(readout_probe), copies: 2)
+
+modify readout_probe(three_prime: fluorophore("Cy5"))
+
+measure target_gc = gc(site)
+measure probe_tm = tm(site, at: hyb)
+// Measurements of design-level oligos: one value per instance, in the second table.
+measure readout_tm = tm(readout_probe, at: hyb)
+measure readout_hairpin = hairpin_dg(readout_probe, at: hyb)
+measure bridge_gc = gc(bridge)
+// A probe against a design-level oligo: a measurement of the candidate.
+measure probe_bridge = dimer_dg(probe, with: bridge, at: hyb)
+
+require target_gc in 0.40 .. 0.65
+require probe_tm >= 37 C
+// Design-level checks: nothing is filtered, an instance that fails stops the run (E0568).
+require readout_tm >= 30 C and readout_hairpin >= -3 kcal/mol
+require bridge_gc in 0.35 .. 0.65
+
+select {
+  spacing(2 nt)
+}
+
+emit probe

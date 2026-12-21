@@ -457,6 +457,11 @@ table has fewer rows than slots is `E0858` too.
 | a target with fewer probes than `min_probes` after selection | `W0853` | run | `check::under_probed` |
 | an auxiliary sequence with a hit in the reference (Bowtie end-to-end, 2 mismatches over its length, or a shared run of `>= 14` nt with an expressed transcript) | `W0610` | reference | `upl_exec::reference_check::auxiliary_hits` (exact runs `>= 14` nt with any transcript, either orientation, reported by `run`; Bowtie and expression weighting not yet) |
 
+`W0610` also covers the design-level oligos of a protocol (`upl.md` 21.5): with a reference,
+`run` checks every distinct design-level sequence the same way and reports it as
+`design-level oligo` with the oligo and its instance; a sequence already reported as an
+auxiliary sequence is not checked twice.
+
 The thresholds 12 nt (auxiliary vs auxiliary) and 14 nt (auxiliary vs reference) are defaults
 with sources to confirm: Moffitt 2016 required no cross-homology over 11 contiguous nt among
 readouts and against the transcriptome (SI, transcribed in `fish-methods-corpus/MERFISH`), which

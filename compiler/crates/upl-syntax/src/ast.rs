@@ -640,12 +640,46 @@ pub struct Site {
     pub from: Vec<From>,
 }
 
-/// `part` and `oligo`: `IDENT "=" Expr [ From ]`.
+/// `part` and `oligo`: `IDENT [ Per ] "=" Expr [ From ]` (`Per` on an `oligo` only).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct SeqDef {
     pub name: Ident,
+    /// `per design`, `per target`, `per row of TABLE` between the name and `=`: a
+    /// design-level oligo (`upl.md` 21). The words are contextual.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub per: Option<Per>,
     pub expr: Expr,
     pub from: Vec<From>,
+}
+
+/// The multiplicity of a design-level oligo (`upl.md` 21).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Per {
+    /// From `per` to the end of the clause.
+    pub span: Span,
+    pub level: PerLevel,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PerLevel {
+    /// Once for the whole design.
+    Design,
+    /// Once per target.
+    Target,
+    /// Once per row of the named table.
+    Row(Ident),
+}
+
+impl Per {
+    /// The clause as written in canonical form.
+    pub fn text(&self) -> String {
+        match &self.level {
+            PerLevel::Design => "per design".into(),
+            PerLevel::Target => "per target".into(),
+            PerLevel::Row(table) => format!("per row of {}", table.name),
+        }
+    }
 }
 
 /// `"measure" IDENT "=" Call [ From ]`.

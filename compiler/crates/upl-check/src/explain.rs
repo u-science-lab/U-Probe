@@ -157,6 +157,13 @@ fn item_json(p: &Protocol, item: Item) -> Json {
             if s.oligo {
                 out["emitted"] = json!(p.emit.contains(&i));
             }
+            // Design-level oligos and the parts only they read (`upl.md` 21).
+            if let Some(per) = s.per {
+                out["per"] = json!(per.text(&p.tables));
+            }
+            if s.design_only {
+                out["design_only"] = json!(true);
+            }
             out
         }
         Item::Decl(DeclRef::Measure(i)) => {
@@ -600,6 +607,12 @@ pub fn to_text(p: &Protocol) -> String {
                 })];
                 if s.index_dependent {
                     notes.push("index-dependent: built after selection".to_string());
+                }
+                if let Some(per) = s.per {
+                    notes.push(format!("design-level: built once {}", per.text(&p.tables)));
+                }
+                if s.design_only {
+                    notes.push("read by design-level oligos only: no column".to_string());
                 }
                 out.push_str(&format!(
                     "{} {} = {}    [{}]\n",

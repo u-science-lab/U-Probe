@@ -18,6 +18,7 @@ pub mod align;
 pub mod audit;
 pub mod bind;
 pub mod conditions;
+pub mod design;
 pub mod eval;
 pub mod extcache;
 pub mod external;
@@ -322,6 +323,11 @@ pub struct Outcome {
     /// Raw runs (`Options::raw`): per filter condition, whether each candidate would pass it
     /// (the HTML report's filter diagnostics). Empty otherwise.
     pub filter_checks: Vec<FilterCheck>,
+    /// The design-level oligos (`upl.md` 21): `None` for a plan without one, for a raw run
+    /// and after a failure.
+    pub design: Option<design::Built>,
+    /// The plan declares design-level oligos: their table is this run's to write or remove.
+    pub design_declared: bool,
 }
 
 /// What one filter condition of a raw run would keep.
@@ -344,6 +350,11 @@ impl Outcome {
     /// The name of the lock file.
     pub fn lock_name(&self) -> String {
         format!("{}.lock.json", self.stem())
+    }
+
+    /// The name of the table of the design-level oligos.
+    pub fn design_name(&self) -> String {
+        design::file_name(&self.protocol)
     }
 
     fn stem(&self) -> String {
@@ -386,6 +397,18 @@ impl Outcome {
             }
             None => {
                 let _ = std::fs::remove_file(&tsv);
+            }
+        }
+        if self.design_declared {
+            let path = dir.join(self.design_name());
+            match &self.design {
+                Some(design) => {
+                    std::fs::write(&path, &design.tsv).map_err(|e| fail(&path, e))?;
+                    written.push(path);
+                }
+                None => {
+                    let _ = std::fs::remove_file(&path);
+                }
             }
         }
         let summary = dir.join("summary.json");
@@ -1213,6 +1236,24 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
             (bound, Some((step, diagnostics)))
         }
     };
+    // The design-level oligos need no reference and no window: they are built and checked
+    // first, and an instance that fails a requirement stops the run here (`upl.md` 21.4).
+    let design_declared = !plan.design.is_empty() && !options.raw;
+    let mut design_built = None;
+    let stopped = match stopped {
+        None if design_declared => match design::run(plan, options) {
+            Ok(built) => {
+                design_built = Some(built);
+                None
+            }
+            Err(design::Failure::Fatal(diagnostics)) => {
+                plugins.shutdown();
+                return Err(diagnostics);
+            }
+            Err(design::Failure::Unmet(diagnostics)) => Some((design::STEP, diagnostics)),
+        },
+        other => other,
+    };
     if let (Some(log), Some(r)) = (options.log, &bound.reference) {
         log(&format!(
             "bound reference `{}`: {} sequence(s), {} gene(s), {} transcript(s); annotation {} in {:.3} s",
@@ -1269,6 +1310,9 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
             .unwrap_or_default();
         if let Some(programs) = &programs {
             backends.extend(programs.lock());
+        }
+        if let Some(design) = &design_built {
+            backends.extend(design.backends.iter().cloned());
         }
         let current = serde_json::json!({ "backends": backends });
         if let Err(diagnostics) = verify("backends", &current) {
@@ -1360,6 +1404,8 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
         lock: output::lock(plan, &bound, &identities),
         timings: serde_json::Value::Null,
         filter_checks,
+        design: design_built.filter(|_| error_free),
+        design_declared,
     };
     let file = outcome.tsv_name();
     let (status, summary) = output::summary(
@@ -1438,6 +1484,21 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
                     serde_json::json!(stages);
             }
         }
+    }
+    if let Some(design) = &outcome.design {
+        let name = outcome.design_name();
+        if let Some(list) = outcome.lock["backends"].as_array_mut() {
+            list.extend(design.backends.iter().cloned());
+        }
+        notes.extend(design.notes.iter().cloned());
+        outcome.lock["design_oligos"] = serde_json::json!({
+            "table": name,
+            "sha256": sha256_hex(design.tsv.as_bytes()),
+            "rows": design.rows.len(),
+        });
+        summary["design_oligos"] = design.summary.clone();
+        summary["design_oligos"]["file"] = serde_json::json!(name);
+        summary["output_files"]["design_oligos"] = serde_json::json!(name);
     }
     if !select_reports.is_empty() && error_free {
         if !summary["optimizer"].is_object() {

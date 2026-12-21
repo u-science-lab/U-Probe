@@ -28,6 +28,9 @@ Code: `upl-exec::conditions` (grid, sweep, weights, objective; `recall_grid`, `r
 sample), `uprobe-cli::conditions` (input, reference, sample, output). Percentages on the command
 line are in % (`--on-bound 50` is a bound fraction of 0.5).
 
+Design-level oligos of the protocol (`upl.md` 21) take no part in the sweep: their dimers
+and hairpins are not swept, and the command says so (`W0032`).
+
 ## 1. Input
 
 `PROBES` is read as `audit` reads it (`audit.md` 1): FASTA (`>name target=GENE`) or a TSV/CSV

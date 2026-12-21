@@ -20,12 +20,13 @@ Decl   = "reference" Name
        | "conditions" IDENT Args | "sample" IDENT Args
        | "experiment" "{" ["target" IDENT] ["hybridize" IDENT "at" IDENT] ["wash" "at" IDENT] "}"
        | "site" "=" "windows" Args
-       | "part" IDENT "=" Expr | "oligo" IDENT "=" Expr | "modify" IDENT Args
+       | "part" IDENT "=" Expr | "oligo" IDENT [Per] "=" Expr | "modify" IDENT Args
        | "measure" IDENT "=" Call
        | "require" Cond
        | "select" "{" { Call } "}"
        | "emit" IDENT { "," IDENT }
        | "summary" Args .
+Per    = "per" ("design" | "target" | "row" "of" IDENT) .
 Type   = ("seq" | "int" | "float" | UNIT) [ "[" INT "]" ] .   Name = IDENT | STRING .
 Call   = [ IDENT "." ] IDENT Args .   Args = "(" [ Arg { "," Arg } ] ")" .   Arg = [ IDENT ":" ] Value .
 Value  = Expr [ ".." Expr ] | IDENT QUANTITY [ ".." QUANTITY ] | IDENT ("ascending"|"descending")
@@ -107,6 +108,16 @@ Rules that are easy to get wrong:
 - Keywords cannot be names: `protocol extern reference targets gene region sequence with table
   conditions sample site part oligo modify measure require select emit summary from and or not
   in ascending descending if then else for`.
+- Design-level oligos (`upl.md` 21) are built once, not per window:
+  `oligo amplifier per design = ...`, `oligo readout_probe per row of readout = readout.arm`
+  (every row, bound or not), `oligo primer per target = "..." + panel.tag`. No `site`, no
+  `index`, no measurement inside (`E0562`, `E0563`); templates, `join`, `repeat`, `if` work.
+  Not in `emit` (`E0565`); written to `<protocol>_design_oligos.tsv`, not to the probe table.
+  A probe reads one by name like a part (`rc(readout_probe)`). `measure m = tm(readout_probe,
+  at: hyb)` is then a measurement of that oligo (sequence-only functions: `gc tm fold
+  hairpin_dg dimer_dg ...`, `E0566`), and `require m >= 50 C` a design-level check: an
+  instance that fails stops `run` (`E0568`), nothing is filtered. `modify` applies as to any
+  oligo. `per`, `design`, `target`, `row`, `of` are not reserved.
 - A template names an expression with typed parameters (`upl.md` 20):
   `template tailed(binding: seq, arm: seq, copies: int) = binding + join(for k in 1 .. copies: "TT" + arm)`,
   called as `tailed(rc(site), code.arm, copies: 2)` (sequences by position, the rest by name,

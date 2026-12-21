@@ -189,6 +189,17 @@ impl Plan {
         }
     }
 
+    /// The arguments of a record as written in canonical form, without its name: the
+    /// `modify` of an oligo as `three_prime: fluorophore("Cy5")`.
+    pub fn record_args(&self, v: &Value) -> String {
+        match v {
+            Value::Record {
+                function, fields, ..
+            } => self.args_text(function, fields, false),
+            other => self.value_text(other),
+        }
+    }
+
     fn args_text(&self, function: &str, args: &[(String, Value)], external: bool) -> String {
         let sig = builtins::lookup(function);
         let items: Vec<String> = args
@@ -504,6 +515,73 @@ impl Plan {
                     }
                 }
                 seen = text.lines().map(str::to_string).collect();
+            }
+        }
+        if !self.design.is_empty() {
+            let _ = writeln!(
+                out,
+                "design-level oligos (built and checked once, before any window is cut)"
+            );
+        }
+        for g in &self.design {
+            let sub = g.as_plan(self);
+            let names: Vec<&str> = g
+                .instances
+                .iter()
+                .map(|i| i.name.as_str())
+                .filter(|n| !n.is_empty())
+                .collect();
+            let instances = if names.is_empty() {
+                String::new()
+            } else {
+                format!(": {}", names.join(", "))
+            };
+            let _ = writeln!(
+                out,
+                "  {} ({} instance(s){instances})",
+                g.per(),
+                g.instances.len()
+            );
+            for p in &g.params {
+                let ty = match p.count {
+                    Some(n) => format!("{}[{n}]", p.ty.name()),
+                    None => p.ty.name().to_string(),
+                };
+                let values: Vec<String> = g
+                    .instances
+                    .iter()
+                    .map(|i| format!("{} = {}", i.name, sub.param_value(&i.values[p.id], p.ty)))
+                    .collect();
+                let _ = writeln!(out, "    param    {}: {ty}  {}", p.name, values.join("; "));
+            }
+            for n in &g.nodes {
+                match &n.op {
+                    Op::Build(b) => {
+                        let _ = writeln!(out, "    build    {}", sub.build_text(b));
+                    }
+                    Op::Measure(m) => {
+                        let _ = writeln!(out, "    measure  {}", sub.measure_text(m));
+                    }
+                    _ => {}
+                }
+            }
+            for r in g.requires.iter().flat_map(|f| &f.requires) {
+                let _ = writeln!(
+                    out,
+                    "    require  {}  [every instance; a failure stops the run]",
+                    r.text
+                );
+            }
+            for o in &g.oligos {
+                let modification = match &o.modification {
+                    Some(m) => format!("  modify({})", sub.record_args(m)),
+                    None => String::new(),
+                };
+                let _ = writeln!(
+                    out,
+                    "    oligo    {}{modification}",
+                    sub.seq_label(o.column)
+                );
             }
         }
         out
