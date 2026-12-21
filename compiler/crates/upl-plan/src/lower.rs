@@ -328,8 +328,20 @@ fn design_groups(p: &Protocol) -> Res<Vec<DesignGroup>> {
         let mut oligos = Vec::new();
         for &i in &members {
             let name = &q.sequences[i].name;
-            let modification = match q.modifications.iter().find(|m| &m.name == name) {
+            let declared = q.modifications.iter().find(|m| &m.name == name);
+            let modification = match declared {
                 Some(m) => Some(lw.record("modify", m)?),
+                None => None,
+            };
+            let layout = match declared.and_then(|m| upl_check::modify::layout(&q, m)) {
+                Some(l) => Some(Layout {
+                    operands: l
+                        .leaves
+                        .iter()
+                        .map(|e| lw.seq_expr(e))
+                        .collect::<Res<Vec<_>>>()?,
+                    regions: l.regions,
+                }),
                 None => None,
             };
             let measures = q
@@ -348,6 +360,7 @@ fn design_groups(p: &Protocol) -> Res<Vec<DesignGroup>> {
                 name: name.clone(),
                 column: lw.seq_cols[i].expect("the oligo was lowered"),
                 modification,
+                layout,
                 measures,
             });
         }

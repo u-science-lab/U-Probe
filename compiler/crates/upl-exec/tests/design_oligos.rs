@@ -67,7 +67,7 @@ fn each_level_is_built_once_and_written_to_the_second_table() {
             "targets",
             "sequence",
             "length",
-            "modification",
+            "modifications",
             "bridge_hairpin",
             "bridge_readout",
             "primer_tm",
@@ -76,7 +76,7 @@ fn each_level_is_built_once_and_written_to_the_second_table() {
         ]
     );
     let head: Vec<Vec<&str>> = table[1..].iter().map(|r| r[..8].to_vec()).collect();
-    let cy5 = "three_prime: fluorophore(\"Cy5\")";
+    let cy5 = "[{\"probe\": \"readout_probe\", \"type\": \"fluorophore\", \"position\": \"3prime\", \"name\": \"Cy5\"}]";
     assert_eq!(
         head,
         [
@@ -280,4 +280,127 @@ fn nothing_changes_without_design_level_oligos() {
     assert_eq!(written.len(), 3);
     assert!(!dir.join("reagents_design_oligos.tsv").exists());
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+const DYES: &str = "protocol dyes
+targets {
+  sequence a = \"ATGGCGTTCAGGCTAAGCTTGGACTCAGGATCCGATTACG\" with readout R1
+  sequence b = \"TTGACCGTAGCATCGGATACCTGAAGCTTGCATGCCTGCA\" with readout R2
+}
+table readout(arm: seq, dye: text) {
+  R1 = [\"ACACTACCACCATTTCCTAT\", \"Cy5\"]
+  R2 = [\"AAACACACACTAAACCACCC\", \"Alexa750\"]
+  R3 = [\"ATCCTCCTTCAATACATCCC\", \"Cy3\"]
+}
+table channel(strand: seq, dye: text) {
+  red = [\"ACGTACGTACGTACGTACGT\", \"Atto647N\"]
+  green = [\"TTGACCGTAGCATCGGATAC\", \"Atto488\"]
+}
+site = windows(literal(), length: 25 nt)
+part linker = \"TT\"
+part tail = \"ACGTACGTACGTTTGGATTGGATT\"
+oligo readout_probe per row of readout = rc(readout.arm) + linker
+oligo detection per row of channel = channel.strand
+oligo bridge per design = linker + tail
+oligo primer per target = \"AAGG\" + rc(readout.arm)
+oligo probe = rc(site) + linker + readout.arm
+modify readout_probe(three_prime: fluorophore(readout.dye), internal: [phosphorothioate(after: 1), nucleotide(\"LNA\", at: each(\"T\"), of: linker)])
+modify detection(five_prime: fluorophore(channel.dye))
+modify bridge(five_prime: anchor(\"acrydite\"), three_prime: blocker(\"ddC\"), internal: [spacer(\"C3\", after: boundary(linker, tail))])
+modify primer(five_prime: label(readout.dye), internal: [quencher(\"BHQ1\", at: 3)])
+modify probe(five_prime: fluorophore(readout.dye))
+select { spacing(2 nt) }
+emit probe
+";
+
+#[test]
+fn modifications_follow_the_level_of_the_oligo() {
+    let out = outcome(DYES);
+    assert_eq!(out.status, Status::Ok, "{:#?}", out.notes);
+    let design = out.design.as_ref().unwrap();
+    let table = rows(&design.tsv);
+    assert_eq!(table[0][7], "modifications");
+    let cell = |oligo: &str, instance: &str| -> &str {
+        table[1..]
+            .iter()
+            .find(|r| r[0] == oligo && (r[3] == instance || r[4] == instance))
+            .unwrap_or_else(|| panic!("{oligo} {instance}"))[7]
+    };
+    let end = |oligo: &str, kind: &str, position: &str, name: &str| {
+        format!(
+            "{{\"probe\": \"{oligo}\", \"type\": \"{kind}\", \"position\": \"{position}\", \"name\": \"{name}\"}}"
+        )
+    };
+    // One labelled oligo per colour: the dye of each row, a row no target binds included,
+    // and of a table no target binds at all.
+    for (row, dye) in [("R1", "Cy5"), ("R2", "Alexa750"), ("R3", "Cy3")] {
+        assert_eq!(
+            cell("readout_probe", row),
+            format!(
+                "[{{\"probe\": \"readout_probe\", \"type\": \"phosphorothioate\", \"position\": \"internal\", \"after_base\": 1}}, \
+                 {{\"probe\": \"readout_probe\", \"type\": \"nucleotide\", \"position\": \"internal\", \"name\": \"LNA\", \"at_base\": 21}}, \
+                 {{\"probe\": \"readout_probe\", \"type\": \"nucleotide\", \"position\": \"internal\", \"name\": \"LNA\", \"at_base\": 22}}, {}]",
+                end("readout_probe", "fluorophore", "3prime", dye)
+            )
+        );
+    }
+    assert_eq!(
+        cell("detection", "red"),
+        format!(
+            "[{}]",
+            end("detection", "fluorophore", "5prime", "Atto647N")
+        )
+    );
+    assert_eq!(
+        cell("detection", "green"),
+        format!("[{}]", end("detection", "fluorophore", "5prime", "Atto488"))
+    );
+    // Per target: the row the target binds.
+    for (target, dye) in [("a", "Cy5"), ("b", "Alexa750")] {
+        assert_eq!(
+            cell("primer", target),
+            format!(
+                "[{}, {{\"probe\": \"primer\", \"type\": \"quencher\", \"position\": \"internal\", \"name\": \"BHQ1\", \"at_base\": 3}}]",
+                end("primer", "label", "5prime", dye)
+            )
+        );
+    }
+    // Per design: constants, and a boundary of its parts.
+    assert_eq!(
+        cell("bridge", ""),
+        format!(
+            "[{}, {{\"probe\": \"bridge\", \"type\": \"spacer\", \"position\": \"internal\", \"name\": \"C3\", \"after_base\": 2}}, {}]",
+            end("bridge", "anchor", "5prime", "acrydite"),
+            end("bridge", "blocker", "3prime", "ddC")
+        )
+    );
+    // The same cell format as `OLIGO.modifications` of the probe table.
+    let probes = rows(out.tsv.as_ref().unwrap());
+    let column = probes[0]
+        .iter()
+        .position(|c| *c == "probe.modifications")
+        .unwrap();
+    assert_eq!(
+        probes[1][column],
+        format!("[{}]", end("probe", "fluorophore", "5prime", "Cy5"))
+    );
+    // The summary: the entries as declared, per oligo.
+    let oligos = out.summary["design_oligos"]["oligos"].as_array().unwrap();
+    let readout = oligos
+        .iter()
+        .find(|o| o["name"] == "readout_probe")
+        .unwrap();
+    let last = readout["modifications"].as_array().unwrap().last().unwrap();
+    assert_eq!(last["name_from"], "readout.dye");
+    assert_eq!(last["units"], 3);
+    // The modifications of the candidates are reported as before, without the others.
+    let emitted = out.summary["modifications"].as_object().unwrap();
+    assert_eq!(emitted.keys().collect::<Vec<_>>(), ["probe"]);
+    // A changed dye of a row no target binds changes the second table and its hash only.
+    let other = outcome(&DYES.replace("\"Cy3\"", "\"Cy3B\""));
+    assert_eq!(other.tsv, out.tsv);
+    assert_ne!(
+        other.lock["design_oligos"]["sha256"],
+        out.lock["design_oligos"]["sha256"]
+    );
 }

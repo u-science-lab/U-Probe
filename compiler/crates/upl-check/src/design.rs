@@ -52,6 +52,10 @@ pub(crate) struct Design {
     pub flushed: bool,
     /// The `require` being checked.
     pub current_require: Option<usize>,
+    /// The oligo whose `modify` is being checked, and the table columns its record reads
+    /// (the name of a modification from a `text` column): (oligo, table, place).
+    pub current_modify: Option<usize>,
+    pub modify_reads: Vec<(usize, usize, Span)>,
     /// The level of each sequence that is a design-level oligo.
     per: Vec<Option<Per>>,
     /// The design-level oligo each measurement belongs to.
@@ -450,6 +454,33 @@ impl<'a> Checker<'a> {
         if !self.design.active {
             self.flush_unbound();
             return;
+        }
+        // The record of a `modify` is a constant of each instance: it reads the columns
+        // the level of its oligo has.
+        for (oligo, table, span) in std::mem::take(&mut self.design.modify_reads) {
+            let Some(level) = self.design.per.get(oligo).copied().flatten() else {
+                continue;
+            };
+            if level.has_table(table) {
+                continue;
+            }
+            let name = self
+                .seq_done(oligo)
+                .map_or(String::new(), |s| s.name.clone());
+            let built = self.level_text(level);
+            let table = self.tables[table].name.clone();
+            let hint = match level {
+                Per::Design => format!(
+                    "a column of `{table}` has a value per row; declare the oligo `per row \
+                     of {table}` or `per target`"
+                ),
+                _ => format!("it reads the columns of its own table, not of `{table}`"),
+            };
+            self.error(
+                codes::DESIGN_LEVEL_READ,
+                span,
+                format!("the `modify` of oligo `{name}`, which is built {built}: {hint}"),
+            );
         }
         self.design.requires = vec![None; requires.len()];
         for (ri, r) in requires.iter_mut().enumerate() {

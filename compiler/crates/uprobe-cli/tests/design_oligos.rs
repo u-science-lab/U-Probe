@@ -68,7 +68,7 @@ fn the_example_checks_is_canonical_and_runs() {
     let lines: Vec<&str> = table.lines().collect();
     assert_eq!(
         lines[0],
-        "oligo\tlevel\ttable\trow\ttargets\tsequence\tlength\tmodification\tbridge_gc\treadout_tm\treadout_hairpin"
+        "oligo\tlevel\ttable\trow\ttargets\tsequence\tlength\tmodifications\tbridge_gc\treadout_tm\treadout_hairpin"
     );
     assert_eq!(lines.len(), 7);
     assert!(lines[1].starts_with(
@@ -78,7 +78,7 @@ fn the_example_checks_is_canonical_and_runs() {
         lines[2].starts_with("displacer\ttarget\t\t\treporter_a\tGGGATGTATTGAAGGAGGATTTTTTT\t26")
     );
     assert!(lines[6].starts_with(
-        "readout_probe\trow\treadout\tR3\t\tACTCCACTACTACTCACTCT\t20\tthree_prime: fluorophore(\"Cy5\")"
+        "readout_probe\trow\treadout\tR3\t\tACTCCACTACTACTCACTCT\t20\t[{\"probe\": \"readout_probe\", \"type\": \"fluorophore\", \"position\": \"3prime\", \"name\": \"Cy5\"}]"
     ));
     // The probe table has the probes and nothing of the design-level oligos.
     let probes = std::fs::read_to_string(dir.join("reagents_demo_probes.tsv")).unwrap();

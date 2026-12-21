@@ -44,7 +44,7 @@ A measurement nothing reads does not appear (and gets no column). Warnings `W010
 - `<protocol>_design_oligos.tsv`, only when the protocol declares design-level oligos
   (`oligo NAME per ...`): one row per oligo and instance, columns `oligo`, `level`
   (`design` / `target` / `row`), `table`, `row`, `targets`, `sequence`, `length`,
-  `modification` (when one is modified) and one column per measurement of such an oligo.
+  `modifications` (when one is modified: the same JSON cell as `OLIGO.modifications`) and one column per measurement of such an oligo.
   These oligos are ordered once each; they are not in the probe table;
 - `summary.json` (also on standard output with `--json`; the log goes to standard error);
 - `<protocol>.lock.json`;

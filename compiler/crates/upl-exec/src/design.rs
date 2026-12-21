@@ -138,9 +138,33 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Built, Failure> {
                     sequence,
                 });
             }
-            let modification = oligo.modification.as_ref().map(|m| sub.record_args(m));
-            if let Some(text) = &modification {
-                modifications.extend((first..built.rows.len()).map(|r| (r, text.clone())));
+            // The cell and the summary entries are those of `OLIGO.modifications`
+            // (`upl.md` 11): the rules are written out per instance, a name from a `text`
+            // column is that of the instance's row.
+            let mut modification = None;
+            if oligo.modification.is_some() {
+                let as_emitted = [upl_plan::EmitOligo {
+                    name: oligo.name.clone(),
+                    column: oligo.column,
+                    modification: oligo.modification.clone(),
+                    layout: oligo.layout.clone(),
+                }];
+                crate::modify::annotate(&sub, &mut table, &as_emitted)
+                    .map_err(|e| fatal(plan, group, e))?;
+                let cells = table
+                    .details
+                    .iter()
+                    .find(|d| d.of == oligo.column && d.name == crate::modify::COLUMN);
+                if let Some(d) = cells {
+                    modifications.extend(
+                        d.cells
+                            .iter()
+                            .enumerate()
+                            .map(|(i, c)| (first + i, c.clone())),
+                    );
+                }
+                modification = crate::modify::summary_of(&sub, &table, &as_emitted)
+                    .and_then(|mut all| all.get_mut(&oligo.name).map(serde_json::Value::take));
             }
             for m in &oligo.measures {
                 let cells = (0..n)
@@ -163,8 +187,8 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Built, Failure> {
             if let Some(t) = &group.table {
                 entry["table"] = json!(t);
             }
-            if let Some(text) = modification {
-                entry["modification"] = json!(text);
+            if let Some(entries) = modification {
+                entry["modifications"] = entries;
             }
             oligos.push(entry);
         }
@@ -244,7 +268,7 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Built, Failure> {
     .map(String::from)
     .to_vec();
     if !modifications.is_empty() {
-        header.push("modification".into());
+        header.push(crate::modify::COLUMN.into());
     }
     header.extend(measure_columns.iter().map(|(name, _)| name.clone()));
     let mut tsv = header.join("\t");

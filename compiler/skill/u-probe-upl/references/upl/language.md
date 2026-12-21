@@ -293,6 +293,10 @@ require readout_tm >= 30 C                                  // a design-level ch
   used in `select`, `summary` or `relax` (`E0569`).
 - With a `reference`, `run` checks each design-level sequence against the transcriptome
   (`W0610`). `audit` and `conditions` do not cover design-level oligos (`W0032`).
+- `modify` works on them with every kind and position rule. A name from a `text` column
+  follows the level: `oligo readout_probe per row of readout = ...` with
+  `modify readout_probe(three_prime: fluorophore(readout.dye))` gives one labelled oligo per
+  row, each with its own dye; on a `per design` oligo a table column is `E0564`.
 - `per`, `design`, `target`, `row`, `of` are not reserved words.
 
 Example: `compiler/examples/design_oligos.upl`. Specification: `compiler/spec/upl.md` 21.

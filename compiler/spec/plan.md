@@ -386,7 +386,7 @@ then `row` of each table in declaration order. A group is a small plan of its ow
 | `params`, `columns` | as in the plan (sections 1, 2), numbered within the group; a table column is a per-instance parameter |
 | `nodes` | `build` and `measure` nodes in dependency order |
 | `requires` | the design-level requirements as a filter (`cond`: the conjunction, one item per `require`); it removes nothing, a failing instance is `E0568` |
-| `oligos` | `name`, `column`, `modification`, `measures` (the output columns of its measurements) |
+| `oligos` | `name`, `column`, `modification`, `layout` (as for an emitted oligo; absent when the record names no part), `measures` (the output columns of its measurements) |
 
 Lowering: each group is lowered as the protocol with the group's instances as targets, so
 expressions, parameters and measurements take the code paths of the candidates. Inside a

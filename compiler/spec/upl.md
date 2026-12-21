@@ -2036,6 +2036,22 @@ A row no target binds draws no `W0014` in a table a `per row of` oligo is built 
 is used. An oligo `per row of T` that reads no column of `T`, or `per target` that reads no
 column, is the same sequence in every instance: `W0031`, fix `per design`.
 
+**Modifications.** `modify` (section 7.1) applies to a design-level oligo with every kind
+and position rule: `of:` and `boundary` name the parts the oligo concatenates, and a rule is
+evaluated on each instance. A name read from a `text` column follows the level of the oligo
+like any table read: per row of that table, the dye of each row, bound or not (one labelled
+oligo per colour); per target, the row the target binds; for the design, an error
+(`E0564`), as is a column of another table for an oligo built per row.
+
+```upl
+table readout(arm: seq, dye: text) {
+  R1 = ["ACACTACCACCATTTCCTAT", "Cy5"]
+  R2 = ["AAACACACACTAAACCACCC", "Alexa750"]
+}
+oligo readout_probe per row of readout = rc(readout.arm)
+modify readout_probe(three_prime: fluorophore(readout.dye))
+```
+
 ### 21.2 Reading a design-level oligo
 
 A design-level oligo is in the protocol namespace and is read by name like a part:
@@ -2069,12 +2085,13 @@ declaration order, each with its instances in order. Tab-separated, one header l
 | `table`, `row` | the table and the row of a `row` oligo; empty otherwise |
 | `targets` | the target of a `target` oligo; the targets that bind the row, joined by `;` (empty for a row no target binds); empty for `design` |
 | `sequence`, `length` | 5'->3', and its length in nt |
-| `modification` | only when some design-level oligo has a `modify`: its arguments in canonical form (`three_prime: fluorophore("Cy5")`), empty for the others |
+| `modifications` | only when some design-level oligo has a `modify`: the cell of `OLIGO.modifications` (section 11) for that instance, a JSON array with one record per modified site (`[{"probe": "readout_probe", "type": "fluorophore", "position": "3prime", "name": "Cy5"}]`); a name from a `text` column is that of the instance's row; empty for the oligos without a `modify` |
 | one per design-level measurement | in the order of the oligos, then of declaration; the value on the rows of its oligo, empty elsewhere; numbers as in the probe table |
 
 `summary.json` gains `design_oligos`: `file`, `rows`, `oligos` (per oligo: `name`, `level`,
 `table` for a `row` oligo, `instances`, `length.min` / `length.max`, `measures`,
-`modification` when modified) and `requirements` (per design-level `require`: `require`,
+`modifications` when modified: its entries as in the key `modifications` of section 11, with
+`units` counting instances) and `requirements` (per design-level `require`: `require`,
 `level`, `table`, `instances`, `failed`); and `output_files.design_oligos`. The table is not
 part of the workbook, of the HTML report or of the raw table of `--raw`.
 
@@ -2140,7 +2157,6 @@ a design-level oligo that is a table cell is measured through the cell.
 
 | Not supported | Why |
 |---|---|
-| A modification that differs per row (a dye per colour from a table) | a `modify` holds constants; it needs string table columns in records |
 | A design-level oligo as `rna(...)` / `dna(...)` subject, or in `cross_hybridization` / `dimer_limit` lists | the first reads cells and literals only (`E0551`); the steps work on emitted oligos |
 | Reference searches on a design-level oligo (`mapped_genes`, `offtarget_*`) | they are defined per target and own gene; `W0610` is the reference check |
 | Multi-strand complexes, stoichiometry | out of scope: no construct exists |

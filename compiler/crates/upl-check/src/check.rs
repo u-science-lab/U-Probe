@@ -940,6 +940,9 @@ impl<'a> Checker<'a> {
     /// of the design-level oligos are known (`design.rs`): an oligo built per row of a table
     /// reads it without a target binding it.
     pub fn table_read(&mut self, table: usize, span: Span) {
+        if let (Some(oligo), true) = (self.design.current_modify, self.stack.is_empty()) {
+            self.design.modify_reads.push((oligo, table, span));
+        }
         if self.unbound[table].is_none() {
             return;
         }
@@ -947,9 +950,11 @@ impl<'a> Checker<'a> {
             self.report_unbound(table, span);
             return;
         }
-        let owner = match (self.stack.last(), self.design.current_require) {
-            (Some(decl), _) => crate::design::Owner::Decl(*decl),
-            (None, Some(r)) => crate::design::Owner::Require(r),
+        let modified = self.design.current_modify.map(DeclRef::Sequence);
+        let owner = match (self.stack.last(), self.design.current_require, modified) {
+            (Some(decl), _, _) => crate::design::Owner::Decl(*decl),
+            (None, Some(r), _) => crate::design::Owner::Require(r),
+            (None, None, Some(oligo)) => crate::design::Owner::Decl(oligo),
             _ => crate::design::Owner::Other,
         };
         self.design.pending.push((table, span, owner));
@@ -1667,7 +1672,13 @@ impl<'a> Checker<'a> {
         r: &'a ast::Record,
         seen: &mut HashMap<usize, Span>,
     ) -> Option<hir::Record> {
+        // A name from a `text` column is read at the level of the oligo (`design.rs`).
+        self.design.current_modify = match self.names.get(r.name.name.as_str()) {
+            Some((DeclRef::Sequence(i), _)) => Some(*i),
+            _ => None,
+        };
         let record = self.record(decl, r, builtins::lookup("modify")?);
+        self.design.current_modify = None;
         let oligo = match self.names.get(r.name.name.as_str()).copied() {
             Some((DeclRef::Sequence(i), _)) if self.is_oligo(i) => i,
             Some((d, span)) => {

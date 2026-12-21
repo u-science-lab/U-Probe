@@ -350,9 +350,13 @@ fn position_text(plan: &Plan, argument: &str, v: &Value) -> String {
 /// The key `modifications` of `summary.json`: per modified oligo its entries as declared
 /// and the number of rows that carry each. `None` without a `modify`.
 pub fn summary(plan: &Plan, table: &Table) -> Option<Json> {
-    let emit = plan.emit()?;
+    summary_of(plan, table, &plan.emit()?.oligos)
+}
+
+/// The same for the oligos given: per name, the entries as declared.
+pub fn summary_of(plan: &Plan, table: &Table, oligos: &[EmitOligo]) -> Option<Json> {
     let mut out = Map::new();
-    for o in &emit.oligos {
+    for o in oligos {
         let entries = entries(o);
         if entries.is_empty() {
             continue;

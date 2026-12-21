@@ -151,3 +151,37 @@ fn a_protocol_without_design_level_oligos_is_unchanged() {
     assert!(p.measures.iter().all(|m| m.of.is_none()));
     assert!(p.requires.iter().all(|r| r.design.is_none()));
 }
+
+#[test]
+fn a_modification_name_from_a_table_follows_the_level() {
+    let head = "table channel(strand: seq, dye: text) {\n  red = [\"ACGTACGTACGTACGTACGT\", \"Atto647N\"]\n}\n\
+        table colour(dye: text) {\n  R1 = [\"Cy5\"]\n  R2 = [\"Cy3\"]\n}\n\
+        oligo detection per row of channel = channel.strand\n\
+        oligo bridge per design = \"ACGTACGTACGTTTGGATTGGATT\"\n\
+        oligo primer per target = \"AAGG\" + rc(readout.arm)\n\
+        oligo probe = rc(site)\nemit probe\n";
+    // Per row of a table no target binds: its own `text` column. Per target: a bound table.
+    let ok = format!(
+        "{head}modify detection(five_prime: fluorophore(channel.dye), three_prime: blocker(\"ddC\"))\n\
+         modify primer(five_prime: label(\"biotin\"), internal: [nucleotide(\"LNA\", at: every(4))])\n"
+    );
+    assert_eq!(errors(&ok), [] as [&str; 0]);
+    // For the design there is no row; per row, only the oligo's own table.
+    for modify in [
+        "modify bridge(five_prime: fluorophore(channel.dye))",
+        "modify detection(five_prime: fluorophore(colour.dye))",
+    ] {
+        let a = checked(&format!("{head}{modify}\n"));
+        let found: Vec<_> = a.diagnostics.iter().filter(|d| d.is_error()).collect();
+        assert_eq!(found.len(), 1, "{modify}: {found:#?}");
+        assert_eq!(found[0].code, "E0564");
+        assert!(found[0].message.starts_with("the `modify` of oligo `"));
+    }
+    // An emitted oligo still needs the binding.
+    assert_eq!(
+        errors(&format!(
+            "{head}modify probe(five_prime: fluorophore(channel.dye))\n"
+        )),
+        ["E0407"]
+    );
+}

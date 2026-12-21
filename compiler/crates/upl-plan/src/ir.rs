@@ -1452,6 +1452,9 @@ pub struct DesignOligo {
     pub column: ColumnId,
     /// The record of its `modify` declaration.
     pub modification: Option<Value>,
+    /// Where the parts are that the record names, as for an emitted oligo.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub layout: Option<Layout>,
     /// The measurements of this oligo, in declaration order.
     pub measures: Vec<OutColumn>,
 }
