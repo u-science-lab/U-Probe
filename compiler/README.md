@@ -121,7 +121,8 @@ uprobe-upl run protocol.upl -g genomes.yaml -o out
 ```
 
 Output: `out/<name>_probes.tsv` with the UPL columns (`spec/summary.md`), `summary.json`, the
-lock file. `--profile uprobe|upl` chooses the table for either input; for a UPL file `uprobe` writes
+lock file, and `out/<name>_design_oligos.tsv` when the protocol declares design-level oligos
+(`spec/upl.md` 21.3). `--profile uprobe|upl` chooses the table for either input; for a UPL file `uprobe` writes
 the 0.7.0 columns that exist for any protocol (`probe_id`, `target_region`, `sub_region`, ...)
 followed by every other UPL column under its UPL name (`spec/yaml.md` 3a).
 
@@ -164,7 +165,8 @@ section 4.6. For a standalone table use `uprobe-upl generate-readouts`.
 ## Repeating a run
 
 Every run writes `<name>.lock.json` (`spec/lock.md`): hashes of the protocol file and its
-imports, the reference, the plan, the plugins, the back ends and the probe table. `uprobe-upl
+imports, the reference, the plan, the plugins, the back ends, the probe table and the table of
+design-level oligos when there is one. `uprobe-upl
 run ... --locked` (lock: `--lock FILE`, else the one in the output directory) compares the
 inputs with it before anything is computed and the new table after; on a difference it lists
 each one (what, locked value, current value), writes nothing and exits with 1. Platform and

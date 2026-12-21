@@ -481,7 +481,13 @@ modify imager(five_prime: anchor("acrydite"), three_prime: blocker("inverted dT"
 ```
 
 `modify OLIGO(five_prime?: END, three_prime?: END, internal?: [ITEM, ...])` names an `oligo`
-(not a `part`); one `modify` per oligo. The kinds are a closed list; the `NAME` of a
+(not a `part`); one `modify` per oligo. A `modify` belongs to the oligo it names and to no
+other: an oligo that concatenates a modified oligo (`oligo b = a + tail`) reads the sequence
+of `a` and none of its modifications, and is written unmodified unless it has a `modify` of
+its own, which states every modification it carries. An emitted or design-level oligo
+without a `modify` that concatenates an oligo with one, directly or through a part, is
+reported (`W0033`); `rc(a)`, a slice of `a` and a branch of a conditional are not the
+modified oligo and are not reported. The kinds are a closed list; the `NAME` of a
 particular dye, label or group within a kind is free text:
 
 | Kind | Stands | What it is | Thermodynamic measurements |
@@ -972,10 +978,14 @@ constant.
 
 ## 11. Output, summary and provenance
 
-`emit a, b` names the oligos that are synthesised. Together they are the unit: one row of
-`probes.tsv` holds one unit, with a column for every emitted oligo, every `part` and every
-`measure` (and its detail columns), plus the standard position columns. An `oligo` not named by
-`emit` is an error.
+`emit a, b` names the oligos that are synthesised per candidate. Together they are the unit:
+one row of `probes.tsv` holds one unit, with a column for every emitted oligo, every `part`
+and every `measure` (and its detail columns), plus the standard position columns. An `oligo`
+built per candidate that `emit` does not name is an error (`E0104`). A design-level oligo
+(`oligo NAME per ...`, section 21) is synthesised too, once per instance and not per unit:
+it is not named by `emit` (`E0565`) and is written to the second table,
+`<protocol>_design_oligos.tsv` (section 21.3), not to `probes.tsv`; neither is a part or a
+measurement that only design-level oligos read.
 
 `summary(columns: [...], stats: [...], report: rna | dna | none, embed_raw: true | false)`:
 `columns` are measurements summarised in `summary.json`; `stats` is a list from `count mean std
@@ -1207,13 +1217,15 @@ on the same measurement (no effect); `mapped_genes` with `method: local` on a se
 maximum length is below 22 nt (never aligns); `mapped_genes` with `strand: both` or `antisense`
 on a sense sequence (`site`, a site part or a slice of one); a `sodium` outside 1 mM - 5 M or a
 `probe` outside 0.001 nM - 100 uM (the unit is probably wrong: `sodium: 390 nM`); a sequence
-literal with a letter outside `ACGT` in an emitted oligo, directly or through a part
-(`W0022`: an ambiguity code is synthesised as a mix of bases and leaves the thermodynamic
+literal with a letter outside `ACGT` in an emitted or design-level oligo, directly or through
+a part (`W0022`: an ambiguity code is synthesised as a mix of bases and leaves the thermodynamic
 measurements undefined). A literal of `N` only is not reported: it is the placeholder and
 spacer convention of the examples (`"NNNNNNNNNNNNNNNNNNNN"` for a primer to be filled in,
 `repeat("N", 3)`), to be replaced before ordering. Sequences read from table cells are not
 judged. A thermodynamic measurement of an oligo or part that carries a `nucleotide` or a
-`spacer` is reported (`W0026`, section 7.1: it is measured as unmodified DNA).
+`spacer` is reported (`W0026`, section 7.1: it is measured as unmodified DNA). An emitted or
+design-level oligo without a `modify` that concatenates an oligo with one is reported
+(`W0033`, section 7.1: a `modify` is not carried into another oligo).
 
 31. `reference` is declared when a target is a `gene`, `transcript` or `region`, the source is not
     `literal()`, or a measurement, step or external function needs the reference (`E0517`).
@@ -1333,9 +1345,9 @@ Design-level oligos (section 21)
 56. A measurement that reads a design-level oligo and nothing of a candidate is a
     measurement of that oligo (the first one its arguments read). Its function is one of
     `gc base_fraction length max_homopolymer max_window_count tm fold rna_dna_dg37
-    self_match matches hairpin_dg dimer_dg duplex_dg` (`E0566`: the others need a window,
-    a target or the reference; so does an external function), and it reads what that
-    oligo's level may read (`E0564`).
+    self_match matches hairpin_dg dimer_dg duplex_dg bound_fraction` (`E0566` for any
+    other and for an external function; section 21.4), and it reads what that oligo's
+    level may read (`E0564`).
 57. A `require` reads measurements of candidates, or measurements of design-level oligos of
     one level, not both and not two levels (`E0567`).
 58. A design-level oligo or a measurement of one is not an argument of a select step, of
@@ -2104,10 +2116,17 @@ table, left out of the default `summary(columns:)`. The functions are those that
 sequences and conditions:
 
 `gc base_fraction length max_homopolymer max_window_count tm fold rna_dna_dg37 self_match
-matches hairpin_dg dimer_dg duplex_dg`
+matches hairpin_dg dimer_dg duplex_dg bound_fraction`
 
-(`dimer_dg(a, with: b)` between two design-level oligos included). Any other function, and
-any external function, is `E0566`. The executor computes them with the kernels and back ends
+(`dimer_dg(a, with: b)` between two design-level oligos included). Of the thermodynamic
+measurements these are exactly the ones that read a sequence and conditions and nothing
+else: `tm`, `fold`, `rna_dna_dg37`, `hairpin_dg`, `dimer_dg`, `duplex_dg`, `bound_fraction`
+(the last two with `target:` and `at:` as for a part). Not available: `subject_mismatches`,
+`subject_dg`, `subject_bound` (their subjects are defined per target, section 9.1), the
+reference searches `offtarget_dg`, `offtarget_load`, `specificity`, `mapped_genes`,
+`mapped_sites`, `kmer_count`, and the measurements of a window `start`, `end`,
+`junction_distance`, `junction_overhang`. A function outside the list, and any external
+function, is `E0566`; the message lists the allowed set. The executor computes them with the kernels and back ends
 of the candidates' measurements. Such a measurement is not `W0001` when no `require` reads
 it: it is reported.
 
@@ -2128,6 +2147,7 @@ No multi-strand complex is modelled. What exists once the oligo has a name:
 |---|---|
 | the probe's arm pairs with the reagent | build the arm from it: `rc(readout_probe)` (21.2) |
 | the reagent's own hairpin, self-dimer, Tm | `hairpin_dg`, `dimer_dg`, `fold`, `tm` on it, with a design-level `require` (21.4) |
+| the reagent stays bound to its complement at a step | `bound_fraction(readout, at: wash, target: dna)`, `duplex_dg` likewise (21.4) |
 | two reagents against each other | `dimer_dg(a, with: b, at:)`, design-level when both are |
 | a probe against a reagent | `dimer_dg(probe, with: amplifier, at:)`: a measurement of the candidate, usable in `require` and `select` |
 | the reagent does not occur in the transcriptome | `W0610` (`encoding.md` 7): with a `reference`, `run` checks every distinct design-level sequence for an exact run of 14 nt or more with a transcript, either orientation, and reports it under `oligo (instance)` |
@@ -2157,7 +2177,9 @@ a design-level oligo that is a table cell is measured through the cell.
 
 | Not supported | Why |
 |---|---|
-| A design-level oligo as `rna(...)` / `dna(...)` subject, or in `cross_hybridization` / `dimer_limit` lists | the first reads cells and literals only (`E0551`); the steps work on emitted oligos |
+| A design-level oligo as `rna(...)` / `dna(...)` subject, or in `cross_hybridization` / `dimer_limit` lists | the first reads cells and literals only (`E0551`, which says so); the steps work on emitted oligos |
+| `subject_*` as a measurement of a design-level oligo | subjects are defined per target (`E0566`); between two reagents use `dimer_dg(a, with: b)` |
+| A `modify` carried into an oligo that concatenates the modified oligo | a `modify` belongs to the oligo it names (7.1); `W0033` reports the unmodified copy |
 | Reference searches on a design-level oligo (`mapped_genes`, `offtarget_*`) | they are defined per target and own gene; `W0610` is the reference check |
 | Multi-strand complexes, stoichiometry | out of scope: no construct exists |
 | The second table in the workbook and the HTML report | the reports are of the probe table |

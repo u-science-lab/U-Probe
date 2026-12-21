@@ -100,8 +100,9 @@ strongest binding over the list is the value.
 | `sibling_transcripts()` | every other annotated transcript of the target's gene |
 
 `SEQ` is a literal or a `seq` / `seq[n]` table column (one value per target; `""` = no subject),
-never a candidate's sequence and not one element of a list column (`TABLE.column[2]`: give it a
-`seq` column of its own; both `E0551`); a bare string in `on:` is `E0200`. Subjects read from a
+never a candidate's sequence, not one element of a list column (`TABLE.column[2]`: give it a
+`seq` column of its own) and not a design-level oligo (write the literal, or build the oligo from
+a `seq` column and name the column; all `E0551`); a bare string in `on:` is `E0200`. Subjects read from a
 target or the reference follow `target:` (`rna`: as written; `dna`: both strands), taken from the
 `experiment` block or the source. A target is never its own subject, so
 `on: [target(A), target(B)]` measures each against the other.

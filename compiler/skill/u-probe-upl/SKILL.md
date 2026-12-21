@@ -168,7 +168,8 @@ diagnostic; `summary.json` has `stopped_at`, `error` once the run had started); 
 `summary.json`: `status`, `warnings[].code`; per target `final` vs `requested_probes`,
 `top_removal_stage`, `after_stage`, `transcripts` (`chosen_by`, `ids`); `attributes`; `off_targets`;
 with `relax`, `relax.targets.<t>` (`level_reached`, `level_used`, `by_level`, `reached_threshold`). The table
-`<name>_probes.tsv` has one row per unit in the order `select` leaves it (`order(...)` sorts the
+`<name>_probes.tsv` (and `<name>_design_oligos.tsv` when the protocol has design-level oligos: one
+row per reagent and instance) has one row per unit in the order `select` leaves it (`order(...)` sorts the
 whole table across targets: sort by `target`, `start` for the tiling). Columns, `optimizer` and the
 lock file: `references/upl/results.md`.
 
@@ -226,7 +227,7 @@ only what rule 10 allows; `relax` is a way to state an allowed lever, not a lice
 
 Produce the format the user asks for (TSV, CSV, FASTA, an order sheet) from the final TSV with code,
 never by retyping: sequences 5'->3' with probe ids (`<target>_<index>`) and targets; `protocol.upl`,
-`summary.json` and `<name>.lock.json` (compiler version, hashes of protocol, reference, indexes and
+`summary.json`, `<name>_design_oligos.tsv` when there is one, and `<name>.lock.json` (compiler version, hashes of protocol, reference, indexes and
 table; `uprobe-upl run ... --locked` repeats the run and fails on any difference, `uprobe-upl lock
 verify out/run1` re-hashes the table, `uprobe-upl lock diff A B` compares two runs: exit 0 and
 `W0762` notes when only the back end differs and the tables are equal); the reference (`summary.json` -> `reference`) and transcript
@@ -298,7 +299,7 @@ reference search is used. At most one each of `reference`, `targets`, `site`, `s
 | conditions | `conditions N(temperature: 37 C, sodium: 390 mM, probe: 2.6 nM, magnesium = 0 mM, dntp = 0 mM, formamide = 0 %)`; several may be declared |
 | sample | `sample N(file: "quant.sf", ids: ["Name"], value: "TPM", min_value: 1, level = genes \| transcripts, absent = count \| ignore, min_fraction_of_target?: 0.05)` |
 | site | `site = windows(SOURCE, length: 20 nt \| 18 nt .. 22 nt, step = 1 nt, parts?: [a 20 nt, gap 0 nt .. 2 nt, b 20 nt])`; SOURCE: `mrna(transcripts = all)`, `cds(...)`, `utr(...)` with `transcripts: all \| canonical \| mane \| ["ENST..."]`; `genome(masked = keep \| drop, mask?: "repeats.bed")`; `literal()` |
-| part, oligo | `part NAME = EXPR` (a named piece, a table column), `oligo NAME = EXPR` (synthesised; must be in `emit`) |
+| part, oligo | `part NAME = EXPR` (a named piece, a table column), `oligo NAME = EXPR` (synthesised; must be in `emit`, except `oligo NAME per ...`: second table) |
 | modify | `modify OLIGO(five_prime?: END, three_prime?: END, internal?: [ITEM, ...])`; END: `phosphate \| hydroxyl \| fluorophore(NAME) \| quencher(NAME) \| label(NAME) \| anchor(NAME) \| blocker(NAME)` (3' only); ITEM on a base: `fluorophore \| quencher \| label \| nucleotide (NAME, at: P, of?: PART)`, between bases: `spacer(NAME, after: P, of?: PART)`, `phosphorothioate \| disulfide (after: P, of?: PART)`; NAME: `"Cy5"` or a `text` column `TABLE.dye`; P: `3`, `[3, 7]`, `every(4, start = 1)`, `each("T")` (`at:`), `boundary(A, B)` (`after:`). Chemistry by kind and position only, no vendor codes (`references/upl/language.md`) |
 | measure | `measure NAME = FUNCTION(...)` (catalogue below) |
 | require | `require COND`: `m <= 1`, `m >= 37 C`, `m in 0.40 .. 0.60`, `not m`, joined by `and` / `or`; names of measurements only |

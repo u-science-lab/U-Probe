@@ -116,6 +116,30 @@ fn the_example_checks_is_canonical_and_runs() {
         "{}",
         text(&out.stderr)
     );
+    // The closing line names the table that differs, not the probe table.
+    let err = text(&out.stderr);
+    let last = err.lines().last().unwrap();
+    assert!(
+        last.starts_with("error: ")
+            && last.contains("reagents_demo_design_oligos.tsv does not match "),
+        "{last}"
+    );
+    assert!(!last.contains("reagents_demo_probes.tsv"), "{last}");
+    // Both tables changed: both are named.
+    std::fs::write(
+        dir.join("reagents_demo_probes.tsv"),
+        probes.replacen("\t1\t", "\t2\t", 1),
+    )
+    .unwrap();
+    let out = run(&["lock", "verify", &path(&dir)]);
+    assert_eq!(out.status.code(), Some(1));
+    let err = text(&out.stderr);
+    let last = err.lines().last().unwrap();
+    assert!(
+        last.contains("reagents_demo_probes.tsv and ")
+            && last.contains("reagents_demo_design_oligos.tsv do not match "),
+        "{last}"
+    );
 }
 
 #[test]
@@ -242,4 +266,60 @@ fn a_protocol_without_them_writes_no_new_file_and_no_new_lock_key() {
         &demo,
     ]);
     assert!(!text(&out.stderr).contains("W0032"));
+}
+
+#[test]
+fn bound_fraction_of_a_design_level_oligo_is_that_of_the_same_part() {
+    // `bound_fraction` reads a sequence and conditions, as `tm` and `duplex_dg` do: the
+    // value of a design-level oligo is the one a constant part of the same sequence gets.
+    let dir = scratch("bound");
+    let file = dir.join("held.upl");
+    std::fs::write(
+        &file,
+        "protocol held
+targets {
+  sequence a = \"ATGGCGTTCAGGCTAAGCTTGGACTCAGGATCCGATTACG\"
+}
+conditions amp_step(temperature: 22 C, sodium: 975 mM, probe: 50 nM, formamide: 20 %)
+site = windows(literal(), length: 25 nt)
+oligo readout per design = \"GCTGATCTACCACTTAGTTA\"
+part readout_as_part = \"GCTGATCTACCACTTAGTTA\"
+oligo probe = rc(site)
+measure held = bound_fraction(readout, at: amp_step, target: dna)
+measure held_part = bound_fraction(readout_as_part, at: amp_step, target: dna)
+measure duplex = duplex_dg(readout, at: amp_step, target: dna)
+require held >= 0.9
+emit probe
+",
+    )
+    .unwrap();
+    let out = run(&["run", &path(&file), "-o", &path(&dir)]);
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    let cell = |file: &str, column: &str| {
+        let table = std::fs::read_to_string(dir.join(file)).unwrap();
+        let mut lines = table.lines();
+        let at = lines
+            .next()
+            .unwrap()
+            .split('\t')
+            .position(|c| c == column)
+            .unwrap_or_else(|| panic!("no column {column} in {file}"));
+        lines
+            .next()
+            .unwrap()
+            .split('\t')
+            .nth(at)
+            .unwrap()
+            .to_string()
+    };
+    let held = cell("held_design_oligos.tsv", "held");
+    assert_eq!(held, cell("held_probes.tsv", "held_part"));
+    let value: f64 = held.parse().unwrap();
+    assert!(value > 0.9 && value <= 1.0, "{held}");
+    assert!(
+        cell("held_design_oligos.tsv", "duplex")
+            .parse::<f64>()
+            .unwrap()
+            < 0.0
+    );
 }

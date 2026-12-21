@@ -74,7 +74,7 @@ that is silently wrong. Fix the first error of a declaration first; later ones m
 | `E0562`, `E0563` | a design-level oligo (`oligo NAME per ...`) reads `site`, a part built from it or a measurement; or `index` | it is built once, not per window: keep the window-dependent piece in the probe, or drop `per ...` |
 | `E0564` | a design-level oligo reads a table column its level has no value for (`per design`: any column; `per row of T`: another table), or an oligo of a finer level | declare it `per row of TABLE` or `per target` |
 | `E0565` | `emit` names a design-level oligo | remove it from `emit`: it is written to `<protocol>_design_oligos.tsv` |
-| `E0566` | a measurement of a design-level oligo with a function that needs a window or the reference (`mapped_genes`, `start`, an external function, ...) | use a sequence-only function (`gc`, `tm`, `fold`, `hairpin_dg`, `dimer_dg`, ...); the reference check is `W0610` at run |
+| `E0566` | a measurement of a design-level oligo with a function that is not sequence-only (`mapped_genes`, `start`, `subject_dg`, an external function, ...) | use a sequence-only function (`gc`, `tm`, `fold`, `hairpin_dg`, `dimer_dg`, `duplex_dg`, `bound_fraction`, ...; the message lists them); the reference check is `W0610` at run |
 | `E0567` | one `require` reads a design-level measurement and a measurement of a candidate, or two levels | write two `require`s |
 | `E0568` | at run: an instance of a design-level oligo fails its `require`; the run stops before any window | change the sequence or the requirement; nothing is filtered |
 | `E0569` | a design-level oligo or its measurement in a select step, `summary`, `experiment`, `relax`, or such a measurement read per candidate | those work on candidates; read the oligo itself by name in a probe or a measurement of the probe |
@@ -101,10 +101,11 @@ that is silently wrong. Fix the first error of a declaration first; later ones m
 | `W0019` | `search: budgeted` on `mapped_genes(method: local)` / `mapped_sites`: faster, may miss sites | fine for screening; the default `exhaustive` when every off-target site must count |
 | `W0020` | template that nothing calls | call it or delete it |
 | `W0021` | `isoform_coverage` cannot read an emitted oligo (gene targets): the run will report `insufficient_data` | `rc(site)` / `rc(site.PART)` operands; `rc(site.b) + rc(site.a)` for `rc(site.a + site.b)` |
-| `W0022` | a literal with an ambiguity code (`R`, `N` among bases, ...) in an emitted oligo | write the base; a literal of `N` only (placeholder, spacer) is not reported and must be replaced before ordering |
+| `W0022` | a literal with an ambiguity code (`R`, `N` among bases, ...) in an emitted or design-level oligo | write the base; a literal of `N` only (placeholder, spacer) is not reported and must be replaced before ordering |
 | `W0026` | a thermodynamic measurement (`tm`, `dg`, `fold`, ...) of a sequence that carries `nucleotide(...)` or `spacer(...)`: the value is that of unmodified DNA | expected for LNA and similar: say so in the report, the real duplex is more stable (LNA) or interrupted (spacer); no correction exists in U-Probe |
 | `W0031` | an oligo `per target` / `per row of T` that reads no table column: every instance is the same | the fix: `per design` |
 | `W0032` | `audit` / `conditions` with a protocol that has design-level oligos: they are not checked there | `uprobe-upl run` builds them and checks their requirements |
+| `W0033` | an emitted or design-level oligo without a `modify` concatenates an oligo that has one: the modifications are not carried over | give the oligo its own `modify` with everything it carries; nothing to do when the copy is meant to be unmodified |
 | `W0101` | (plan) requirement that always holds | harmless; often a length requirement on a fixed length |
 | `W0102` | (plan) requirement no candidate can pass | the design will be empty: fix the bound |
 
