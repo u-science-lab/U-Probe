@@ -250,6 +250,8 @@ pub enum ParamValue {
         #[serde(skip_serializing_if = "Option::is_none")]
         exact: Option<Exact>,
     },
+    /// The string of a `text` column: the name of a modification.
+    Text(String),
     List(Vec<ParamValue>),
 }
 
@@ -277,6 +279,12 @@ impl ParamValue {
         match self {
             ParamValue::List(items) => items,
             _ => &[],
+        }
+    }
+    pub fn text(&self) -> Option<&str> {
+        match self {
+            ParamValue::Text(s) => Some(s),
+            _ => None,
         }
     }
 }
@@ -1129,6 +1137,44 @@ pub struct EmitOligo {
     pub column: ColumnId,
     /// The `modify` record of the oligo.
     pub modification: Option<Value>,
+    /// Where the parts are that the record names (`of:`, `boundary`); absent when it names
+    /// none, so that positions count along the oligo.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub layout: Option<Layout>,
+}
+
+/// The oligo of a `modify` taken apart for the positions that count inside a part
+/// (`upl.md` 7.1). `emit` evaluates the operands for each row: their lengths give the place
+/// of every part in that row's oligo.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Layout {
+    /// The operands of the concatenation the oligo is, 5' to 3'.
+    pub operands: Vec<SeqExpr>,
+    /// Per item of `internal:`, in the order written: the inclusive operand ranges of the
+    /// part named by `of:` (one per occurrence), or of the left part of `boundary(A, B)`
+    /// wherever `B` follows it; empty for an item that names no part.
+    pub regions: Vec<Vec<(usize, usize)>>,
+}
+
+impl EmitOligo {
+    /// The columns the modification reads besides the oligo.
+    fn columns(&self, out: &mut Vec<ColumnId>) {
+        if let Some(m) = &self.modification {
+            m.columns(out);
+        }
+        if let Some(l) = &self.layout {
+            l.operands.iter().for_each(|e| e.columns(out));
+        }
+    }
+    fn map_columns(&mut self, f: &dyn Fn(ColumnId) -> ColumnId) {
+        self.column = f(self.column);
+        if let Some(m) = &mut self.modification {
+            m.map_columns(f);
+        }
+        if let Some(l) = &mut self.layout {
+            l.operands.iter_mut().for_each(|e| e.map_columns(f));
+        }
+    }
 }
 
 /// A column of `probes.tsv`. Two names may share one column after merging.
@@ -1226,6 +1272,7 @@ impl Op {
             }
             Op::Emit(e) => {
                 out.extend(e.oligos.iter().map(|o| o.column));
+                e.oligos.iter().for_each(|o| o.columns(&mut out));
                 out.extend(e.columns.iter().map(|c| c.column));
                 out.extend(e.summary.columns.iter().map(|c| c.column));
             }
@@ -1306,7 +1353,7 @@ impl Op {
                 x.measures.iter_mut().for_each(measure);
             }
             Op::Emit(e) => {
-                e.oligos.iter_mut().for_each(|o| o.column = f(o.column));
+                e.oligos.iter_mut().for_each(|o| o.map_columns(f));
                 e.columns.iter_mut().for_each(|c| c.column = f(c.column));
                 e.summary
                     .columns

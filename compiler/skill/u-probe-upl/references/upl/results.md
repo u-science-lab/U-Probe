@@ -73,8 +73,15 @@ Tab-separated, one row per unit, in the order the `select` block leaves it.
 | one per measurement, in declaration order | numbers without unit (`C`, `kcal/mol`, `nt`); `true`/`false`; empty = undefined |
 | `<measure>.off_targets`, `.copies`, `.unexpressed`, `.hit_transcripts`, `.sites` | detail columns of `mapped_genes` / `mapped_sites`; `<measure>.<key>` for details of an external measurement |
 
-- A probe id is `<target>_<index>`; there is no id column. Modifications declared with `modify`
-  are not in the table, the summary or the lock file: read them from the protocol or `explain`.
+- A probe id is `<target>_<index>`; there is no id column.
+- An oligo with a `modify` has the column `<oligo>.modifications` directly after it; the oligo's
+  own cell stays the plain sequence. A cell is a JSON array, one record per modified site of
+  that row: `{"probe", "type", "position": "5prime" | "3prime" | "internal", "name"?,
+  "at_base"? | "after_base"?}`, 5' end first, internal sites 5'->3', 3' end last; `at_base` is
+  the number of a modified base, `after_base` the base before a modified bond, from 1 at the 5'
+  end. Rules (`every`, `each`, `of:`, `boundary`) are written out site by site, so rows can
+  differ. `summary.json` -> `modifications` lists the entries as declared with `units`, the
+  rows that carry each. A YAML protocol run with the `uprobe` profile has no such column.
 - Rows are in `order(...)` order when the protocol sorts, all targets together: sort by `target`,
   `start` to see the tiling. Gap between neighbours = next `start` - previous `end` - 1.
 - An oligo that occurs at several places of its target (internal repeat) is one row. When a kept

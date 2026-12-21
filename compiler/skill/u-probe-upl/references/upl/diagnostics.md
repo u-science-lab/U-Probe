@@ -66,6 +66,11 @@ that is silently wrong. Fix the first error of a declaration first; later ones m
 | `E0550` | a `subject_*` measurement got the site (sense) and an RNA subject: it would measure the wrong strand | the fix: `rc(...)`; `s` is the oligo |
 | `E0551`, `E0553` | the sequence of `rna`/`dna`/`dsdna` is not a literal or `seq` table column; the id of `transcript(...)` is empty or has a space | a subject is fixed per target |
 | `E0552` | a `subject_*` measurement has no subject for any target (`sibling_targets()` without two transcript targets of one gene) | name a subject that exists |
+| `E0408`, `E0409` | two modifications on one site (the same base, the same bond, one boundary twice); a position, or a `start`, beyond the shortest oligo or part of some target | one per site; count from 1 at the 5' end, within the part when `of:` is given |
+| `E0554`, `E0555` | `of:` or `boundary` names something the oligo does not concatenate as a named part (it is inside `rc(...)`, a slice or a conditional, or not in the oligo); the two parts of `boundary` are not neighbours, or an empty part may lie between | `part arm = ...` and `oligo probe = binding + arm`; name the two parts that touch |
+| `E0556`, `E0557` | a position rule names no site (an empty list, `each("T")` on a fixed sequence without T); two rules on one region whose sites cannot be told apart before the run (`every(4)` next to `each("T")`) | another rule or letters; put the two on different parts, or use numbers |
+| `E0558`, `E0560` | a `text` column read outside a modification name, or declared as a list; a name that is empty, has a space at an end or a control character | `text` holds names of dyes and labels only: sequences are `seq` |
+| `E0559` | a position argument that does not fit: `at:` on an end, an internal `fluorophore` without `at:`, `each` with `after:`, `boundary` with `at:` or `of:` | the table of kinds in `language.md`; a kind in the wrong place (`blocker` at the 5' end, `anchor` in `internal:`) is `E0310`, which names the place it belongs to |
 | `E0537` | `transcripts: mane`, `canonical` or a list in a protocol without a `gene` target | remove it: a `transcript` target is tiled over its own transcript |
 | `E0538` | `isoform_coverage` cannot read an emitted oligo, with a `transcript` target | as `W0021`; or remove the step |
 | `E0710` - `E0713` | unknown plugin or function; step used as a measurement; plugin needs a reference | paste the block of `uprobe-upl plugin describe NAME` |
@@ -90,6 +95,7 @@ that is silently wrong. Fix the first error of a declaration first; later ones m
 | `W0020` | template that nothing calls | call it or delete it |
 | `W0021` | `isoform_coverage` cannot read an emitted oligo (gene targets): the run will report `insufficient_data` | `rc(site)` / `rc(site.PART)` operands; `rc(site.b) + rc(site.a)` for `rc(site.a + site.b)` |
 | `W0022` | a literal with an ambiguity code (`R`, `N` among bases, ...) in an emitted oligo | write the base; a literal of `N` only (placeholder, spacer) is not reported and must be replaced before ordering |
+| `W0026` | a thermodynamic measurement (`tm`, `dg`, `fold`, ...) of a sequence that carries `nucleotide(...)` or `spacer(...)`: the value is that of unmodified DNA | expected for LNA and similar: say so in the report, the real duplex is more stable (LNA) or interrupted (spacer); no correction exists in U-Probe |
 | `W0101` | (plan) requirement that always holds | harmless; often a length requirement on a fixed length |
 | `W0102` | (plan) requirement no candidate can pass | the design will be empty: fix the bound |
 

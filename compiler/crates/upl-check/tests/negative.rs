@@ -758,7 +758,109 @@ const CASES: &[Case] = &[
         &[("", "measure dg = duplex_dg(site.left, at: hyb)")],
         "site.left",
     ),
+    // Modifications (`upl.md` 7.1, check 16). `probe_a` is `amp.init` (8 nt), "AA" and
+    // `left_binding` (25 nt): 35 nt.
+    c("E0408", &[(PS, "[nucleotide(\"LNA\", at: 5), fluorophore(\"Cy3\", at: 5)]")], "fluorophore(\"Cy3\", at: 5)"),
+    c("E0408", &[(PS, "[nucleotide(\"LNA\", at: [5, 9, 5])]")], "5"),
+    // Rules are written out where they are static: the fourth base of the part is base 14.
+    c(
+        "E0408",
+        &[(PS, "[nucleotide(\"LNA\", at: every(4, start: 4), of: left_binding), label(\"biotin\", at: 14)]")],
+        "label(\"biotin\", at: 14)",
+    ),
+    c(
+        "E0408",
+        &[(PS, "[phosphorothioate(after: every(1), of: left_binding), spacer(\"C3\", after: 2, of: left_binding)]")],
+        "spacer(\"C3\", after: 2, of: left_binding)",
+    ),
+    c("E0409", &[(PS, "[fluorophore(\"Cy3\", at: 36)]")], "36"),
+    c("E0409", &[(PS, "[fluorophore(\"Cy3\", at: 26, of: left_binding)]")], "26"),
+    c("E0409", &[(PS, "[phosphorothioate(after: 25, of: left_binding)]")], "25"),
+    c("E0409", &[(PS, "[nucleotide(\"LNA\", at: every(4, start: 40))]")], "40"),
+    c("E0554", &[(PS, "[phosphorothioate(after: 3, of: right_binding)]")], "right_binding"),
+    // Inside `rc` the place of a part is not that of a `+` operand.
+    c(
+        "E0554",
+        &[
+            (PS, "[fluorophore(\"Cy3\", at: 1, of: inner)]"),
+            ("rc(site.left)", "rc(inner)"),
+            ("", "part inner = site.left"),
+        ],
+        "inner",
+    ),
+    c(
+        "E0555",
+        &[(PS, "[spacer(\"C3\", after: boundary(left_binding, head))]"), HEAD.0, HEAD.1],
+        "boundary(left_binding, head)",
+    ),
+    c(
+        "E0555",
+        &[(PS, "[spacer(\"C3\", after: boundary(head, right_binding))]"), HEAD.0, HEAD.1],
+        "boundary(head, right_binding)",
+    ),
+    c(
+        "E0556",
+        &[(PS, "[fluorophore(\"Cy3\", at: each(\"T\"), of: head)]"), HEAD.0, HEAD.1],
+        "each(\"T\")",
+    ),
+    c("E0556", &[(PS, "[fluorophore(\"Cy3\", at: [])]")], "[]"),
+    c(
+        "E0557",
+        &[(PS, "[nucleotide(\"LNA\", at: every(4), of: left_binding), fluorophore(\"Cy3\", at: each(\"T\"), of: left_binding)]")],
+        "fluorophore(\"Cy3\", at: each(\"T\"), of: left_binding)",
+    ),
+    // A literal position against a part behind an operand of variable length.
+    c(
+        "E0557",
+        &[
+            (PS, "[nucleotide(\"LNA\", at: 4), fluorophore(\"Cy3\", at: 1, of: left_binding)]"),
+            ("amp.init + \"AA\"", "site.gap[1 .. amp.n] + \"AA\""),
+        ],
+        "fluorophore(\"Cy3\", at: 1, of: left_binding)",
+    ),
+    c("E0558", &[("", "table dyes(d: text) { x = [\"Cy3\"] }\npart q = dyes.d")], "dyes.d"),
+    c("E0558", &[("", "table dyes(d: text[2]) { x = [[\"Cy3\", \"Cy5\"]] }")], "text[2]"),
+    // A kind in a place that does not take it is answered with the place that does.
+    c("E0310", &[("five_prime: phosphate", "five_prime: blocker(\"inverted dT\")")], "blocker"),
+    c("E0310", &[("five_prime: phosphate", "five_prime: nucleotide(\"LNA\", at: 1)")], "nucleotide"),
+    c("E0310", &[(PS, "[anchor(\"acrydite\")]")], "anchor"),
+    c("E0559", &[("five_prime: phosphate", "five_prime: fluorophore(\"Cy3\", at: 1)")], "1"),
+    c("E0559", &[(PS, "[fluorophore(\"Cy3\")]")], "fluorophore(\"Cy3\")"),
+    c("E0559", &[(PS, "[fluorophore(\"Cy3\", at: boundary(left_binding, left_binding))]")], "boundary(left_binding, left_binding)"),
+    c("E0559", &[(PS, "[phosphorothioate(after: each(\"T\"))]")], "each(\"T\")"),
+    c(
+        "E0559",
+        &[(PS, "[spacer(\"C3\", after: boundary(head, left_binding), of: head)]"), HEAD.0, HEAD.1],
+        "head",
+    ),
+    c("E0560", &[("five_prime: phosphate", "five_prime: fluorophore(\"\")")], "\"\""),
+    c("E0560", &[("five_prime: phosphate", "five_prime: fluorophore(\"Cy3 \")")], "\"Cy3 \""),
+    c(
+        "E0560",
+        &[
+            ("five_prime: phosphate", "five_prime: fluorophore(dyes.d)"),
+            ("with amp B1", "with amp B1 with dyes x"),
+            ("with amp B2", "with amp B2 with dyes y"),
+            ("", "table dyes(d: text) { x = [\"Cy3\"]  y = [\" Cy5\"] }"),
+        ],
+        "dyes.d",
+    ),
+    // The measured part carries the modified nucleotide; `tm_right` is not reported.
+    c("W0026", &[(PS, "[nucleotide(\"LNA\", at: every(4), of: left_binding)]")], "left_binding"),
+    c(
+        "W0026",
+        &[(PS, "[spacer(\"C3\", after: 20)]"), ("", "measure whole = hairpin_dg(probe_a, at: hyb)")],
+        "probe_a",
+    ),
 ];
+
+/// The `internal:` list of the base protocol's `modify`.
+const PS: &str = "[phosphorothioate(after: 3)]";
+/// `probe_a` with its literal as a named part: `amp.init + head + left_binding`.
+const HEAD: ((&str, &str), (&str, &str)) = (
+    ("\"AA\" + left_binding", "head + left_binding"),
+    ("", "part head = \"AA\""),
+);
 
 fn apply(edits: Edits) -> String {
     let mut src = BASE.to_string();

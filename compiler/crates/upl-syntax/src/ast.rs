@@ -539,6 +539,8 @@ pub enum BaseType {
     Quantity(Unit),
     /// A component column (`spec/encoding.md` 2): a subtype of `seq`.
     Component(Component),
+    /// One string per row, read only as the name of a modification (`upl.md` 7.1).
+    Text,
 }
 
 /// The type of a component column (`spec/encoding.md` 2): a sequence with a role.
@@ -596,6 +598,7 @@ impl BaseType {
             BaseType::Float => "float",
             BaseType::Quantity(unit) => unit.as_str(),
             BaseType::Component(c) => c.as_str(),
+            BaseType::Text => "text",
         }
     }
 }

@@ -230,9 +230,9 @@ never by retyping: sequences 5'->3' with probe ids (`<target>_<index>`) and targ
 table; `uprobe-upl run ... --locked` repeats the run and fails on any difference, `uprobe-upl lock
 verify out/run1` re-hashes the table, `uprobe-upl lock diff A B` compares two runs: exit 0 and
 `W0762` notes when only the back end differs and the tables are equal); the reference (`summary.json` -> `reference`) and transcript
-ids; the conditions the Tm values refer to; modifications (a `modify` declaration is recorded in the
-protocol and `explain` only, not in the table: copy it into the order sheet, with dyes and 5'
-phosphates the protocol does not declare); every non-default choice, template departure and shortfall.
+ids; the conditions the Tm values refer to; modifications (a `modify` declaration gives the column
+`OLIGO.modifications` of the table, one JSON record per modified site, and `modifications` in
+`summary.json`; a dye or 5' phosphate the protocol does not declare is in neither, so name it); every non-default choice, template departure and shortfall.
 
 ## The language
 
@@ -294,12 +294,12 @@ reference search is used. At most one each of `reference`, `targets`, `site`, `s
 | Declaration | Form |
 | --- | --- |
 | targets | `gene NAME`, `transcript NAME = "ENST00000348035" of GENE` (one annotated transcript as a target of its own: several isoforms of a gene in one protocol; `transcript`, `of` are not reserved), `region "chr1:1000-2000"` (1-based, inclusive, + strand), `sequence NAME = "ACGT..."` (RNA sense); each may add `with TABLE ROW` (one row per table) |
-| table | `table T(col: seq, n: int, x: float, min_tm: C, list: seq[4]) { ROW = ["ACGT", 3, 0.5, 47.5, ["A", "C", "G", "T"]] }`; unit columns hold plain numbers |
+| table | `table T(col: seq, n: int, x: float, min_tm: C, dye: text, list: seq[4]) { ROW = ["ACGT", 3, 0.5, 47.5, ["A", "C", "G", "T"]] }`; unit columns hold plain numbers |
 | conditions | `conditions N(temperature: 37 C, sodium: 390 mM, probe: 2.6 nM, magnesium = 0 mM, dntp = 0 mM, formamide = 0 %)`; several may be declared |
 | sample | `sample N(file: "quant.sf", ids: ["Name"], value: "TPM", min_value: 1, level = genes \| transcripts, absent = count \| ignore, min_fraction_of_target?: 0.05)` |
 | site | `site = windows(SOURCE, length: 20 nt \| 18 nt .. 22 nt, step = 1 nt, parts?: [a 20 nt, gap 0 nt .. 2 nt, b 20 nt])`; SOURCE: `mrna(transcripts = all)`, `cds(...)`, `utr(...)` with `transcripts: all \| canonical \| mane \| ["ENST..."]`; `genome(masked = keep \| drop, mask?: "repeats.bed")`; `literal()` |
 | part, oligo | `part NAME = EXPR` (a named piece, a table column), `oligo NAME = EXPR` (synthesised; must be in `emit`) |
-| modify | `modify OLIGO(five_prime?: phosphate \| hydroxyl \| fluorophore("dye"), three_prime?: ..., internal?: [phosphorothioate(after: 3)])` |
+| modify | `modify OLIGO(five_prime?: END, three_prime?: END, internal?: [ITEM, ...])`; END: `phosphate \| hydroxyl \| fluorophore(NAME) \| quencher(NAME) \| label(NAME) \| anchor(NAME) \| blocker(NAME)` (3' only); ITEM on a base: `fluorophore \| quencher \| label \| nucleotide (NAME, at: P, of?: PART)`, between bases: `spacer(NAME, after: P, of?: PART)`, `phosphorothioate \| disulfide (after: P, of?: PART)`; NAME: `"Cy5"` or a `text` column `TABLE.dye`; P: `3`, `[3, 7]`, `every(4, start = 1)`, `each("T")` (`at:`), `boundary(A, B)` (`after:`). Chemistry by kind and position only, no vendor codes (`references/upl/language.md`) |
 | measure | `measure NAME = FUNCTION(...)` (catalogue below) |
 | require | `require COND`: `m <= 1`, `m >= 37 C`, `m in 0.40 .. 0.60`, `not m`, joined by `and` / `or`; names of measurements only |
 | select | `select { STEP ... }`, steps run top to bottom |

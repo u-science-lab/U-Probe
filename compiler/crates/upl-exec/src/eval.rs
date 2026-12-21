@@ -437,6 +437,17 @@ pub fn rebuild_keeping_case(plan: &Plan, table: &mut Table, b: &Build) {
     }
 }
 
+/// The value of a sequence expression for one row of the table as it stands.
+pub fn seq_now(plan: &Plan, table: &Table, e: &SeqExpr, row: usize) -> Result<Seq, RunError> {
+    Ctx {
+        plan,
+        table,
+        index: index_of(plan, table),
+        keep_case: false,
+    }
+    .seq(e, row)
+}
+
 /// The value of a sequence expression for one row at a given unit number.
 pub fn seq_at(
     plan: &Plan,

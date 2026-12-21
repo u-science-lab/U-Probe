@@ -21,6 +21,7 @@ pub mod conditions;
 pub mod eval;
 pub mod extcache;
 pub mod external;
+mod modify;
 pub mod npy;
 pub mod offtarget;
 pub mod optimise;
@@ -1040,6 +1041,7 @@ impl Run<'_> {
                 }
                 Action::Emit(e) => {
                     self.doing = "emit".into();
+                    modify::annotate(plan, &mut self.table, &e.oligos)?;
                     *tsv = (self.table.rows() > 0).then(|| output::tsv(plan, &self.table, e));
                 }
             }

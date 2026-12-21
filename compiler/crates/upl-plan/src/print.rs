@@ -511,7 +511,7 @@ impl Plan {
 
     fn param_value(&self, v: &ParamValue, ty: Type) -> String {
         match v {
-            ParamValue::Seq(s) => quote(s),
+            ParamValue::Seq(s) | ParamValue::Text(s) => quote(s),
             ParamValue::Int(v) => v.to_string(),
             ParamValue::Number { value, .. } => quantity(*value, ty),
             ParamValue::List(items) => {

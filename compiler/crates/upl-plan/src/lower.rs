@@ -497,6 +497,7 @@ impl Lowerer<'_> {
             BaseType::Seq | BaseType::Component(_) => (Type::Seq, 1.0),
             BaseType::Int => (Type::Int, 1.0),
             BaseType::Float => (Type::Float, 1.0),
+            BaseType::Text => (Type::Text, 1.0),
             BaseType::Quantity(u) => (
                 builtins::Dim::of(u).map_or(Type::Float, Type::Quantity),
                 builtins::unit_scale(u),
@@ -517,6 +518,7 @@ impl Lowerer<'_> {
             };
             match c {
                 hir::Cell::Seq(s) => ParamValue::Seq(s.clone()),
+                hir::Cell::Text(s) => ParamValue::Text(s.clone()),
                 hir::Cell::Int(v) if ty == Type::Int => ParamValue::Int(*v),
                 hir::Cell::Int(v) => number(v.to_string(), *v as f64),
                 hir::Cell::Float(v, text) => number(text.clone(), *v),
@@ -1273,14 +1275,27 @@ impl Lowerer<'_> {
         let mut oligos = Vec::new();
         for &i in &p.emit {
             let name = &p.sequences[i].name;
-            let modification = match p.modifications.iter().find(|m| &m.name == name) {
+            let declared = p.modifications.iter().find(|m| &m.name == name);
+            let modification = match declared {
                 Some(m) => Some(self.record("modify", m)?),
+                None => None,
+            };
+            let layout = match declared.and_then(|m| upl_check::modify::layout(p, m)) {
+                Some(l) => Some(Layout {
+                    operands: l
+                        .leaves
+                        .iter()
+                        .map(|e| self.seq_expr(e))
+                        .collect::<Res<Vec<_>>>()?,
+                    regions: l.regions,
+                }),
                 None => None,
             };
             oligos.push(EmitOligo {
                 name: name.clone(),
                 column: seq(self, i),
                 modification,
+                layout,
             });
         }
         let Some(Op::Extract(x)) = self.plan.nodes.first().map(|n| &n.op) else {

@@ -587,5 +587,9 @@ pub(crate) fn summary(
         "notes": notes.iter().map(|d| json!({"code": d.code, "message": d.message})).collect::<Vec<_>>(),
         "execution": {"passes": plan.passes, "steps": execution},
     });
+    let mut summary = summary;
+    if let (Some(modifications), None) = (crate::modify::summary(plan, table), error) {
+        summary["modifications"] = modifications;
+    }
     (status, summary)
 }

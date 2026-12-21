@@ -138,6 +138,7 @@ fn hand_built() -> Plan {
             name: "probe".into(),
             column: 3,
             modification: None,
+            layout: None,
         }],
         columns: vec![
             out("start", 1),

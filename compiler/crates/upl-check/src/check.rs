@@ -114,6 +114,8 @@ pub(crate) struct Checker<'a> {
     /// The arguments of a sequence function are being checked: an int may be chosen per
     /// candidate (`cycle(list, if ...)`).
     pub seq_args: bool,
+    /// Inside the name of a modification: the one place a `text` column is read.
+    pub mod_name: bool,
     /// The loop variables in scope (`join(for k in ...)`), innermost last, with the value of
     /// the iteration being expanded.
     /// `None` while a template declaration is checked and the bounds are parameters.
@@ -1205,6 +1207,16 @@ impl<'a> Checker<'a> {
                 }
                 usize::try_from(v).ok().filter(|v| *v >= 1)
             });
+            if c.ty.base == BaseType::Text && c.ty.count.is_some() {
+                self.error(
+                    codes::TEXT_COLUMN,
+                    c.ty.span,
+                    format!(
+                        "a `text` column holds one string per row; `{}` cannot be a list",
+                        c.name.name
+                    ),
+                );
+            }
             columns.push(hir::Column {
                 name: c.name.name.clone(),
                 // A component column is a `seq` column for everything after the encoding
@@ -1313,6 +1325,7 @@ impl<'a> Checker<'a> {
                 column.len = Some(column.len.map_or(len, |l| l.union(len)));
                 Some(hir::Cell::Seq(s.clone()))
             }
+            (CellKind::Str(s), BaseType::Text) => Some(hir::Cell::Text(s.clone())),
             (CellKind::Number { negative, number }, BaseType::Int) if !number.float => {
                 let v = self.int(number)?;
                 Some(hir::Cell::Int(if *negative { -v } else { v }))
@@ -1668,39 +1681,8 @@ impl<'a> Checker<'a> {
             );
             self.label(first, "first `modify`");
         }
-        let min_len = self
-            .ensure_seq(oligo, r.name.span)
-            .and_then(|s| s.len)
-            .map(|l| l.min);
-        let mut sites: HashMap<i64, Span> = HashMap::new();
-        if let Some(internal) = record.call.arg("internal") {
-            for m in internal.value.list() {
-                let Some(after) = m.call().and_then(|c| c.arg("after")) else {
-                    continue;
-                };
-                let Some(n) = after.value.expr().and_then(hir::Expr::constant) else {
-                    continue;
-                };
-                if let Some(first) = sites.insert(n as i64, m.span) {
-                    self.error(
-                        codes::MODIFICATION_SITE,
-                        m.span,
-                        format!("there is already a modification after base {n}; one per site"),
-                    );
-                    self.label(first, "the first one");
-                }
-                if let Some(min) = min_len.filter(|min| n >= *min as f64) {
-                    self.error(
-                        codes::MODIFICATION_POSITION,
-                        after.value.span,
-                        format!(
-                            "`after: {n}` must be below the minimum length of `{}`, {min} nt",
-                            r.name.name
-                        ),
-                    );
-                }
-            }
-        }
+        // The sites (check 16) need the whole protocol: `crate::modify`.
+        let _ = self.ensure_seq(oligo, r.name.span);
         Some(record)
     }
 
@@ -2140,6 +2122,7 @@ pub fn check_dialect(file: &ast::File, python: bool) -> Checked {
         experiment: None,
         cells: Cells::default(),
         seq_args: false,
+        mod_name: false,
         loop_vars: Vec::new(),
         copies: 1,
         peak: 1,
@@ -2187,6 +2170,7 @@ pub fn check_dialect(file: &ast::File, python: bool) -> Checked {
     {
         let mut found = crate::lints::lints(file, p, &diagnostics);
         diagnostics.append(&mut found);
+        diagnostics.append(&mut crate::modify::check(p));
     }
     diagnostics.sort_by_key(|d| (d.span.start, d.span.end));
     let ok = !upl_syntax::diagnostic::has_errors(&diagnostics);

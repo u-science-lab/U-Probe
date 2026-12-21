@@ -57,6 +57,7 @@ the three the executor adds):
 | `chrom`, `strand` | `genome` and RNA sources: the sequence name as the FASTA has it, and `+` / `-` (`genome`: always `+`) |
 | `genome_start`, `genome_end` | `genome` and RNA sources: smallest and largest reference coordinate the window covers, 1-based inclusive (a window over a junction spans the intron) |
 | one per `oligo` | in `emit` order |
+| `<oligo>.modifications` | only for an oligo with a `modify`, directly after it: a JSON array with one record per modified site of the row's oligo (`upl.md` 11, "Modifications"); the cell of the oligo itself is the plain sequence |
 | one per `part` | in declaration order |
 | one per measurement that is read or reported | in declaration order; a measurement nothing reads has no column in an optimised plan (`plan.md` 8.1) |
 | `<measure>.<key>` | detail columns returned by an external measurement, after their measurement, in order of first appearance |
@@ -110,6 +111,7 @@ changes to the fields UPL adds.
 | `flags` | `no_filtered_probes` |
 | `warnings` | array of `{code, message, ...}` with the 0.7.0 codes `no_candidate_windows`, `stage_removed_all`, `targets_without_probes`, `fewer_probes_than_requested`, `multi_site_oligos` |
 | `relax`, `targets.<t>.relax_level_reached`, `targets.<t>.relax_level_used` | only with a `relax` declaration: `threshold` (as written), `levels` (`level`, `changes`, `targets` it ran for), `targets.<t>` = `{threshold, level_reached, level_used, final, by_level, reached_threshold}`, `measurements` = `{computed, reused}`. `level_reached`: the last level evaluated for the target (0: it had enough units as written); a level can be evaluated and admit nothing. `level_used`: the highest level a unit of the final table comes from, i.e. the largest value of the column `relaxed` among the target's rows (0: every row is from the protocol as written, also when the target has no row). `level_used <= level_reached`. `by_level[k]`: units of the final table admitted by level `k`. `targets.<t>.relax_level_reached` and `targets.<t>.relax_level_used` repeat the two numbers. Until `upl_summary_version` 2 the first was `relax.targets.<t>.level` and `targets.<t>.relaxed`, and the second was not reported |
+| `modifications` | only when an emitted oligo has a `modify`: per such oligo the entries as declared, 5' end, internal entries in the order written, 3' end: `position` (`5prime`, `3prime`, `internal`), `type`, `name` or `name_from` (a `text` column, `TABLE.column`), for an internal entry `rule` (the position argument in canonical text) and `of`, and `units`, the number of emitted rows with at least one site of the entry. The key does not exist otherwise, so `upl_summary_version` is not raised for it |
 | `notes` | run-time diagnostics (`W0740`, `W0741`): `{code, message}` |
 | `execution` | `passes` (the plan passes applied) and `steps`: one `{step, detail, before, after, removed}` per schedule step that can remove rows |
 

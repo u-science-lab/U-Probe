@@ -16,7 +16,10 @@ glossary. UPL syntax: `references/upl/language.md`.
 | Spacer | a few nt that separate functional parts | 1-3 nt | HCR (`AA`/`TA`), MERFISH (`A`) |
 
 The fluorophore of a directly labelled oligo is a synthesis modification (e.g. a 3' amine coupled to a
-dye, Raj et al. 2008), not part of the designed sequence.
+dye, Raj et al. 2008), not part of the designed sequence. In UPL it is declared with `modify`, by kind
+and position (an end label, an internal dye on chosen bases, LNA bases, a non-nucleotide spacer, an
+anchoring group, a blocked 3' end; `references/upl/language.md`), and reported in the column
+`<oligo>.modifications`; Tm and dG are still those of the unmodified DNA (`W0026`).
 
 Sources: Raj A et al. 2008 Nat Methods 5:877, doi:10.1038/nmeth.1253 (smFISH, 48 x 20-nt singly
 labelled oligos); Chen KH et al. 2015 Science 348:aaa6090, doi:10.1126/science.aaa6090 and Moffitt JR

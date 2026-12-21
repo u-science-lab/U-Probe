@@ -789,16 +789,81 @@ impl Checker<'_> {
                 }
                 Self::of_expr(x)
             }
-            (Ty::Either(a, b), kind) => {
-                let fits = |t: &Ty| match (t, kind) {
-                    (Ty::Enum(_) | Ty::Measure(_), _) => name.is_some(),
-                    (Ty::List(_), ast::ValueKind::List(_)) => true,
-                    (Ty::SortKey, ast::ValueKind::SortKey { .. }) => true,
-                    (Ty::Call(_), ast::ValueKind::Expr(e)) => {
-                        matches!(e.kind, ast::ExprKind::Call(_))
-                    }
-                    _ => false,
+            (Ty::ModName, _) => {
+                let Some(e) = expr else {
+                    return self.mismatch(v, ty, what);
                 };
+                let x = match &e.kind {
+                    ast::ExprKind::Str(s) => plain(v.span, Type::Str, ExprKind::Str(s.clone())),
+                    ast::ExprKind::Field { .. } => {
+                        let outer = std::mem::replace(&mut self.mod_name, true);
+                        let x = self.expr(e, false);
+                        self.mod_name = outer;
+                        x
+                    }
+                    _ => return self.mismatch(v, ty, what),
+                };
+                match (&x.kind, &x.ty) {
+                    (ExprKind::Error, _) | (_, Type::Error) => return error_value(v.span),
+                    (ExprKind::Str(_) | ExprKind::Cell { .. }, Type::Str) => {}
+                    _ => return self.mismatch(v, ty, what),
+                }
+                let names: Vec<(Option<String>, String)> = match &x.kind {
+                    ExprKind::Str(s) => vec![(None, s.clone())],
+                    ExprKind::Cell { table, column, .. } => self.tables[*table]
+                        .rows
+                        .iter()
+                        .filter_map(|r| match r.cells.get(*column) {
+                            Some(hir::Cell::Text(s)) => Some((Some(r.name.clone()), s.clone())),
+                            _ => None,
+                        })
+                        .collect(),
+                    _ => Vec::new(),
+                };
+                for (row, s) in names {
+                    let problem = if s.is_empty() {
+                        Some("is empty")
+                    } else if s.trim() != s {
+                        Some("begins or ends with a space")
+                    } else if s.chars().any(char::is_control) {
+                        Some("holds a tab or another control character")
+                    } else {
+                        None
+                    };
+                    if let Some(problem) = problem {
+                        let which = match row {
+                            Some(row) => format!(" (row `{row}` of `{}`)", x.text()),
+                            None => String::new(),
+                        };
+                        self.error(
+                            codes::MODIFICATION_NAME,
+                            e.span,
+                            format!(
+                                "the name of a modification {problem}{which}; it is written into the table as it stands"
+                            ),
+                        );
+                        break;
+                    }
+                }
+                Self::of_expr(x)
+            }
+            (Ty::Either(a, b), kind) => {
+                fn fits(t: &Ty, kind: &ast::ValueKind, named: bool) -> bool {
+                    match (t, kind) {
+                        (Ty::Enum(_) | Ty::Measure(_), _) => named,
+                        (Ty::List(_), ast::ValueKind::List(_)) => true,
+                        (Ty::SortKey, ast::ValueKind::SortKey { .. }) => true,
+                        (Ty::Call(_), ast::ValueKind::Expr(e)) => {
+                            matches!(e.kind, ast::ExprKind::Call(_))
+                        }
+                        // A position of a modification: one int, a list or a rule.
+                        (Ty::Int, ast::ValueKind::Expr(e)) => {
+                            !matches!(e.kind, ast::ExprKind::Call(_))
+                        }
+                        (Ty::Either(a, b), _) => fits(a, kind, named) || fits(b, kind, named),
+                        _ => false,
+                    }
+                }
                 // A bare word where words and calls are both accepted: an unknown word is
                 // answered with everything the argument takes, the calls included.
                 if let (Ty::Enum(words), Ty::Call(calls), Some(n)) = (a, b, name) {
@@ -824,9 +889,9 @@ impl Checker<'_> {
                         }
                     }
                 }
-                if fits(a) {
+                if fits(a, kind, name.is_some()) {
                     self.value(v, a, what)
-                } else if fits(b) {
+                } else if fits(b, kind, name.is_some()) {
                     self.value(v, b, what)
                 } else {
                     self.mismatch(v, ty, what)
@@ -1766,7 +1831,10 @@ impl Checker<'_> {
             self.extern_misplaced(c);
             return Expr::error(span);
         }
-        let sig = match builtins::lookup(&c.name.name) {
+        let known = builtins::lookup(&c.name.name).filter(|sig| {
+            !builtins::MOD_ONLY.contains(&sig.name) || self.template_named(sig.name).is_none()
+        });
+        let sig = match known {
             Some(sig) if sig.kind == Kind::SeqFn => sig,
             Some(sig) if sig.kind == Kind::Measurement => {
                 self.measurement_call(sig, c.name.span);
@@ -2031,7 +2099,19 @@ impl Checker<'_> {
             ast::BaseType::Int => Type::Int,
             ast::BaseType::Float => Type::Float,
             ast::BaseType::Quantity(unit) => Dim::of(unit).map_or(Type::Float, Type::Quantity),
+            ast::BaseType::Text => Type::Str,
         };
+        if column.base == ast::BaseType::Text && !self.mod_name {
+            self.error(
+                codes::TEXT_COLUMN,
+                span,
+                format!(
+                    "`{t}.{}` is a `text` column: it is read only as the name of a modification, e.g. `fluorophore({t}.{})` in `modify`",
+                    name.name, name.name
+                ),
+            );
+            return Expr::error(span);
+        }
         let ty = match column.count {
             Some(n) => Type::List(Box::new(base_ty), Some(n)),
             None => base_ty,

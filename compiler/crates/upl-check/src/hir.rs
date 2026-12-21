@@ -720,6 +720,8 @@ pub enum Cell {
     Int(i64),
     /// Value and text as written (sign included): the exact decimal of the cell.
     Float(f64, String),
+    /// The string of a `text` column.
+    Text(String),
     List(Vec<Cell>),
 }
 

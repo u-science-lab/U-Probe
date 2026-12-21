@@ -1133,6 +1133,7 @@ impl Parser<'_> {
             (TokenKind::Ident, "seq") => Some(BaseType::Seq),
             (TokenKind::Ident, "int") => Some(BaseType::Int),
             (TokenKind::Ident, "float") => Some(BaseType::Float),
+            (TokenKind::Ident, "text") => Some(BaseType::Text),
             (TokenKind::KcalPerMol, _) => Some(BaseType::Quantity(Unit::KcalPerMol)),
             (TokenKind::Ident, word) => Unit::ALL
                 .into_iter()
@@ -1148,7 +1149,7 @@ impl Parser<'_> {
         };
         let Some(base) = base else {
             let message = format!(
-                "expected a column type (`seq`, `int`, `float`, a unit such as `nt` or `C`, or a component type such as `readout`), found {}",
+                "expected a column type (`seq`, `int`, `float`, `text`, a unit such as `nt` or `C`, or a component type such as `readout`), found {}",
                 self.found()
             );
             self.error(codes::BAD_COLUMN_TYPE, ty_span, message);

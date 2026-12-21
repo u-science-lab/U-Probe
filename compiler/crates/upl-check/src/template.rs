@@ -219,7 +219,10 @@ impl<'a> Checker<'a> {
         self.defining_templates.push(i);
         let before = self.diags.len();
 
-        if builtins::lookup(&t.name.name).is_some() {
+        // The kinds and rules of `modify` exist only inside it: such a name stays free.
+        if builtins::lookup(&t.name.name).is_some()
+            && !builtins::MOD_ONLY.contains(&t.name.name.as_str())
+        {
             self.error(
                 codes::TEMPLATE_NAME,
                 t.name.span,

@@ -52,7 +52,7 @@ fn args_json(call: &hir::Call) -> Json {
 
 fn cell_json(cell: &Cell) -> Json {
     match cell {
-        Cell::Seq(s) => json!(s),
+        Cell::Seq(s) | Cell::Text(s) => json!(s),
         Cell::Int(v) => json!(v),
         Cell::Float(v, _) => json!(v),
         Cell::List(items) => items.iter().map(cell_json).collect(),
