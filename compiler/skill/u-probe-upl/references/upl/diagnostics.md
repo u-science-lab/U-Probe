@@ -130,6 +130,7 @@ declaration (an output file that cannot be written, the plugin cache).
 | `E0605` | `transcripts:` does not fit (no tagged transcript, unknown id) | list transcript ids, or `transcripts: all` |
 | `E0607` | the id of a `transcript` target is not in the annotation, or fits several versions | the message lists the transcripts of the stated gene; give the version |
 | `E0608` | the transcript of a `transcript` target belongs to another gene than `of GENE` says | correct the id, or the gene |
+| `E0609` | a transcript id is written with a version (`"ENST....3"`) and the annotation has another version of it, or gives none (a `transcript` target, `transcripts: [ids]`, a `transcript(...)` subject) | the message names the version found: check that transcript, then write that version, or leave the version out |
 | `E0613` | a junction measurement, and `canonical` / `mane` found several transcripts for a gene target | list one id per gene, or use a `transcript` target |
 | `E0614` | a junction measurement on a reference without introns (registered from a transcriptome FASTA) | junctions need a genome FASTA with its GTF; say that the design cannot be made on this reference |
 | `W0606` | a target has no junction that counts (single exon, or `absent_from` leaves none): `junction_distance` is undefined for it | expected for single-exon genes; otherwise loosen `absent_from` (`sibling_targets()` instead of `sibling_transcripts()`) and report it |

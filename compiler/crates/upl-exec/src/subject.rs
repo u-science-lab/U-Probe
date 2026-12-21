@@ -244,14 +244,7 @@ fn shown(seq: &str) -> String {
 }
 
 fn without_version(id: &str) -> &str {
-    match id.rsplit_once('.') {
-        Some((base, version))
-            if !version.is_empty() && version.bytes().all(|b| b.is_ascii_digit()) =>
-        {
-            base
-        }
-        _ => id,
-    }
+    upl_ref::gtf::split_version(id).0
 }
 
 /// The reference as the subject resolution reads it.
@@ -264,14 +257,17 @@ pub(crate) struct Reference<'r> {
 pub(crate) struct Ids<'r> {
     by_id: BTreeMap<&'r str, Vec<&'r Gene>>,
     by_base: BTreeMap<&'r str, Vec<&'r str>>,
+    version_of: BTreeMap<&'r str, Option<&'r str>>,
 }
 
 impl<'r> Ids<'r> {
     pub(crate) fn new(annotation: &'r Annotation) -> Ids<'r> {
         let mut by_id: BTreeMap<&str, Vec<&Gene>> = BTreeMap::new();
         let mut by_base: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        let mut version_of: BTreeMap<&str, Option<&str>> = BTreeMap::new();
         for gene in &annotation.genes {
             for t in gene.transcripts.iter().filter(|t| !t.id.is_empty()) {
+                version_of.entry(t.id.as_str()).or_insert(t.version());
                 let genes = by_id.entry(t.id.as_str()).or_default();
                 if genes.is_empty() {
                     by_base
@@ -284,23 +280,38 @@ impl<'r> Ids<'r> {
                 }
             }
         }
-        Ids { by_id, by_base }
+        Ids {
+            by_id,
+            by_base,
+            version_of,
+        }
     }
 
     /// The transcript `written` (as written, or without its version) of the gene `stated`:
     /// its id in the annotation and its gene.
     pub(crate) fn find(
         &self,
-        written: &str,
+        written: &'r str,
         stated: &str,
     ) -> Result<(&'r str, &'r Gene), (&'static str, String)> {
-        let ids: Vec<&str> = match self.by_id.get_key_value(written) {
-            Some((id, _)) => vec![*id],
-            None => self
-                .by_base
-                .get(without_version(written))
-                .cloned()
-                .unwrap_or_default(),
+        let matched = upl_ref::gtf::match_id(
+            written,
+            |id| self.by_id.get_key_value(id).map(|(k, _)| *k),
+            |base| self.by_base.get(base).cloned().unwrap_or_default(),
+            |id| self.version_of.get(id).copied().flatten(),
+        );
+        let ids: Vec<&'r str> = match matched {
+            upl_ref::gtf::IdMatch::Ids(ids) => ids,
+            upl_ref::gtf::IdMatch::OtherVersion(found) => {
+                return Err((
+                    crate::bind::TRANSCRIPT_VERSION,
+                    upl_ref::gtf::IdMatch::other_version(
+                        &format!("transcript `{written}`"),
+                        written,
+                        &found,
+                    ),
+                ))
+            }
         };
         match ids.as_slice() {
             [] => Err((

@@ -1256,10 +1256,14 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Outcome, Vec<Diagnostic>> {
     };
     if let (Some(log), Some(r)) = (options.log, &bound.reference) {
         log(&format!(
-            "bound reference `{}`: {} sequence(s), {} gene(s), {} transcript(s); annotation {} in {:.3} s",
+            "bound reference `{}`: {} sequence(s), {} gene(s){}, {} transcript(s); annotation {} in {:.3} s",
             r.name,
             r.contigs,
             r.genes,
+            match r.unnamed_genes {
+                0 => String::new(),
+                n => format!(" ({n} without a name)"),
+            },
             r.transcripts,
             if r.gtf_from_cache { "read from its cache" } else { "parsed" },
             r.gtf_seconds

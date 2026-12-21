@@ -415,6 +415,27 @@ pub struct Checked {
     pub ran: bool,
     /// Per acceptance (by index): the sequences searched for it, and those with hits.
     pub searched: Vec<(usize, usize)>,
+    /// What the search cost, for `timings.json` (`spec/summary.md`, "Timings"); `None` when
+    /// it did not run.
+    pub timing: Option<Value>,
+}
+
+/// Adds the reference checks of a run to its `timings.json` object: the list
+/// `reference_check`, their sum as the phase `reference_check`, and the sum to `total`.
+pub fn add_timings(timings: &mut Value, checks: &[Checked]) {
+    let entries: Vec<Value> = checks.iter().filter_map(|c| c.timing.clone()).collect();
+    if entries.is_empty() || !timings.is_object() {
+        return;
+    }
+    let millis = |s: f64| (s * 1000.0).round() / 1000.0;
+    let seconds: f64 = entries.iter().filter_map(|e| e["seconds"].as_f64()).sum();
+    if let Some(total) = timings["total"].as_f64() {
+        timings["total"] = json!(millis(total + seconds));
+    }
+    if timings["phases"].is_object() {
+        timings["phases"]["reference_check"] = json!(millis(seconds));
+    }
+    timings["reference_check"] = Value::Array(entries);
 }
 
 /// `W0610` (`spec/encoding.md` 7): the auxiliary sequences of the protocol sharing a run of
@@ -450,7 +471,15 @@ pub fn reference_check(
             }),
         })
         .collect();
-    reference_check_of(plan, genomes, base_dir, &queries, accepted, summary)
+    reference_check_of(
+        plan,
+        genomes,
+        base_dir,
+        "auxiliary sequences",
+        &queries,
+        accepted,
+        summary,
+    )
 }
 
 /// [`reference_check`] for the design-level oligos of a run (`upl.md` 21.5): each distinct
@@ -501,13 +530,22 @@ pub fn reference_check_design(
             accept,
         });
     }
-    reference_check_of(plan, genomes, base_dir, &queries, accepted, summary)
+    reference_check_of(
+        plan,
+        genomes,
+        base_dir,
+        "design-level oligos",
+        &queries,
+        accepted,
+        summary,
+    )
 }
 
 fn reference_check_of(
     plan: &upl_plan::Plan,
     genomes: Option<&Path>,
     base_dir: Option<&Path>,
+    what: &'static str,
     queries: &[Query],
     accepted: &[Acceptance],
     summary: &mut Value,
@@ -521,9 +559,10 @@ fn reference_check_of(
         .iter()
         .map(|q| (q.name.clone(), q.sequence.clone()))
         .collect();
-    let hits =
+    let started = std::time::Instant::now();
+    let searched =
         match upl_exec::reference_check::auxiliary_hits(plan, genomes, base_dir, &auxiliary, K) {
-            Ok(hits) => hits,
+            Ok(searched) => searched,
             Err(e) => {
                 out.log.push(format!(
                 "note: the auxiliary sequences were not checked against the reference (W0610): {e}"
@@ -531,6 +570,37 @@ fn reference_check_of(
                 return out;
             }
         };
+    // The step line of the run log and the entry of `timings.json` (`spec/summary.md`,
+    // "Timings"): the check reads every transcript, which on a full annotation is the
+    // slowest thing a small run does.
+    let seconds = started.elapsed().as_secs_f64();
+    let millis = |s: f64| (s * 1000.0).round() / 1000.0;
+    out.log.push(format!(
+        "{:>3} {:<12} {:<28} {} sequence(s) against {} transcript(s)  {seconds:.3} s",
+        "",
+        "reference",
+        what,
+        queries.len(),
+        searched.transcripts,
+    ));
+    let listed: Vec<String> = searched
+        .parts
+        .iter()
+        .map(|(name, s)| format!("{name} {s:.3}"))
+        .collect();
+    out.log.push(format!("{:17}({} s)", "", listed.join(", ")));
+    out.timing = Some(json!({
+        "step": format!("reference check of the {what} (W0610)"),
+        "sequences": queries.len(),
+        "transcripts": searched.transcripts,
+        "seconds": millis(seconds),
+        "parts": searched
+            .parts
+            .iter()
+            .map(|(name, s)| (name.to_string(), json!(millis(*s))))
+            .collect::<serde_json::Map<String, Value>>(),
+    }));
+    let hits = searched.hits;
     out.ran = true;
     let reference = plan.reference.as_deref().unwrap_or("");
     let orientation = |rc: bool| {

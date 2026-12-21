@@ -2219,8 +2219,12 @@ impl Context {
             Mode::Local { .. } => Json::Null,
         };
         let mut stats = json!({
-            // The aligner of the attribute as 0.7.0 names it, whichever back end answered.
-            "aligner": kind_of(m).map_or("", Kind::aligner), "max_mismatches": max_mismatches,
+            // `aligner`: the kind of search, as 0.7.0 names it (`bowtie`: end to end with
+            // mismatches; `bowtie2`: local), whichever back end answered. `program`: the
+            // program that answered, as the lock file names it.
+            "aligner": kind_of(m).map_or("", Kind::aligner),
+            "program": kind_of(m).map_or("", |k| self.bound_kind(k).programs().0),
+            "max_mismatches": max_mismatches,
             "strand": strand.as_str(), "off_target_genes": count_of(&seen.hit),
         });
         if let Some((k, min_shared)) = exempt {

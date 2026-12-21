@@ -69,21 +69,27 @@ fn gtf_text() -> String {
     line("CDS", 250, 300, attr("T1.2", tags));
     line("five_prime_utr", 801, 900, attr("T1.2", tags));
     line("three_prime_utr", 100, 249, attr("T1.2", tags));
-    line("exon", 500, 600, attr("T2.1", ""));
+    line("exon", 500, 600, attr("T2", " transcript_version \"1\";"));
     lines.push(
         "chr2\tsrc\texon\t5\t50\t.\t+\t.\tgene_id \"G2\"; gene \"Beta\"; transcript_id \"NR_1\";"
             .into(),
     );
     lines.push("chr2\tsrc\texon\t5\t50\t.\t+\t.\tgene_id \"G3\"; transcript_id \"X\";".into());
+    lines.push("chr2\tsrc\texon\t60\t70\t.\t+\t.\tgene_id \"G3\"; transcript_id \"X\";".into());
+    lines.push("chr2\tsrc\texon\t5\t50\t.\t+\t.\tgene_id \"G3\"; transcript_id \"Y\";".into());
+    lines.push("chr2\tsrc\texon\t5\t50\t.\t+\t.\tgene_id \"G4\"; transcript_id \"Z\";".into());
     lines.join("\n") + "\n"
 }
 
 fn check_model(a: &Annotation) {
     assert_eq!(a.genes.len(), 2);
     assert_eq!(
-        a.unnamed, 1,
+        a.unnamed, 4,
         "a line without gene_name / gene is counted, not kept"
     );
+    // Their genes and transcripts are counted too: the off-target searches read them.
+    assert_eq!((a.unnamed_genes, a.unnamed_transcripts), (2, 3));
+    assert_eq!(a.searched_counts(), (4, 6, 2));
     let alpha = a.gene("Alpha").unwrap();
     assert_eq!(alpha.biotype, "protein_coding");
     assert_eq!(alpha.transcripts.len(), 2);
@@ -93,6 +99,11 @@ fn check_model(a: &Annotation) {
         ("T1.2", true, true)
     );
     assert!(!alpha.transcripts[1].canonical);
+    // The version: the `.N` of the id, else `transcript_version`, else none.
+    assert_eq!(t1.version(), Some("2"));
+    assert_eq!(alpha.transcripts[1].id, "T2");
+    assert_eq!(alpha.transcripts[1].version(), Some("1"));
+    assert_eq!(a.gene("Beta").unwrap().transcripts[0].version(), None);
     // Features stay in file order (the order 0.7.0 enumerates UTRs in).
     let exons: Vec<(u32, u32)> = t1.of(Kind::Exon).map(|f| (f.start, f.end)).collect();
     assert_eq!(exons, [(700, 900), (100, 300)]);
@@ -367,4 +378,66 @@ fn tables_are_read_through_gzip_by_name() {
     let plain = d.join("expr.tsv");
     std::fs::write(&plain, "gene\tTPM\n").unwrap();
     assert_eq!(upl_ref::read_table_text(&plain).unwrap(), "gene\tTPM\n");
+}
+
+/// How a written transcript id is matched (`upl.md` 5.1): as written; without a version, by
+/// the id without its version; with a version, only the transcript of that version.
+#[test]
+fn a_written_transcript_version_is_matched_or_reported() {
+    use upl_ref::gtf::{match_id, split_version, IdMatch};
+    assert_eq!(split_version("ENST1.4"), ("ENST1", Some("4")));
+    assert_eq!(split_version("ENST1"), ("ENST1", None));
+    assert_eq!(split_version("ISO1-201.a"), ("ISO1-201.a", None));
+    // (transcript_id, transcript_version)
+    let annotation = [
+        ("ENST1", Some("4")),
+        ("ENST2.7", None),
+        ("ENST3.1", None),
+        ("ENST3.2", None),
+        ("PLAIN", None),
+    ];
+    let matched = |written: &'static str| {
+        match_id(
+            written,
+            |id| annotation.iter().map(|t| t.0).find(|t| *t == id),
+            |base| {
+                annotation
+                    .iter()
+                    .map(|t| t.0)
+                    .filter(|t| split_version(t).0 == base)
+                    .collect()
+            },
+            |id| {
+                let t = annotation.iter().find(|t| t.0 == id)?;
+                split_version(t.0).1.or(t.1)
+            },
+        )
+    };
+    assert_eq!(matched("ENST1"), IdMatch::Ids(vec!["ENST1"]));
+    assert_eq!(matched("ENST1.4"), IdMatch::Ids(vec!["ENST1"]));
+    assert_eq!(
+        matched("ENST1.3"),
+        IdMatch::OtherVersion(vec![("ENST1", Some("4"))])
+    );
+    assert_eq!(matched("ENST2"), IdMatch::Ids(vec!["ENST2.7"]));
+    assert_eq!(matched("ENST2.7"), IdMatch::Ids(vec!["ENST2.7"]));
+    assert_eq!(
+        matched("ENST2.6"),
+        IdMatch::OtherVersion(vec![("ENST2.7", Some("7"))])
+    );
+    assert_eq!(matched("ENST3"), IdMatch::Ids(vec!["ENST3.1", "ENST3.2"]));
+    assert_eq!(
+        matched("PLAIN.2"),
+        IdMatch::OtherVersion(vec![("PLAIN", None)])
+    );
+    assert_eq!(matched("NONE.2"), IdMatch::Ids(vec![]));
+    assert_eq!(matched("NONE"), IdMatch::Ids(vec![]));
+    let message =
+        IdMatch::other_version("transcript `ENST2.6`", "ENST2.6", &[("ENST2.7", Some("7"))]);
+    assert!(
+        message.contains("is written with version 6")
+            && message.contains("it has `ENST2.7`;")
+            && message.contains("write \"ENST2.7\""),
+        "{message}"
+    );
 }

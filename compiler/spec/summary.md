@@ -189,11 +189,18 @@ Bowtie, Bowtie 2 and Jellyfish (`align.md`). `uprobe-upl reference build NAME --
 [--index ...] [--protocol FILE.upl] [--threads N]` builds the indexes; `run --threads N` sets
 the threads of the searches (the results do not depend on it). `run` builds a missing index only with the `uprobe` profile or
 `--build-missing` (`align.md` 3; otherwise `E0751` names the command). `summary.json` gains `off_targets` (the 0.7.0 object: per
-`mapped_genes` measurement the aligner, strand, number of off-target genes, copies and
+`mapped_genes` measurement the aligner, the program, strand, number of off-target genes, copies and
 expression counts, over the candidates that reached the measurement: see below; and
 `gene_expression`), the 0.7.0 warning codes `off_target_genes_not_in_expression_table`,
 `targets_not_in_expression_table`, `copies_not_checked`, and `external_programs`
 (`seconds`, `calls`: wall time inside the child processes).
+
+**`aligner` and `program`.** `aligner` is the kind of search under the name 0.7.0 gives it,
+not the program that ran: `bowtie` is the end-to-end search with a number of mismatches,
+`bowtie2` the local one, whichever back end answered, so that the object can be compared
+with a 0.7.0 summary. `program` is what answered: `bowtie`, `bowtie2`, or `upl-index` for the
+in-process index (`--backend native`, or `auto` finding it ready; `native-index.md`), the
+same word as `backends[].program` of the lock file. 0.7.0 has no such key.
 
 **What the off-target statistics describe.** One definition for every plan: the statistics
 of a `mapped_genes` measurement describe the candidates that reached the measurement at its
@@ -231,8 +238,13 @@ suite per U-Probe feature.
 Times are not reproducible, so they are never part of `summary.json` (apart from the
 `external_programs.seconds` it always had) or of the lock file. The run log (standard error)
 ends every schedule step with its wall-clock seconds, and an alignment measurement is followed
-by a line with its parts. `uprobe-upl run --timings` also writes `timings.json` into the output
-directory:
+by a line with its parts. The reference check of the auxiliary sequences and of the
+design-level oligos (`W0610`, `encoding.md` 7, `upl.md` 21.5) is not a schedule step but is
+logged like one, after `emit` and before what it found: a line `reference` with what was
+checked, the number of sequences and of transcripts read, and its seconds, followed by its
+parts. It reads every transcript of the reference, so on a whole annotation it is the slowest
+part of a small run (about 7 s for the human transcriptome). `uprobe-upl run --timings` also
+writes `timings.json` into the output directory:
 
 ```json
 {"unit": "seconds (wall clock)", "threads": 8, "total": 9.1,
@@ -249,6 +261,12 @@ two, so it is not part of the sum), `aligner_process` (wall time of the search l
 lines), `store_hits`, `group_hits` (hits per distinct sequence or unit), `gene_aggregation`,
 `copies` (`exempt: copies(...)`: reading `transcript.fa` and sharing k-mers), `details` (counts
 and the off-target lists), `other`.
+
+When a reference check ran, the top level has `reference_check`: one entry per check
+(`step`, `sequences`, `transcripts`, `seconds`, and `parts`: `gene_table`, reading the genes
+of the annotation; `transcripts`, reading the exon lines and splicing the transcripts from
+the FASTA; `scan`, looking for shared runs). Their sum is the phase
+`phases.reference_check` and is part of `total`; both are absent when no check ran.
 
 The step of an external measurement has `cache` (`items`, `hits`, `misses`, `plugin_calls`,
 `stored`), and the top level `plugin_cache` with the totals and one entry per measurement: the

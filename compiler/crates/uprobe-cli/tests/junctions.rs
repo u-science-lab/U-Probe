@@ -581,15 +581,49 @@ emit probe
 "#;
     let ran = design(&dir, protocol);
     assert!(ran.code == 0 || ran.code == 3, "{}", ran.stderr);
+    // A warning, as every `W` code is printed (`diagnostics.md`); for `sibling_transcripts()`
+    // it says how many transcripts the junctions were compared with and that no specific
+    // junction is the usual result, not a failure.
     for part in [
-        "W0606",
-        "target `rep`: transcript `REP3-201` has no exon-exon junction",
-        "target `long`: each of the 2 junction(s) of transcript `ISO1-201` is also a junction of another transcript of `ISO1`",
+        "warning[W0606]: target `rep`: transcript `REP3-201` has no exon-exon junction",
+        "warning[W0606]: target `long`: each of the 2 junction(s) of transcript `ISO1-201` is \
+         also a junction of one of the 2 transcript(s) `absent_from` names (every other \
+         transcript annotated for `ISO1`), so none is specific to it; this is usual for a \
+         canonical transcript: to tell particular isoforms apart, name them \
+         (`sibling_targets()` or `transcript(\"ID\", of: ISO1)`)",
         "`junction_distance` is undefined",
     ] {
         assert!(ran.stderr.contains(part), "{part}:\n{}", ran.stderr);
     }
     assert!(!ran.stderr.contains("target `short`"), "{}", ran.stderr);
+    assert!(!ran.stderr.contains("note[W0606]"), "{}", ran.stderr);
+    // The specification calls it what the run prints.
+    for (file, text) in [
+        (
+            "upl.md",
+            "with one warning per target and setting (`W0606`)",
+        ),
+        (
+            "diagnostics.md",
+            "One warning per target and `absent_from` setting",
+        ),
+    ] {
+        let spec = read(&here().join("../../spec").join(file));
+        assert!(spec.contains(text), "spec/{file}: {text}");
+        for line in spec.lines().filter(|l| l.contains("`W0606`")) {
+            assert!(
+                !line.contains("one note") && !line.contains("One note"),
+                "{line}"
+            );
+        }
+    }
+    // spec 9.2 states what is done with annotation gaps of a few bases (nothing).
+    let spec = read(&here().join("../../spec/upl.md"));
+    assert!(
+        spec.contains("**Very short introns.**")
+            && spec.contains("No\nminimum intron length is applied."),
+        "spec/upl.md 9.2"
+    );
     // Undefined fails the requirement: only the target with a junction has rows.
     let rows = table(&dir.join("out/jx_probes.tsv"));
     let targets = column(&rows, "target");
@@ -827,4 +861,48 @@ fn the_isoform_padlock_example_gives_the_probes_of_its_hand_computed_form() {
         .min_by(|a, b| a.0.total_cmp(&b.0))
         .map(|s| s.1);
     assert_eq!(best, Some(nicks[0]), "{spreads:?}");
+}
+
+/// A gap of one base between two exons of the annotation is a junction like any other
+/// (`upl.md` 9.2, "Very short introns"): no minimum intron length is applied, and the lock
+/// file shows the gap by its coordinates. Exons that abut have no junction.
+#[test]
+fn a_gap_of_one_base_in_the_annotation_counts_as_a_junction() {
+    let dir = scratch("tiny");
+    append_gtf(
+        &dir,
+        &[
+            // One base (38301) left out, then an exon that abuts the next.
+            exon("ISO1-205", 38001, 38300),
+            exon("ISO1-205", 38302, 38500),
+            exon("ISO1-205", 38501, 38700),
+        ]
+        .concat(),
+    );
+    let protocol = r#"protocol jx "a one-base gap"
+reference offt
+targets {
+  transcript tiny = "ISO1-205" of ISO1
+}
+site = windows(mrna(), length: 30 nt)
+oligo probe = rc(site)
+measure d = junction_distance(site)
+measure across = junction_overhang(site)
+require across >= 10 nt
+emit probe
+"#;
+    let ran = design(&dir, protocol);
+    assert_eq!(ran.code, 0, "{}", ran.stderr);
+    assert!(!ran.stderr.contains("W0606"), "{}", ran.stderr);
+    let lock = lock(&dir, "out", "jx");
+    assert_eq!(
+        lock["reference"]["junctions"]["all"],
+        json!({"tiny": ["300:chrA:38300|38302(+)"]})
+    );
+    // Windows with 10 to 20 nt on each side of the gap: 11 of them.
+    let rows = table(&dir.join("out/jx_probes.tsv"));
+    assert_eq!(rows.len() - 1, 11);
+    assert!(numbers(&rows, "across")
+        .iter()
+        .all(|v| (10..=15).contains(v)));
 }

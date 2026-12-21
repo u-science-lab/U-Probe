@@ -338,11 +338,23 @@ nothing to a reader, and a name the protocol chooses does not change when the an
 moves to the next version of the transcript.
 
 **Id.** The `transcript_id` of the annotation, matched as `transcripts: [ids]` matches:
-as written, else without its `.N` version. The id is a string without white space (`E0539`).
+as written; else, written without a version, the transcript whose id it is without its `.N`
+version. The id is a string without white space (`E0539`).
 The same id twice is `E0115`, also when one of the two is written without its version
 (`"ENST1"` and `"ENST1.4"`; two different versions are two ids). At binding: an id the
 annotation does not have, an id without version that fits several versions, or an id
 annotated under two gene names is `E0607` (with the transcripts of `GENE` as a hint).
+
+**Version.** The version of a transcript in the annotation is the `.N` its `transcript_id`
+ends with (GENCODE, RefSeq), else its attribute `transcript_version` (Ensembl, whose ids
+carry none). An id written with a version is held to it: `"ENST00000356142.3"` names version
+3 and nothing else. When the annotation has the transcript in another version, or gives no
+version for it, binding stops with `E0609`, which names what the annotation has; the
+transcript is never taken silently in the version at hand, because another version may have
+other exons. An id written without a version takes the transcript the annotation has, and
+the lock file records the version that was resolved (`lock.md` 1). The same rule holds
+wherever a transcript id is written: `transcripts: [ids]` and `transcript("ID", of: GENE)`
+(D93).
 
 **Gene.** `of GENE` is required. It is the target's **own gene** for every gene-level
 measurement below, known without the reference, and it is checked: when the annotation gives
@@ -412,7 +424,7 @@ junctions of its transcript, and which of them another isoform does not have, is
 the junction measurements (section 9.2).
 
 **Identity.** The plan holds the name, the id as written and the gene. The lock file holds,
-per transcript target, the id the annotation resolved it to (with its version), the gene,
+per transcript target, the id the annotation resolved it to and its version, the gene,
 the exons and a checksum of the sequence the windows were cut from (`lock.md` 1), so a locked
 run against an annotation in which the transcript changed stops before any window is cut.
 
@@ -440,7 +452,7 @@ Sources:
 `T` (default `all`) is `all` (union of all transcripts on the merged exon model; windows do not cross splice
 junctions), `canonical` (tag `Ensembl_canonical`), `mane` (`MANE_Select`, else
 `Ensembl_canonical`; the fallback is recorded in the lock file), or a list of transcript id
-strings (version optional; each `gene` target needs exactly one). With one transcript per target, `mrna`
+strings (version optional, and checked when written: section 5.1, `E0609`; each `gene` target needs exactly one). With one transcript per target, `mrna`
 and `cds` tile the spliced sequence. `T` chooses for `gene` targets only: a `transcript` target
 is always tiled over its own transcript (section 5.1). `sequence` targets are always tiled over their own sequence,
 whatever the source. `site` is the window in the target's sense orientation.
@@ -734,7 +746,7 @@ molecule it is; a bare sequence is not accepted (`E0200`).
 | `dna(SEQ)` | the single DNA strand `SEQ`, 5'->3' as written | as written; DNA/DNA parameters |
 | `dsdna(SEQ)` | the double-stranded DNA of which `SEQ` is one strand | both; DNA/DNA parameters |
 | `target(NAME)` | the sequence of the target `NAME` of this protocol: the literal of a `sequence` target, the region of a `region` target (+ strand), each chosen transcript of a `gene` target and the transcript of a `transcript` target as full spliced sequences 5'->3' (whatever the source: `cds()` and `utr()` choose windows, not the molecule) | by `target:` (below) |
-| `transcript("ID", of: GENE)` | the transcript `ID` of the annotation, full spliced sequence; no target is needed. `ID` and `GENE` as for a `transcript` target (section 5.1): the id as written or without its version, the gene required and verified | by `target:` |
+| `transcript("ID", of: GENE)` | the transcript `ID` of the annotation, full spliced sequence; no target is needed. `ID` and `GENE` as for a `transcript` target (section 5.1): the id as written or without its version, a written version checked (`E0609`), the gene required and verified | by `target:` |
 | `sibling_targets()` | for a `transcript` target: every other `transcript` target of the protocol that states the same gene. Nothing for another kind of target | by `target:` |
 | `sibling_transcripts()` | for a `gene` or `transcript` target: every transcript the annotation has for its gene other than the ones the target is tiled over. Nothing for another kind of target | by `target:` |
 
@@ -872,6 +884,19 @@ measured (section 9.1), not implied.
 `absent_from` names transcripts, not targets of this candidate: as for subjects, a target
 is never compared with its own transcript.
 
+**Very short introns.** A junction is every place where two consecutive exons of the
+transcript are separated by at least one base in the genome; exons that abut have none. No
+minimum intron length is applied. An annotation may hold gaps of a few bases that are not
+introns: Ensembl 113 for GRCh38 has 57 of 1 to 5 nt (32 of 1 nt), which mark a translational
+frameshift or a correction of the genome sequence (for example in OAZ3 and FOXO6); their
+ends are not splice sites, and the mature RNA most likely still has the bases the
+annotation leaves out. Both measurements count such a gap as a junction like any other:
+`junction_distance == 0 nt` is reported there, and a probe placed on it is designed against
+a sequence that lacks those bases. Nothing in the run says so. What shows it is the
+`donor|acceptor` pair of the junction in the lock file (`reference.junctions`), whose two
+coordinates differ by 6 or less, and `mapped_sites` of the window, which finds the
+target's own locus where a window across a real junction finds nothing.
+
 **Where the measurements are rejected.** A measurement is taken for every target, so every
 target must have an exon structure:
 
@@ -881,7 +906,7 @@ target must have an exon structure:
 | a `gene` target with `transcripts: all`, written or by default | `E0547` at check. The merged exon model has no window across a junction and no position that belongs to one transcript, so both measurements would be constant; choose one transcript (`mane`, `canonical`, a list) or name it as a `transcript` target. A protocol of `transcript` targets only is accepted with `mrna()` as it stands |
 | a `gene` target for which `canonical` or `mane` finds several tagged transcripts | `E0613` at binding (stopped at `validate_targets`) |
 | a reference whose annotation has no intron in any transcript, which is what `genome add --transcriptome` registers (every record a single-exon transcript on a contig of its own) | `E0614` at binding. Without it `junction_overhang == 0 nt` would pass windows that do cross a junction in the genome |
-| a target whose transcript has one exon, or of whose junctions `absent_from` leaves none | not an error: `junction_distance` is undefined and `junction_overhang` 0 nt for that target, and binding says so with one note per target and setting (`W0606`) |
+| a target whose transcript has one exon, or of whose junctions `absent_from` leaves none | not an error: `junction_distance` is undefined and `junction_overhang` 0 nt for that target, and binding says so with one warning per target and setting (`W0606`) |
 
 **Plan.** Both are `cheap` measurements of the back end `native`: they compare two integers
 per candidate with a short sorted list per target, and read nothing but the positions that
@@ -970,7 +995,7 @@ measurements are built, and the table is written in the order the last step left
 | `take_uniform(count, per_target:, by:, normalize:, iterations:, seed:)` (`homogeneity`) | `count`, `per_target` as above, both opt.; `by`: map measurement -> weight (`float` >= 0, one > 0); `normalize`: `minmax` \| `zscore` \| `none`; `iterations`: `int` >= 0; `seed`: `int` >= 0 | Keeps the units whose weighted measurements are least dispersed. |
 | `take_best(count, per_target:, by:)` (no 0.7.0 name) | `count`, `per_target` as for `take_evenly`, at least one of the two; `by`: one sort key (`by: m ascending`) or a non-empty list of them (`by: [m ascending, n descending]`), numeric measurements | Per target, keeps the `count` best units: best to worst is the order of the keys (each in its own direction, undefined values last); units equal on every key are ranked by their start along the target, then by their candidate number (extraction order), so the choice never depends on the order the table is in. The step only removes: the kept units stay in the order they had (`order` afterwards to sort them). Fewer candidates: all kept, target status `partial`. A target with no number keeps all. Identical oligos at several sites are separate units here: put `spacing` first, which keeps each once. |
 | `order(m ascending, n descending, ...)` (`sorts`) | one or more sort keys | Stable sort of the whole table by the keys, in order. |
-| `isoform_coverage(min_probes:)` | `int` >= 1 | Evaluation only: removes nothing. Reports, per target, the share of annotated isoforms bound by at least `min_probes` final units. Must be the last step; needs a `gene` source. A unit binds an isoform when the binding region of its oligos occurs in it exactly; the step reads that region from the oligo expressions (`rc(site)` or `rc(site.PART)` operands, directly or through a `part`) and reports `insufficient_data` when it cannot (check 48: `W0021`, with a transcript target `E0538`). For a `transcript` target: over the transcripts of its gene (section 5.1). |
+| `isoform_coverage(min_probes:)` | `int` >= 1 | Evaluation only: removes nothing. Reports, per target, the share of annotated isoforms bound by at least `min_probes` final units. Must be the last step; needs a `gene` source. A unit binds an isoform when the binding region of its oligos occurs in it exactly; the step reads that region from the oligo expressions (`rc(site)` or `rc(site.PART)` operands, directly or through a `part`; with a transcript target also `rc` of a concatenation of whole parts, `rc(site.a + site.b)`) and reports `insufficient_data` when it cannot (check 48: `W0021`, with a transcript target `E0538`). For a `transcript` target: over the transcripts of its gene (section 5.1). |
 
 `true` and `false` are enumeration words of `bool` parameters, not expressions.
 
@@ -1306,7 +1331,9 @@ Templates (section 20)
 Transcript targets (section 5.1)
 48. `isoform_coverage` can read every emitted oligo: each has an `rc(site)` or
     `rc(site.PART)` operand (directly or through a `part`), and the window is used in no
-    other way that binds (a slice, `reverse`, `rc` of a concatenation). Otherwise the step
+    other way that binds (a slice, `reverse`, `rc` of a concatenation; in a protocol with
+    a `transcript` target `rc` of a concatenation of whole window parts,
+    `rc(site.a + site.b)`, is read as `rc(site.b) + rc(site.a)`: D94). Otherwise the step
     reports `insufficient_data` for every target, which U-Probe 0.7.0 does too
     (`python-behaviours.md` 43): a warning (`W0021`) in a protocol of gene targets, where
     that result is kept, and an error (`E0538`) in a protocol with a `transcript` target.
@@ -1382,8 +1409,11 @@ the UPL source; an unknown gene gets the closest names of the annotation. Invali
 as in 0.7.0 (status `error`, stopped at `validate_targets`) unless `--continue-invalid`, which
 skips them with `W0601` and the warning `invalid_targets` in the summary. A `transcript`
 target whose id is not in the annotation, fits several versions or is annotated under two
-gene names (`E0607`), or whose transcript belongs to another gene than the target states
-(`E0608`), is an invalid target in the same way. A `transcript(...)` subject that the
+gene names (`E0607`), whose transcript belongs to another gene than the target states
+(`E0608`), or whose id is written with a version the annotation does not have (`E0609`), is
+an invalid target in the same way. `E0609` is also what a `transcripts: [ids]` entry and a
+`transcript(...)` subject written with such a version report (the latter at
+`resolve_subjects`). A `transcript(...)` subject that the
 annotation does not have, has in several versions or under two gene names (`E0620`) or has
 under another gene than `of:` states (`E0621`), and a subject whose sequence cannot be read
 (`E0622`: it names an invalid target, or the reference has no annotation), stop the run at
@@ -1482,7 +1512,7 @@ Where the strawman (DESIGN.md 3.2-3.4) was ambiguous or could not express 0.7.0:
 | D61 | The same junction is the same intron: contig, strand, donor and acceptor coordinate. A junction that differs on one side is a different junction. | It is what an annotation states and what a splice-aware aligner reports, and it needs no sequence. One-sided differences (alternative 5' or 3' splice sites, the two junctions around a cassette exon against the one that skips it) are exactly the isoform-specific junctions a design asks for, so they must count. That two different junctions may read alike near the boundary is a property of the sequence and is left to the measurements of section 9.1. |
 | D62 | Which junctions count is one optional argument, `absent_from:`, with the transcript-shaped subjects of section 9.1 (`sibling_targets()`, `sibling_transcripts()`, `transcript("ID", of: GENE)`, a list); a setting that names nothing for every target is an error (`E0552`). | "The other isoform target", "every other annotated transcript" and "that transcript" already have one spelling and one definition in the language (the target's own transcript is never included; the gene of a named transcript is stated and verified), so a second vocabulary would have to be kept equal to it. Measurement arguments are constants of the protocol (D31), and these three are: they resolve per target without a per-target argument. `target(NAME)` is left out: a target tiled over a merged model has no junctions to subtract, and a transcript target is reached by `sibling_targets()` or its id. |
 | D63 | Targets without an exon structure are rejected, at check where the protocol shows it (`E0546`: `utr`, `genome`, `literal`, `sequence`, `region`; `E0547`: `gene` targets with `transcripts: all`) and at binding where only the annotation does (`E0613`: several chosen transcripts; `E0614`: an annotation without introns, as registered from a transcriptome FASTA). | On the merged exon model and on a transcriptome-derived reference the measurements would be constants (overhang 0 nt everywhere), which reads as "no window crosses a junction" and is false in the genome: a silent wrong answer for the "keep off junctions" use. A measurement is taken for every target, so one target without junctions makes the protocol ill-formed rather than that target quietly empty. |
-| D64 | A target whose transcript has no junction that counts is not an error: `junction_distance` is undefined, `junction_overhang` is 0 nt, and binding reports the target (`W0606`). The junctions that count enter the lock under `reference.junctions`. | A single-exon gene in a panel that keeps probes off junctions is correct as it is, and a target with no isoform-specific junction is a finding about the annotation, not a malformed protocol; the note is what distinguishes it from a target that lost its candidates to another filter. The lock entry is needed because the reference checksum of a large GTF covers its first and last MiB only (`lock.md` 1) and because `sibling_transcripts()` depends on transcripts that are no target: neither `reference.gtf` nor `reference.transcripts` would show such a change. |
+| D64 | A target whose transcript has no junction that counts is not an error: `junction_distance` is undefined, `junction_overhang` is 0 nt, and binding reports the target (`W0606`). The junctions that count enter the lock under `reference.junctions`. | A single-exon gene in a panel that keeps probes off junctions is correct as it is, and a target with no isoform-specific junction is a finding about the annotation, not a malformed protocol; the warning is what distinguishes it from a target that lost its candidates to another filter. The lock entry is needed because the reference checksum of a large GTF covers its first and last MiB only (`lock.md` 1) and because `sibling_transcripts()` depends on transcripts that are no target: neither `reference.gtf` nor `reference.transcripts` would show such a change. |
 | D65 | A probe is measured against named molecules by a family of three measurements, `subject_mismatches`, `subject_dg`, `subject_bound`, with the subjects in a required `on:`; not by a new option of the off-target measurements. | The off-target measurements answer "what else in the reference", by gene, through an index and a threshold; "this molecule" needs none of the three and must also be askable of a sequence that is in no reference and of a transcript of the own gene, which `exclude: own_gene` removes by definition. Three functions rather than one with a `measure:` word because the result types differ (`int`, `energy`, `float`), as `offtarget_dg` and `offtarget_load` do. `on:` has no default: there is no subject that is the obvious one. |
 | D66 | A subject is written with a constructor that says what molecule it is (`rna`, `dna`, `dsdna`, `target`, `transcript`, `sibling_targets`, `sibling_transcripts`); a bare sequence is rejected. | A bare string has two plausible readings (the RNA as written, or a DNA of which either strand may be met) and they give opposite answers for the same oligo. The constructor is the argument without a default that removes the choice; it also fixes the parameter set (RNA/DNA or DNA/DNA), which a `target:` word alone could not do for a list that mixes a transcript with a vector. |
 | D67 | `s` is always the oligo, as for `duplex_dg` and `bound_fraction`; there is no `strand:` argument; the sense sequence against a same-sense subject is a static error (`E0550`). | `mapped_genes` takes the site and a `strand:` because an aligner reports both; here the question is binding, which has one geometry. A `strand:` argument would add a second way to be wrong. The remaining mistake (passing `site`) gives a small, plausible number that passes `require ... <= 5 %` for every candidate, so it must not be a warning: where the checker can see the orientation (pieces of the site), it is an error with a fix. It cannot see it for a sequence without a piece of the site, or for `dna(...)`, where either strand may be meant. |
@@ -1511,6 +1541,8 @@ Where the strawman (DESIGN.md 3.2-3.4) was ambiguous or could not express 0.7.0:
 | D90 | The reason is required and not empty (`E0570`); the clause is an error on a `part`, on an oligo built per candidate and on a table without a sequence column (`E0571`). | An acceptance without a reason is a silenced warning. The reference check does not read candidates' probes (their specificity is measured and filtered per candidate), so a clause there would promise something the compiler does not do. |
 | D91 | An accepted sequence is still searched: one `note:` line with the reason and the hit count instead of `W0610`, an entry of `accepted_reference_hits` in `summary.json`. An acceptance on a declaration none of whose checked sequences has a hit is `W0611`, at run time, once per declaration; nothing is said when no reference check ran. | The count is what the reader checks the reason against (a poly(T) anchor with 3 hits is not doing what the reason says). A stale acceptance would silently cover a later change of the sequence, so it is visible; it needs the reference, hence run time. Per declaration, because a set of readouts is accepted as a set and need not hit with every member. |
 | D92 | The acceptance is not in the plan and is recorded in the lock as `source.accepted_reference_hits` (declaration, name, reason), absent without the clause. The hit counts are not in the lock. | It changes no node and no output table, so plans and `plan.sha256` stay as they were, with and without the clause. It is part of what the protocol declares, and the lock is where a reader looks for what a run was held to: an imported library that gains an acceptance changes this key next to the import's hash. Counts are a result of the reference, which the lock identifies already; they are in `summary.json`. |
+| D93 | A transcript id written with a version must be the version the annotation has: another version, or an annotation that gives none, is `E0609`, for a `transcript` target, `transcripts: [ids]` and a `transcript(...)` subject alike. The annotation's version is the `.N` of its `transcript_id`, else its `transcript_version`. An id without version is accepted and the resolved version is recorded in the lock (`reference.transcripts[NAME].version` when the id does not carry it). | A written version is a statement about which exon structure was meant; taking whichever version is at hand makes a protocol pinned to version 3 run on the exons of version 4 without a word, and the rule "as written, else without its version" did exactly that, for an Ensembl GTF (whose ids carry no version, so the written one was dropped) and for a GENCODE GTF (where `.3` matched `.4`). The error names the version found, so the fix is one edit after a look at the transcript. One code for the three places, because it is one mistake. Without a version nothing is claimed, so nothing is checked; the lock then holds the run to what was resolved. The version is a key of its own beside `ids`, not appended to the id, because `ids` is the `transcript_id` as the annotation writes it and is what the table and the transcriptome records carry. |
+| D94 | With a `transcript` target, `isoform_coverage` reads `rc` of a concatenation of whole window parts (`rc(site.a + site.b)`) as the parts in reverse order (`rc(site.b) + rc(site.a)`). Without one the oligo is not read (`W0021`, `insufficient_data`), as before. | The two expressions are the same oligo, and a split probe is most naturally written as the reverse complement of its whole footprint; rejecting it (`E0538`) asked for a rewrite that changes nothing. U-Probe 0.7.0 does not read the form, and its result is kept for every protocol it can run (D58), so the reading is limited to protocols it cannot run: those with a transcript target. A slice, `reverse`, or a concatenation that holds anything but whole parts of the window is still not read. |
 
 ## 15. External measurements and selection steps
 

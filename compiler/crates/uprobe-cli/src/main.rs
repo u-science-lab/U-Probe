@@ -1240,6 +1240,7 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
         eprintln!("wrote {}", file.display());
     }
     if args.timings {
+        encoding::add_timings(&mut outcome.timings, &checks);
         let path = output.join("timings.json");
         std::fs::write(&path, format!("{:#}\n", outcome.timings)).map_err(|e| {
             eprintln!("error: cannot write {}: {e}", path.display());

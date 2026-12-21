@@ -91,9 +91,21 @@ pub struct SharedKmers {
     queries: Vec<[Vec<u8>; 2]>,
     /// k-mer code -> (query, orientation, start).
     seeds: HashMap<u64, Vec<(usize, usize, usize)>>,
+    /// One bit per value of the low [`FILTER_BITS`] bits of a k-mer code: set when a seed has
+    /// them. Read before `seeds`, so that a k-mer of the transcriptome that no query holds
+    /// (nearly all of them) costs one lookup in a table that stays in the cache and no hash.
+    filter: Vec<u64>,
     /// (query, transcript order) -> best hit.
     best: BTreeMap<(usize, usize), ReferenceHit>,
     scanned: usize,
+}
+
+/// 2^20 bits (128 KiB): the last 10 bases of a k-mer.
+const FILTER_BITS: u32 = 20;
+
+fn filter_slot(code: u64) -> (usize, u64) {
+    let low = code & ((1 << FILTER_BITS) - 1);
+    ((low >> 6) as usize, 1 << (low & 63))
 }
 
 impl SharedKmers {
@@ -116,10 +128,16 @@ impl SharedKmers {
                 });
             }
         }
+        let mut filter = vec![0u64; 1 << (FILTER_BITS - 6)];
+        for code in seeds.keys() {
+            let (word, bit) = filter_slot(*code);
+            filter[word] |= bit;
+        }
         SharedKmers {
             k,
             queries,
             seeds,
+            filter,
             best: BTreeMap::new(),
             scanned: 0,
         }
@@ -135,6 +153,10 @@ impl SharedKmers {
         let seq = normalise(seq);
         let mut found: Vec<(usize, usize, usize)> = Vec::new();
         kmers(&seq, self.k, |at, code| {
+            let (word, bit) = filter_slot(code);
+            if self.filter[word] & bit == 0 {
+                return;
+            }
             if let Some(list) = self.seeds.get(&code) {
                 for &(q, o, start) in list {
                     // The run along this diagonal, extended both ways.
@@ -232,6 +254,19 @@ impl<F: FnMut(&str, &[u8])> std::io::Write for Records<F> {
     }
 }
 
+/// What [`auxiliary_hits`] found, and what it cost.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Searched {
+    /// Per query, in query order: its hits (see [`SharedKmers::finish`]).
+    pub hits: Vec<Vec<ReferenceHit>>,
+    /// Transcripts read.
+    pub transcripts: usize,
+    /// Wall-clock seconds by part, in order: `gene_table` (the genes of the annotation),
+    /// `transcripts` (reading the exons and splicing them from the FASTA), `scan` (looking for
+    /// shared runs).
+    pub parts: Vec<(&'static str, f64)>,
+}
+
 /// `W0610` for a plan: the transcripts of the plan's reference (from its GTF and FASTA, as the
 /// executor extracts them) sharing a run of `>= k` nt with each `(name, sequence)`, in either
 /// orientation; every transcript is checked. `Err`: why the check could not run (no
@@ -242,7 +277,8 @@ pub fn auxiliary_hits(
     base_dir: Option<&Path>,
     sequences: &[(String, String)],
     k: usize,
-) -> Result<Vec<Vec<ReferenceHit>>, String> {
+) -> Result<Searched, String> {
+    use std::time::Instant;
     let resolved =
         crate::bind::resolve_reference(plan, genomes, base_dir).map_err(|(_, message)| message)?;
     let entry = &resolved.entry;
@@ -254,20 +290,35 @@ pub fn auxiliary_hits(
         .gtf
         .as_ref()
         .ok_or_else(|| format!("reference `{}` has no `gtf`", entry.name))?;
+    let started = Instant::now();
     let fasta = upl_ref::Fasta::open(fasta_path).map_err(|e| e.to_string())?;
     let genes = GeneTable::read(gtf).map_err(|e| e.to_string())?;
+    let table_seconds = started.elapsed().as_secs_f64();
     let mut m = SharedKmers::new(sequences, k);
+    let mut scan_seconds = 0.0;
+    let started = Instant::now();
     let mut sink = Records {
         line: Vec::new(),
         header: None,
         f: |record: &str, seq: &[u8]| {
+            let at = Instant::now();
             let key = genes.gene_of(record);
             m.scan(record, &genes.transcript_id(record), &genes.label(key), seq);
+            scan_seconds += at.elapsed().as_secs_f64();
         },
     };
     upl_align::gtf::write_transcripts(gtf, &fasta, &mut sink).map_err(|e| e.to_string())?;
     drop(sink);
-    Ok(m.finish())
+    let read_seconds = (started.elapsed().as_secs_f64() - scan_seconds).max(0.0);
+    Ok(Searched {
+        transcripts: m.scanned,
+        hits: m.finish(),
+        parts: vec![
+            ("gene_table", table_seconds),
+            ("transcripts", read_seconds),
+            ("scan", scan_seconds),
+        ],
+    })
 }
 
 #[cfg(test)]
@@ -308,6 +359,32 @@ mod tests {
         // Below k: no hit.
         let short = shared_kmer_hits(&transcripts, &queries[2..], 15);
         assert!(short[0].is_empty());
+    }
+
+    /// The table read before the seeds holds the last 10 bases of each seed: a k-mer of
+    /// the transcript that ends like a seed and starts otherwise passes it and is no hit.
+    #[test]
+    fn the_prefilter_does_not_decide_a_hit() {
+        let query = "ACGTACGGATCCATGCAAGG";
+        let queries = vec![("q".to_string(), query.to_string())];
+        // Every 14-mer of the transcript shares its last 10 bases with a 14-mer of the
+        // query at most; the first 4 differ.
+        let near = format!("TTTT{}", &query[4..14]);
+        let transcripts = vec![
+            ("A_a".to_string(), near.clone().into_bytes()),
+            ("B_b".to_string(), query.as_bytes()[..14].to_vec()),
+        ];
+        let m = SharedKmers::new(&queries, 14);
+        let mut passes = 0;
+        kmers(near.as_bytes(), 14, |_, code| {
+            let (word, bit) = filter_slot(code);
+            passes += usize::from(m.filter[word] & bit != 0);
+            assert!(!m.seeds.contains_key(&code));
+        });
+        assert_eq!(passes, 1);
+        let hits = shared_kmer_hits(&transcripts, &queries, 14);
+        assert_eq!(hits[0].len(), 1);
+        assert_eq!((hits[0][0].gene.as_str(), hits[0][0].shared), ("B", 14));
     }
 
     #[test]
