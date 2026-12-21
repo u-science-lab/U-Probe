@@ -402,6 +402,8 @@ const NATIVE_MEASURES: &[&str] = &[
     "matches",
     "start",
     "end",
+    "junction_distance",
+    "junction_overhang",
     "duplex_dg",
     "hairpin_dg",
     "bound_fraction",

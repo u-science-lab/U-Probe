@@ -58,6 +58,13 @@ Rules that are easy to get wrong:
   `offtarget_*` and `specificity` do not tell whether a probe also binds the other isoform:
   `subject_bound(probe, on: sibling_targets())` does (`upl.md` 9.1);
   `isoform_coverage` counts, per transcript of the gene, the units that match it exactly.
+- Exon-exon junctions (`upl.md` 9.2): `junction_distance(site.up) == 0 nt` puts the boundary
+  after `site.up` on a junction, `junction_overhang(site) >= 10 nt` asks for a junction inside
+  the window with 10 nt on each side (`== 0 nt`: none inside). `absent_from: sibling_targets()`
+  counts only the junctions the other isoform targets do not have (same junction = same donor
+  and acceptor). Needs one spliced transcript per target: `transcript` targets, or `gene`
+  targets with `transcripts: mane | canonical | [ids]` (`E0546`, `E0547`); not available on a
+  reference registered from a transcriptome FASTA (`E0614`).
   `transcript` and `of` are not reserved.
 - Each target normally binds its own table row. Two targets on one row that gives a sequence
   to an emitted oligo draw `W0013`; write `table t(...) shared { ... }` when the sharing is
@@ -136,6 +143,11 @@ offtarget_load(s, at:, target:, wash?:, scope?:, exclude = own_gene, expression?
 specificity(s, at:, target:, wash?:, scope?:, expression: SAMPLE, min_bound = 1 %)        -> float 0-1
   sites bound >= min_bound on the native index (thermo.md 12); exclude: own_gene | none
   all three: seed = exact | one_mismatch, seed_floor = 12 nt (10-64; >= 12 with one_mismatch)
+junction_distance(site | site.PART, absent_from?: OTHERS)    -> nt (end of the part to the nearest junction; 0 = on it;
+                                                                 undefined when the target has no junction that counts)
+junction_overhang(site | site.PART, absent_from?: OTHERS)    -> nt (shorter side of the best junction inside; 0 = none inside)
+  OTHERS: sibling_targets() | sibling_transcripts() | transcript("ID", of: GENE), one or a list: junctions
+  that those transcripts also have do not count (upl.md 9.2); source mrna or cds, one transcript per target
 subject_mismatches(s, on: SUBJECTS, target?:)                -> int (fewest mismatches; length(s) without a subject)
 subject_dg(s, on: SUBJECTS, at:, target?:)                   -> kcal/mol <= 0 (most stable duplex on a subject)
 subject_bound(s, on: SUBJECTS, at:, target?:, wash?:)        -> float 0-1 (bound fraction at that site)

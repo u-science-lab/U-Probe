@@ -261,13 +261,13 @@ pub(crate) struct Reference<'r> {
 }
 
 /// Transcripts of the annotation by id, built once per binding.
-struct Ids<'r> {
+pub(crate) struct Ids<'r> {
     by_id: BTreeMap<&'r str, Vec<&'r Gene>>,
     by_base: BTreeMap<&'r str, Vec<&'r str>>,
 }
 
 impl<'r> Ids<'r> {
-    fn new(annotation: &'r Annotation) -> Ids<'r> {
+    pub(crate) fn new(annotation: &'r Annotation) -> Ids<'r> {
         let mut by_id: BTreeMap<&str, Vec<&Gene>> = BTreeMap::new();
         let mut by_base: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
         for gene in &annotation.genes {
@@ -289,7 +289,7 @@ impl<'r> Ids<'r> {
 
     /// The transcript `written` (as written, or without its version) of the gene `stated`:
     /// its id in the annotation and its gene.
-    fn find(
+    pub(crate) fn find(
         &self,
         written: &str,
         stated: &str,

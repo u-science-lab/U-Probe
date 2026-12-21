@@ -371,8 +371,9 @@ gene a site lies on:
 Whether a probe binds the other isoform is asked with the measurements against named
 subjects (section 9.1): `subject_bound(probe, on: sibling_targets())` is the bound fraction
 of the probe on the other `transcript` targets of `GENE`, `on: sibling_transcripts()` on
-every other annotated transcript of `GENE`. Positions relative to exon junctions are not in
-this version.
+every other annotated transcript of `GENE`. Where a window lies relative to the exon-exon
+junctions of its transcript, and which of them another isoform does not have, is asked with
+the junction measurements (section 9.2).
 
 **Identity.** The plan holds the name, the id as written and the gene. The lock file holds,
 per transcript target, the id the annotation resolved it to (with its version), the gene,
@@ -506,6 +507,8 @@ may be called only in a `measure` declaration. A parameter is required unless it
 | `kmer_count(s, k:, strand:, scope:)` | `int` | highest genome count among the `k`-mers of `s` (0 if shorter than `k`); `k`: `length`; `strand`: `both` (canonical) \| `sense` \| `antisense`; `scope` (optional): `genome` (as when absent: the genome-wide index of the reference) \| `locus` (only the k-mers of the candidates are counted, in one pass over the FASTA per evaluation, in a temporary index; no index of the reference is needed). The counts are the same for both scopes |
 | `spread(m1, m2, ...)` (`difference`, `tm_diff`) | type of `m1` | max - min of two or more measurements of one type; with two, `\|m1 - m2\|` |
 | `matches(s, pattern)` (`sequence_pattern`) | `bool` | whether the base pattern `pattern` (below) occurs in `s` |
+| `junction_distance(s, absent_from:)` | `length` >= 0 nt | distance from the boundary after the last base of `s` (`site` or a site part) to the nearest exon-exon junction of the target's transcript; 0 nt: the boundary is a junction; undefined for a target without one. `absent_from` (opt.): which junctions count. Section 9.2 |
+| `junction_overhang(s, absent_from:)` | `length` >= 0 nt | for the junction inside `s` (`site` or a site part) that leaves the most on both sides, the shorter side; 0 nt when no junction lies inside `s`. Section 9.2 |
 | `start(s)`, `end(s)` (`target_start`, `target_end`) | `length` | 1-based position of the first / last base of `site` or a site part along the target |
 | `duplex_dg(s, at:, target:)` (`duplex_dg`) | `energy` | nearest-neighbour free energy of `s` (the probe, 5'->3') paired with its perfect complement at `at`; `target`: `rna` (RNA/DNA hybrid) \| `dna`. Section 18 |
 | `hairpin_dg(s, at:)` (`hairpin_dg`) | `energy` <= 0 | most stable hairpin of `s` as DNA at `at` (salt, temperature; formamide not modelled); 0 when none is stable. No `target:` (`E0532`) |
@@ -658,6 +661,114 @@ of the class of an alignment (`plan.md` 1): time proportional to the length of t
 times the total length of the subjects, per distinct sequence. The filters are ordered as
 for every other measurement, cheap ones first.
 
+### 9.2 Positions relative to exon-exon junctions
+
+A window of a spliced transcript may cross the places where two exons were joined. Two
+measurements say where `site`, or a part of it, lies relative to those junctions, so that a
+ligation site can be put on one, a probe can be made to span one, and windows can be kept
+off them, without a position computed outside the compiler.
+
+```upl
+site = windows(mrna(), length: 40 nt, parts: [up 20 nt, down 20 nt])
+measure to_junction = junction_distance(site.up)     // the boundary between `up` and `down`
+measure across      = junction_overhang(site)
+measure specific    = junction_distance(site.up, absent_from: sibling_targets())
+
+require to_junction == 0 nt       // 1. the part boundary is a junction (a padlock nick)
+require to_junction <= 6 nt       //    ... or within 6 nt of one
+require across >= 10 nt           // 2. the window spans a junction, >= 10 nt on each side
+require across == 0 nt            //    no junction inside the window
+require specific == 0 nt          // 3. on a junction the other isoform target does not have
+```
+
+**Junctions.** A target has junctions when it is tiled over one spliced transcript: a
+`transcript` target, or a `gene` target for which `transcripts:` chose exactly one
+transcript, with the source `mrna` or `cds`. Its junctions are the boundaries between
+consecutive segments of that sequence that have an intron between them in the genome (two
+segments that abut have none). Along the target a junction lies *between* two bases: after
+base `p` and before base `p + 1`, in the positions of `start` and `end`. With `cds()` the
+junctions are those between CDS segments, which are junctions of the exons.
+
+**The argument.** `s` is `site` or a site part (`E0545`), as for `start` and `end`: the
+measurement is about a position on the target, not about a sequence. With `s` on the bases
+`a .. b` of the target:
+
+| Measurement | Value |
+|---|---|
+| `junction_distance(s)` | the smallest `\|p - b\|` over the junctions `p` that count: the distance, in bases, from the boundary after the last base of `s` to the nearest junction, on either side. 0 nt: `s` ends exactly at a junction. **Undefined** when the target has no junction that counts, so every comparison on it fails (section 10) |
+| `junction_overhang(s)` | over the junctions that count and lie inside `s` (`a <= p < b`: at least one base of `s` on each side), the largest `min(p - a + 1, b - p)`: the shorter of the two sides, for the junction that leaves the most. 0 nt when no junction lies inside `s`; never undefined |
+
+Each value is an extremum over the junctions, so a bound on it is an exact statement about
+them: `junction_distance(s) <= k` holds exactly when some junction lies within `k` bases of
+the end of `s`, `junction_overhang(s) >= k` exactly when some junction has at least `k`
+bases of `s` on each side, `junction_overhang(s) == 0 nt` exactly when `s` lies within one
+exon. The boundary between two parts is the end of the first, so no second form is needed
+for it; the boundary before the first base of the window is not addressed in this version.
+A split pair is written with both: `junction_overhang(site) >= 12 nt` and
+`junction_overhang(site.left) == 0 nt` asks for a pair around a junction whose left half
+lies on one exon.
+
+**Which junctions count: `absent_from`.** Without the argument every junction of the
+target's transcript counts. `absent_from:` leaves out the junctions that named transcripts
+also have, and takes the transcript-shaped subjects of section 9.1, one or a list:
+
+| `absent_from:` | The transcripts whose junctions do not count |
+|---|---|
+| `sibling_targets()` | for a `transcript` target: the transcripts of the other `transcript` targets that state the same gene. None for a `gene` target |
+| `sibling_transcripts()` | every other transcript the annotation has for the target's gene |
+| `transcript("ID", of: GENE)` | that transcript (id and gene as for a subject: `E0553`, `E0620`, `E0621`); it is left out for the target whose own transcript it is, so one list serves several targets |
+
+**The same junction** is the same intron: the same contig and strand, the same last exon
+base before it (the donor, in the genome) and the same first exon base after it (the
+acceptor). A junction of the target that shares only one side with a junction of the other
+transcript (an alternative donor or acceptor; the exon before or after a skipped exon) is
+another junction and counts. In an exon-skipping pair all three junctions count: the two
+around the included exon for the including isoform, the one that joins its neighbours for
+the skipping isoform. An intron the other transcript retains has no junction there, so the
+junction of the spliced isoform counts; the retained side has nothing to count (its
+specific sequence is the intron, not a junction). Identity is a statement about the
+annotation, not about sequence: two different junctions can read the same for several bases
+when the exons that follow start alike. Whether the probe binds the other isoform is
+measured (section 9.1), not implied.
+
+`absent_from` names transcripts, not targets of this candidate: as for subjects, a target
+is never compared with its own transcript.
+
+**Where the measurements are rejected.** A measurement is taken for every target, so every
+target must have an exon structure:
+
+| Case | Result |
+|---|---|
+| source `utr`, `genome` or `literal`; a `sequence` or `region` target | `E0546` at check: no junctions exist there |
+| a `gene` target with `transcripts: all`, written or by default | `E0547` at check. The merged exon model has no window across a junction and no position that belongs to one transcript, so both measurements would be constant; choose one transcript (`mane`, `canonical`, a list) or name it as a `transcript` target. A protocol of `transcript` targets only is accepted with `mrna()` as it stands |
+| a `gene` target for which `canonical` or `mane` finds several tagged transcripts | `E0613` at binding (stopped at `validate_targets`) |
+| a reference whose annotation has no intron in any transcript, which is what `genome add --transcriptome` registers (every record a single-exon transcript on a contig of its own) | `E0614` at binding. Without it `junction_overhang == 0 nt` would pass windows that do cross a junction in the genome |
+| a target whose transcript has one exon, or of whose junctions `absent_from` leaves none | not an error: `junction_distance` is undefined and `junction_overhang` 0 nt for that target, and binding says so with one note per target and setting (`W0606`) |
+
+**Plan.** Both are `cheap` measurements of the back end `native`: they compare two integers
+per candidate with a short sorted list per target, and read nothing but the positions that
+`extract` defines. No window source restricted to junctions exists: the pass `filters`
+(`plan.md` 4) puts a requirement on them with the other cheap filters, before every fold
+and every alignment, and a sequence is built only in front of the first measurement that
+reads it, so the candidates that reach an expensive measurement are already the junction
+windows. `examples/isoform_padlock.upl` plans as
+
+```
+n0   extract  site[40] = windows(mrna(transcripts: all), length: 40 nt, step: 1 nt); parts site.up[20], site.down[20]
+n1   measure  to_junction: length = junction_distance(site.up, absent_from: sibling_targets())  [cheap; native; ...]
+n2   filter   to_junction == 0 nt  [waits for to_junction (n1)]
+n3   measure  genes: int = mapped_genes(site, method: end_to_end, ...)  [align; transcriptome/end_to_end; ...]
+```
+
+Enumerating the windows of a transcript costs one row per start and layout; of a 10 kb
+transcript with one layout that is 10,000 rows, each removed by `n2` after one comparison.
+
+**Lock.** The junctions that count are recorded per `absent_from` setting and target
+(`lock.md` 1, `reference.junctions`), each with its position on the target and its genome
+coordinates. `sibling_transcripts()` makes the result depend on every transcript of the
+gene; a locked run against an annotation in which one of them gained or lost the junction
+stops before any window is cut.
+
 ## 10. Requirements and selection
 
 `require Cond` keeps a candidate only if `Cond` holds. All requirements are applied, as one
@@ -682,6 +793,7 @@ The checker knows the range of each built-in measurement and compares constant b
 | `subject_dg` | 0 kcal/mol and below | `E0219`, `W0015` |
 | `subject_bound` | 0 .. 1 | `E0219`, `W0015` |
 | `spread` | 0 and above; of fractions 0 .. 1 | `E0219`, `W0015` |
+| `junction_distance`, `junction_overhang` | 0 nt and above | `E0219`, `W0015` |
 | `length` | 1 nt and above | `E0219` only (`W0101`/`W0102` of the plan decide the rest from the static lengths) |
 | `tm` | -100 C .. 200 C (what is plausible) | `E0219` only |
 
@@ -1011,6 +1123,16 @@ Measurements against named subjects (section 9.1)
     (`sibling_targets()` without two transcript targets of one gene, `target(X)` in a
     protocol whose only target is `X`, only empty sequences) is an error (`E0552`).
 
+Junction measurements (section 9.2)
+53. `junction_distance` and `junction_overhang` take `site` or a site part (`E0545`). Every
+    target must be tiled over one spliced transcript: the source is `mrna` or `cds` and no
+    target is a `sequence` or a `region` (`E0546`); with a `gene` target, `transcripts:` is
+    not `all`, written or by default (`E0547`). `absent_from` takes `sibling_targets()`,
+    `sibling_transcripts()`, `transcript("ID", of: GENE)` or a list of them (`E0200`); the
+    id is a string without white space (`E0553`); an `absent_from` that names no transcript
+    for any target (an empty list, `sibling_targets()` without two transcript targets of
+    one gene) is an error (`E0552`).
+
 ### Known only after binding to a reference
 
 Binding runs after planning and before any window is cut (`uprobe-upl run`, with the registry
@@ -1044,6 +1166,11 @@ diagnostic type:
 - the ids of the sample table match the `level` and the annotation (that the table exists and
   has the named columns is check 35 for a UPL file, and is checked here otherwise);
 - gene biotypes (for `exempt`), isoform sets (for `isoform_coverage`);
+- the exon-exon junctions of each target's transcript and which of them `absent_from` leaves
+  (section 9.2): a `gene` target for which `transcripts:` chose several transcripts
+  (`E0613`), an annotation without any intron (`E0614`), a `transcript(...)` of
+  `absent_from` that is not in the annotation or belongs to another gene (`E0620`,
+  `E0621`), a target without a junction that counts (`W0606`);
 - every declared plugin is registered on this machine and reports the declared signatures;
 - every measurement value, hence every `require` outcome and every selection result.
 
@@ -1111,6 +1238,12 @@ Where the strawman (DESIGN.md 3.2-3.4) was ambiguous or could not express 0.7.0:
 | D56 | `transcripts:` does not apply to a transcript target; a choice other than the default `all` is an error in a protocol without a `gene` target (`E0537`) and applies to the gene targets of a mixed one. | "Ignored" would let `mrna(transcripts: mane)` stand above a target that is not the MANE transcript; "must agree" would make the user write each id twice. An argument that can choose nothing is a mistake, so it is an error rather than a silent no-op; in a mixed protocol it has a meaning and keeps it. |
 | D57 | Gene-level measurements and steps keep their definition and take `GENE` as the own gene; nothing is rejected for transcript targets except what cannot be evaluated (`isoform_coverage` on oligos it cannot read, `E0538`). No cross-isoform measurement is added here. | The other isoform is the same gene, so with the own gene defined as `GENE` no probe fails `genes <= 1` because of it and none is counted as its own off-target. What these measurements cannot say (does the probe bind the other transcript) is stated in section 5.1 instead of being approximated: that is a measurement against a named target, a feature of its own. `isoform_coverage` is kept because its per-transcript counts are the one existing number that does look inside the gene. |
 | D58 | `isoform_coverage` on oligos it cannot read: `W0021` for gene targets, `E0538` with a transcript target; decided on the lowered plan by the front end. | The run-time result (`insufficient_data`) is the documented behaviour of U-Probe 0.7.0 (`python-behaviours.md` 43) and is pinned by the parity tests, so it cannot become an error for the protocols 0.7.0 runs; there the checker now says at `check` what the run will report. Transcript targets have no 0.7.0 behaviour to keep, so a step that would report nothing is rejected. Asking the executor's own function on the plan, rather than restating its rule over the syntax tree, is what makes "accepted by `check`" imply "evaluated by `run`". |
+| D59 | Junctions are read through two measurements of `site` or a site part, `junction_distance` (end of `s` to the nearest junction) and `junction_overhang` (shorter side of the best junction inside `s`); not a signed offset to "the" junction and not a per-target position column filled by the compiler. | The three uses are bounds: on a junction (`== 0 nt`), near one (`<= k`), across one with `k` on each side (`>= k`), clear of all (`== 0 nt`). Each measurement is a minimum or a maximum over the junctions, so each bound is an exact "some junction" or "no junction" statement also when a window holds two junctions (a micro-exon); a signed offset to the nearest junction is not (the nearest need not be the one in range). They take what `start` and `end` take, return a `length`, and need nothing new in `require`, `take_best` or `relax`. |
+| D60 | No source that yields only junction windows; the measurements are `cheap` and a requirement on them is the first filter of the plan. | A source would be a second way to say what a `require` says, could not express "within 6 nt" or "clear of junctions" without options of its own, and would change the candidate numbering of `extract`. The cost it would save is one integer comparison per window: the pass `filters` already puts the junction filter before every fold and alignment (section 9.2, the plan). |
+| D61 | The same junction is the same intron: contig, strand, donor and acceptor coordinate. A junction that differs on one side is a different junction. | It is what an annotation states and what a splice-aware aligner reports, and it needs no sequence. One-sided differences (alternative 5' or 3' splice sites, the two junctions around a cassette exon against the one that skips it) are exactly the isoform-specific junctions a design asks for, so they must count. That two different junctions may read alike near the boundary is a property of the sequence and is left to the measurements of section 9.1. |
+| D62 | Which junctions count is one optional argument, `absent_from:`, with the transcript-shaped subjects of section 9.1 (`sibling_targets()`, `sibling_transcripts()`, `transcript("ID", of: GENE)`, a list); a setting that names nothing for every target is an error (`E0552`). | "The other isoform target", "every other annotated transcript" and "that transcript" already have one spelling and one definition in the language (the target's own transcript is never included; the gene of a named transcript is stated and verified), so a second vocabulary would have to be kept equal to it. Measurement arguments are constants of the protocol (D31), and these three are: they resolve per target without a per-target argument. `target(NAME)` is left out: a target tiled over a merged model has no junctions to subtract, and a transcript target is reached by `sibling_targets()` or its id. |
+| D63 | Targets without an exon structure are rejected, at check where the protocol shows it (`E0546`: `utr`, `genome`, `literal`, `sequence`, `region`; `E0547`: `gene` targets with `transcripts: all`) and at binding where only the annotation does (`E0613`: several chosen transcripts; `E0614`: an annotation without introns, as registered from a transcriptome FASTA). | On the merged exon model and on a transcriptome-derived reference the measurements would be constants (overhang 0 nt everywhere), which reads as "no window crosses a junction" and is false in the genome: a silent wrong answer for the "keep off junctions" use. A measurement is taken for every target, so one target without junctions makes the protocol ill-formed rather than that target quietly empty. |
+| D64 | A target whose transcript has no junction that counts is not an error: `junction_distance` is undefined, `junction_overhang` is 0 nt, and binding reports the target (`W0606`). The junctions that count enter the lock under `reference.junctions`. | A single-exon gene in a panel that keeps probes off junctions is correct as it is, and a target with no isoform-specific junction is a finding about the annotation, not a malformed protocol; the note is what distinguishes it from a target that lost its candidates to another filter. The lock entry is needed because the reference checksum of a large GTF covers its first and last MiB only (`lock.md` 1) and because `sibling_transcripts()` depends on transcripts that are no target: neither `reference.gtf` nor `reference.transcripts` would show such a change. |
 | D65 | A probe is measured against named molecules by a family of three measurements, `subject_mismatches`, `subject_dg`, `subject_bound`, with the subjects in a required `on:`; not by a new option of the off-target measurements. | The off-target measurements answer "what else in the reference", by gene, through an index and a threshold; "this molecule" needs none of the three and must also be askable of a sequence that is in no reference and of a transcript of the own gene, which `exclude: own_gene` removes by definition. Three functions rather than one with a `measure:` word because the result types differ (`int`, `energy`, `float`), as `offtarget_dg` and `offtarget_load` do. `on:` has no default: there is no subject that is the obvious one. |
 | D66 | A subject is written with a constructor that says what molecule it is (`rna`, `dna`, `dsdna`, `target`, `transcript`, `sibling_targets`, `sibling_transcripts`); a bare sequence is rejected. | A bare string has two plausible readings (the RNA as written, or a DNA of which either strand may be met) and they give opposite answers for the same oligo. The constructor is the argument without a default that removes the choice; it also fixes the parameter set (RNA/DNA or DNA/DNA), which a `target:` word alone could not do for a list that mixes a transcript with a vector. |
 | D67 | `s` is always the oligo, as for `duplex_dg` and `bound_fraction`; there is no `strand:` argument; the sense sequence against a same-sense subject is a static error (`E0550`). | `mapped_genes` takes the site and a `strand:` because an aligner reports both; here the question is binding, which has one geometry. A `strand:` argument would add a second way to be wrong. The remaining mistake (passing `site`) gives a small, plausible number that passes `require ... <= 5 %` for every candidate, so it must not be a warning: where the checker can see the orientation (pieces of the site), it is an error with a fix. It cannot see it for a sequence without a piece of the site, or for `dna(...)`, where either strand may be meant. |

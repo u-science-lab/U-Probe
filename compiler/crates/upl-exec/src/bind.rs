@@ -53,6 +53,12 @@ pub const MASK_FILE: &str = "E0606";
 pub const UNKNOWN_TRANSCRIPT: &str = "E0607";
 /// The transcript of a `transcript` target belongs to another gene than the target states.
 pub const TRANSCRIPT_GENE: &str = "E0608";
+/// A transcript of `absent_from: [ids]` is not in the annotation, or names several.
+pub const JUNCTION_TRANSCRIPT: &str = "E0612";
+/// A junction measurement on a gene target tiled over several transcripts, or over none.
+pub const JUNCTION_SEVERAL_TRANSCRIPTS: &str = "E0613";
+/// A junction measurement on a reference whose annotation has no intron at all.
+pub const JUNCTION_NO_INTRONS: &str = "E0614";
 /// Keys of the registry entry that are not read.
 pub const NOTE_IGNORED_KEYS: &str = "W0600";
 /// Registry keys of U-Probe that are accepted without a note and have no effect here: the
@@ -71,6 +77,8 @@ pub const NOTE_SKIPPED_TARGET: &str = "W0601";
 pub const NOTE_MANE_FALLBACK: &str = "W0602";
 /// A gene target whose name the annotation gives to several genes or loci.
 pub const NOTE_DUPLICATE_GENE_NAME: &str = "W0603";
+/// A target without a junction that a junction measurement counts.
+pub const NOTE_NO_JUNCTION: &str = "W0606";
 
 pub const CODES: &[(&str, &str)] = &[
     (NO_REGISTRY, "no reference registry"),
@@ -98,6 +106,18 @@ pub const CODES: &[(&str, &str)] = &[
         "transcript target of another gene than stated",
     ),
     (
+        JUNCTION_TRANSCRIPT,
+        "transcript of `absent_from` not in the annotation, or ambiguous",
+    ),
+    (
+        JUNCTION_SEVERAL_TRANSCRIPTS,
+        "junction measurement on a target tiled over several transcripts",
+    ),
+    (
+        JUNCTION_NO_INTRONS,
+        "junction measurement on a reference without introns",
+    ),
+    (
         NOTE_IGNORED_KEYS,
         "keys of the registry entry that are not read",
     ),
@@ -109,7 +129,109 @@ pub const CODES: &[(&str, &str)] = &[
         NOTE_MANE_FALLBACK,
         "`mane` fell back to the canonical transcript",
     ),
+    (
+        NOTE_NO_JUNCTION,
+        "target without a junction that a junction measurement counts",
+    ),
 ];
+
+/// The measurements of a position against the exon-exon junctions (`upl.md` 9.1).
+pub const JUNCTION_MEASURES: &[&str] = &["junction_distance", "junction_overhang"];
+
+/// One exon-exon junction of the transcript a target is tiled over.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Junction {
+    /// The 1-based position on the target of the last base 5' of the junction: the
+    /// junction lies between the bases `after` and `after + 1`.
+    pub after: i64,
+    /// `chrom:donor|acceptor(strand)`: the genome coordinates of the last base 5' and of the
+    /// first base 3' of the junction, the contig as the annotation writes it.
+    pub place: String,
+}
+
+impl Junction {
+    /// The junction as the lock file records it.
+    pub fn text(&self) -> String {
+        format!("{}:{}", self.after, self.place)
+    }
+}
+
+/// The junctions one `absent_from` setting counts, per target of the plan.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct JunctionSet {
+    /// [`junction_filter`] of the measurements that read the set.
+    pub filter: String,
+    /// In 5'->3' order; empty for a target without such a junction.
+    pub per_target: Vec<Vec<Junction>>,
+}
+
+/// The transcripts `absent_from` of a junction measurement names, as the subject
+/// constructors of `upl.md` 9.1: `(function, fields)`.
+fn absent_from(args: &[(String, Value)]) -> Vec<(&str, &[(String, Value)])> {
+    fn one(v: &Value) -> Option<(&str, &[(String, Value)])> {
+        match v {
+            Value::Record {
+                function, fields, ..
+            } => Some((function.as_str(), fields.as_slice())),
+            _ => None,
+        }
+    }
+    match arg(args, "absent_from") {
+        Some(Value::List(items)) => items.iter().filter_map(one).collect(),
+        Some(v) => one(v).into_iter().collect(),
+        None => Vec::new(),
+    }
+}
+
+fn field<'a>(fields: &'a [(String, Value)], name: &str) -> &'a str {
+    match arg(fields, name) {
+        Some(Value::Str(s) | Value::Word(s)) => s.trim(),
+        _ => "",
+    }
+}
+
+/// The `absent_from` setting of a junction measurement as text: `all` without the argument,
+/// else the constructors as written, joined by `, ` (`sibling_targets()`,
+/// `transcript("ID", of: GENE)`). It names the set in [`Bound::junctions`] and in the lock
+/// file.
+pub fn junction_filter(args: &[(String, Value)]) -> String {
+    let named = absent_from(args);
+    if named.is_empty() {
+        return "all".into();
+    }
+    named
+        .iter()
+        .map(|(function, fields)| match *function {
+            "transcript" => format!(
+                "transcript(\"{}\", of: {})",
+                field(fields, "id"),
+                field(fields, "of")
+            ),
+            other => format!("{other}()"),
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// The arguments of a measurement.
+type Args<'a> = &'a [(String, Value)];
+
+/// An intron as what identifies a junction: contig, strand, the last exon base before it and
+/// the first exon base after it in genome coordinates.
+type Intron = (u32, u8, u32, u32);
+
+/// The introns between the exons of a transcript; abutting exons have none between them.
+fn introns(t: &Transcript) -> BTreeSet<Intron> {
+    let mut exons: Vec<&Feature> = t.of(Kind::Exon).collect();
+    exons.sort_by_key(|f| (f.contig, f.strand, f.start, f.end));
+    exons
+        .windows(2)
+        .filter(|w| {
+            w[0].contig == w[1].contig && w[0].strand == w[1].strand && w[1].start > w[0].end + 1
+        })
+        .map(|w| (w[0].contig, w[0].strand, w[0].end, w[1].start))
+        .collect()
+}
 
 /// A stretch of genome a tile is made of, 1-based inclusive; `len` bases of it were read
 /// (fewer than `end - start + 1` only when the annotation runs past the contig).
@@ -337,7 +459,10 @@ pub struct Bound {
     /// Gene targets whose name the annotation gives to several genes or loci, with the loci
     /// (`chrom:start-end(strand) gene_id`), in target order.
     pub duplicate_gene_names: Vec<(String, Vec<String>)>,
-    /// Warnings of the binding (`W0600`-`W0603`).
+    /// One entry per distinct `absent_from` setting of the junction measurements of the plan
+    /// (`upl.md` 9.1); empty for a plan without one.
+    pub junctions: std::sync::Arc<Vec<JunctionSet>>,
+    /// Warnings of the binding (`W0600`-`W0606`).
     pub notes: Vec<Diagnostic>,
     /// The subjects of the `subject_*` measurements, per measurement and target
     /// (`upl.md` 9.1); empty for a plan without one.
@@ -715,6 +840,250 @@ impl Binder<'_> {
             }
         }
         Ok(tiles)
+    }
+}
+
+impl Binder<'_> {
+    /// The junctions every junction measurement of the plan counts, per target
+    /// (`upl.md` 9.1). `Err`: the annotation or the targets do not give each target one
+    /// spliced transcript (`E0612`-`E0614`).
+    fn junction_sets(
+        &mut self,
+        annotation: &Annotation,
+        annotated: &[usize],
+    ) -> Result<(), Vec<Diagnostic>> {
+        let plan = self.plan;
+        // (filter, the measurement arguments, the first measurement that uses it)
+        let mut wanted: Vec<(String, Args, String)> = Vec::new();
+        let measures = plan.nodes.iter().flat_map(|n| match &n.op {
+            Op::Measure(m) => std::slice::from_ref(m),
+            Op::Finalize(f) => f.measures.as_slice(),
+            _ => &[],
+        });
+        for m in measures {
+            if m.external.is_some() || !JUNCTION_MEASURES.contains(&m.function.as_str()) {
+                continue;
+            }
+            let filter = junction_filter(&m.args);
+            if !wanted.iter().any(|w| w.0 == filter) {
+                wanted.push((filter, &m.args, plan.columns[m.out].name.clone()));
+            }
+        }
+        let Some((_, _, first)) = wanted.first() else {
+            return Ok(());
+        };
+        let name = self
+            .bound
+            .reference
+            .as_ref()
+            .map_or("", |r| r.name.as_str());
+        // A reference registered from a transcriptome FASTA: every record is one exon.
+        let spliced = annotation
+            .genes
+            .iter()
+            .flat_map(|g| &g.transcripts)
+            .any(|t| !introns(t).is_empty());
+        if !spliced {
+            return Err(vec![Diagnostic::error(
+                JUNCTION_NO_INTRONS,
+                plan.spans.column(first),
+                format!(
+                    "`{first}` needs exon-exon junctions, and the annotation of reference \
+                     `{name}` has none: every one of its {} transcripts is a single exon, as \
+                     in a reference registered from a transcriptome FASTA (`genome add \
+                     --transcriptome`), where each transcript is a sequence of its own and \
+                     the exon structure is not recorded; use a reference made of a genome \
+                     FASTA and its GTF",
+                    annotation.transcript_count()
+                ),
+            )]);
+        }
+        let mut problems: Vec<Diagnostic> = Vec::new();
+        // One transcript per target.
+        for &ti in annotated {
+            let chosen = self.bound.transcripts[ti].as_ref();
+            let ids = chosen.map_or(&[][..], |c| c.ids.as_slice());
+            if chosen.is_some_and(|c| c.selection != "all") && ids.len() == 1 {
+                continue;
+            }
+            let how = match chosen {
+                Some(c) if c.selection != "all" => format!(
+                    "`transcripts: {}` chose {} of its transcripts ({})",
+                    c.selection,
+                    ids.len(),
+                    preview(ids.iter().map(String::as_str))
+                ),
+                _ => "it is tiled over the merged exons of all its transcripts".to_string(),
+            };
+            problems.push(Diagnostic::error(
+                JUNCTION_SEVERAL_TRANSCRIPTS,
+                self.span(ti),
+                format!(
+                    "`{first}` needs one transcript per target, and for gene `{}` {how}: list \
+                     one transcript id for it (`transcripts: [...]`) or name the transcript \
+                     as a `transcript` target",
+                    plan.targets[ti].gene_name()
+                ),
+            ));
+        }
+        // The transcripts `transcript("ID", of: GENE)` names, found as a subject is.
+        let ids = wanted
+            .iter()
+            .any(|w| absent_from(w.1).iter().any(|(f, _)| *f == "transcript"))
+            .then(|| crate::subject::Ids::new(annotation));
+        let mut listed: Vec<Vec<&str>> = Vec::new();
+        for (_, args, measure) in &wanted {
+            let mut found = Vec::new();
+            for (_, fields) in absent_from(args).iter().filter(|(f, _)| *f == "transcript") {
+                let ids = ids.as_ref().expect("built for a transcript");
+                match ids.find(field(fields, "id"), field(fields, "of")) {
+                    Ok((id, _)) => found.push(id),
+                    Err((code, message)) => problems.push(Diagnostic::error(
+                        code,
+                        plan.spans.column(measure),
+                        format!("`absent_from` of `{measure}`: {message}"),
+                    )),
+                }
+            }
+            listed.push(found);
+        }
+        if !problems.is_empty() {
+            return Err(problems);
+        }
+        let n = plan.targets.len();
+        let own_id =
+            |bound: &Bound, ti: usize| bound.transcripts[ti].as_ref().map(|c| c.ids[0].clone());
+        let own: Vec<Option<String>> = (0..n)
+            .map(|ti| {
+                annotated
+                    .contains(&ti)
+                    .then(|| own_id(&self.bound, ti))
+                    .flatten()
+            })
+            .collect();
+        let mut sets = Vec::new();
+        for ((filter, args, _), listed) in wanted.iter().zip(&listed) {
+            let named = absent_from(args);
+            let names = |function: &str| named.iter().any(|(f, _)| *f == function);
+            let mut per_target = vec![Vec::new(); n];
+            for &ti in annotated {
+                let Some(id) = own[ti].as_deref() else {
+                    continue;
+                };
+                let target = &plan.targets[ti];
+                let gene_name = target.gene_name();
+                let gene = annotation.gene(gene_name).expect("valid");
+                let Some(tile) = self.bound.tiles[ti].first() else {
+                    continue;
+                };
+                let Some(at) = gene
+                    .transcripts
+                    .iter()
+                    .filter(|t| t.id == id)
+                    .flat_map(|t| t.of(Kind::Exon))
+                    .next()
+                else {
+                    continue;
+                };
+                // The transcripts whose junctions do not count, as the subjects of
+                // `upl.md` 9.1 are read: never the target's own transcript.
+                let mut other_ids: BTreeSet<&str> = listed.iter().copied().collect();
+                if names("sibling_targets") && target.kind == "transcript" {
+                    other_ids.extend(
+                        annotated
+                            .iter()
+                            .filter(|tj| {
+                                let other = &plan.targets[**tj];
+                                **tj != ti
+                                    && other.kind == "transcript"
+                                    && other.gene_name() == gene_name
+                            })
+                            .filter_map(|tj| own[*tj].as_deref()),
+                    );
+                }
+                other_ids.remove(id);
+                let all_of_gene = names("sibling_transcripts");
+                let others: Vec<&Transcript> = annotation
+                    .genes
+                    .iter()
+                    .filter(|g| !other_ids.is_empty() || std::ptr::eq(*g, gene))
+                    .flat_map(|g| g.transcripts.iter().map(move |t| (g, t)))
+                    .filter(|(g, t)| {
+                        !t.id.is_empty()
+                            && t.id != id
+                            && (other_ids.contains(t.id.as_str())
+                                || (all_of_gene && std::ptr::eq(*g, gene)))
+                    })
+                    .map(|(_, t)| t)
+                    .collect();
+                let shared: BTreeSet<Intron> = others.iter().flat_map(|t| introns(t)).collect();
+                let minus = tile.strand == b'-';
+                let (mut before, mut total) = (0usize, 0usize);
+                for pair in tile.pieces.windows(2) {
+                    before += pair[0].len;
+                    let (donor, acceptor) = if minus {
+                        (pair[0].start, pair[1].end)
+                    } else {
+                        (pair[0].end, pair[1].start)
+                    };
+                    let (lo, hi) = (donor.min(acceptor), donor.max(acceptor));
+                    if hi <= lo + 1 {
+                        continue; // abutting pieces: no intron between them
+                    }
+                    total += 1;
+                    if shared.contains(&(at.contig, at.strand, lo as u32, hi as u32)) {
+                        continue;
+                    }
+                    per_target[ti].push(Junction {
+                        after: tile.offset + before as i64,
+                        place: format!(
+                            "{}:{donor}|{acceptor}({})",
+                            annotation.contigs[at.contig as usize], tile.strand as char
+                        ),
+                    });
+                }
+                if per_target[ti].is_empty() {
+                    let target = &target.name;
+                    let why = if total == 0 {
+                        format!(
+                            "transcript `{id}` has no exon-exon junction in the sequence the \
+                             windows are cut from ({} segment)",
+                            tile.pieces.len()
+                        )
+                    } else {
+                        let from = if all_of_gene {
+                            format!("another transcript of `{gene_name}`")
+                        } else {
+                            preview(others.iter().map(|t| t.id.as_str()))
+                        };
+                        format!(
+                            "each of the {total} junction(s) of transcript `{id}` is also a \
+                             junction of {from}"
+                        )
+                    };
+                    self.bound.notes.push(Diagnostic::warning(
+                        NOTE_NO_JUNCTION,
+                        self.span(ti),
+                        format!(
+                            "target `{target}`: {why}; `junction_distance` is undefined for \
+                             it (a `require` on it removes every candidate of the target) \
+                             and `junction_overhang` is 0 nt{}",
+                            if filter == "all" {
+                                String::new()
+                            } else {
+                                format!(" (`absent_from: {filter}`)")
+                            }
+                        ),
+                    ));
+                }
+            }
+            sets.push(JunctionSet {
+                filter: filter.clone(),
+                per_target,
+            });
+        }
+        self.bound.junctions = std::sync::Arc::new(sets);
+        Ok(())
     }
 }
 
@@ -1656,6 +2025,10 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
                     ..chosen
                 });
             }
+        }
+        // 5. The junctions the junction measurements count.
+        if let Err(problems) = b.junction_sets(annotation, &annotated) {
+            return Err(stopped("validate_targets", problems, b.bound));
         }
     }
     // 5. The subjects of the `subject_*` measurements: sequences, so nothing of a target's

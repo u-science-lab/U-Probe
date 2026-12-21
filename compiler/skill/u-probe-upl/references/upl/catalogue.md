@@ -40,6 +40,39 @@ reference); `target` is also inferred from the source (mrna/cds/utr: `rna`, geno
 A measurement on a sequence with an `N` or other ambiguity code may be undefined (empty cell); an
 undefined value fails every comparison.
 
+### Exon-exon junctions (`junction_*`)
+
+Where the window lies relative to the junctions of the target's transcript. `s` is `site` or a
+site part (`E0545`); cheap, no index; the filter runs before every alignment.
+
+| Function | Result | Meaning |
+|---|---|---|
+| `junction_distance(s, absent_from?:)` | nt, >= 0 | from the boundary after the last base of `s` to the nearest junction; `0 nt`: `s` ends on a junction. Undefined (empty cell, fails every comparison) for a target without a junction that counts |
+| `junction_overhang(s, absent_from?:)` | nt, >= 0 | the junction inside `s` that leaves the most on both sides: its shorter side; `0 nt`: no junction inside `s` |
+
+```upl
+site = windows(mrna(), length: 40 nt, parts: [up 20 nt, down 20 nt])
+measure to_junction = junction_distance(site.up, absent_from: sibling_targets())
+measure across = junction_overhang(site)
+require to_junction == 0 nt     // nick on a junction the other isoform target does not have
+require across >= 10 nt         // (another design) spans a junction, 10 nt on each side
+require across == 0 nt          // (another design) within one exon
+```
+
+`absent_from` (optional; without it every junction counts): `sibling_targets()` (the other
+`transcript` targets of the same gene), `sibling_transcripts()` (every other annotated transcript
+of the gene), `transcript("ENST...", of: GENE)`, or a list. Junctions those transcripts also have
+do not count; the same junction = the same donor and acceptor coordinates, so the two junctions
+around an included exon and the one that skips it are three different junctions. Names nothing
+for any target: `E0552`.
+
+Needs one spliced transcript per target: `transcript` targets, or `gene` targets with
+`transcripts: mane | canonical | [ids]` and source `mrna` or `cds` (`E0546`, `E0547`; several
+tagged transcripts: `E0613`). A reference registered from a transcriptome FASTA has no introns:
+`E0614`. A target with one exon, or with no junction left by `absent_from`, is reported (`W0606`)
+and passes no `require` on `junction_distance`. The lock file lists the junctions used
+(`reference.junctions`).
+
 ### Against a named sequence or transcript (`subject_*`)
 
 "Must not bind the other isoform / this family member / this vector" and "must also bind X".
@@ -153,6 +186,7 @@ picks evenly spaced ranks of overlapping windows.
 | `fold` | none | RNAfold | in process, same energies |
 | `cross_hybridization` | none | blastn | still blastn (`W0751`); in process only with `search: exhaustive` |
 | `duplex_dg`, `hairpin_dg`, `bound_fraction`, `dimer_dg`, `dimer_limit` | none | none (in process) | same |
+| `junction_distance`, `junction_overhang` | none (the GTF of a genome reference) | none (in process) | same |
 | `subject_mismatches`, `subject_dg`, `subject_bound` | none (the GTF for `transcript(...)`, `sibling_transcripts()`) | none (in process) | same |
 
 `uprobe-upl reference build NAME -g genomes.yaml --protocol protocol.upl` builds exactly the

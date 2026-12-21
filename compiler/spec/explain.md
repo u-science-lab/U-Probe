@@ -37,7 +37,8 @@ TARGET: `{"kind": "gene" | "transcript" | "region" | "sequence", "name", "sequen
 target; `sequence` is the literal (else `null`); `bindings` is an array of `{"table", "row"}`
 for the `with` clauses. A `transcript` target (and no other) has two more keys, `transcript`
 (the id as written) and `gene` (the stated gene), and the fact `transcript_in_annotation`
-among `after_binding`.
+among `after_binding`. A protocol with a junction measurement (`upl.md` 9.2) has the fact
+`exon_junctions`.
 
 ## Declarations
 

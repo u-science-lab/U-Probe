@@ -119,6 +119,10 @@ codes! {
     TRANSCRIPTS_NO_GENE = "E0537", "`transcripts:` chooses in a protocol without a `gene` target";
     ISOFORM_OLIGO = "E0538", "`isoform_coverage` cannot evaluate an emitted oligo (transcript targets)";
     BAD_TRANSCRIPT_ID = "E0539", "transcript target without a usable id";
+    // E0545-E0547: positions relative to exon-exon junctions (`upl.md` 9.2).
+    JUNCTION_OF = "E0545", "junction measurement of something that is not the site or a site part";
+    JUNCTION_NO_EXONS = "E0546", "junction measurement on a target or source without exon structure";
+    JUNCTION_MERGED_MODEL = "E0547", "junction measurement with gene targets tiled over all transcripts";
     // E0550-E0559: measurements against named subjects (`upl.md` 9.1).
     SUBJECT_SENSE = "E0550", "sense sequence measured against a subject of the same sense";
     SUBJECT_NOT_CONSTANT = "E0551", "subject sequence that is not a constant of the target";

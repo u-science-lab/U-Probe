@@ -221,6 +221,22 @@ pub(crate) fn lock(plan: &Plan, bound: &Bound, plugins: &[(String, String, Strin
         // `null` for an inline reference (`reference NAME(fasta: ...)`): no registry was read.
         json["registry"] = json!(r.registry.as_ref().map(|p| p.display().to_string()));
         json["transcripts"] = Json::Object(transcripts);
+        // The junctions the junction measurements count (`upl.md` 9.1), per `absent_from`
+        // setting and target; the key is absent from the lock of a plan without one.
+        if !bound.junctions.is_empty() {
+            let mut sets = Map::new();
+            for set in bound.junctions.iter() {
+                let mut per_target = Map::new();
+                for (t, junctions) in plan.targets.iter().zip(&set.per_target) {
+                    if t.annotated() {
+                        let texts: Vec<String> = junctions.iter().map(|j| j.text()).collect();
+                        per_target.insert(t.name.clone(), json!(texts));
+                    }
+                }
+                sets.insert(set.filter.clone(), Json::Object(per_target));
+            }
+            json["junctions"] = Json::Object(sets);
+        }
         json
     });
     let mut lock = json!({

@@ -184,6 +184,7 @@ pub fn extract_where(
         }
     }
     t.sites = vec![None; t.target.len()];
+    t.junctions = bound.junctions.clone();
     t.cols[x.site] = Some(Cells::Seq(site));
     t.cols[x.start] = Some(Cells::Int(start));
     t.cols[x.end] = Some(Cells::Int(end));
@@ -457,6 +458,41 @@ pub fn arg<'a>(args: &'a [(String, Value)], name: &str) -> Option<&'a Value> {
     args.iter().find(|(n, _)| n == name).map(|(_, v)| v)
 }
 
+/// The 1-based positions of the first and the last base of `site` or of a site part along
+/// the target, per row (an empty part ends one before it starts).
+fn span_of(plan: &Plan, table: &Table, s: Option<&Value>) -> Result<Vec<(i64, i64)>, RunError> {
+    let wrong = || err("a position measurement takes the site or a site part");
+    let Some(Value::Column(c)) = s else {
+        return Err(wrong());
+    };
+    let x = match plan.nodes.first().map(|n| &n.op) {
+        Some(upl_plan::Op::Extract(x)) => x,
+        _ => return Err(err("the plan has no extract node")),
+    };
+    if *c == x.site {
+        match (table.col(x.start), table.col(x.end)) {
+            (Some(Cells::Int(a)), Some(Cells::Int(b))) => Ok(a
+                .iter()
+                .zip(b)
+                .map(|(a, b)| (a.unwrap_or(0), b.unwrap_or(0)))
+                .collect()),
+            _ => Err(err("the positions are not available")),
+        }
+    } else {
+        let starts = table
+            .part_start
+            .iter()
+            .find(|(id, _)| id == c)
+            .map(|(_, v)| v)
+            .ok_or_else(wrong)?;
+        Ok(starts
+            .iter()
+            .zip(seq_col(plan, table, s)?)
+            .map(|(st, q)| (*st, st + q.len() as i64 - 1))
+            .collect())
+    }
+}
+
 fn seq_col<'a>(plan: &Plan, table: &'a Table, v: Option<&Value>) -> Result<&'a [Seq], RunError> {
     match v {
         Some(Value::Column(c)) => match table.col(*c) {
@@ -636,34 +672,48 @@ pub fn measure(plan: &Plan, table: &mut Table, m: &Measure) -> Result<(), RunErr
             }
         }
         "start" | "end" => {
-            let Some(Value::Column(c)) = s else {
-                return Err(err("`start`/`end` take the site or a site part"));
-            };
             let last = m.function == "end";
-            let x = match plan.nodes.first().map(|n| &n.op) {
-                Some(upl_plan::Op::Extract(x)) => x,
-                _ => return Err(err("the plan has no extract node")),
-            };
-            if *c == x.site {
-                table.cols[if last { x.end } else { x.start }]
-                    .clone()
-                    .ok_or_else(|| err("the positions are not available"))?
-            } else {
-                let starts = table
-                    .part_start
-                    .iter()
-                    .find(|(id, _)| id == c)
-                    .map(|(_, v)| v)
-                    .ok_or_else(|| err("`start`/`end` take the site or a site part"))?;
-                let seqs = seq_col(plan, table, s)?;
-                Cells::Int(
-                    starts
-                        .iter()
-                        .zip(seqs)
-                        .map(|(st, q)| Some(if last { st + q.len() as i64 - 1 } else { *st }))
-                        .collect(),
-                )
-            }
+            Cells::Int(
+                span_of(plan, table, s)?
+                    .into_iter()
+                    .map(|(first, end)| Some(if last { end } else { first }))
+                    .collect(),
+            )
+        }
+        // `upl.md` 9.1. A junction lies between the bases `after` and `after + 1`.
+        "junction_distance" | "junction_overhang" => {
+            let filter = crate::bind::junction_filter(&m.args);
+            let set = table
+                .junctions
+                .iter()
+                .find(|j| j.filter == filter)
+                .ok_or_else(|| err("the junctions of the targets are not bound"))?;
+            let distance = m.function == "junction_distance";
+            Cells::Int(
+                span_of(plan, table, s)?
+                    .into_iter()
+                    .zip(&table.target)
+                    .map(|((first, last), target)| {
+                        let junctions = set.per_target.get(*target).map_or(&[][..], Vec::as_slice);
+                        if distance {
+                            // From the boundary after the last base; undefined without a
+                            // junction.
+                            junctions.iter().map(|j| (j.after - last).abs()).min()
+                        } else {
+                            // The shorter side of the junction that leaves the most on both;
+                            // 0 when no junction lies inside.
+                            Some(
+                                junctions
+                                    .iter()
+                                    .filter(|j| first <= j.after && j.after < last)
+                                    .map(|j| (j.after - first + 1).min(last - j.after))
+                                    .max()
+                                    .unwrap_or(0),
+                            )
+                        }
+                    })
+                    .collect(),
+            )
         }
         other => {
             return Err(err(format!(
