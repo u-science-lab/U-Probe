@@ -16,7 +16,7 @@ Decl   = "reference" Name
        | "targets" "{" { ("gene" Name | "region" STRING | "sequence" Name "=" STRING
                           | "transcript" Name "=" STRING "of" Name) { "with" IDENT Name } } "}"
        | "table" IDENT "(" IDENT ":" Type { "," IDENT ":" Type } ")" [ "shared" ]
-                 "{" { Name "=" "[" Cells "]" } "}"
+                 "{" { Name "=" "[" Cells "]" } "}"      (* a column may also be "text" *)
        | "conditions" IDENT Args | "sample" IDENT Args
        | "experiment" "{" ["target" IDENT] ["hybridize" IDENT "at" IDENT] ["wash" "at" IDENT] "}"
        | "site" "=" "windows" Args
@@ -87,6 +87,8 @@ Rules that are easy to get wrong:
 - `extern P { measure f(s: seq, at: conditions, w: nt = 2 nt, mode: a | b = a) -> C  step g(by: measure, n: int) }`
   declares functions of plugin `P` (flags after a signature: `heavy`, `reference`, `per_target`); call them as
   `P.f(...)` in `measure` (extra argument `on_error: fail | drop`, default `drop`) and `P.g(...)` in `select`.
+- A `text` column (`dye: text`, cells are strings) is read only as the name of a modification:
+  `modify probe(three_prime: fluorophore(colour.dye))` gives each target the dye of its row.
 - `int` and unit columns (`n: int`, `min_tm: C`) are per-target numbers: allowed as slice positions, select-step
   arguments and the right side of a `require` comparison; not in `windows` or measurement arguments.
 - `index` (1, 2, 3, ... along each target after selection) may be used in `part`/`oligo` only;
@@ -123,8 +125,20 @@ conditions N(temperature: C, sodium: mM, probe: nM, magnesium = 0 mM, dntp = 0 m
   temperature, sodium, probe: needed only by the measurements that read them
 sample N(file: "path", ids: ["col"], value: "col", min_value: x, level = genes, absent = count,
          min_fraction_of_target?: x)                         level: genes | transcripts; absent: count | ignore
-modify OLIGO(five_prime?: M, three_prime?: M, internal?: [disulfide(after: n), phosphorothioate(after: n)])
-  M: phosphate | hydroxyl | fluorophore("dye")
+modify OLIGO(five_prime?: END, three_prime?: END, internal?: [ITEM, ...])      one per oligo; upl.md 7.1
+  END:  phosphate | hydroxyl | fluorophore(NAME) | quencher(NAME) | label(NAME) | anchor(NAME)
+        | blocker(NAME)   (3' end only)
+  ITEM: on a base:      fluorophore(NAME, at: P, of?: PART) | quencher(NAME, at: P, of?: PART)
+                        | label(NAME, at: P, of?: PART) | nucleotide(NAME, at: P, of?: PART)
+        between bases:  spacer(NAME, after: P, of?: PART) | phosphorothioate(after: P, of?: PART)
+                        | disulfide(after: P, of?: PART)
+  NAME: "free text" or TABLE.column of a `text` column (a dye per target); kinds are a closed list
+  P:    n | [n, m, ...] | every(n, start = 1) | each("T") (at: only) | boundary(A, B) (after: only)
+        1-based; `after: 3` is the bond between bases 3 and 4; of: PART counts inside a part the
+        oligo concatenates; every(4) = 1, 5, 9, ...; each("T") = every T
+  measurements treat a modified oligo as unmodified DNA; nucleotide and spacer draw W0026 on a
+  thermodynamic measurement; output column `OLIGO.modifications`: JSON records, one per site,
+  {"probe", "type", "position": "5prime" | "3prime" | "internal", "name"?, "at_base"? | "after_base"?}
 rc(s)  reverse(s)                                            -> seq
 list[i]  cycle(list, k)                                      -> element (1-based; cycle wraps round)
 repeat(s, n)  mod(value, n)                                 -> seq (s n times); int (0 .. n - 1); n a constant int >= 1

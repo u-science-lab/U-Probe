@@ -101,7 +101,8 @@ emit probe
   `GENE`, how many final units of the target match it exactly (`isoform_probe_counts`). With a
   transcript target, `isoform_coverage` on oligos it cannot read is an error (`E0538`).
 - A table declares typed columns: `seq`, `int`, `float`, a unit (`C`, `nt`, `mM`, ...: plain
-  numbers in that unit), or a list `seq[4]` of exactly four cells. Every row lists one cell per
+  numbers in that unit), `text` (the name of a dye or label, read only by `modify`), or a list
+  `seq[4]` of exactly four cells. Every row lists one cell per
   column, in order.
 - A table is always bound explicitly: `with TABLE ROW` on the target, one row per table per target.
   A table that an expression reads must be bound by every target (`E0407`). Several targets may
@@ -207,9 +208,51 @@ may read it (`E0506`).
 
 `oligo` names what is synthesised; every oligo must be listed in `emit` (`E0104`), and the emitted
 oligos together are one unit = one row of the table. `part` names a piece (it gets a column too).
-`modify OLIGO(five_prime?: M, three_prime?: M, internal?: [disulfide(after: n),
-phosphorothioate(after: n)])` with `M` = `phosphate`, `hydroxyl` or `fluorophore("dye")`; one
-`modify` per oligo; modifications never appear in the sequence.
+`modify OLIGO(five_prime?: END, three_prime?: END, internal?: [ITEM, ...])`: one `modify` per
+oligo; modifications never appear in the sequence (`/5Phos/` or a dye code in a literal is
+`E0212`), and the language describes them by chemical kind and position, with no vendor's code.
+
+| Kind | Where | Form |
+|---|---|---|
+| `phosphate`, `hydroxyl` | an end | the bare word |
+| `fluorophore`, `quencher`, `label` (biotin, digoxigenin, an amine, ...) | an end, or a base | `fluorophore(NAME)`; `fluorophore(NAME, at: P, of?: PART)` |
+| `anchor` (acrydite, a thiol, ... : attaches the oligo to something) | an end | `anchor(NAME)` |
+| `blocker` (inverted dT, a C3 cap, a dideoxy base: no extension, no ligation) | the 3' end | `blocker(NAME)` |
+| `nucleotide` (LNA, 2'-O-methyl, ...: a modified base in place of the DNA base) | a base | `nucleotide(NAME, at: P, of?: PART)` |
+| `spacer` (a non-nucleotide linker) | between two bases | `spacer(NAME, after: P, of?: PART)` |
+| `phosphorothioate`, `disulfide` | between two bases | `phosphorothioate(after: P, of?: PART)` |
+
+`NAME` is free text (`"ATTO 647N"`): the kinds are a closed list, the names are not. It may be
+a `text` column of a table the targets are bound to (`table colour(dye: text, arm: seq)`,
+`fluorophore(colour.dye)`): one dye per target. A `text` column can be read nowhere else
+(`E0558`).
+
+`P`, counted from 1 at the 5' end: a number, a list `[3, 7]`, `every(n, start = 1)` (`start`,
+`start + n`, ... to the end), `each("T")` (every base that is one of the letters; `at:` only),
+`boundary(A, B)` (the bond between parts `A` and `B`, which must be neighbours in the oligo;
+`after:` only). With `of: PART` the positions count within that part, which the oligo must
+concatenate with `+` as a named part (`oligo probe = binding + linker + arm`; not inside `rc`
+or a slice: `E0554`).
+
+```upl
+modify probe(
+  five_prime: anchor("acrydite"),
+  three_prime: blocker("inverted dT"),
+  internal: [
+    spacer("hexaethylene glycol", after: boundary(linker, arm)),
+    nucleotide("LNA", at: every(4), of: arm),
+    fluorophore(colour.dye, at: each("T"), of: dye_track)
+  ]
+)
+```
+
+Checked before the run, for every target: a position within the shortest oligo or part
+(`E0409`), one modification per site (`E0408`), a rule that names at least one site (`E0556`),
+two rules whose sites can be told apart whatever the sequence (`E0557`). Measurements treat
+the oligo as unmodified DNA: `tm`, `dg`, `fold` and the other thermodynamic measurements of a
+sequence that carries a `nucleotide` or a `spacer` are warned (`W0026`), because those kinds
+change duplex stability and no correction is applied; an LNA probe's real Tm is higher than
+the reported one. Example: `compiler/examples/modified_probes.upl`.
 
 ### measure, require, select, summary
 

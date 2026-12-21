@@ -42,6 +42,7 @@ every span carries `start`, `end` and the line and column of both ends (`from`, 
 | `E0530`-`E0536`, `W0017`, `W0018` | `experiment` block and thermodynamic measurements (`upl.md` 18, `thermo.md` 11, 12) | `upl-check` |
 | `E0115`, `E0537`-`E0539`, `W0021`, `E0607`, `E0608` | `transcript` targets (`upl.md` 5.1, checks 3, 18, 48) | `upl-check`, `upl-front` (`E0538`, `W0021`), `upl-exec` (`bind`: `E0607`, `E0608`) |
 | `E0545`-`E0547`, `E0613`, `E0614`, `W0606` | positions relative to exon-exon junctions (`upl.md` 9.2, check 53); `absent_from` also reports `E0552`, `E0553`, `E0620`, `E0621` | `upl-check` (`E0545`-`E0547`), `upl-exec` (`bind`: `E0613`, `E0614`, `W0606`) |
+| `E0408`, `E0409`, `E0554`-`E0560`, `W0026` | modifications (`upl.md` 7.1, check 16) | `upl-check` (`modify`) |
 | `E0550`-`E0553`, `E0620`-`E0622` | measurements against named subjects (`upl.md` 9.1, checks 49-52) | `upl-check` (`E0550`-`E0553`), `upl-exec` (`bind`: `E0620`-`E0622`) |
 | `E0518`, `E0519` | sample files (`upl.md` 13, check 35): need the directory of the protocol file | `upl-front` (constants in `upl-check`) |
 | `E0760`-`E0769`, `W0760`-`W0769` | lock verification (`lock.md`) | `uprobe-upl run --locked`, `lock` |
@@ -79,7 +80,7 @@ every span carries `start`, `end` and the line and column of both ends (`from`, 
 | `E0019` | Malformed range: no start, no end, a second `..`, `in` without `low .. high`, or a part length range that does not end with a quantity. | the token found | |
 | `E0020` | Expected a name (identifier or string). | the token found | |
 | `E0021` | Nesting deeper than 64 levels, or more than 256 operands or suffixes in one chain. | where the limit is passed | |
-| `E0022` | Unknown table column type; the types are `seq`, `int`, `float` and the units. | the type | |
+| `E0022` | Unknown table column type; the types are `seq`, `int`, `float`, `text` and the units. | the type | |
 | `E0023` | Invalid table cell: not a string, a number or a `[...]` list of cells; or an empty row or list cell. | the cell | |
 | `E0024` | `protocol` repeated or not first. | the keyword | |
 | `E0025` | Unknown type in an `extern` signature; the types are `seq`, `int`, `float`, `bool`, a unit, `conditions`, `measure` and a word set `a \| b` of two or more words. | the type | |
@@ -222,8 +223,8 @@ of zero elements.
 | `E0405` | list element chosen by `index` without `cycle` | a list element chosen by `index` must use `cycle`, which wraps round the list: `cycle(amp.readouts, index + 1)` | `cycle(amp.readouts, index + 1)` |
 | `E0406` | invalid `binding` entries | `binding` needs two or more entries |  |
 | `E0407` | table read but not bound by every target | table `amp` is read here, but target `ACTB` binds no row of it |  |
-| `E0408` | two modifications at one site | there is already a modification after base 3; one per site |  |
-| `E0409` | modification position outside the oligo | `after: 35` must be below the minimum length of `probe_a`, 35 nt |  |
+| `E0408` | two modifications at one site: two items of `internal:` on one base or on one bond, or a position listed twice (`upl.md` 7.1; positions given by `every`, `each`, `of:` and `boundary` are compared where they are static, `E0557` otherwise) | there is already a modification after base 3; one per site |  |
+| `E0409` | modification position outside the oligo, or outside the part named by `of:`: a base above the minimum static length, a bond at or above it, the `start` of `every` likewise, a `boundary` at an end of the oligo | `after: 35` must be below the minimum length of `probe_a`, 35 nt |  |
 | `E0410` | `allow` pair names a sequence without a known span | part `extra` is not a `+` operand of an emitted oligo, so its place in an oligo is unknown; name an oligo or such a part |  |
 | `E0411` | table column used as an argument of `windows`, a part length included (`parts: [flank layout.n, core 20 nt]`; there the parser reports it, the grammar having no place for the column) | `step` of `windows` cannot be read from a table column in this version: windows are the same for every target; `amp.n` is a per-target value |  |
 | `E0412` | number column used where a constant or a measurement is needed | `mismatches` is one constant for the whole protocol; a table column (`amp.n`) is allowed as a slice position, as an argument of a select step and on the right of a comparison in `require` |  |
@@ -278,6 +279,13 @@ of zero elements.
 | `E0551` | the sequence of `rna(...)`, `dna(...)`, `dsdna(...)` is not a literal or a `seq` / `seq[n]` table column. The message gives the reason: the sequence depends on the candidate, or it is one element of a list column (`TABLE.column[2]`), a constant that cannot be named in this version. Span: the argument | the sequence of a subject is one constant per target | a literal or `TABLE.column` |
 | `E0552` | a `subject_*` measurement has no subject for any target (check 52), or `absent_from:` of a junction measurement names no transcript for any target (check 53: an empty list, `sibling_targets()` without two transcript targets of one gene). Span: `on:` / `absent_from:` | `subject_bound` has no subject for any target of the protocol | name a subject that exists for some target |
 | `E0553` | the id of a `transcript(...)` subject, or of a `transcript(...)` in `absent_from:`, is empty or contains white space. Span: the string | the id of a transcript subject is the `transcript_id` of the annotation | the `transcript_id` of the annotation |
+| `E0554` | `of:` of an item of `internal:` names a part or oligo that is no region of the modified oligo (`upl.md` 7.1): it is not concatenated into it with `+`, directly or inside another such part. Span: the name; label: its declaration | `arm` is not a region of `probe`: its place is known only for a part that `probe` concatenates with `+` | name a part that is an operand of the oligo |
+| `E0555` | `boundary(A, B)`: `A` or `B` is no region of the oligo, or `B` follows `A` nowhere directly. Span: the call | `arm` does not follow `binding` directly in `probe`: there is no bond between the two | the two parts in the order the oligo concatenates them |
+| `E0556` | a position rule names no site: `each("T")` on a sequence the checker knows (a literal, a table column, for some target) that has none of the letters, or an empty list. Span: the position | `each("T")` names no base: `dye_track` is `CCAGG`, which has none of them |  |
+| `E0557` | two modifications on bases (or two on bonds) whose regions can overlap, where the sites of one depend on a sequence or length known only per candidate, so that the checker cannot show them apart. Span: the second item; label: the first | `nucleotide` and `fluorophore` can fall on the same base of `probe`, and the checker cannot show that they do not | different parts (`of:`), or `each` rules on different letters |
+| `E0558` | a `text` column read anywhere but as the name of a modification, or declared as a list (`text[2]`). Span: the expression, or the column type | `colour.dye` is a `text` column: it is read only as the name of a modification |  |
+| `E0559` | a kind of modification with the wrong position argument for its place: `at:`, `after:` or `of:` at an end; `fluorophore`, `quencher`, `label` in `internal:` without `at:`; `boundary` in `at:` or with `of:`; `each` in `after:`. Span: the call or the argument. (A kind in a place that does not take it, `blocker` at the 5' end or `anchor` in `internal:`, is `E0310`, which names its place) | `fluorophore` at an end has no `at:`; a position belongs to an item of `internal:` |  |
+| `E0560` | the name of a modification, as a string or in a row of a `text` column, is empty, begins or ends with a space, or holds a tab or another control character. Span: the name | the name of a modification is empty (row `green` of `colour.dye`) |  |
 
 ### Conditionals, repetition and templates (`E0870`-`E0889`)
 
@@ -305,7 +313,7 @@ own code, has the call as its span and one label per body, "in the body of templ
 
 | Code | Meaning | Example message | Fix |
 |---|---|---|---|
-| `E0877` | template has the name of a built-in function. Span: the name | `rc` is a built-in function; a template needs a name of its own |  |
+| `E0877` | template has the name of a built-in function (not raised for the kinds and rules that exist only inside `modify`, `upl.md` 20). Span: the name | `rc` is a built-in function; a template needs a name of its own |  |
 | `E0878` | invalid template parameter: a type that is not `seq`, `int`, `float`, `bool` or a unit (span: the type); a default (span: the default); a name declared twice (label: the first); the name `index` | a template parameter has no default: every call gives `copies` |  |
 | `E0879` | template body reads a name that is not a parameter: `site`, `index`, a table column, a declaration of the protocol or of the library, a loop variable of the caller. Span: the name | `spacer` is not a parameter: a template body reads only its parameters (the parameters are `binding`, `arm`); add a parameter and pass `spacer` in the call |  |
 | `E0880` | template parameter that the body does not read. Span: the parameter | the body of `tailed` does not read the parameter `copies`; remove it |  |
@@ -375,6 +383,7 @@ Warnings do not fail `check` (exit code 0) and do not prevent `explain`.
 | `W0020` | template that nothing calls (not in a library). Span: the name, or the name in the `import` | template `spare` is never called |  |
 | `W0021` | `isoform_coverage` cannot read an emitted oligo, in a protocol without a `transcript` target (check 48; reported by `upl-front` for a UPL file; with a transcript target: `E0538`). The run reports `insufficient_data`, as U-Probe 0.7.0 does. Span: the step | `isoform_coverage` cannot evaluate the emitted oligos: missing binding expressions for one or more oligos |  |
 | `W0022` | a sequence literal with a letter outside `ACGT` (an IUPAC ambiguity code) in an emitted oligo, directly or through a part. Not for a literal of `N` only, the placeholder and spacer convention (`"NNNN"`, `repeat("N", 3)`); table cells are not judged. Span: the literal | the emitted oligo `probe` carries `R` from this literal: an ambiguity code is synthesised as a mix of bases, and the thermodynamic measurements are undefined for a sequence with one | the base |
+| `W0026` | a thermodynamic measurement (`tm`, `fold`, `rna_dna_dg37`, `duplex_dg`, `hairpin_dg`, `dimer_dg`, `bound_fraction`, `offtarget_dg`, `offtarget_load`, `specificity`, `subject_dg`, `subject_bound`) or `dimer_limit` reads an oligo with a `nucleotide` or a `spacer`, or a part that carries one (`upl.md` 7.1). The value is computed for unmodified DNA; no correction exists. Span: the sequence | `tm` measures `arm` as unmodified DNA, but `probe` carries `nucleotide("LNA")` in `arm`, which changes the stability of a duplex | measure a part the modification does not touch, or read the value as that of the unmodified oligo |
 
 `W0001` is not reported for a numeric measurement when `summary` or its `columns:` is left
 out: the default `columns` lists it. A `conditions` declaration that no measurement names is

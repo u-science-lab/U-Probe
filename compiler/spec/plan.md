@@ -122,7 +122,10 @@ argument, `unit`: the emitted oligos that exist during selection, by which both 
 unit (0.7.0 `collapse_units`), so that they are built before the step in every plan. `order` and `cross_hybridization` are `pool`; a plugin step is `pool`
 unless it has the flag `per_target`; every other step is `per_target`.
 
-**Emit** carries `oligos` (name, column, the `modify` record), `columns` (name and column of
+**Emit** carries `oligos` (name, column, the `modify` record and, only when an item of the
+record names a part with `of:` or `boundary`, `layout`: the `operands` the oligo concatenates,
+as sequence expressions, and per internal item the `regions` it applies to as inclusive
+ranges of operands; `upl.md` 7.1), `columns` (name and column of
 every column of `probes.tsv`, in order: `start`, `end`, `index`, the emitted oligos, the parts,
 the measurements with their details, columns added by steps) and `summary` (`columns`,
 `stats`, `report`, `embed_raw`). Two names may share one column after merging.
@@ -136,7 +139,7 @@ parameter table. The plan is **one graph with a parameter table**:
 - `params`: one entry per table column the protocol reads (`name` = `table.column`, `type`,
   `count` for a list column).
 - `targets[t].values[p]`: the value of parameter `p` for target `t` (`seq`, `int`, `number` in
-  base units, `list`), next to the target's name, kind and bound rows; a `transcript` target
+  base units, `list`, and `text` for a `text` column, which only a `modify` record reads), next to the target's name, kind and bound rows; a `transcript` target
   (`upl.md` 5.1), and no other, also has `transcript` (the id as written) and `gene` (the
   stated gene, its own gene for the gene-level measurements).
 - A reference `param` in a sequence expression, a filter operand or a step argument means "the

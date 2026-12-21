@@ -90,7 +90,7 @@ Target     = ( "gene" Name | "region" STRING | "sequence" Name "=" STRING
              | "transcript" Name "=" STRING "of" Name )       (* contextual words; section 5.1 *)
              { "with" IDENT Name } [ From ] .
 Table      = "table" IDENT "(" Column { "," Column } ")" [ "shared" ] "{" Row { Row } "}" [ From ] .
-Column     = IDENT ":" ( "seq" | "int" | "float" | UNIT ) [ "[" INT "]" ] .
+Column     = IDENT ":" ( "seq" | "int" | "float" | "text" | UNIT ) [ "[" INT "]" ] .
 Row        = Name "=" "[" Cell { "," Cell } "]" [ From ] .
 Cell       = STRING | [ "-" ] ( INT | FLOAT ) | "[" Cell { "," Cell } "]" .
 Conditions = "conditions" IDENT Args [ From ] .
@@ -189,9 +189,9 @@ with one space, numbers as written. The layout rules (line breaking, comments, `
 | `T[n]`, list of `T` | | `[a, b]`; table columns declare the element count |
 | `range of T` | `a .. b`, both ends included | both ends have the same type; `a <= b` when both are literals |
 | `map of T` | `{name: value}` | keys are targets or measurements, as the parameter says |
-| `table` | rows of declared, typed columns | every row has every column; a column is `seq`, `int`, `float` or a unit (`min_tm: C`: plain numbers in that unit, read as a quantity), optionally a list `T[n]` |
+| `table` | rows of declared, typed columns | every row has every column; a column is `seq`, `int`, `float` or a unit (`min_tm: C`: plain numbers in that unit, read as a quantity), optionally a list `T[n]`; or `text` (a string per row, read only as the name of a modification, section 7.1) |
 | `site` | the window on the target, with named parts | `site` is a `seq`; `site.<part>` is a `seq` |
-| `oligo` | a `seq` that is synthesised | may carry modifications |
+| `oligo` | a `seq` that is synthesised | may carry modifications (section 7.1) |
 | `unit` | the oligos named by `emit`, one per candidate | selected, numbered and reported together |
 | `measurement` | a named column over candidates | scalar type as given by its function, plus detail columns |
 | `conditions`, `sample` | records | referenced by name |
@@ -290,6 +290,11 @@ table amplifier(init1: seq, spacer1: seq, readouts: seq[4]) {
   unit: `table panel(count: int, min_tm: C, gap: nt)` holds plain numbers (`[24, 47.5, 2]`) and
   `panel.min_tm` is a temperature. Number columns are **per-target parameters**; where they may
   be read is stated in sections 7 and 10.
+- A `text` column holds one string per row: `table colour(dye: text) { red = ["ATTO 647N"] }`.
+  It is read in one place, as the name of a modification (`fluorophore(colour.dye)`, section
+  7.1), which makes that name a per-target parameter; anywhere else it is an error (`E0558`),
+  and so is a list `text[n]`. `text` is not reserved: a table, column, row or part may be
+  called `text`.
 
 ### 5.1 Transcript targets
 
@@ -454,20 +459,108 @@ A `part` or `oligo` whose expression depends on `index` (directly or through ano
 *index-dependent*: it is built after selection. An index-dependent name must not be read by a
 `require`, by a select step, or by a measurement that one of them reads.
 
-Modifications are declared separately and never appear in sequences:
+### 7.1 Modifications: `modify`
+
+Modifications are declared separately and never appear in sequences. A `modify` says what
+is attached to an oligo and where, by chemical kind and position; the sequence of the oligo
+is unchanged by it.
 
 ```upl
 modify padlock(five_prime: phosphate, internal: [phosphorothioate(after: 3)])
 modify probe(three_prime: fluorophore("Quasar 670"))
+modify imager(five_prime: anchor("acrydite"), three_prime: blocker("inverted dT"),
+              internal: [fluorophore(colour.dye, at: each("T"), of: dye_track),
+                         nucleotide("LNA", at: every(4), of: arm),
+                         spacer("hexaethylene glycol", after: boundary(arm, dye_track))])
 ```
 
-| Parameter | Value |
-|---|---|
-| `five_prime`, `three_prime` | `phosphate`, `hydroxyl` or `fluorophore("dye name")` |
-| `internal` | list of `disulfide(after: N)` and `phosphorothioate(after: N)`; `N` (`int`) is the 1-based base after which the bond lies, `1 <= N < length` |
+`modify OLIGO(five_prime?: END, three_prime?: END, internal?: [ITEM, ...])` names an `oligo`
+(not a `part`); one `modify` per oligo. The kinds are a closed list; the `NAME` of a
+particular dye, label or group within a kind is free text:
 
-`modify` names an `oligo` (not a `part`); one `modify` per oligo; one modification per site
-(each end once, each `after:` position once).
+| Kind | Stands | What it is | Thermodynamic measurements |
+|---|---|---|---|
+| `phosphate`, `hydroxyl` | an end | the end group | unmodified DNA |
+| `fluorophore(NAME)` | an end; a base (`at:`) | a fluorescent dye | unmodified DNA |
+| `quencher(NAME)` | an end; a base (`at:`) | a quencher | unmodified DNA |
+| `label(NAME)` | an end; a base (`at:`) | a label that is not a dye (a hapten, a click handle) | unmodified DNA |
+| `anchor(NAME)` | an end | a group that attaches the oligo to a gel, a surface or another molecule | unmodified DNA |
+| `blocker(NAME)` | the 3' end | a group that keeps the 3' end from being extended or ligated | unmodified DNA |
+| `nucleotide(NAME, at:)` | a base | a modified nucleotide in place of the one written (LNA, 2'-O-methyl); the sequence column keeps the base letter | unmodified DNA, which is wrong for it: `W0026` |
+| `spacer(NAME, after:)` | between two bases | a non-nucleotide spacer; it adds no base and no position | unmodified DNA, which is wrong for it: `W0026` |
+| `phosphorothioate(after:)`, `disulfide(after:)` | between two bases | the linkage between the two bases | unmodified DNA |
+
+`END` is one of the kinds that stand at an end, without `at:`, `after:` or `of:`; `ITEM` is
+one of the kinds that stand on a base or between two bases, with its position. `NAME` is a
+string, or a `text` column of a table (`TABLE.column`, section 5): the name of the target's
+row, so that the targets of one protocol carry different dyes. A name is not empty, has no
+tab or other control character and no space at either end (`E0560`). The compiler does not
+interpret it and knows no vendor's catalogue: a code such as `/5Phos/` is not a kind, and in
+a sequence it is rejected as before (check 10).
+
+**Positions.** Everything is 1-based, counted from the 5' end. `at:` names bases; `after:`
+names the bond after a base (`after: 3` lies between bases 3 and 4). Without `of:` positions
+count along the oligo; with `of: PART` along that part, where `PART` is a `part` (or an
+`oligo`) that the oligo's expression concatenates, directly or inside another such part
+(`oligo o = head + tail` with `part tail = linker + arm` has the regions `head`, `tail`,
+`linker` and `arm`; the operands of `repeat` and `join` count, a branch of a conditional or
+an argument of `rc` does not: `E0554`). A part that occurs several times carries the
+modification at each occurrence.
+
+| Position | `at:` (bases) | `after:` (bonds) |
+|---|---|---|
+| `N` | base `N` | the bond after base `N` |
+| `[N, M, ...]` | these bases | these bonds |
+| `every(n, start = 1)` | bases `start`, `start + n`, `start + 2n`, ... to the end of the oligo or part (`every(4)`: 1, 5, 9; `every(4, start: 4)`: 4, 8, 12) | the bonds after these bases (`every(1)`: every linkage) |
+| `each("T")` | every base that is one of the letters (`each("CT")`: every C and every T) | not available |
+| `boundary(A, B)` | not available | the bond between `A` and `B`, where `B` follows `A` directly in the oligo (each place where it does); without `of:` |
+
+`N`, `n` and `start` are `int` literals of at least 1. A bond exists between two bases of
+the oligo: the last base of the oligo has none after it, and with `of: PART` the bonds are
+those inside the part (the bond after its last base is `boundary(PART, NEXT)`).
+
+**What is checked** (check 16). Positions are checked against static lengths, as slices are
+(section 19 for a conditional: the interval of both branches):
+
+- A base `N` is at most the minimum static length of the oligo or part; a bond `N` is below
+  it; `start` of `every` likewise (`E0409`).
+- One modification per site: each end once, each base once, each bond once (`E0408`). Where
+  two rules can be evaluated (literal positions and `every` in an oligo or part whose place
+  is static; `each` on a sequence that does not depend on the window or on `index`: a
+  literal, a table column, for every row a target binds) the sites are compared. Where they
+  cannot (`each` on a sequence cut from the window, a part behind an operand of variable
+  length) two modifications of the same kind of site whose regions can overlap are an error
+  unless they are `each` rules on different letters (`E0557`): the compiler does not leave
+  a collision to be found per candidate.
+- A rule names at least one site: an `each` whose letters do not occur in a sequence known
+  to the checker, for some target, is an error (`E0556`). On a sequence cut from the window
+  the number of sites is that of the candidate and may be zero; `base_fraction` and
+  `matches` constrain it like any other property of the sequence.
+- `boundary(A, B)`: both are regions of the oligo and `B` follows `A` directly somewhere
+  (`E0555`).
+- A kind stands only where the table above says: `five_prime`, `three_prime` and `internal`
+  each take their own kinds, and a kind written elsewhere is answered with its place
+  (`E0310`: `blocker(...)` is a value of `three_prime`, `anchor(...)` of the two ends,
+  `nucleotide(...)` of `internal`). In its place a kind has the position argument it needs
+  and no other (`E0559`): `fluorophore` in `internal` with `at:`, at an end without; `each`
+  not in `after:`, `boundary` not in `at:` and not with `of:`.
+- A `text` column is read only as a `NAME` (`E0558`).
+
+**Measurements.** Every measurement reads the sequence and nothing else: a modified oligo is
+measured as the unmodified DNA of the same sequence. For the kinds that attach something to
+an end, a base or a linkage this is the usual approximation and is not reported. For a
+`nucleotide` (LNA raises the melting temperature by several degrees per substitution) and a
+`spacer` (the duplex is interrupted) it is a real inaccuracy, and the compiler has no
+correction for either: a thermodynamic measurement (`tm`, `fold`, `rna_dna_dg37`,
+`duplex_dg`, `hairpin_dg`, `dimer_dg`, `bound_fraction`, `offtarget_dg`, `offtarget_load`,
+`specificity`, `subject_dg`, `subject_bound`) or the step `dimer_limit` that reads an oligo
+with one of them, or a part that carries one (the `of:` part, a part a literal position
+falls in), is reported with `W0026`. The value is still computed and still filters. The
+warning is not given for a part of the oligo that the modification does not touch, nor for
+another oligo that is built from the same part without a `modify`.
+
+**Output** (section 11): a modified oligo has the column `OLIGO.modifications` after its
+sequence column.
 
 ## 8. Conditions and samples
 
@@ -901,6 +994,38 @@ sites; `summary.json` then has no `multi_site_oligos` warning either. The steps 
 row per unit (`take_uniform`, `cross_hybridization`, `dimer_limit`) also list on that row the
 transcripts of all rows of the unit.
 
+Modifications. An emitted oligo with a `modify` has one more column, `OLIGO.modifications`,
+directly after the column `OLIGO`; the sequence column is the plain sequence as before. The
+column and its content are those U-Probe writes for the `modifications` of a probe, with one
+more key for the sites on a base: a cell is a JSON array (keys in the order below, separated by `, ` and `: ` as
+U-Probe writes them) with one record per modified site of that row's oligo, the 5' end first, the
+internal sites in 5'->3' order (a base before the bond after it), the 3' end last.
+
+| Key | Content |
+|---|---|
+| `probe` | the name of the oligo |
+| `type` | the kind (section 7.1): `phosphate`, `fluorophore`, `nucleotide`, ... |
+| `position` | `5prime`, `3prime` or `internal` |
+| `name` | the name within the kind, for the kinds that have one; from a `text` column, the value of the target's row |
+| `at_base` | `internal`, on a base: its number, 1-based from the 5' end of the oligo |
+| `after_base` | `internal`, between two bases: the number of the base before the bond |
+
+`[{"probe": "padlock", "type": "phosphate", "position": "5prime"}, {"probe": "padlock",
+"type": "phosphorothioate", "position": "internal", "after_base": 3}]`. Positions are those
+of the row's own oligo: a rule (`every`, `each`, `of:`, `boundary`) is written out site by
+site, so a row whose sequence has no base that a rule names has no record for that item.
+The column is written at `emit` from the finished oligos; it is not a column of the plan,
+no measurement or step reads it, and `explain` lists the `modify` it comes from.
+
+`summary.json` has the key `modifications`: per modified oligo the entries as declared
+(`position`; `type`; `name`, or `name_from` for a `text` column; for an internal entry
+`rule`, the position argument in canonical text, and `of`) and `units`, the number of rows
+that carry at least one site of the entry. The key is absent without a `modify`.
+
+A YAML protocol run for the `uprobe` profile is not changed by this: its table is built
+from the named columns of `uprobe run` (`yaml.md`) and has no `.modifications` column, as
+before.
+
 `literal()` adds none; a literal target next to gene targets has empty cells. The number of
 transcripts is the number of ids in `transcripts`. The run also writes `<protocol>.lock.json`
 (`lock.md`).
@@ -930,6 +1055,7 @@ parameter is required, or optional in the sense that leaving it out switches a f
 | `tm` | `method` | `primer3` | same |
 | `max_homopolymer` | `bases` | `"ACGT"` | same |
 | `copies` | `kmer`, `shared` | `30 nt`, `0.5` | same |
+| `every` | `start` | `1` | (no 0.7.0 form) |
 | `kmer_count` | `k` | `35 nt` | same |
 | `kmer_count` | `strand` | `both` | same |
 | `avoid_clusters` | `density` | `0.0001` | same |
@@ -1008,7 +1134,13 @@ Sequences and lengths
     `cycle`.
 14. `binding` entries are adjacent site parts in order, each part at most once, at least two.
 15. A table read by an expression is bound, with an existing row, by every target.
-16. `modify`: one modification per site; `after` is below the minimum static oligo length.
+16. `modify` (section 7.1): one modification per site (`E0408`); `at` is at most and `after`
+    below the minimum static length of the oligo, or of the part named by `of:` (`E0409`);
+    `of:` and `boundary` name regions of the oligo (`E0554`, `E0555`); a rule names a site
+    for every target (`E0556`); two modifications whose sites cannot be told apart statically
+    are rejected (`E0557`); each kind stands where it can (`E0310`) and has the position
+    argument it needs (`E0559`); a name is usable text (`E0560`); a `text` column is read only as a name
+    (`E0558`).
 17. `allow` pairs of `cross_hybridization` name oligos, or parts that are concatenation operands
     of an emitted oligo (so that their span in the oligo is known).
 
@@ -1064,7 +1196,8 @@ literal with a letter outside `ACGT` in an emitted oligo, directly or through a 
 measurements undefined). A literal of `N` only is not reported: it is the placeholder and
 spacer convention of the examples (`"NNNNNNNNNNNNNNNNNNNN"` for a primer to be filled in,
 `repeat("N", 3)`), to be replaced before ordering. Sequences read from table cells are not
-judged.
+judged. A thermodynamic measurement of an oligo or part that carries a `nucleotide` or a
+`spacer` is reported (`W0026`, section 7.1: it is measured as unmodified DNA).
 
 31. `reference` is declared when a target is a `gene`, `transcript` or `region`, the source is not
     `literal()`, or a measurement, step or external function needs the reference (`E0517`).
@@ -1108,7 +1241,8 @@ Conditionals and compile-time repetition (section 19)
 
 Templates (section 20)
 42. A template has a name of the protocol namespace (`E0100`, `E0101`) that is not the name
-    of a built-in function (`E0877`). Its parameters are `seq`, `int`, `float`, `bool` or a
+    of a built-in function (`E0877`; the kinds and rules of `modify` excepted, section 20).
+    Its parameters are `seq`, `int`, `float`, `bool` or a
     unit, have no default, have distinct names and are not called `index` (`E0878`).
 43. The body is closed: every name it reads is a parameter, a loop variable of a `join` of
     the body or, in call position, a built-in sequence function or a template of the same
@@ -1290,6 +1424,11 @@ Where the strawman (DESIGN.md 3.2-3.4) was ambiguous or could not express 0.7.0:
 | D73 | The subject is the whole molecule: the full spliced transcript also under `cds()` or `utr()`, and each chosen transcript of a `gene` target whole rather than its merged segments. | A probe meets the molecule, not the part of it the windows were taken from; a junction that only one transcript has must be in the subject for the probe across it to be found. |
 | D74 | `subject_dg` and `subject_bound` use the model of the off-target recall and nothing else: its parameter sets, salt correction, loop limit, hairpin competitor and wash rule, applied to the most stable duplex found by a search of the whole subject, without seed and without `min_bound`. | One thermodynamic model in the compiler, so the number for "the other isoform" and the off-target number for the same site are the same number (tested), and an improvement of the model reaches both. No seed because a subject is short enough to search whole, and a requirement that a probe does not bind must not depend on whether a 12-nt exact match exists. |
 | D75 | The subjects enter the lock file as their own key, `subjects`: per measurement and target, what each subject is and the checksum of its sequence. | A subject read from a table or from the annotation changes without the protocol text changing in the second case; `targets` records only what is tiled. A locked run against a different subject must stop as it does for a different target (`lock.md` 3). The key is present only for a plan with a subject measurement, so every existing lock file is unchanged. |
+| D76 | The kinds of modification are a closed list by chemical role (`fluorophore`, `quencher`, `label`, `anchor`, `blocker`, `nucleotide`, `spacer` next to `phosphate`, `hydroxyl`, `phosphorothioate`, `disulfide`); the particular dye or group is a free-text name inside the kind. No vendor code is a kind or is interpreted. | The checker can only validate what it can type: where a kind may stand (an end, a base, a bond), which position argument it takes, whether two fall on one site, whether a measurement is still meaningful. None of that depends on which dye it is, and a list of dyes would be out of date on the day it is written and would be one vendor's. The table says what the oligo is, by kind and position; how a synthesis house writes it is not the language's business. |
+| D77 | A position is `at:` (a base) or `after:` (a bond), a literal, a list or a rule (`every(n, start = 1)`, `each("T")`, `boundary(A, B)`), optionally inside a part named by `of:`; the part is found in the oligo's concatenation, not searched for in the sequence. | A dye track or an LNA pattern is a rule in every paper that has one, and enumerating it by hand breaks when a part changes length. Rules stay static where the old literal was: a region is an operand of the concatenation, so its place and length are static lengths (D42), and a rule is inside its region by construction. `each` depends on the sequence, which the checker knows for a literal or a table column and not for a window; there the number of sites is a property of the candidate, as `gc` is. `start` has the constant default 1 (not `n`) because a default never depends on another argument. |
+| D78 | Two modifications that the checker cannot show to fall on different sites are an error (`E0557`), not a run-time finding. | A collision found per candidate would either drop candidates for a reason no `require` states or write a table with two groups on one base. The undecidable case is narrow (an `each` rule on a window-derived sequence next to another rule on the same region with a common letter) and has an obvious rewriting (different letters, or different parts). |
+| D79 | A `text` column of a table is the only new type: one string per row, read only as the name of a modification. | The dye per target is a per-target parameter like a count or a Tm floor (D31), and the plan already has the parameter table. A general string type in expressions would need string operations nobody asked for; a name that is only passed through needs none. Kinds and positions stay constants of the protocol, so every target has the same structure and the static checks are made once. |
+| D80 | Measurements treat a modified oligo as unmodified DNA; no stability correction is built in. A thermodynamic measurement that reads an oligo or part with a `nucleotide` or a `spacer` gets a warning (`W0026`); the other kinds do not. The table gets one column per modified oligo, `OLIGO.modifications`, with the records U-Probe writes for the `modifications` of a probe and `at_base` next to `after_base`; it is written at `emit`, and the plan of a protocol that uses none of the new forms is unchanged. | Published corrections exist for some LNA contexts and for few dyes, each for one parameter set; applying one silently would give numbers that look exact and are not comparable between kinds. A warning where the error is known to be large, and silence where the unmodified value is the customary approximation, is what can be stated honestly. The Python tool already has this column, under this name, as JSON records per site; a second notation for the same fact would have to be kept equal to it, and a reader of one table could not read the other. One record per site (not per rule) keeps `after_base` and `at_base` plain numbers. The sequence column, every other column and every existing plan and lock file stay as they were. |
 
 ## 15. External measurements and selection steps
 
@@ -1703,8 +1842,12 @@ The first call is `if mod(index, 2) == 1 then rc(site) + "TT" + readout.arm else
 `template NAME(PARAMS) = BODY`, in a protocol or a library, anywhere among the declarations
 (canonical place: after `site`). `NAME` is a name of the protocol namespace (section 4): it
 clashes with a table, part, measurement or imported name of the same file (`E0100`), and it
-is not the name of a built-in function (`E0877`), so that a call always means one thing. A
-template has no `from` and is not a column of the output.
+is not the name of a built-in function (`E0877`), so that a call always means one thing.
+The kinds and position rules that exist only inside `modify` (`anchor`, `blocker`, `label`,
+`quencher`, `nucleotide`, `spacer`, `every`, `each`, `boundary`; section 7.1) are the
+exception: a template may have one of these names, because a protocol written before they
+existed may have such a template; in a sequence expression the name then means the
+template, and inside `modify` it means the kind or the rule. A template has no `from` and is not a column of the output.
 
 ### 20.2 Parameters
 

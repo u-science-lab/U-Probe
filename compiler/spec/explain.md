@@ -48,7 +48,7 @@ Order: tables, conditions and samples in source order; the site; then every `par
 
 | `kind` | Keys |
 |---|---|
-| `table` | `name`; `columns`: array of `{"name", "type", "length"?}` with `type` as written (`seq`, `int`, `float`, `seq[4]`) and, for `seq` columns, `length` over all rows; `rows`: array of `{"name", "cells", "from"}`, a cell being a string, a number or an array of them; `from` |
+| `table` | `name`; `columns`: array of `{"name", "type", "length"?}` with `type` as written (`seq`, `int`, `float`, `text`, `seq[4]`) and, for `seq` columns, `length` over all rows; `rows`: array of `{"name", "cells", "from"}`, a cell being a string, a number or an array of them; `from` |
 | `conditions`, `sample` | `name`, `args` (array of ARG), `from` |
 | `site` | `function` (`windows`), `source` (`genome`, `mrna`, `cds`, `utr`, `literal`), `args`, `length` (LENGTH of the window), `parts`: array of `{"name", "declared", "length"}`, `from` |
 | `part`, `oligo` | `name`, `expr` (canonical text), `type` (`seq`), `length` (LENGTH), `index_dependent`, `reads` (names of the declarations the expression reads), `from`; an `oligo` also has `emitted` (always `true` in a valid protocol) |

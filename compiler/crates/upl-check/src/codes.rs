@@ -128,6 +128,14 @@ codes! {
     SUBJECT_NOT_CONSTANT = "E0551", "subject sequence that is not a constant of the target";
     SUBJECT_EMPTY = "E0552", "subject that no target of the protocol has";
     SUBJECT_ID = "E0553", "transcript subject without a usable id";
+    // E0554-E0560: modifications (`upl.md` 7.1, check 16).
+    MODIFICATION_REGION = "E0554", "`of:` of a modification names no region of the oligo";
+    MODIFICATION_BOUNDARY = "E0555", "`boundary` of two regions that are not adjacent in the oligo";
+    MODIFICATION_NO_SITE = "E0556", "position rule of a modification that names no site";
+    MODIFICATION_UNDECIDED = "E0557", "two modifications whose sites cannot be told apart statically";
+    TEXT_COLUMN = "E0558", "`text` column read where no modification name is expected";
+    MODIFICATION_PLACE = "E0559", "modification kind or position rule where it cannot stand";
+    MODIFICATION_NAME = "E0560", "modification name that is empty or not usable text";
 
     // E0870-E0889: conditionals and compile-time repetition (`upl.md` section 19).
     IF_BRANCHES = "E0870", "branches of a conditional are not two sequences or two ints";
@@ -182,6 +190,7 @@ codes! {
     UNUSED_TEMPLATE = "W0020", "template that nothing calls";
     ISOFORM_OLIGO_NOTE = "W0021", "`isoform_coverage` cannot evaluate an emitted oligo";
     AMBIGUOUS_BASE = "W0022", "emitted oligo with an ambiguity code from a literal";
+    MODIFIED_AS_DNA = "W0026", "thermodynamic measurement of a sequence with a modified nucleotide or a spacer";
 }
 
 /// Binding an `extern` block to an installed plugin (`uprobe-upl plugin check`, later `run`).

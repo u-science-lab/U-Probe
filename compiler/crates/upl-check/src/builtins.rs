@@ -196,6 +196,8 @@ pub enum Ty {
     /// A sequence that is one constant per target: a sequence literal, or a `seq` or
     /// `seq[n]` column of a table (the sequence of a subject, `upl.md` 9.1).
     ConstSeq,
+    /// The name of a modification (`upl.md` 7.1): a string, or a `text` column of a table.
+    ModName,
 }
 
 pub const BOOL: &[&str] = &["true", "false"];
@@ -237,6 +239,7 @@ impl Ty {
             Ty::Target => "the name of a target".into(),
             Ty::Name => "a name".into(),
             Ty::ConstSeq => "a sequence literal or a `seq` column of a table".into(),
+            Ty::ModName => "a string or a `text` column of a table".into(),
         }
     }
 }
@@ -386,10 +389,53 @@ const TRANSCRIPTS: Ty = Ty::Either(
     &Ty::Enum(&["all", "canonical", "mane"]),
     &Ty::List(&Ty::Str),
 );
-const END_MOD: Ty = Ty::Either(
-    &Ty::Enum(&["phosphate", "hydroxyl"]),
-    &Ty::Call(&["fluorophore"]),
+/// The kinds of modification that are calls (`upl.md` 7.1), by where they may stand: the
+/// types of `five_prime`, `three_prime` and `internal` list them, so that a kind in the
+/// wrong place is answered with the place it belongs to (`E0310`).
+pub const MOD_FIVE_PRIME_KINDS: &[&str] = &["fluorophore", "quencher", "label", "anchor"];
+/// `blocker` keeps the 3' end from being extended or ligated: at that end only.
+pub const MOD_THREE_PRIME_KINDS: &[&str] =
+    &["fluorophore", "quencher", "label", "anchor", "blocker"];
+pub const MOD_INTERNAL_KINDS: &[&str] = &[
+    "fluorophore",
+    "quencher",
+    "label",
+    "nucleotide",
+    "spacer",
+    "phosphorothioate",
+    "disulfide",
+];
+/// The kinds that stand on a base (`at:`) and between two bases (`after:`).
+pub const MOD_BASE_KINDS: &[&str] = &["fluorophore", "quencher", "label", "nucleotide"];
+pub const MOD_BOND_KINDS: &[&str] = &["spacer", "phosphorothioate", "disulfide"];
+/// The kinds a thermodynamic measurement cannot treat as unmodified DNA (`W0026`).
+pub const MOD_CHANGES_STABILITY: &[&str] = &["nucleotide", "spacer"];
+/// The position rules of `at:` and `after:`.
+pub const MOD_RULES: &[&str] = &["every", "each", "boundary"];
+/// The functions that exist only inside `modify`: a template may have one of these names.
+pub const MOD_ONLY: &[&str] = &[
+    "quencher",
+    "label",
+    "anchor",
+    "blocker",
+    "nucleotide",
+    "spacer",
+    "every",
+    "each",
+    "boundary",
+];
+const END_WORDS: Ty = Ty::Enum(&["phosphate", "hydroxyl"]);
+const FIVE_PRIME_MOD: Ty = Ty::Either(&END_WORDS, &Ty::Call(MOD_FIVE_PRIME_KINDS));
+const THREE_PRIME_MOD: Ty = Ty::Either(&END_WORDS, &Ty::Call(MOD_THREE_PRIME_KINDS));
+/// A position: one site, a list of sites or a rule.
+const MOD_POSITION: Ty = Ty::Either(
+    &Ty::Int,
+    &Ty::Either(&Ty::List(&Ty::Int), &Ty::Call(MOD_RULES)),
 );
+const MOD_AT: Param = named("at", MOD_POSITION).within(1.0, INF);
+const MOD_AFTER: Param = named("after", MOD_POSITION).within(1.0, INF);
+const MOD_OF: Param = opt("of", Ty::SeqName);
+const MOD_NAME: Param = pos("name", Ty::ModName);
 const STRAND: Ty = Ty::Enum(&["sense", "antisense", "both"]);
 /// Where the off-target measurements look; absent: `transcriptome` for `target: rna`,
 /// `genome` for `target: dna`.
@@ -439,7 +485,7 @@ const COUNT: Param = pos("count", Ty::Int).optional().within(1.0, INF);
 const PER_TARGET: Param = opt("per_target", Ty::Map(MapKey::Target, &Ty::Int)).within(1.0, INF);
 const TRANSCRIPTS_PARAM: &[Param] = &[def("transcripts", TRANSCRIPTS, "all")];
 const PAIR: &[Param] = &[pos("a", Ty::SeqName), pos("b", Ty::SeqName)];
-const AFTER: &[Param] = &[named("after", Ty::Int).within(1.0, INF)];
+const AFTER: &[Param] = &[MOD_AFTER, MOD_OF];
 
 pub const STATS: &[&str] = &[
     "count", "mean", "std", "min", "max", "median", "q25", "q75", "range",
@@ -511,22 +557,56 @@ pub static BUILTINS: &[Sig] = &[
         Kind::Record,
         Res::None,
         &[
-            opt("five_prime", END_MOD),
-            opt("three_prime", END_MOD),
-            opt(
-                "internal",
-                Ty::List(&Ty::Call(&["disulfide", "phosphorothioate"])),
-            ),
+            opt("five_prime", FIVE_PRIME_MOD),
+            opt("three_prime", THREE_PRIME_MOD),
+            opt("internal", Ty::List(&Ty::Call(MOD_INTERNAL_KINDS))),
         ],
     ),
     sig(
         "fluorophore",
         Kind::Helper,
         Res::None,
-        &[pos("dye", Ty::Str)],
+        &[pos("dye", Ty::ModName), MOD_AT.optional(), MOD_OF],
+    ),
+    sig(
+        "quencher",
+        Kind::Helper,
+        Res::None,
+        &[MOD_NAME, MOD_AT.optional(), MOD_OF],
+    ),
+    sig(
+        "label",
+        Kind::Helper,
+        Res::None,
+        &[MOD_NAME, MOD_AT.optional(), MOD_OF],
+    ),
+    sig("anchor", Kind::Helper, Res::None, &[MOD_NAME]),
+    sig("blocker", Kind::Helper, Res::None, &[MOD_NAME]),
+    sig(
+        "nucleotide",
+        Kind::Helper,
+        Res::None,
+        &[MOD_NAME, MOD_AT, MOD_OF],
+    ),
+    sig(
+        "spacer",
+        Kind::Helper,
+        Res::None,
+        &[MOD_NAME, MOD_AFTER, MOD_OF],
     ),
     sig("disulfide", Kind::Helper, Res::None, AFTER),
     sig("phosphorothioate", Kind::Helper, Res::None, AFTER),
+    sig(
+        "every",
+        Kind::Helper,
+        Res::None,
+        &[
+            pos("n", Ty::Int).within(1.0, INF),
+            def("start", Ty::Int, "1").within(1.0, INF),
+        ],
+    ),
+    sig("each", Kind::Helper, Res::None, &[pos("bases", Ty::Bases)]),
+    sig("boundary", Kind::Helper, Res::None, PAIR),
     // Section 8: conditions and samples.
     sig(
         "conditions",
@@ -1086,6 +1166,12 @@ pub fn constructor_places(name: &str) -> Vec<&'static str> {
         }
     }
     out
+}
+
+/// The thermodynamic functions: the measurements whose value is a melting temperature, a
+/// free energy or an occupancy of the sequence, and the step `dimer_limit` (`upl.md` 7.1).
+pub fn is_thermodynamic(function: &str) -> bool {
+    THERMO.contains(&function) || matches!(function, "tm" | "fold" | "rna_dna_dg37")
 }
 
 /// The names of all built-ins of the given kinds.

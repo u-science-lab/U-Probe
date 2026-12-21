@@ -1,0 +1,61 @@
+// Modifications by chemical kind and position (spec/upl.md 7.1), on two literal targets.
+// One probe per site: binding region, linker, a readout arm and a dye track. What is
+// attached to it is declared in `modify`, never written into a sequence; the table gets
+// the column `probe.modifications` next to the plain sequence.
+//
+// The targets are those of import_demo.upl and the arms are R1 and R2 of lab/readouts.upl.
+// The dye track, the dye names and the groups are placeholders that show the syntax: this
+// is not a published probe design.
+protocol modified_probes "Anchored probes with a dye per target: modifications by kind and position"
+
+targets {
+  sequence reporter_a = "ATGGCGTTCAGGCTAAGCTTGGACTCAGGATCCGATTACGGCTAAGCTTCGGATCCAAGG" with colour red
+  sequence reporter_b = "TTGACCGTAGCATCGGATACCTGAAGCTTGCATGCCTGCAGGTCGACTCTAGAGGATCCC" with colour green
+}
+
+// A `text` column is read in one place, as the name of a modification: each target carries
+// the dye of its row. The compiler does not interpret the name.
+table colour(dye: text, arm: seq) {
+  red = ["ATTO 647N", "ATCCTCCTTCAATACATCCC"]
+  green = ["ATTO 565", "ACACTACCACCATTTCCTAT"]
+}
+
+conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 5 nM, formamide: 30 %)
+
+site = windows(literal(), length: 25 nt)
+
+part binding = rc(site)
+part linker = "TT"
+part arm = colour.arm
+// Placeholder, not a validated sequence: five units with one T each, the dye positions.
+part dye_track = repeat("TCCAG", 5)
+
+oligo probe = binding + linker + arm + dye_track
+
+// Positions are rules where the design states a rule: every T of the dye track, every
+// fourth base of the arm, the bond between two parts. `of:` counts inside a part that the
+// oligo concatenates, so nothing here changes when the binding region changes length.
+modify probe(
+  five_prime: anchor("acrydite"),
+  three_prime: blocker("inverted dT"),
+  internal: [
+    spacer("hexaethylene glycol", after: boundary(linker, arm)),
+    nucleotide("LNA", at: every(4), of: arm),
+    fluorophore(colour.dye, at: each("T"), of: dye_track)
+  ]
+)
+
+measure target_gc = gc(site)
+// Measured on the binding region, which carries no modification. `tm(probe, at: hyb)` or
+// `tm(arm, at: hyb)` would be reported with W0026: every measurement treats the oligo as
+// unmodified DNA, which is wrong for LNA and for a spacer.
+measure binding_tm = tm(binding, at: hyb)
+
+require target_gc in 0.40 .. 0.65
+require binding_tm >= 37 C
+
+select {
+  spacing(2 nt)
+}
+
+emit probe

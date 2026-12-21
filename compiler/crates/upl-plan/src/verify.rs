@@ -141,6 +141,7 @@ impl<'a> Verifier<'a> {
                 (v, ty),
                 (ParamValue::Seq(_), Type::Seq)
                     | (ParamValue::Int(_), Type::Int)
+                    | (ParamValue::Text(_), Type::Text)
                     | (ParamValue::Number { .. }, Type::Float | Type::Quantity(_))
             )
         }

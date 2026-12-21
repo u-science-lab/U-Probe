@@ -125,6 +125,7 @@ fn every_default_is_a_valid_value_of_its_parameter() {
         sample s(file: "f", ids: ["a"], value: "v", min_value: 1)
         site = windows(genome(), length: 30 nt)
         oligo o = rc(site)
+        modify o(internal: [phosphorothioate(after: every(3))])
         measure t = tm(o, at: c)
         measure h = max_homopolymer(site)
         measure k = kmer_count(site)
