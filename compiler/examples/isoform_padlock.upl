@@ -3,16 +3,21 @@
 //
 // A `transcript` target names one annotated transcript; each is tiled over its own spliced
 // sequence, binds its own table row and has its own rows in the output (spec/upl.md 5.1).
-// The ligation site is put on the junction by position: `nick` is the last base 5' of the
-// junction on the target's own transcript (Ensembl 113; recompute for another annotation,
-// the lock file records the exons and the sequence the positions refer to).
+// The ligation site is put on a junction by the compiler (spec/upl.md 9.2): `to_junction`
+// is the distance from the nick, the boundary after `site.up`, to the nearest exon-exon
+// junction of the target's transcript that the other isoform target does not have (another
+// donor or another acceptor in the genome), and it is required to be 0. An included exon
+// gives RAC1_incl two such junctions (into the exon and out of it), the skip gives
+// RAC1_skip one; `take_best` keeps, per target, the padlock with the most even arms. The
+// junctions come from the annotation and the lock file records the ones used.
 //
 // What this does not show: that a padlock is not ligated on the other isoform. `genes`
 // counts genes, and both isoforms are RAC1; `isoform_coverage` reports, per transcript of
 // RAC1, the units whose whole window occurs in it, which is the exact-match part of the
 // answer only. On Ensembl 113 the window on the skipping junction also occurs in processed
 // pseudogenes of RAC1, so `genes <= 1` leaves RAC1_skip without a probe: the requirement is
-// kept, the run reports the target as short.
+// kept, the run reports the target as short. A measurement of each arm against the other
+// isoform is `subject_bound(arm, on: sibling_targets())` (examples/isoform_specific.upl).
 
 protocol isoform_padlock "One padlock per isoform-specific junction: RAC1B (exon 3b included) and RAC1 (skipped)"
 
@@ -23,10 +28,10 @@ targets {
   transcript RAC1_skip = "ENST00000348035" of RAC1 with junction skip
 }
 
-table junction(nick: nt, id: seq) {
-  incl = [423, "TAGACGTAGTGAGCATGACT"]
-  skip = [435, "CCGTTACGATCAGGTCAATG"]
-} from "junction positions: Ensembl 113 transcripts; ID sequences: placeholders"
+table junction(id: seq) {
+  incl = ["TAGACGTAGTGAGCATGACT"]
+  skip = ["CCGTTACGATCAGGTCAATG"]
+} from "ID sequences: placeholders"
 
 conditions lig(temperature: 45 C, sodium: 75 mM, magnesium: 10 mM, probe: 10 nM, formamide: 20 %)
   from "assumed: the HybISS hybridization and ligation mix (examples/padlock_iss.upl)"
@@ -43,12 +48,13 @@ oligo padlock = arm_5 + junction.id + anchor + arm_3
 modify padlock(five_prime: phosphate)
 
 measure nick = end(site.up)
+measure to_junction = junction_distance(site.up, absent_from: sibling_targets())
 measure arm_5_tm = tm(arm_5, at: lig)
 measure arm_3_tm = tm(arm_3, at: lig)
 measure arm_tm_spread = spread(arm_5_tm, arm_3_tm)
 measure genes = mapped_genes(site, method: end_to_end, mismatches: 2, strand: sense)
 
-require nick == junction.nick
+require to_junction == 0 nt
 require genes <= 1
 
 select {
@@ -58,4 +64,4 @@ select {
 
 emit padlock
 
-summary(columns: [nick, arm_5_tm, arm_3_tm, arm_tm_spread, genes])
+summary(columns: [nick, to_junction, arm_5_tm, arm_3_tm, arm_tm_spread, genes])

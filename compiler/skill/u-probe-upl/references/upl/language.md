@@ -95,7 +95,9 @@ emit probe
   `exclude: own_gene` and `specificity` do not count it as off-target. So none of them tells
   whether a probe also binds the other isoform: measure it,
   `measure leak = subject_bound(probe, on: sibling_targets())` with `require leak <= 5 %`
-  (catalogue, `subject_*`). `isoform_coverage()` reports, per transcript of
+  (catalogue, `subject_*`). A probe is placed on an exon-exon junction, or on one the other
+  isoform lacks, with `junction_distance` / `junction_overhang` (catalogue, `junction_*`):
+  `require to_junction == 0 nt`. `isoform_coverage()` reports, per transcript of
   `GENE`, how many final units of the target match it exactly (`isoform_probe_counts`). With a
   transcript target, `isoform_coverage` on oligos it cannot read is an error (`E0538`).
 - A table declares typed columns: `seq`, `int`, `float`, a unit (`C`, `nt`, `mM`, ...: plain

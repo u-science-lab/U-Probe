@@ -726,7 +726,157 @@ impl<'a> Checker<'a> {
                     }
                 }
             }
+            "junction_distance" | "junction_overhang" => self.junction_rules(call, name_span),
             _ => {}
+        }
+    }
+
+    /// Check 53: a junction measurement (`upl.md` 9.2) takes `site` or a site part, and every
+    /// target is tiled over one spliced transcript.
+    fn junction_rules(&mut self, call: &hir::Call, name_span: Span) {
+        let name = call.name;
+        if let Some(s) = call.arg("s").and_then(|a| a.value.expr()) {
+            if !matches!(
+                s.kind,
+                hir::ExprKind::Site | hir::ExprKind::SitePart(..) | hir::ExprKind::Error
+            ) {
+                self.error(
+                    codes::JUNCTION_OF,
+                    s.span,
+                    format!(
+                        "`{name}` compares a position on the target with its exon-exon \
+                         junctions: its argument must be `site` or a site part"
+                    ),
+                );
+            }
+        }
+        let source = self.site.as_ref().map(|s| (s.source, s.call.span));
+        if let Some((source, span)) = source.filter(|(s, _)| !matches!(*s, "mrna" | "cds")) {
+            let why = match source {
+                "utr" => "`utr` tiles each UTR line on its own and never joins exons",
+                "genome" => "a region of the genome has no exons",
+                _ => "a literal sequence has no exons",
+            };
+            self.error(
+                codes::JUNCTION_NO_EXONS,
+                name_span,
+                format!(
+                    "`{name}` needs the exon structure of a transcript, and the site uses \
+                     `{source}`: {why}; use `mrna` or `cds` with `gene` or `transcript` targets"
+                ),
+            );
+            self.label(span, "the source");
+            return;
+        }
+        let flat: Vec<(Span, String)> = self
+            .targets
+            .iter()
+            .filter(|t| matches!(t.kind, hir::TargetKind::Sequence | hir::TargetKind::Region))
+            .map(|t| (t.span, format!("a `{}` target", t.kind.as_str())))
+            .collect();
+        if let Some((_, what)) = flat.first() {
+            self.error(
+                codes::JUNCTION_NO_EXONS,
+                name_span,
+                format!(
+                    "`{name}` needs the exon structure of a transcript, and the protocol has \
+                     {what}, which has no exons: a measurement is taken for every target, so \
+                     design such targets in a protocol of their own"
+                ),
+            );
+            for (span, what) in flat {
+                self.label(span, format!("{what}: no exon-exon junctions"));
+            }
+            return;
+        }
+        // `transcripts: all` (the default) tiles a gene over the merged exon model: no window
+        // crosses a junction and no position belongs to one transcript.
+        let all = self.site.as_ref().and_then(|s| {
+            let source = s.call.arg("source").and_then(|a| a.value.call())?;
+            let arg = source.arg("transcripts")?;
+            (arg.value.word() == Some("all")).then_some({
+                if arg.defaulted {
+                    (source.span, "the default `transcripts: all`")
+                } else {
+                    (arg.value.span, "`transcripts: all`")
+                }
+            })
+        });
+        let genes: Vec<(Span, String)> = self
+            .targets
+            .iter()
+            .filter(|t| t.kind == hir::TargetKind::Gene)
+            .map(|t| (t.span, t.name.clone()))
+            .collect();
+        if let (Some((span, what)), Some((first, gene))) = (all, genes.first()) {
+            self.error(
+                codes::JUNCTION_MERGED_MODEL,
+                name_span,
+                format!(
+                    "`{name}` needs one transcript per target, and {what} tiles the gene \
+                     target `{gene}` over the merged exons of all its transcripts (no window \
+                     crosses a junction there): choose one transcript per gene \
+                     (`transcripts: mane`, `canonical` or a list of ids) or name it as a \
+                     `transcript` target"
+                ),
+            );
+            self.label(span, "every transcript of each gene target");
+            self.label(*first, "a gene target");
+            return;
+        }
+        // `absent_from`: the transcripts are named as subjects are (section 9.1).
+        let Some(arg) = call.arg("absent_from") else {
+            return;
+        };
+        let others: Vec<&hir::Call> = match &arg.value.kind {
+            hir::ValueKind::List(items) => items.iter().filter_map(hir::Value::call).collect(),
+            _ => arg.value.call().into_iter().collect(),
+        };
+        if others.is_empty() && !matches!(arg.value.kind, hir::ValueKind::List(_)) {
+            return; // not a transcript constructor: already reported (`E0200`)
+        }
+        let mut bad_ids: Vec<(Span, String)> = Vec::new();
+        for c in others.iter().filter(|c| c.name == "transcript") {
+            let Some(id) = c.arg("id").and_then(|a| a.value.expr()) else {
+                continue;
+            };
+            if let hir::ExprKind::Str(text) = &id.kind {
+                if text.trim().is_empty() || text.trim().contains(char::is_whitespace) {
+                    bad_ids.push((id.span, hir::quote(text)));
+                }
+            }
+        }
+        let nothing = !self.targets.is_empty()
+            && (0..self.targets.len()).all(|t| {
+                others
+                    .iter()
+                    .all(|c| self.subject_empty(c, t) == Some(true))
+            });
+        let span = arg.value.span;
+        for (at, found) in bad_ids {
+            self.error(
+                codes::SUBJECT_ID,
+                at,
+                format!(
+                    "the id of a transcript is the `transcript_id` of the annotation, a \
+                     string without white space, found {found}"
+                ),
+            );
+        }
+        if nothing {
+            let why = if others.is_empty() {
+                "the list is empty"
+            } else {
+                "no two `transcript` targets of the protocol state the same gene"
+            };
+            self.error(
+                codes::SUBJECT_EMPTY,
+                span,
+                format!(
+                    "`absent_from` of `{name}` names no transcript for any target of the \
+                     protocol ({why}): every junction would count, as without the argument"
+                ),
+            );
         }
     }
 

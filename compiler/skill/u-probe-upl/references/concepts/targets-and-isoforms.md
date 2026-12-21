@@ -101,7 +101,7 @@ an isoform-unique exon (or exon part), or an exon-exon junction only that isofor
   constitutive-exon set in a second colour gives total mRNA.
 - One target per isoform: `transcript NAME = "ENST..." of GENE` makes an annotated transcript a
   target of its own, so two isoforms of a gene are two targets of one protocol, each tiled over its
-  own spliced sequence, with its own table row (barcode, initiator, junction position), its own
+  own spliced sequence, with its own table row (barcode, initiator), its own
   count and its own rows in the output:
   ```upl
   targets {
@@ -109,12 +109,13 @@ an isoform-unique exon (or exon part), or an exon-exon junction only that isofor
     transcript RAC1_skip = "ENST00000348035" of RAC1 with junction skip
   }
   site = windows(mrna(), length: 40 nt, parts: [up 20 nt, down 20 nt])
-  measure nick = end(site.up)
-  require nick == junction.nick      // the isoform-specific junction, a number per target
+  measure to_junction = junction_distance(site.up, absent_from: sibling_targets())
+  require to_junction == 0 nt        // the nick on a junction the other isoform target lacks
   ```
   (`compiler/examples/isoform_padlock.upl`.) A transcript target tiles the whole isoform, shared
-  exons included: put the probes on the unique part by position (`start`, `end` against a
-  per-target number) or pick the rows afterwards. Leave `transcripts:` out.
+  exons included: put the probes on the unique part with the junction measurements (below), with
+  `subject_*` against the other isoform, or by position (`start`, `end` against a per-target
+  number). Leave `transcripts:` out.
 - Isoform specificity is measured against the other isoform by name, not by the gene-level
   measurements: `mapped_genes` counts genes, so other isoforms of the target gene are always "the
   target", and `offtarget_*` and `specificity` leave them out as the own gene. Write
@@ -166,8 +167,19 @@ windows bind only the spliced RNA, not pre-mRNA or genomic DNA. README: ACTB's M
 - A junction offers only (window length − 1) windows, overlapping each other: enough for one probe or
   one probe unit, not for a many-probe set. Junction-specific detection therefore suits single-probe-signal
   methods (padlock/RCA, a split pair spanning the junction), not smFISH-type pools.
-- Selecting only junction windows: there is no numeric measurement for it; filter the TSV afterwards
-  (`segment` contains `;`).
+- Selecting by junction: two cheap measurements of `site` or a site part (catalogue, "Exon-exon
+  junctions"). `junction_distance(site.up)` is the distance from the end of the part to the nearest
+  junction (`== 0 nt`: the part boundary is the junction, a padlock nick; `<= 6 nt`: near it);
+  `junction_overhang(site)` is the shorter side of the junction inside the window (`>= 10 nt`: spans
+  a junction with 10 nt on each side; `== 0 nt`: keeps off junctions).
+  `absent_from: sibling_targets()` counts only the junctions the other isoform targets lack,
+  `sibling_transcripts()` those no other annotated transcript of the gene has (strict: often none,
+  note `W0606`), `transcript("ENST...", of: GENE)` a named one. The same junction means the same
+  donor and acceptor in the genome; a junction that shares one side counts as different. That is a
+  statement about the annotation: check binding to the other isoform with `subject_bound`.
+- They need one transcript per target (`E0547` with `gene` targets and `transcripts: all`) and a
+  genome reference: a reference registered from a transcriptome FASTA has no exon structure, and the
+  run stops with `E0614` (the TSV filter on `segment` does not work there either).
 - Off-target checks: `mapped_genes` searches spliced transcripts and handles junction windows;
   `mapped_sites` and `kmer_count` search the genome and do not (`references/upl/troubleshooting.md`).
 - With `transcripts: all` or several transcripts per target, windows stay inside single exons.
@@ -214,7 +226,7 @@ yields 48 smFISH probes. For short or crowded targets, in this order:
 | --- | --- |
 | Count mRNA molecules of a gene | `mrna` + `mane` (human) / `canonical` (other species); `cds` if reproducing a CDS-based protocol |
 | Detect all isoforms equally | windows in exons shared by the major isoforms (`all` + `transcripts` analysis) |
-| One isoform | its unique exons, or its unique junction with a single-probe-signal method |
+| One isoform | its unique exons, or its unique junction with a single-probe-signal method (`junction_distance(..., absent_from: ...) == 0 nt`) |
 | Two isoforms of a gene counted separately | one `transcript NAME = "ENST..." of GENE` target per isoform, probes on the unique exon or junction of each |
 | Transcription sites / nascent RNA | introns (5' introns of long genes), with an exon set in a second colour |
 | Paralog-rich family | `mrna` (UTRs diverge most); check `.off_targets` and `.copies` |

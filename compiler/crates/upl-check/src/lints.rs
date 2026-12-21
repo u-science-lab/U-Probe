@@ -248,6 +248,9 @@ fn range_of(p: &Protocol, call: &hir::Call, depth: usize) -> Option<Range> {
         "max_homopolymer" | "max_window_count" | "mapped_genes" | "kmer_count"
         | "subject_mismatches" => range(0.0, f64::INFINITY, true, "a count, 0 or more"),
         "mapped_sites" => range(0.0, 100.0, true, "a count between 0 and 100"),
+        "junction_distance" | "junction_overhang" => {
+            range(0.0, f64::INFINITY, true, "a distance of 0 nt or more")
+        }
         "fold" => range(0.0, f64::INFINITY, true, "an energy of 0 kcal/mol or more"),
         "hairpin_dg" | "dimer_dg" | "offtarget_dg" | "subject_dg" => range(
             f64::NEG_INFINITY,

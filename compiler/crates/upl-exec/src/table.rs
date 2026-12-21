@@ -180,6 +180,9 @@ pub struct Table {
     pub relaxed: Vec<i64>,
     /// `audit`: the number of the given probe each row stands for. Empty in a design run.
     pub tag: Vec<usize>,
+    /// The junctions of the targets, per `absent_from` setting (`bind::Bound::junctions`):
+    /// what `junction_distance` and `junction_overhang` compare a row's position with.
+    pub junctions: std::sync::Arc<Vec<crate::bind::JunctionSet>>,
 }
 
 impl Table {

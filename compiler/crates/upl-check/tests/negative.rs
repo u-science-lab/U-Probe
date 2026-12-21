@@ -624,6 +624,54 @@ const CASES: &[Case] = &[
     ),
     c("E0539", &[("gene ACTB with amp B2", "transcript b = \"ENST 2\" of ACTB with amp B2")], "\"ENST 2\""),
     c("E0539", &[("gene ACTB with amp B2", "transcript b = \"\" of ACTB with amp B2")], "\"\""),
+    // Positions relative to exon-exon junctions (`upl.md` 9.2).
+    c("E0545", &[("", "measure jd = junction_distance(left_binding)")], "left_binding"),
+    c("E0545", &[("", "measure jo = junction_overhang(site.left + site.gap)")], "site.left + site.gap"),
+    c(
+        "E0546",
+        &[("mrna(transcripts: mane)", "utr(transcripts: mane)"), ("", "measure jd = junction_distance(site.left)")],
+        "junction_distance",
+    ),
+    c(
+        "E0546",
+        &[
+            ("  gene ACTB with amp B2\n", "  sequence lit = \"ACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGT\" with amp B2\n"),
+            ("", "measure jo = junction_overhang(site)"),
+        ],
+        "junction_overhang",
+    ),
+    c(
+        "E0547",
+        &[("mrna(transcripts: mane)", "mrna()"), ("", "measure jd = junction_distance(site.left)")],
+        "junction_distance",
+    ),
+    c(
+        "E0547",
+        &[("mrna(transcripts: mane)", "cds(transcripts: all)"), ("", "measure jo = junction_overhang(site)")],
+        "junction_overhang",
+    ),
+    c(
+        "E0552",
+        &[("", "measure jd = junction_distance(site.left, absent_from: sibling_targets())")],
+        "sibling_targets()",
+    ),
+    c("E0552", &[("", "measure jd = junction_distance(site.left, absent_from: [])")], "[]"),
+    c(
+        "E0553",
+        &[("", "measure jd = junction_distance(site.left, absent_from: transcript(\"ENST 9\", of: GAPDH))")],
+        "\"ENST 9\"",
+    ),
+    c("E0200", &[("", "measure jd = junction_distance(site.left, absent_from: mane)")], "mane"),
+    c(
+        "E0310",
+        &[("", "measure jd = junction_distance(site.left, absent_from: target(ACTB))")],
+        "target",
+    ),
+    c(
+        "E0219",
+        &[("", "measure jd = junction_distance(site.left)\nrequire jd < 0 nt")],
+        "jd < 0 nt",
+    ),
     // Measurements against named subjects (`upl.md` 9.1).
     f(
         "E0550",

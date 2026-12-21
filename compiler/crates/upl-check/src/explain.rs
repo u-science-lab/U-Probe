@@ -363,6 +363,18 @@ pub fn after_binding(p: &Protocol) -> Vec<Fact> {
             "the annotated isoforms of each target (`isoform_coverage`)".to_string(),
         );
     }
+    if p.measures
+        .iter()
+        .any(|m| !m.call.is_external() && crate::builtins::JUNCTION_MEASURES.contains(&m.call.name))
+    {
+        fact(
+            "exon_junctions",
+            reference,
+            "the exon-exon junctions of each target's transcript, and which of them \
+             `absent_from` leaves (`junction_distance`, `junction_overhang`)"
+                .to_string(),
+        );
+    }
     if has_step(p, "avoid_clusters") {
         fact(
             "on_target_regions",

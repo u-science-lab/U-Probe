@@ -82,7 +82,7 @@ impl Checker<'_> {
     /// Whether the subject `c` is, for the target `t`, statically without a sequence: the
     /// target itself, a target without a sibling, an empty literal or cell. `None`: known
     /// only at binding.
-    fn subject_empty(&self, c: &hir::Call, t: usize) -> Option<bool> {
+    pub(crate) fn subject_empty(&self, c: &hir::Call, t: usize) -> Option<bool> {
         let target = &self.targets[t];
         let gene = |x: &hir::Target| x.transcript.as_ref().map(|(_, g)| g.clone());
         match c.name {

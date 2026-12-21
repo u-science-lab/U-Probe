@@ -98,7 +98,12 @@ a plugin measurement without `heavy` are `fold`; `mapped_genes`, `mapped_sites` 
 their `needs_reference` is true only when a subject is `transcript(...)` or
 `sibling_transcripts()`. A subject is an argument: `on:` holds records (`function`, fields),
 the sequence of `rna`, `dna`, `dsdna` a string or a parameter of the per-target table
-(section 2), never a column. Back ends:
+(section 2), never a column. `start`, `end`, `junction_distance` and `junction_overhang`
+(`upl.md` 9.2) are `cheap` and `native`: they read the positions `extract` defines, not the
+bases of their argument, and the executor evaluates them per row (the `dedup_key` is the
+argument column all the same). The junctions come from the bound reference, as the windows
+do; `needs_reference` stays false, which only says that no index is searched. `absent_from:`
+holds records, as `on:` does. Back ends:
 `native`, `thermo` (`tm`, `rna_dna_dg37`), `fold`, `transcriptome/end_to_end`,
 `transcriptome/local`, `genome/local`, `kmer/<k>`, `subject/match` (`subject_mismatches`),
 `subject/nn` (`subject_dg`, `subject_bound`), `plugin/<plugin>/<function>`, `derived`.

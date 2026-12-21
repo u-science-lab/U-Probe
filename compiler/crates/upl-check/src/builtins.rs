@@ -422,6 +422,18 @@ pub const SUBJECT_CALLS: &[&str] = &[
 const SUBJECT_TY: Ty = Ty::Call(SUBJECT_CALLS);
 const ON: Param = named("on", Ty::Either(&SUBJECT_TY, &Ty::List(&SUBJECT_TY)));
 const SUBJECT_SEQ: &[Param] = &[pos("s", Ty::ConstSeq)];
+/// Which junctions a junction measurement counts (`upl.md` 9.2): those the transcript of
+/// the target has and the transcripts named here do not. The transcripts are named as the
+/// subjects of section 9.1 name them.
+pub const JUNCTION_OTHER_CALLS: &[&str] = &["sibling_targets", "sibling_transcripts", "transcript"];
+const JUNCTION_OTHER_TY: Ty = Ty::Call(JUNCTION_OTHER_CALLS);
+const ABSENT_FROM: Param = opt(
+    "absent_from",
+    Ty::Either(&JUNCTION_OTHER_TY, &Ty::List(&JUNCTION_OTHER_TY)),
+);
+/// The measurements of a position against the exon-exon junctions of the target's
+/// transcript (`upl.md` 9.2).
+pub const JUNCTION_MEASURES: &[&str] = &["junction_distance", "junction_overhang"];
 const POSITIONS: Param = opt("positions", Ty::Range(&Ty::Int));
 const COUNT: Param = pos("count", Ty::Int).optional().within(1.0, INF);
 const PER_TARGET: Param = opt("per_target", Ty::Map(MapKey::Target, &Ty::Int)).within(1.0, INF);
@@ -784,6 +796,18 @@ pub static BUILTINS: &[Sig] = &[
     sig("dsdna", Kind::Helper, Res::None, SUBJECT_SEQ),
     sig("start", Kind::Measurement, Res::Qty(Dim::Length), &[S]),
     sig("end", Kind::Measurement, Res::Qty(Dim::Length), &[S]),
+    sig(
+        "junction_distance",
+        Kind::Measurement,
+        Res::Qty(Dim::Length),
+        &[S, ABSENT_FROM],
+    ),
+    sig(
+        "junction_overhang",
+        Kind::Measurement,
+        Res::Qty(Dim::Length),
+        &[S, ABSENT_FROM],
+    ),
     // Section 10: select steps.
     sig(
         "avoid_clusters",
