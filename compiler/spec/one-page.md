@@ -115,7 +115,7 @@ Rules that are easy to get wrong:
   Not in `emit` (`E0565`); written to `<protocol>_design_oligos.tsv`, not to the probe table.
   A probe reads one by name like a part (`rc(readout_probe)`). `measure m = tm(readout_probe,
   at: hyb)` is then a measurement of that oligo (sequence-only functions: `gc tm fold
-  hairpin_dg dimer_dg ...`, `E0566`), and `require m >= 50 C` a design-level check: an
+  hairpin_dg dimer_dg duplex_dg bound_fraction ...`, `E0566`), and `require m >= 50 C` a design-level check: an
   instance that fails stops `run` (`E0568`), nothing is filtered. `modify` applies as to any
   oligo. `per`, `design`, `target`, `row`, `of` are not reserved.
 - A template names an expression with typed parameters (`upl.md` 20):

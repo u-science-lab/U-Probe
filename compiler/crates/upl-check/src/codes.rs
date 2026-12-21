@@ -198,10 +198,11 @@ codes! {
     BUDGETED_SEARCH = "W0019", "`search: budgeted` may miss sites";
     UNUSED_TEMPLATE = "W0020", "template that nothing calls";
     ISOFORM_OLIGO_NOTE = "W0021", "`isoform_coverage` cannot evaluate an emitted oligo";
-    AMBIGUOUS_BASE = "W0022", "emitted oligo with an ambiguity code from a literal";
+    AMBIGUOUS_BASE = "W0022", "emitted or design-level oligo with an ambiguity code from a literal";
     MODIFIED_AS_DNA = "W0026", "thermodynamic measurement of a sequence with a modified nucleotide or a spacer";
     DESIGN_LEVEL_CONSTANT = "W0031", "design-level oligo declared per target or per row with the same sequence everywhere";
     DESIGN_NOT_AUDITED = "W0032", "design-level oligos are not part of `audit` or `conditions`";
+    MODIFY_NOT_CARRIED = "W0033", "oligo without a `modify` that concatenates an oligo with one";
 }
 
 /// Binding an `extern` block to an installed plugin (`uprobe-upl plugin check`, later `run`).

@@ -206,10 +206,12 @@ There is no subtraction or multiplication, no loop other than `join` over a cons
 depends on `index` is built after selection: no `require`, select step, or measurement read by one
 may read it (`E0506`).
 
-`oligo` names what is synthesised; every oligo must be listed in `emit` (`E0104`), and the emitted
-oligos together are one unit = one row of the table. `part` names a piece (it gets a column too).
+`oligo` names what is synthesised; every oligo built per candidate must be listed in `emit`
+(`E0104`), and the emitted oligos together are one unit = one row of the table (a design-level
+oligo, `oligo NAME per ...` below, is not emitted and goes to a second table). `part` names a piece (it gets a column too).
 `modify OLIGO(five_prime?: END, three_prime?: END, internal?: [ITEM, ...])`: one `modify` per
-oligo; modifications never appear in the sequence (`/5Phos/` or a dye code in a literal is
+oligo, and it belongs to that oligo only (`oligo b = a + tail` does not carry the modifications
+of `a`: give `b` its own `modify`; `W0033` when it has none); modifications never appear in the sequence (`/5Phos/` or a dye code in a literal is
 `E0212`), and the language describes them by chemical kind and position, with no vendor's code.
 
 | Kind | Where | Form |
@@ -286,7 +288,7 @@ require readout_tm >= 30 C                                  // a design-level ch
 - A `measure` that reads a design-level oligo and nothing of a window is a measurement of that
   oligo: one value per instance, in the second table. Functions: `gc base_fraction length
   max_homopolymer max_window_count tm fold rna_dna_dg37 self_match matches hairpin_dg dimer_dg
-  duplex_dg` (`E0566` for the others). `dimer_dg(probe, with: bridge, at: hyb)` reads a window
+  duplex_dg bound_fraction` (`E0566` for the others, `subject_*` included). `dimer_dg(probe, with: bridge, at: hyb)` reads a window
   too, so it is an ordinary measurement of the probe.
 - A `require` on such measurements filters nothing: an instance that fails stops `run` with
   `E0568` before any window is cut. Keep it in a `require` of its own (`E0567`); it cannot be

@@ -748,6 +748,11 @@ fn verify(dir: &Path, lock: Option<&Path>, json: bool) -> Result<ExitCode, ExitC
         &json!({ "output": current }),
         Keys::All,
     );
+    // The tables that differ, for the closing line.
+    let mut changed: Vec<String> = Vec::new();
+    if count(&found).0 > 0 {
+        changed.push(head["table"].as_str().unwrap_or("the table").to_string());
+    }
     // The table of the design-level oligos (`upl.md` 21), when the run wrote one.
     if let Some(design) = locked.get("design_oligos").filter(|v| v.is_object()) {
         let name = design["table"].as_str().unwrap_or("");
@@ -769,11 +774,15 @@ fn verify(dir: &Path, lock: Option<&Path>, json: bool) -> Result<ExitCode, ExitC
                 )
             }
         };
-        found.extend(compare(
+        let differs = compare(
             &json!({ "design_oligos": design }),
             &json!({ "design_oligos": current }),
             Keys::All,
-        ));
+        );
+        if count(&differs).0 > 0 {
+            changed.push(table.display().to_string());
+        }
+        found.extend(differs);
     }
     let (errors, _) = count(&found);
     print_lines(&found);
@@ -793,9 +802,10 @@ fn verify(dir: &Path, lock: Option<&Path>, json: bool) -> Result<ExitCode, ExitC
             )),
         }
     } else {
+        let verb = if changed.len() == 1 { "does" } else { "do" };
         eprintln!(
-            "error: {} does not match {}",
-            head["table"].as_str().unwrap_or("the table"),
+            "error: {} {verb} not match {}",
+            changed.join(" and "),
             path.display()
         );
     }

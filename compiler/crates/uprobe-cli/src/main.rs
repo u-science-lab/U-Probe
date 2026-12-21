@@ -96,8 +96,9 @@ enum Command {
         front: FrontArgs,
     },
     /// Run a protocol: binds it to its reference (gene and region targets need --genomes),
-    /// writes NAME_probes.tsv, summary.json and NAME.lock.json (exit 0 probes designed,
-    /// 1 error, 2 usage, 3 no probes)
+    /// writes NAME_probes.tsv, summary.json and NAME.lock.json, and NAME_design_oligos.tsv
+    /// when the protocol declares design-level oligos (exit 0 probes designed, 1 error,
+    /// 2 usage, 3 no probes)
     Run {
         /// The protocol: UPL (`.upl`) or U-Probe YAML (`.yaml`, `.yml`)
         #[arg(required_unless_present = "protocol", conflicts_with = "protocol")]
@@ -308,7 +309,7 @@ enum Command {
         command: cache::CacheCommand,
     },
     /// Lock files: `lock diff A B` compares two, `lock verify DIR` hashes the probe table of
-    /// a run again (`spec/lock.md`)
+    /// a run, and its table of design-level oligos, again (`spec/lock.md`)
     Lock {
         #[command(subcommand)]
         command: lock::LockCommand,

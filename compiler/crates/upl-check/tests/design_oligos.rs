@@ -185,3 +185,121 @@ fn a_modification_name_from_a_table_follows_the_level() {
         ["E0407"]
     );
 }
+
+fn messages(body: &str, code: &str) -> Vec<(String, String)> {
+    let src = format!("{HEAD}{body}");
+    let a = upl_check::analyze(&src);
+    a.diagnostics
+        .iter()
+        .filter(|d| d.code == code)
+        .map(|d| (d.message.clone(), src[d.span.start..d.span.end].to_string()))
+        .collect()
+}
+
+#[test]
+fn an_ambiguity_code_in_a_design_level_oligo_is_reported() {
+    // The second table is ordered from as the probe table is: the rule of `W0022` and its
+    // exemption for a literal of `N` only are those of an emitted oligo.
+    let body = BODY.replace("+ spacer\n", "+ spacer + \"ACRYT\" + \"NNNN\"\n");
+    let found = messages(&body, "W0022");
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0]
+            .0
+            .starts_with("the design-level oligo `bridge` carries `R`, `Y` from this literal"),
+        "{}",
+        found[0].0
+    );
+    assert_eq!(found[0].1, "\"ACRYT\"");
+    // Through a part that only a design-level oligo reads.
+    let body = BODY.replace("part arm_rc = rc(readout.arm)", "part arm_rc = \"AW\"");
+    let found = messages(&body, "W0022");
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].0.contains("design-level oligo `primer`"));
+    // A design-level oligo that an emitted oligo reads is reported once, at the emitted one.
+    let body = BODY.replace("= readout.arm\n", "= readout.arm + \"S\"\n");
+    let found = messages(&body, "W0022");
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].0.contains("the emitted oligo `probe`"));
+}
+
+#[test]
+fn a_design_level_oligo_as_a_subject_says_what_is_missing() {
+    let body = format!("{BODY}measure on_bridge = subject_dg(probe, on: dna(bridge), at: hyb)\n");
+    let found = messages(&body, "E0551");
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0]
+            .0
+            .contains("a design-level oligo cannot be a subject in this version"),
+        "{}",
+        found[0].0
+    );
+    assert!(!found[0].0.contains("depends on the candidate"));
+    assert_eq!(found[0].1, "bridge");
+}
+
+#[test]
+fn the_sequence_only_thermodynamic_measurements_are_all_allowed() {
+    let body = format!(
+        "{BODY}measure a = tm(bridge, at: hyb)\n\
+         measure b = fold(bridge, at: hyb)\n\
+         measure c = rna_dna_dg37(bridge)\n\
+         measure d = duplex_dg(bridge, at: hyb, target: dna)\n\
+         measure e = bound_fraction(bridge, at: hyb, target: dna)\n\
+         measure f = dimer_dg(bridge, at: hyb)\n"
+    );
+    assert_eq!(errors(&body), [] as [&str; 0]);
+    let p = protocol(&body);
+    let e = p.measures.iter().find(|m| m.name == "e").unwrap();
+    assert_eq!(e.of.map(|i| p.sequences[i].name.as_str()), Some("bridge"));
+    // The message of the others names the allowed set and gives no reason that does not
+    // hold for the call.
+    let body = format!("{BODY}measure s = subject_dg(bridge, on: dna(readout.arm), at: hyb)\n");
+    let found = messages(&body, "E0566");
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].0.ends_with(
+            "the functions that read only sequences and conditions: gc, base_fraction, \
+             length, max_homopolymer, max_window_count, tm, fold, rna_dna_dg37, self_match, \
+             matches, hairpin_dg, dimer_dg, duplex_dg, bound_fraction"
+        ),
+        "{}",
+        found[0].0
+    );
+    assert!(!found[0].0.contains("needs a window"));
+}
+
+#[test]
+fn a_modify_is_not_carried_into_an_oligo_that_concatenates_its_oligo() {
+    // `probe` reads `rc(readout_probe)`: the complement is not the modified oligo.
+    assert!(messages(BODY, "W0033").is_empty());
+    // An emitted oligo and a design-level one, directly and through a part.
+    let body = BODY
+        .replace(
+            "oligo primer per target = \"AA\" + arm_rc",
+            "part tail = bridge + \"AA\"\noligo primer per target = tail + arm_rc",
+        )
+        .replace("rc(readout_probe)\n", "readout_probe\n")
+        + "modify bridge(five_prime: label(\"biotin\"))\n";
+    let found = messages(&body, "W0033");
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(
+        found[0].0.starts_with(
+            "`primer` concatenates the oligo `bridge`, which has a `modify`, and has none itself"
+        ),
+        "{}",
+        found[0].0
+    );
+    assert_eq!(found[0].1, "tail");
+    assert!(found[1]
+        .0
+        .starts_with("`probe` concatenates the oligo `readout_probe`"));
+    assert_eq!(found[1].1, "readout_probe");
+    // With a `modify` of its own the oligo is taken as written.
+    let own = format!(
+        "{body}modify probe(five_prime: phosphate)\nmodify primer(five_prime: phosphate)\n"
+    );
+    assert!(messages(&own, "W0033").is_empty());
+    assert_eq!(errors(&own), [] as [&str; 0]);
+}

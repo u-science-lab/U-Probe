@@ -17,7 +17,8 @@ use crate::codes;
 use crate::hir::{self, DeclRef, ExprKind, Per, ValueKind};
 
 /// The measurement functions that need nothing but sequences and conditions: the ones a
-/// design-level oligo can be measured with.
+/// design-level oligo can be measured with (`upl.md` 21.4). Of the thermodynamic ones these
+/// are all that read no subject and no reference.
 pub const MEASURES: &[&str] = &[
     "gc",
     "base_fraction",
@@ -32,6 +33,7 @@ pub const MEASURES: &[&str] = &[
     "hairpin_dg",
     "dimer_dg",
     "duplex_dg",
+    "bound_fraction",
 ];
 
 /// Who read a table column of a table some target does not bind.
@@ -423,8 +425,9 @@ impl<'a> Checker<'a> {
                     function_span,
                     format!(
                         "`{name}` measures the design-level oligo `{oligo}` and nothing of a \
-                         candidate, but `{function}` needs a window, a target or the reference; \
-                         a design-level oligo is measured with: {}",
+                         candidate, but `{function}` is not available for one in this version; \
+                         a design-level oligo is measured with the functions that read only \
+                         sequences and conditions: {}",
                         MEASURES.join(", ")
                     ),
                 );

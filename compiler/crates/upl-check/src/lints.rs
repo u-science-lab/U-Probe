@@ -49,12 +49,20 @@ fn literals(p: &Protocol, e: &Expr, seen: &mut BTreeSet<usize>, out: &mut Vec<(S
     }
 }
 
-/// `W0022`: an ambiguity code that an emitted oligo statically carries.
+/// `W0022`: an ambiguity code that a synthesised oligo statically carries: an emitted oligo,
+/// or a design-level one (`upl.md` 21), which is ordered from the second table.
 fn emitted(p: &Protocol, out: &mut Vec<Diagnostic>) {
     // A literal with a letter outside `ACGT`. A literal of `N` only is the placeholder and
     // spacer convention (`"NNNN"`, `repeat("N", 5)`) and is not reported.
     let mut seen = BTreeSet::new();
-    for &i in &p.emit {
+    let design = (0..p.sequences.len()).filter(|&i| p.sequences[i].per.is_some());
+    for (i, what) in
+        (p.emit.iter().map(|&i| (i, "emitted"))).chain(design.map(|i| (i, "design-level")))
+    {
+        // A design-level oligo that an emitted oligo reads is reported there.
+        if what == "design-level" && !seen.insert(i) {
+            continue;
+        }
         let mut found = Vec::new();
         literals(p, &p.sequences[i].expr, &mut seen, &mut found);
         for (span, text) in found {
@@ -67,12 +75,69 @@ fn emitted(p: &Protocol, out: &mut Vec<Diagnostic>) {
                 codes::AMBIGUOUS_BASE,
                 span,
                 format!(
-                    "the emitted oligo `{}` carries {} from this literal: an ambiguity code is \
+                    "the {what} oligo `{}` carries {} from this literal: an ambiguity code is \
                      synthesised as a mix of bases, and the thermodynamic measurements are \
                      undefined for a sequence with one; write the base, or a literal of `N` \
                      only for a placeholder that is replaced before ordering",
                     p.sequences[i].name,
                     letters.join(", ")
+                ),
+            ));
+        }
+    }
+    unmodified_copies(p, out);
+}
+
+/// `W0033`: an emitted or design-level oligo without a `modify` that concatenates an oligo
+/// with one. A `modify` belongs to the oligo it names (`upl.md` 7.1): the copy is written
+/// to the table unmodified.
+fn unmodified_copies(p: &Protocol, out: &mut Vec<Diagnostic>) {
+    /// The oligos with a `modify` that `e` concatenates, directly or through parts: `(span
+    /// of the name, index)`. Not through `rc`, a slice or a conditional: those are not the
+    /// modified oligo.
+    fn modified(p: &Protocol, e: &Expr, depth: usize, out: &mut Vec<(Span, usize)>) {
+        match &e.kind {
+            ExprKind::Add(a, b) => {
+                modified(p, a, depth, out);
+                modified(p, b, depth, out);
+            }
+            ExprKind::Ref {
+                decl: DeclRef::Sequence(i),
+                ..
+            } => {
+                let s = &p.sequences[*i];
+                if s.oligo && p.modifications.iter().any(|m| m.name == s.name) {
+                    out.push((e.span, *i));
+                } else if depth < 64 {
+                    let mut inner = Vec::new();
+                    modified(p, &s.expr, depth + 1, &mut inner);
+                    out.extend(inner.into_iter().map(|(_, i)| (e.span, i)));
+                }
+            }
+            _ => {}
+        }
+    }
+    for (i, s) in p.sequences.iter().enumerate() {
+        let written = p.emit.contains(&i) || s.per.is_some();
+        if !written || !s.oligo || p.modifications.iter().any(|m| m.name == s.name) {
+            continue;
+        }
+        let mut found = Vec::new();
+        modified(p, &s.expr, 0, &mut found);
+        let mut reported = BTreeSet::new();
+        for (span, of) in found {
+            if !reported.insert(of) {
+                continue;
+            }
+            let (name, of) = (&s.name, &p.sequences[of].name);
+            out.push(Diagnostic::warning(
+                codes::MODIFY_NOT_CARRIED,
+                span,
+                format!(
+                    "`{name}` concatenates the oligo `{of}`, which has a `modify`, and has \
+                     none itself: a `modify` belongs to the oligo it names, so `{name}` is \
+                     written without the modifications of `{of}`; declare them in a `modify \
+                     {name}(...)` if `{name}` carries them too"
                 ),
             ));
         }

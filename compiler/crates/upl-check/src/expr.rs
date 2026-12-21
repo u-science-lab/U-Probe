@@ -768,7 +768,20 @@ impl Checker<'_> {
                         &x.kind,
                         ExprKind::Element(list, _) if matches!(list.kind, ExprKind::Cell { .. })
                     );
-                    let reason = if element {
+                    // A design-level oligo is a constant too, but a subject is read from
+                    // cells and literals only (`upl.md` 21.7).
+                    let design = match &x.kind {
+                        ExprKind::Ref {
+                            decl: DeclRef::Sequence(i),
+                            ..
+                        } => self.a_seqs.get(*i).is_some_and(|s| s.1.per.is_some()),
+                        _ => false,
+                    };
+                    let reason = if design {
+                        "a design-level oligo cannot be a subject in this version; write its \
+                         sequence as a literal here, or keep it in a `seq` column of a table \
+                         and build the oligo from that column"
+                    } else if element {
                         "one element of a list column cannot be named as a subject in this \
                          version: a `seq[n]` column is read whole (`TABLE.column`, every element \
                          a subject); give the sequence a `seq` column of its own"

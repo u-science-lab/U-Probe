@@ -498,6 +498,14 @@ const CASES: &[Case] = &[
     c("W0015", &[("genes <= 1", "genes >= 0")], "genes >= 0"),
     c("W0015", &[("0.4 .. 0.6", "0.4 .. 60")], "60"),
     c("W0022", &[("\"AA\"", "\"ARA\"")], "\"ARA\""),
+    c(
+        "W0033",
+        &[
+            ("emit probe_a, probe_b", "emit probe_a, probe_b, both"),
+            ("", "oligo both = probe_a + probe_b"),
+        ],
+        "probe_a",
+    ),
     c("E0411", &[("left 25 nt", "left amp.n")], "amp.n"),
     // An inline reference names its files; its arguments are named paths, `fasta` required.
     c(
