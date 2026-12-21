@@ -11,7 +11,7 @@
 //! GTF. A human GTF is parsed once; later runs read the cache.
 
 use crate::{open_text, RefError};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -88,11 +88,125 @@ pub struct Transcript {
     pub canonical: bool,
     /// Tag `MANE_Select` on any line of the transcript.
     pub mane: bool,
+    /// The attribute `transcript_version` of the first line that has one (Ensembl writes the
+    /// version there and not in the id); empty without it.
+    pub version: String,
     /// Exon, CDS and UTR lines in file order.
     pub features: Vec<Feature>,
 }
 
+/// `id` without a trailing `.N` version, and that version.
+pub fn split_version(id: &str) -> (&str, Option<&str>) {
+    match id.rsplit_once('.') {
+        Some((base, version))
+            if !version.is_empty() && version.bytes().all(|b| b.is_ascii_digit()) =>
+        {
+            (base, Some(version))
+        }
+        _ => (id, None),
+    }
+}
+
+/// How a transcript id written in a protocol is matched against the annotation (`upl.md`
+/// 5.1, "Id").
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum IdMatch<'a> {
+    /// The `transcript_id`s that fit: none (unknown), one, or several (an id written without
+    /// version that fits several versions).
+    Ids(Vec<&'a str>),
+    /// The id is written with a version the annotation does not have: the transcripts with
+    /// the same id without version, each with the version the annotation gives it (`None`:
+    /// it gives none).
+    OtherVersion(Vec<(&'a str, Option<&'a str>)>),
+}
+
+impl IdMatch<'_> {
+    /// The message of an [`IdMatch::OtherVersion`]; `subject` is how the diagnostic names the
+    /// transcript (`transcript `X` (target `T`)`).
+    pub fn other_version(subject: &str, written: &str, found: &[(&str, Option<&str>)]) -> String {
+        let (base, version) = split_version(written);
+        let version = version.unwrap_or("");
+        let has: Vec<String> = found
+            .iter()
+            .map(|(id, v)| match (v, split_version(id).1) {
+                (Some(v), None) => format!("`{id}` in version {v} (`transcript_version`)"),
+                (Some(_), Some(_)) => format!("`{id}`"),
+                (None, _) => format!("`{id}` without a version"),
+            })
+            .collect();
+        let advice = match found {
+            [(id, Some(v))] => {
+                let full = match split_version(id).1 {
+                    Some(_) => id.to_string(),
+                    None => format!("{id}.{v}"),
+                };
+                format!(
+                    "write \"{full}\" once the transcript of that version is known to be the \
+                     one meant (its exons may differ), or \"{base}\" to take the version the \
+                     annotation has"
+                )
+            }
+            [_] => format!("write \"{base}\" to take the transcript the annotation has"),
+            _ => "write the id of the one that is meant".to_string(),
+        };
+        format!(
+            "{subject} is written with version {version}, which the annotation does not have: \
+             it has {}; {advice}",
+            has.join(", ")
+        )
+    }
+}
+
+/// Matches a transcript id as written against the transcripts of an annotation. `exact`:
+/// whether a `transcript_id` equals the text. `by_base`: the `transcript_id`s that equal the
+/// text once their own `.N` version is removed (an id without version is its own base).
+/// `version_of`: the version the annotation gives a `transcript_id` ([`Transcript::version`]).
+///
+/// The rule: an id is matched as written; else, written without version, it fits every
+/// transcript whose id without version it is; written with a version, it fits the transcript
+/// of that id whose version the annotation gives separately and equal, and nothing else: a
+/// transcript of another version is [`IdMatch::OtherVersion`], never a silent match.
+pub fn match_id<'a>(
+    written: &'a str,
+    exact: impl Fn(&str) -> Option<&'a str>,
+    by_base: impl Fn(&str) -> Vec<&'a str>,
+    version_of: impl Fn(&str) -> Option<&'a str>,
+) -> IdMatch<'a> {
+    if let Some(id) = exact(written) {
+        return IdMatch::Ids(vec![id]);
+    }
+    let (base, version) = split_version(written);
+    let candidates = by_base(base);
+    let Some(version) = version else {
+        return IdMatch::Ids(candidates);
+    };
+    if candidates.is_empty() {
+        return IdMatch::Ids(candidates);
+    }
+    let same: Vec<&str> = candidates
+        .iter()
+        .copied()
+        .filter(|id| *id == base && version_of(id) == Some(version))
+        .collect();
+    if !same.is_empty() {
+        return IdMatch::Ids(same);
+    }
+    IdMatch::OtherVersion(
+        candidates
+            .into_iter()
+            .map(|id| (id, version_of(id)))
+            .collect(),
+    )
+}
+
 impl Transcript {
+    /// The version of the transcript: the `.N` its id ends with, else its
+    /// `transcript_version`; `None` when the annotation gives neither.
+    pub fn version(&self) -> Option<&str> {
+        split_version(&self.id)
+            .1
+            .or(Some(self.version.as_str()).filter(|v| !v.is_empty()))
+    }
     pub fn of(&self, kind: Kind) -> impl Iterator<Item = &Feature> {
         self.features.iter().filter(move |f| f.kind == kind)
     }
@@ -157,6 +271,11 @@ pub struct Annotation {
     pub lines: u64,
     /// Data lines without a gene name (they belong to no gene and are not kept).
     pub unnamed: u64,
+    /// The distinct `gene_id`s of those lines, and the distinct transcripts (`gene_id` and
+    /// `transcript_id`) among them: not kept, but part of the transcriptome that the
+    /// off-target searches read (`upl_align::gtf`).
+    pub unnamed_genes: u64,
+    pub unnamed_transcripts: u64,
 }
 
 /// What identifies the GTF a cache was made from.
@@ -212,7 +331,7 @@ pub struct LoadReport {
     pub cache_written: bool,
 }
 
-const MAGIC: &[u8; 8] = b"UPLGTF\x01\n";
+const MAGIC: &[u8; 8] = b"UPLGTF\x02\n";
 
 /// Calls `f(key, value, quoted)` for each attribute of a GTF attribute column.
 fn attributes<'a>(text: &'a str, mut f: impl FnMut(&'a str, &'a str, bool)) {
@@ -257,6 +376,11 @@ struct Builder {
     /// (gene, transcript id) -> index in the gene's transcripts.
     transcripts: HashMap<(usize, String), usize>,
     last: Option<(usize, usize)>,
+    /// Lines without a gene name: the gene ids and `(gene_id, transcript_id)` seen, and the
+    /// pair of the previous such line.
+    unnamed_genes: HashSet<String>,
+    unnamed_transcripts: HashSet<(String, String)>,
+    last_unnamed: (String, String),
 }
 
 impl Builder {
@@ -275,7 +399,11 @@ impl Builder {
         let (mut gene_name, mut gene, mut gene_id, mut transcript_id) = ("", "", "", "");
         let (mut gene_biotype, mut transcript_biotype) = ("", "");
         let (mut canonical, mut mane) = (false, false);
+        let mut transcript_version = "";
         attributes(attrs, |key, value, quoted| {
+            if key == "transcript_version" && transcript_version.is_empty() {
+                transcript_version = value;
+            }
             if !quoted {
                 return;
             }
@@ -303,6 +431,17 @@ impl Builder {
         };
         if name.trim().is_empty() {
             self.annotation.unnamed += 1;
+            let last = &self.last_unnamed;
+            if !gene_id.is_empty() && (last.0 != gene_id || last.1 != transcript_id) {
+                if last.0 != gene_id && !self.unnamed_genes.contains(gene_id) {
+                    self.unnamed_genes.insert(gene_id.to_string());
+                }
+                let pair = (gene_id.to_string(), transcript_id.to_string());
+                if !transcript_id.is_empty() && !self.unnamed_transcripts.contains(&pair) {
+                    self.unnamed_transcripts.insert(pair.clone());
+                }
+                self.last_unnamed = pair;
+            }
             return Ok(());
         }
         let a = &mut self.annotation;
@@ -356,6 +495,9 @@ impl Builder {
         t.mane |= mane;
         if t.biotype.is_empty() && !transcript_biotype.is_empty() {
             t.biotype = transcript_biotype.to_string();
+        }
+        if t.version.is_empty() && !transcript_version.is_empty() {
+            t.version = transcript_version.to_string();
         }
         if let Some(kind) = feature {
             let number_of = |text: &str, what: &str| -> Result<u32, String> {
@@ -428,6 +570,19 @@ impl Annotation {
             .sum()
     }
 
+    /// The genes and transcripts of the transcriptome as the off-target searches read it:
+    /// one gene per `gene_id` (a gene name that several ids carry counts once per id) and one
+    /// transcript per `transcript_id` of a gene, the genes without a name included. The
+    /// third number is how many of the genes have no name.
+    pub fn searched_counts(&self) -> (usize, usize, usize) {
+        let named: usize = self.genes.iter().map(|g| g.ids.len().max(1)).sum();
+        (
+            named + self.unnamed_genes as usize,
+            self.transcript_count() + self.unnamed_transcripts as usize,
+            self.unnamed_genes as usize,
+        )
+    }
+
     pub fn feature_count(&self) -> usize {
         self.genes
             .iter()
@@ -444,6 +599,9 @@ impl Annotation {
             contig_ids: HashMap::new(),
             transcripts: HashMap::new(),
             last: None,
+            unnamed_genes: HashSet::new(),
+            unnamed_transcripts: HashSet::new(),
+            last_unnamed: (String::new(), String::new()),
         };
         let mut line = String::new();
         let mut number = 0u32;
@@ -467,6 +625,8 @@ impl Annotation {
             number += 1;
         }
         builder.annotation.lines = number as u64;
+        builder.annotation.unnamed_genes = builder.unnamed_genes.len() as u64;
+        builder.annotation.unnamed_transcripts = builder.unnamed_transcripts.len() as u64;
         Ok(builder.annotation)
     }
 
@@ -479,6 +639,8 @@ impl Annotation {
         put_str(&mut out, &key.hash);
         out.extend_from_slice(&self.lines.to_le_bytes());
         out.extend_from_slice(&self.unnamed.to_le_bytes());
+        out.extend_from_slice(&self.unnamed_genes.to_le_bytes());
+        out.extend_from_slice(&self.unnamed_transcripts.to_le_bytes());
         out.extend_from_slice(&(self.contigs.len() as u32).to_le_bytes());
         for c in &self.contigs {
             put_str(&mut out, c);
@@ -496,6 +658,7 @@ impl Annotation {
                 put_str(&mut out, &t.id);
                 put_str(&mut out, &t.gene_id);
                 put_str(&mut out, &t.biotype);
+                put_str(&mut out, &t.version);
                 out.push(u8::from(t.canonical) | (u8::from(t.mane) << 1));
                 out.extend_from_slice(&(t.features.len() as u32).to_le_bytes());
                 for f in &t.features {
@@ -529,6 +692,8 @@ impl Annotation {
         let mut a = Annotation {
             lines: r.u64()?,
             unnamed: r.u64()?,
+            unnamed_genes: r.u64()?,
+            unnamed_transcripts: r.u64()?,
             ..Annotation::default()
         };
         for _ in 0..r.u32()? {
@@ -552,6 +717,7 @@ impl Annotation {
                     id: r.string()?,
                     gene_id: r.string()?,
                     biotype: r.string()?,
+                    version: r.string()?,
                     ..Transcript::default()
                 };
                 let flags = r.u8()?;

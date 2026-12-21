@@ -74,7 +74,8 @@ fn oligos_the_step_reads_are_accepted() {
 fn an_oligo_the_step_cannot_read_is_an_error_with_a_transcript_target() {
     for (i, oligo) in [
         "rc(site)[1 .. 20]",
-        "rc(site.a + site.b)",
+        "rc(site.a + site.b)[1 .. 20]",
+        "rc(site.a + \"ACGT\" + site.b)",
         "reverse(site)",
         "site",
         "\"ACGTACGTACGTACGTACGT\"",
@@ -89,6 +90,32 @@ fn an_oligo_the_step_cannot_read_is_an_error_with_a_transcript_target() {
             "{oligo}"
         );
         assert!(!usable, "{oligo}");
+    }
+}
+
+/// `rc` of a concatenation of whole window parts binds what the parts bind
+/// (`rc(site.a + site.b)` is `rc(site.b) + rc(site.a)`): read with a `transcript` target.
+/// Without one the result of 0.7.0, which does not read it, is kept (`upl.md` D58).
+#[test]
+fn rc_of_concatenated_parts_is_read_with_a_transcript_target() {
+    for (i, oligo) in [
+        "rc(site.a + site.b)",
+        "\"ACGT\" + rc(site.a + site.b) + \"TT\"",
+        "rc(site.b + site.a)",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let (diagnostics, usable) = found(&format!("cat-t{i}"), TRANSCRIPTS, oligo);
+        assert!(diagnostics.is_empty(), "{oligo}: {diagnostics:?}");
+        assert!(usable);
+        let (diagnostics, usable) = found(&format!("cat-g{i}"), "gene GENE1", oligo);
+        assert_eq!(
+            diagnostics,
+            vec![("W0021".to_string(), false, "isoform_coverage()".to_string())],
+            "{oligo}"
+        );
+        assert!(usable);
     }
 }
 

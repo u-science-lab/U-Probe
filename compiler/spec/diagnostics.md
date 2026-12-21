@@ -40,7 +40,7 @@ every span carries `start`, `end` and the line and column of both ends (`from`, 
 | `W0100`-`W0199` | notes of the plan passes (`plan.md`) | `upl-plan` |
 | `E0520`-`E0527`, `W0012`, `W0104` | `relax` (`upl.md` 16) | `upl-check`, `upl-plan` |
 | `E0530`-`E0536`, `W0017`, `W0018` | `experiment` block and thermodynamic measurements (`upl.md` 18, `thermo.md` 11, 12) | `upl-check` |
-| `E0115`, `E0537`-`E0539`, `W0021`, `E0607`, `E0608` | `transcript` targets (`upl.md` 5.1, checks 3, 18, 48) | `upl-check`, `upl-front` (`E0538`, `W0021`), `upl-exec` (`bind`: `E0607`, `E0608`) |
+| `E0115`, `E0537`-`E0539`, `W0021`, `E0607`-`E0609` | `transcript` targets (`upl.md` 5.1, checks 3, 18, 48); `E0609` (a written transcript version) also for `transcripts: [ids]` and `transcript(...)` subjects | `upl-check`, `upl-front` (`E0538`, `W0021`), `upl-exec` (`bind`: `E0607`-`E0609`) |
 | `E0545`-`E0547`, `E0613`, `E0614`, `W0606` | positions relative to exon-exon junctions (`upl.md` 9.2, check 53); `absent_from` also reports `E0552`, `E0553`, `E0620`, `E0621` | `upl-check` (`E0545`-`E0547`), `upl-exec` (`bind`: `E0613`, `E0614`, `W0606`) |
 | `E0408`, `E0409`, `E0554`-`E0560`, `W0026` | modifications (`upl.md` 7.1, check 16) | `upl-check` (`modify`) |
 | `E0550`-`E0553`, `E0620`-`E0622` | measurements against named subjects (`upl.md` 9.1, checks 49-52) | `upl-check` (`E0550`-`E0553`), `upl-exec` (`bind`: `E0620`-`E0622`) |
@@ -272,7 +272,7 @@ of zero elements.
 | `E0535` | `seed: one_mismatch` with a `seed_floor` below 12 nt on `offtarget_dg`, `offtarget_load` or `specificity` (`thermo.md` 12.4). Span: the `seed_floor` value | `seed: one_mismatch` needs a `seed_floor` of at least 12 nt, not 10 nt: copies of shorter stretches with a substitution occur thousands of times per seed in a transcriptome, and the recall would search most of it for every probe | `seed_floor: 12 nt` or more, or `seed: exact` |
 | `E0536` | unknown `salt_model` in `experiment`. Span: the word | unknown value of `salt_model` | `auto` or `santalucia` |
 | `E0537` | `transcripts: canonical`, `mane` or a list in a protocol without a `gene` target (`upl.md` 5.1; the default `all` written out is accepted). Span: the argument. Label: the first `transcript` target | `transcripts:` chooses the transcripts of `gene` targets, and the protocol has none | remove the argument |
-| `E0538` | `isoform_coverage` cannot read an emitted oligo, in a protocol with a `transcript` target (`upl.md` 13, check 48; reported by `upl-front` for a UPL file). Span: the step | `isoform_coverage` cannot evaluate the emitted oligos: unsupported target-dependent probe expression | `rc(site.b) + rc(site.a)` for `rc(site.a + site.b)`; an `rc(site...)` operand in every emitted oligo |
+| `E0538` | `isoform_coverage` cannot read an emitted oligo, in a protocol with a `transcript` target (`upl.md` 13, check 48; reported by `upl-front` for a UPL file). Span: the step | `isoform_coverage` cannot evaluate the emitted oligos: unsupported target-dependent probe expression | an `rc(site...)` operand in every emitted oligo, of the whole window or of whole parts (`rc(site.a + site.b)` is read: `upl.md` D94); no slice or `reverse` of the window |
 | `E0539` | the id of a `transcript` target is empty or contains white space. Span: the string | `` is not a transcript id | the `transcript_id` of the annotation |
 | `E0545` | the argument of `junction_distance` or `junction_overhang` is not `site` or a site part (`upl.md` 9.2, check 53). Span: the argument | `junction_distance` compares a position on the target with its exon-exon junctions: its argument must be `site` or a site part | `site` or `site.PART` |
 | `E0546` | a junction measurement where no target can have junctions: the source is `utr`, `genome` or `literal`, or a target is a `sequence` or a `region`. Span: the function name; labels: the source, or each such target | `junction_distance` needs the exon structure of a transcript, and the site uses `utr` | source `mrna` or `cds`; `gene` and `transcript` targets only |
@@ -425,15 +425,16 @@ target. `W0103` has no span (it concerns the plan as a whole).
 
 Reported after planning and before any window is enumerated. `E0600`-`E0602` mean the
 reference itself is not available: nothing runs and nothing is written (exit 1).
-`E0603`-`E0608` stop a run that has started: `summary.json` is written with status `error`
-and `stopped_at` `validate_targets` (`E0603`-`E0605`, `E0607`, `E0608`: targets and the `transcripts` option
+`E0603`-`E0609` stop a run that has started: `summary.json` is written with status `error`
+and `stopped_at` `validate_targets` (`E0603`-`E0605`, `E0607`-`E0609`: targets and the `transcripts` option
 are checked before anything is extracted, as U-Probe does since #58) or
 `extract_target_regions` (`E0606`, a read error), the U-Probe step names, exit 1. `E0605` is a
 protocol error: `--continue-invalid` does not skip it, nor `E0613` and `E0614` (junction
 measurements, `upl.md` 9.2), which stop at `validate_targets` too, as `E0620` and `E0621`
 do when the transcript is one of `absent_from:`. `E0620`-`E0622` (the subjects of a
 `subject_*` measurement, `upl.md` 9.1) stop at `resolve_subjects` and are not skipped
-either. With `--continue-invalid`, `E0603`, `E0604`, `E0607` and `E0608` on targets become the warning `W0601`, the
+either; `E0609` stops there too when it is about a subject, and at `validate_targets`, not
+skipped, when it is about an id of `transcripts: [ids]`. With `--continue-invalid`, `E0603`, `E0604`, `E0607`, `E0608` and `E0609` on targets become the warning `W0601`, the
 targets are skipped and listed in `inputs.invalid_targets` and the warning `invalid_targets`.
 
 | Code | Meaning | Example message | Primary span |
@@ -447,6 +448,7 @@ targets are skipped and listed in `inputs.invalid_targets` and the warning `inva
 | `E0606` | the `mask` file is missing or malformed | the mask cannot be read: mask.bed: line 3: expected a BED line `chrom start end` | the site declaration (`mask:` is written there) |
 | `E0607` | the id of a `transcript` target is not a `transcript_id` of the annotation (as written, or without its `.N` version), fits several versions, or is annotated under several gene names; the transcripts of the stated gene are listed | transcript `ENST00000356143` (target `RAC1_incl`) is not in the annotation of reference `hg38` (matched against the GTF `transcript_id`, as written or without its `.N` version); gene `RAC1` has: ENST00000348035.9, ENST00000356142.4 | the target |
 | `E0608` | the transcript of a `transcript` target belongs to another gene than `of GENE` states | transcript `ENST00000229239.10` (target `RAC1_incl`) belongs to gene `GAPDH` in the annotation of reference `hg38`, not to `RAC1` as the target states: correct the id or write `of GAPDH` | the target |
+| `E0609` | a transcript id is written with a version (`.N`) that the annotation does not have for it: it has the transcript in another version, or gives no version for it (the version of the annotation is the `.N` of its `transcript_id`, else its `transcript_version`; `upl.md` 5.1, D93). For a `transcript` target, an id of `transcripts: [ids]`, and a `transcript("ID", of: GENE)` subject. Never matched silently: another version may have other exons | transcript `ENST00000356142.3` (target `RAC1_incl`) is written with version 3, which the annotation does not have: it has `ENST00000356142` in version 4 (`transcript_version`); write "ENST00000356142.4" once the transcript of that version is known to be the one meant (its exons may differ), or "ENST00000356142" to take the version the annotation has | the target; the site declaration for `transcripts:`; the measurement for a subject |
 | `E0613` | a junction measurement (`upl.md` 9.2) and a `gene` target that is not tiled over exactly one transcript: `canonical` or `mane` found several tagged transcripts, or the gene has no transcript ids. Stops at `validate_targets`; not skipped by `--continue-invalid` | `d` needs one transcript per target, and for gene `ISO1` `transcripts: canonical` chose 2 of its transcripts (ISO1-201, ISO1-202) | the target |
 | `E0614` | a junction measurement and an annotation in which no transcript has an intron: a reference registered from a transcriptome FASTA (`genome add --transcriptome`), where every record is a single-exon transcript on a sequence of its own. Stops at `validate_targets` | `across` needs exon-exon junctions, and the annotation of reference `tx` has none: every one of its 3 transcripts is a single exon | the measurement |
 | `E0620` | a `transcript("ID", of: GENE)` subject is not a `transcript_id` of the annotation (as written, or without its `.N` version), fits several versions, or is annotated under several gene names. Stops at `resolve_subjects` | `leak`: transcript `ISO1-209` is not in the annotation | the measurement |
@@ -455,7 +457,7 @@ targets are skipped and listed in `inputs.invalid_targets` and the warning `inva
 | `W0600` | unknown keys of the registry entry (`colour`, ...). `fasta`, `gtf`, `index_dir` and `indexes` are read; `align_index` and `jellyfish` are accepted without a note and have no effect (a run uses the indexes that exist, `reference build` builds them), and so are `description`, `species`, `out` and `source`, which `genome fetch` records | reference `hg38`: the registry key(s) `colour` are not read (read: `fasta`, `gtf`, `index_dir`, `indexes`; ...) | the `reference` declaration (YAML: `genome`) |
 | `W0601` | an invalid target was skipped (`--continue-invalid`) | | the target |
 | `W0602` | `transcripts: mane` used the `Ensembl_canonical` transcript of a gene without `MANE_Select` | | the target |
-| `W0606` | a junction measurement and a target without a junction that counts: its transcript has one exon, or every junction of it is also a junction of a transcript `absent_from` names. `junction_distance` is undefined for the target (a `require` on it removes all its candidates), `junction_overhang` is 0 nt. One note per target and `absent_from` setting | target `long`: each of the 2 junction(s) of transcript `ISO1-201` is also a junction of another transcript of `ISO1` | the target |
+| `W0606` | a junction measurement and a target without a junction that counts: its transcript has one exon, or every junction of it is also a junction of a transcript `absent_from` names. `junction_distance` is undefined for the target (a `require` on it removes all its candidates), `junction_overhang` is 0 nt. One warning per target and `absent_from` setting. With `sibling_transcripts()` this is the usual result for a canonical transcript, whose junctions other annotated transcripts of the gene share; the message says how many transcripts were compared | target `long`: each of the 2 junction(s) of transcript `ISO1-201` is also a junction of one of the 2 transcript(s) `absent_from` names (every other transcript annotated for `ISO1`), so none is specific to it; this is usual for a canonical transcript: to tell particular isoforms apart, name them (`sibling_targets()` or `transcript("ID", of: ISO1)`); `junction_distance` is undefined for it (a `require` on it removes every candidate of the target) and `junction_overhang` is 0 nt (`absent_from: sibling_transcripts()`) | the target |
 | `W0603` | the annotation gives the name of a gene target to several genes or loci, which are extracted together as one target; also `duplicate_gene_names` in `summary.json`, with the loci | | the target |
 
 ### Execution (`upl-exec`, `uprobe-upl run`, `E0740`-`E0799`, `W0740`-`W0799`)
@@ -464,7 +466,9 @@ targets are skipped and listed in `inputs.invalid_targets` and the warning `inva
 message starts with the node (`node 6, measurement ...`) and says what is missing. Plugin
 binding errors (`E0720`-`E0723`) are reported at the same point. `E0744`-`E0747` stop a run
 that has started: `summary.json` is written with status `error` and the exit code is 1. The
-`W` codes are notes in `summary.json` (`notes`) and on standard error.
+`W` codes are warnings: printed as `warning[CODE]` on standard error and listed under `notes`
+in `summary.json`. There is no separate note level for a coded diagnostic of a run; a line
+that starts with `note:` carries no code.
 
 Every diagnostic of this section points at the declaration it concerns, never at the start
 of the file: `E0741`, `E0743`, `E0750`-`E0755`, `W0750`-`W0752`, `W0756` at the measurement

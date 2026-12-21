@@ -48,7 +48,8 @@ A measurement nothing reads does not appear (and gets no column). Warnings `W010
   These oligos are ordered once each; they are not in the probe table;
 - `summary.json` (also on standard output with `--json`; the log goes to standard error);
 - `<protocol>.lock.json`;
-- with `--timings`, `timings.json` (wall-clock seconds per step).
+- with `--timings`, `timings.json` (wall-clock seconds per step, and of the reference check of
+  auxiliary sequences and design-level oligos, `reference_check`).
 
 File names carry no time stamp: the same protocol gives the same bytes, and a second run into the
 same directory overwrites the first. Use a new `-o` per run.
@@ -124,7 +125,8 @@ Keys to read first:
   candidates. A later filter only sees what the earlier ones left.
 - `attributes`: count, min, median, max, mean, std of the `summary(columns:)` measurements over the
   final table.
-- `off_targets.attributes.<m>`: `aligner`, `max_mismatches`, `strand`, `off_target_genes`,
+- `off_targets.attributes.<m>`: `aligner` (the kind of search as 0.7.0 names it: `bowtie` end to
+  end, `bowtie2` local), `program` (what answered: `upl-index` for the built-in index), `max_mismatches`, `strand`, `off_target_genes`,
   `copies` and `copies_not_exempt` (with the reason: `protein_coding`, `unknown_biotype`),
   expression counts (`below_min_value`, `below_target_fraction`, `missing_from_table`),
   `candidates_measured` (the statistics describe the candidates that reached the measurement,

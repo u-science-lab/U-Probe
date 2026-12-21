@@ -913,10 +913,21 @@ fn binding_sites(
         }
         _ => None,
     };
+    let transcript_targets = plan.targets.iter().any(|t| t.kind == "transcript");
     for o in operands(e) {
         match o {
             SeqExpr::Rc(inner) if direct(inner).is_some() => {
                 out.insert(direct(inner).expect("checked"));
+            }
+            // `rc(site.a + site.b)` binds what `rc(site.b) + rc(site.a)` binds. 0.7.0 does
+            // not read it, and its result is kept for the protocols it can run: read only
+            // in a protocol with a `transcript` target, which it cannot (`upl.md` D58).
+            SeqExpr::Rc(inner)
+                if transcript_targets
+                    && matches!(&**inner, SeqExpr::Concat(items)
+                        if !items.is_empty() && items.iter().all(|i| direct(i).is_some())) =>
+            {
+                out.extend(operands(inner).iter().filter_map(direct));
             }
             SeqExpr::Column(c) if is_named(plan, *c) => {
                 if let Some(inner) = exprs.get(c) {

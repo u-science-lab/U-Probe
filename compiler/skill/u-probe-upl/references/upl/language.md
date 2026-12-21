@@ -86,7 +86,7 @@ emit probe
   `transcript RAC1_skip = "ENST00000348035" of RAC1 with isoform B`. `NAME` is the target in the
   table, the summary and `per_target:` maps; `ID` is the GTF `transcript_id`, version optional
   (the lock file records the version used); `GENE` is the gene it belongs to and is required
-  (unknown id `E0607`, another gene `E0608`, both at run; the same id twice `E0115`). The target
+  (unknown id `E0607`, another gene `E0608`, a written version the annotation does not have `E0609`, all at run; the same id twice `E0115`). The target
   needs `mrna`, `cds` or `utr` and is tiled over its own spliced sequence (`mrna`, `cds`: windows
   cross its junctions); `transcripts:` does not apply to it (`mane`, `canonical` or a list in a
   protocol without a `gene` target: `E0537`). Gene and transcript targets may be mixed.

@@ -30,6 +30,7 @@ use crate::eval::arg;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use upl_plan::{Extract, Op, Plan, Value};
+use upl_ref::gtf::IdMatch;
 use upl_ref::{Annotation, CacheMode, ErrorKind, Fasta, Feature, Gene, Kind, Transcript};
 use upl_syntax::{Diagnostic, Span};
 
@@ -53,6 +54,9 @@ pub const MASK_FILE: &str = "E0606";
 pub const UNKNOWN_TRANSCRIPT: &str = "E0607";
 /// The transcript of a `transcript` target belongs to another gene than the target states.
 pub const TRANSCRIPT_GENE: &str = "E0608";
+/// A transcript id written with a version the annotation does not have (a `transcript`
+/// target, `transcripts: [ids]`, a `transcript(...)` subject).
+pub const TRANSCRIPT_VERSION: &str = "E0609";
 /// A transcript of `absent_from: [ids]` is not in the annotation, or names several.
 pub const JUNCTION_TRANSCRIPT: &str = "E0612";
 /// A junction measurement on a gene target tiled over several transcripts, or over none.
@@ -104,6 +108,10 @@ pub const CODES: &[(&str, &str)] = &[
     (
         TRANSCRIPT_GENE,
         "transcript target of another gene than stated",
+    ),
+    (
+        TRANSCRIPT_VERSION,
+        "transcript id written with a version the annotation does not have",
     ),
     (
         JUNCTION_TRANSCRIPT,
@@ -377,6 +385,8 @@ pub struct ReferenceInfo {
     pub contigs: usize,
     pub genes: usize,
     pub transcripts: usize,
+    /// How many of the genes have no name.
+    pub unnamed_genes: usize,
     /// Whether the annotation came from its cache, and the seconds the load took.
     pub gtf_from_cache: bool,
     pub gtf_seconds: f64,
@@ -418,6 +428,9 @@ pub struct TranscriptIdentity {
     pub length: usize,
     /// SHA-256 of those bases, the tiles joined by a line feed.
     pub sha256: String,
+    /// The `transcript_version` of the annotation, when it gives the version there and not
+    /// in the id (Ensembl).
+    pub version: Option<String>,
 }
 
 impl Chosen {
@@ -430,6 +443,9 @@ impl Chosen {
             json["exons"] = serde_json::json!(i.exons);
             json["length"] = serde_json::json!(i.length);
             json["sha256"] = serde_json::json!(i.sha256);
+            if let Some(version) = &i.version {
+                json["version"] = serde_json::json!(version);
+            }
         }
         json
     }
@@ -1051,15 +1067,26 @@ impl Binder<'_> {
                             tile.pieces.len()
                         )
                     } else {
-                        let from = if all_of_gene {
-                            format!("another transcript of `{gene_name}`")
+                        // `sibling_transcripts()`: say how many transcripts that is and
+                        // that the result is the usual one, or the reader takes "undefined"
+                        // for a failure (it is what a canonical transcript gives).
+                        if all_of_gene {
+                            format!(
+                                "each of the {total} junction(s) of transcript `{id}` is also \
+                                 a junction of one of the {} transcript(s) `absent_from` names \
+                                 (every other transcript annotated for `{gene_name}`), so none \
+                                 is specific to it; this is usual for a canonical transcript: \
+                                 to tell particular isoforms apart, name them \
+                                 (`sibling_targets()` or `transcript(\"ID\", of: {gene_name})`)",
+                                others.len()
+                            )
                         } else {
-                            preview(others.iter().map(|t| t.id.as_str()))
-                        };
-                        format!(
-                            "each of the {total} junction(s) of transcript `{id}` is also a \
-                             junction of {from}"
-                        )
+                            format!(
+                                "each of the {total} junction(s) of transcript `{id}` is also \
+                                 a junction of {}",
+                                preview(others.iter().map(|t| t.id.as_str()))
+                            )
+                        }
                     };
                     self.bound.notes.push(Diagnostic::warning(
                         NOTE_NO_JUNCTION,
@@ -1155,14 +1182,7 @@ pub fn close_names<'a>(name: &str, annotation: &'a Annotation) -> Vec<&'a str> {
 }
 
 fn without_version(id: &str) -> &str {
-    match id.rsplit_once('.') {
-        Some((base, version))
-            if !version.is_empty() && version.bytes().all(|b| b.is_ascii_digit()) =>
-        {
-            base
-        }
-        _ => id,
-    }
+    upl_ref::gtf::split_version(id).0
 }
 
 /// The start of the hint of `E0600` that only UPL has (an inline reference): the YAML front end
@@ -1426,8 +1446,8 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
         };
         let (annotation, report) = Annotation::load(gtf, &inputs.gtf_cache).map_err(file_error)?;
         info.gtf = Some(record(gtf)?);
-        info.genes = annotation.genes.len();
-        info.transcripts = annotation.transcript_count();
+        // What the off-target searches read: every gene id, the genes without a name too.
+        (info.genes, info.transcripts, info.unnamed_genes) = annotation.searched_counts();
         info.gtf_from_cache = report.from_cache;
         info.gtf_seconds = report.parse_seconds + report.cache_seconds;
         Some(annotation)
@@ -1485,9 +1505,11 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
         let annotation = annotation.as_ref().expect("loaded for transcript targets");
         let mut by_id: BTreeMap<&str, Vec<&Gene>> = BTreeMap::new();
         let mut by_base: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+        let mut version_of: BTreeMap<&str, Option<&str>> = BTreeMap::new();
         for gene in &annotation.genes {
             for t in gene.transcripts.iter().filter(|t| !t.id.is_empty()) {
                 by_id.entry(t.id.as_str()).or_default().push(gene);
+                version_of.entry(t.id.as_str()).or_insert(t.version());
                 by_base
                     .entry(without_version(&t.id))
                     .or_default()
@@ -1500,13 +1522,32 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
                 target.transcript.as_deref().unwrap_or_default().trim(),
                 target.gene_name(),
             );
-            let ids: Vec<&str> = if by_id.contains_key(written) {
-                vec![written]
-            } else {
-                by_base
-                    .get(without_version(written))
-                    .map(|ids| ids.iter().copied().collect())
-                    .unwrap_or_default()
+            let matched = upl_ref::gtf::match_id(
+                written,
+                |id| by_id.get_key_value(id).map(|(k, _)| *k),
+                |base| {
+                    by_base
+                        .get(base)
+                        .map(|ids| ids.iter().copied().collect())
+                        .unwrap_or_default()
+                },
+                |id| version_of.get(id).copied().flatten(),
+            );
+            let ids: Vec<&str> = match matched {
+                IdMatch::Ids(ids) => ids,
+                IdMatch::OtherVersion(found) => {
+                    b.bound.invalid[ti] = true;
+                    problems.push(Diagnostic::error(
+                        TRANSCRIPT_VERSION,
+                        b.span(ti),
+                        IdMatch::other_version(
+                            &format!("transcript `{written}` (target `{}`)", target.name),
+                            written,
+                            &found,
+                        ),
+                    ));
+                    continue;
+                }
             };
             let problem = match ids.as_slice() {
                 [] => {
@@ -1797,9 +1838,11 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
                     })
                     .collect();
                 let mut owner: BTreeMap<&str, &str> = BTreeMap::new();
+                let mut version_of: BTreeMap<&str, Option<&str>> = BTreeMap::new();
                 for gene in &annotation.genes {
                     for t in gene.transcripts.iter().filter(|t| !t.id.is_empty()) {
                         owner.insert(t.id.as_str(), gene.name.as_str());
+                        version_of.entry(t.id.as_str()).or_insert(t.version());
                     }
                 }
                 let mut by_base: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
@@ -1819,13 +1862,26 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
                         continue;
                     }
                     seen.push(id);
-                    let matches: Vec<&str> = if owner.contains_key(id) {
-                        vec![id]
-                    } else {
-                        by_base
-                            .get(without_version(id))
-                            .cloned()
-                            .unwrap_or_default()
+                    let matched = upl_ref::gtf::match_id(
+                        id,
+                        |id| owner.get_key_value(id).map(|(k, _)| *k),
+                        |base| by_base.get(base).cloned().unwrap_or_default(),
+                        |id| version_of.get(id).copied().flatten(),
+                    );
+                    let matches: Vec<&str> = match matched {
+                        IdMatch::Ids(ids) => ids,
+                        IdMatch::OtherVersion(found) => {
+                            problems.push(Diagnostic::error(
+                                TRANSCRIPT_VERSION,
+                                plan.spans.column("site"),
+                                IdMatch::other_version(
+                                    &format!("transcript `{id}` of `transcripts:`"),
+                                    id,
+                                    &found,
+                                ),
+                            ));
+                            continue;
+                        }
                     };
                     let problem = match matches.as_slice() {
                         [] => Some(format!("transcript `{id}` is not in the annotation")),
@@ -2010,6 +2066,13 @@ pub fn bind(plan: &Plan, inputs: &Inputs) -> Result<Bound, Failure> {
                         exons: exons.join(";"),
                         length: tiles.iter().map(|t| t.seq.len()).sum(),
                         sha256: crate::sha256_hex(&joined),
+                        version: gene
+                            .transcripts
+                            .iter()
+                            .find(|t| t.id == id)
+                            .filter(|t| upl_ref::gtf::split_version(&t.id).1.is_none())
+                            .and_then(|t| t.version())
+                            .map(String::from),
                     }),
                     ..chosen
                 });

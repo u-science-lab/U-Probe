@@ -274,6 +274,20 @@ fn a_bowtie_run_and_a_native_run_are_equivalent_for_lock_diff_and_not_for_locked
     assert_eq!(external.code, 0, "{}", external.stderr);
     let native = run("native", &["--backend", "native"]);
     assert_eq!(native.code, 0, "{}", native.stderr);
+    // `summary.json` names the program that answered, as the lock does; `aligner` is the
+    // kind of search as 0.7.0 names it and does not depend on the back end.
+    for (out, program) in [("external", "bowtie"), ("native", "upl-index")] {
+        let summary: Value = serde_json::from_str(
+            &std::fs::read_to_string(dir.join(out).join("summary.json")).unwrap(),
+        )
+        .unwrap();
+        let attributes = summary["off_targets"]["attributes"].as_object().unwrap();
+        assert!(!attributes.is_empty(), "{summary}");
+        for (name, stats) in attributes {
+            assert_eq!(stats["aligner"], "bowtie", "{out} {name}");
+            assert_eq!(stats["program"], program, "{out} {name}");
+        }
+    }
     let diff = run_in(
         &dir,
         &[

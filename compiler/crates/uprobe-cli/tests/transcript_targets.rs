@@ -804,3 +804,295 @@ fn check_rejects_what_a_run_could_not_evaluate() {
     // No reference declared.
     rejected(&ISOFORMS.replace("reference offt\n", ""), "E0517");
 }
+
+/// A transcript id written with a version is held to the version the annotation has
+/// (`upl.md` 5.1, D93): another version is `E0609`, which names the one found; an id written
+/// without version takes the transcript the annotation has, and the lock records its version.
+#[test]
+fn a_written_version_must_be_the_version_of_the_annotation() {
+    let dir = scratch("version");
+    let gtf = dir.join("ref/offt.gtf");
+    let original = read(&gtf);
+    // As Ensembl writes it: the version in an attribute of its own.
+    let ensembl = original
+        .replace(
+            "transcript_id \"ISO1-201\";",
+            "transcript_id \"ISO1-201\"; transcript_version \"4\";",
+        )
+        .replace(
+            "transcript_id \"ISO1-202\";",
+            "transcript_id \"ISO1-202\"; transcript_version \"2\";",
+        );
+    assert_ne!(ensembl, original);
+    std::fs::write(&gtf, &ensembl).unwrap();
+    let stopped = |protocol: &str, parts: &[&str]| {
+        let ran = design(&dir, protocol);
+        assert_eq!(ran.code, 1, "{}", ran.stderr);
+        assert!(ran.stderr.contains("error[E0609]"), "{}", ran.stderr);
+        for part in parts {
+            assert!(ran.stderr.contains(part), "{part}:\n{}", ran.stderr);
+        }
+        let summary = json(&dir.join("out/summary.json"));
+        assert_eq!(summary["status"], "error");
+        assert_eq!(summary["stopped_at"], "validate_targets");
+    };
+    stopped(
+        &ISOFORMS.replace("\"ISO1-201\"", "\"ISO1-201.3\""),
+        &[
+            "transcript `ISO1-201.3` (target `ISO1_long`) is written with version 3, which the \
+             annotation does not have: it has `ISO1-201` in version 4 (`transcript_version`)",
+            "write \"ISO1-201.4\"",
+            "or \"ISO1-201\" to take the version the annotation has",
+        ],
+    );
+    // The version it has, and no version: both run, and the lock holds the version.
+    for written in ["ISO1-201.4", "ISO1-201"] {
+        let ran = design(
+            &dir,
+            &ISOFORMS.replace("\"ISO1-201\"", &format!("\"{written}\"")),
+        );
+        assert_eq!(ran.code, 0, "{written}: {}", ran.stderr);
+        let lock = json(&dir.join("out/iso.lock.json"));
+        let entry = &lock["reference"]["transcripts"]["ISO1_long"];
+        assert_eq!(entry["ids"], serde_json::json!(["ISO1-201"]), "{written}");
+        assert_eq!(entry["version"], "4", "{written}");
+        assert_eq!(
+            lock["reference"]["transcripts"]["ISO1_short"]["version"],
+            "2"
+        );
+    }
+    // The lock holds a run to the version: the annotation moves on, the locked run stops.
+    std::fs::write(
+        &gtf,
+        ensembl.replace("transcript_version \"4\"", "transcript_version \"5\""),
+    )
+    .unwrap();
+    let ran = run_in(&dir, &["run", "p.upl", "-o", "out", "--locked"]);
+    assert_eq!(ran.code, 1, "{}", ran.stderr);
+    assert!(ran.stderr.contains("E0761"), "{}", ran.stderr);
+    assert!(
+        ran.stderr.contains("reference.transcripts"),
+        "{}",
+        ran.stderr
+    );
+    std::fs::write(&gtf, &ensembl).unwrap();
+    // The same rule for `transcripts: [ids]` of a gene target and for a `transcript(...)`
+    // subject.
+    let listed = ISOFORMS
+        .replace("transcript ISO1_long = \"ISO1-201\" of ISO1", "gene ISO1")
+        .replace("transcript ISO1_short = \"ISO1-202\" of ISO1", "gene ISO2")
+        .replace("  isoform_coverage()\n", "");
+    stopped(
+        &listed.replace(
+            "mrna()",
+            "mrna(transcripts: [\"ISO1-202.1\", \"ISO2-201\"])",
+        ),
+        &["transcript `ISO1-202.1` of `transcripts:` is written with version 1"],
+    );
+    let ran = design(
+        &dir,
+        &listed.replace(
+            "mrna()",
+            "mrna(transcripts: [\"ISO1-202.2\", \"ISO2-201\"])",
+        ),
+    );
+    assert_eq!(ran.code, 0, "{}", ran.stderr);
+    let subject = ISOFORMS.replace(
+        "measure g = gc(site)",
+        "measure g = gc(site)\nmeasure d = junction_distance(site, absent_from: transcript(\"ISO1-202.9\", of: ISO1))",
+    );
+    let ran = design(&dir, &subject);
+    assert_eq!(ran.code, 1, "{}", ran.stderr);
+    assert!(
+        ran.stderr.contains("error[E0609]")
+            && ran
+                .stderr
+                .contains("transcript `ISO1-202.9` is written with version 9"),
+        "{}",
+        ran.stderr
+    );
+
+    // As GENCODE writes it: the version in the id. Another version is not taken for it.
+    std::fs::write(&gtf, original.replace("ISO1-201", "ISO1x.4")).unwrap();
+    let _ = std::fs::remove_dir_all(dir.join("idx"));
+    stopped(
+        &ISOFORMS.replace("\"ISO1-201\"", "\"ISO1x.3\""),
+        &[
+            "is written with version 3, which the annotation does not have: it has `ISO1x.4`",
+            "write \"ISO1x.4\"",
+        ],
+    );
+    for written in ["ISO1x.4", "ISO1x"] {
+        let ran = design(
+            &dir,
+            &ISOFORMS.replace("\"ISO1-201\"", &format!("\"{written}\"")),
+        );
+        assert_eq!(ran.code, 0, "{written}: {}", ran.stderr);
+        let lock = json(&dir.join("out/iso.lock.json"));
+        let entry = &lock["reference"]["transcripts"]["ISO1_long"];
+        assert_eq!(entry["ids"], serde_json::json!(["ISO1x.4"]), "{written}");
+        // The id says it: no separate key.
+        assert!(entry["version"].is_null(), "{entry}");
+    }
+    // An annotation that gives no version cannot confirm one.
+    std::fs::write(&gtf, &original).unwrap();
+    let _ = std::fs::remove_dir_all(dir.join("idx"));
+    stopped(
+        &ISOFORMS.replace("\"ISO1-201\"", "\"ISO1-201.3\""),
+        &[
+            "it has `ISO1-201` without a version",
+            "write \"ISO1-201\" to take the transcript the annotation has",
+        ],
+    );
+    // `--continue-invalid` skips such a target like any other the annotation does not
+    // confirm.
+    let ran = run_in(
+        &dir,
+        &[
+            "run",
+            "p.upl",
+            "-o",
+            "skip",
+            "--build-missing",
+            "--continue-invalid",
+        ],
+    );
+    assert!(ran.stderr.contains("warning[W0601]"), "{}", ran.stderr);
+    let rows = table(&dir.join("skip/iso_probes.tsv"));
+    assert!(column(&rows, "target").iter().all(|t| t == "ISO1_short"));
+}
+
+/// The line `bound reference` counts what the off-target searches read: every gene id and
+/// its transcripts, the genes without a name too (they are counted as off-targets).
+#[test]
+fn the_bound_reference_line_counts_the_genes_without_a_name() {
+    let dir = scratch("unnamed");
+    let gtf = dir.join("ref/offt.gtf");
+    let original = read(&gtf);
+    let line = |text: &str| {
+        std::fs::write(&gtf, text).unwrap();
+        let ran = design(&dir, ISOFORMS);
+        assert_eq!(ran.code, 0, "{}", ran.stderr);
+        let line = ran
+            .stderr
+            .lines()
+            .find(|l| l.starts_with("bound reference `offt`: "))
+            .unwrap_or_else(|| panic!("{}", ran.stderr))
+            .to_string();
+        let before = |word: &str| -> usize {
+            let head = &line[..line.find(word).unwrap_or_else(|| panic!("{line}"))];
+            let digits = head.rsplit(' ').next().unwrap();
+            digits.parse().unwrap_or_else(|_| panic!("{line}"))
+        };
+        let (genes, transcripts) = (before(" gene(s)"), before(" transcript(s)"));
+        (line, genes, transcripts)
+    };
+    let (before, genes, transcripts) = line(&original);
+    assert!(!before.contains("without a name"), "{before}");
+    // The numbers of the GTF itself.
+    let distinct = |key: &str| {
+        let mut ids: Vec<&str> = original
+            .lines()
+            .filter_map(|l| l.split_once(&format!("{key} \""))?.1.split('"').next())
+            .collect();
+        ids.sort_unstable();
+        ids.dedup();
+        ids.len()
+    };
+    assert_eq!(genes, distinct("gene_id"), "{before}");
+    assert_eq!(transcripts, distinct("transcript_id"), "{before}");
+    // Two genes without a name, three transcripts: in the transcriptome, so in the line.
+    let unnamed = |gene: &str, transcript: &str, start: u32| {
+        format!(
+            "chrA\tsynthetic\texon\t{start}\t{}\t.\t+\t.\tgene_id \"{gene}\"; transcript_id \
+             \"{transcript}\";\n",
+            start + 99
+        )
+    };
+    let more = format!(
+        "{original}{}{}{}{}",
+        unnamed("NONAME1", "NONAME1-201", 101),
+        unnamed("NONAME1", "NONAME1-201", 301),
+        unnamed("NONAME1", "NONAME1-202", 101),
+        unnamed("NONAME2", "NONAME2-201", 501),
+    );
+    let _ = std::fs::remove_dir_all(dir.join("idx"));
+    let (after, genes_after, transcripts_after) = line(&more);
+    assert_eq!(genes_after, genes + 2, "{after}");
+    assert_eq!(transcripts_after, transcripts + 3, "{after}");
+    assert!(
+        after.contains(&format!("{} gene(s) (2 without a name), ", genes + 2)),
+        "{after}"
+    );
+}
+
+/// `summary.json` names the program that answered a `mapped_genes` search (`summary.md`
+/// 4b): the in-process index is `upl-index`, as in the lock file, not the `bowtie` that
+/// `aligner` (the kind of search, as 0.7.0 names it) says.
+#[test]
+fn the_summary_names_the_program_that_answered_the_search() {
+    let dir = scratch("program");
+    std::fs::write(dir.join("p.upl"), ISOFORMS).unwrap();
+    let ran = run_in(
+        &dir,
+        &[
+            "run",
+            "p.upl",
+            "-o",
+            "out",
+            "--build-missing",
+            "--backend",
+            "native",
+        ],
+    );
+    assert_eq!(ran.code, 0, "{}", ran.stderr);
+    let summary = json(&dir.join("out/summary.json"));
+    let stats = &summary["off_targets"]["attributes"]["genes"];
+    assert_eq!(stats["aligner"], "bowtie", "{stats}");
+    assert_eq!(stats["program"], "upl-index", "{stats}");
+    let lock = json(&dir.join("out/iso.lock.json"));
+    let programs: Vec<&str> = lock["backends"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|b| {
+            b["measures"]
+                .as_array()
+                .is_some_and(|m| m.iter().any(|n| n == "genes"))
+        })
+        .filter_map(|b| b["program"].as_str())
+        .collect();
+    assert_eq!(programs, ["upl-index"], "{lock}");
+}
+
+/// `isoform_coverage` reads `rc(site.a + site.b)` in a protocol with a transcript target:
+/// it binds what `rc(site.b) + rc(site.a)` binds, and the two protocols give one report.
+#[test]
+fn isoform_coverage_reads_rc_of_concatenated_parts() {
+    let dir = scratch("rc-concat");
+    let parts = ISOFORMS.replace(
+        "length: 24 nt)",
+        "length: 24 nt, parts: [a 12 nt, b 12 nt])",
+    );
+    assert_ne!(parts, ISOFORMS);
+    let report = |oligo: &str| {
+        let protocol = parts.replace("label.tag + rc(site)", oligo);
+        assert_ne!(protocol, parts);
+        std::fs::write(dir.join("p.upl"), &protocol).unwrap();
+        let checked = run_in(&dir, &["check", "p.upl"]);
+        assert_eq!(checked.code, 0, "{oligo}: {}", checked.stderr);
+        assert!(checked.stderr.is_empty(), "{oligo}: {}", checked.stderr);
+        let ran = design(&dir, &protocol);
+        assert_eq!(ran.code, 0, "{oligo}: {}", ran.stderr);
+        let summary = json(&dir.join("out/summary.json"));
+        let coverage = summary["optimizer"]["isoform_coverage"].clone();
+        for name in ["ISO1_long", "ISO1_short"] {
+            assert_eq!(coverage[name]["status"], "ok", "{oligo}: {coverage}");
+        }
+        (coverage, read(&dir.join("out/iso_probes.tsv")))
+    };
+    let joined = report("label.tag + rc(site.a + site.b)");
+    let separate = report("label.tag + rc(site.b) + rc(site.a)");
+    assert_eq!(joined, separate);
+    assert_eq!(joined.0["ISO1_long"]["isoform_probe_counts"]["ISO1-201"], 6);
+}

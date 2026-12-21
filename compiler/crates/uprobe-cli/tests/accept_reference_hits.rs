@@ -433,3 +433,65 @@ fn the_example_accepts_the_hits_of_its_anchor() {
         2
     );
 }
+
+/// The reference check is a step of the run log and of `timings.json` (`summary.md`,
+/// "Timings"): one line and one entry per check that ran, with its parts, and its seconds in
+/// the total; nothing for a run without a sequence to check.
+#[test]
+fn the_reference_check_is_timed_and_logged() {
+    let dir = Dir::new("timed", None);
+    dir.write("p.upl", PROTOCOL);
+    let out = dir.run(&["run", "p.upl", "-o", "out", "--no-report", "--timings"]);
+    let log = stderr(&out);
+    assert!(matches!(out.status.code(), Some(0 | 3)), "{log}");
+    let steps: Vec<&str> = log
+        .lines()
+        .filter(|l| l.trim_start().starts_with("reference "))
+        .collect();
+    assert_eq!(steps.len(), 1, "{log}");
+    assert!(
+        steps[0].contains("auxiliary sequences")
+            && steps[0].contains("2 sequence(s) against 27 transcript(s)  "),
+        "{}",
+        steps[0]
+    );
+    assert!(steps[0].ends_with(" s"), "{}", steps[0]);
+    // The step line comes after the schedule and before what the check found.
+    let at = |text: &str| log.find(text).unwrap_or_else(|| panic!("{text}:\n{log}"));
+    assert!(at(" emit ") < at(steps[0]) && at(steps[0]) < at("warning[W0610]"));
+    assert!(
+        log.contains("(gene_table ") && log.contains(", transcripts ") && log.contains(", scan "),
+        "{log}"
+    );
+    let timings = dir.json("out/timings.json");
+    let checks = timings["reference_check"].as_array().unwrap();
+    assert_eq!(checks.len(), 1, "{timings}");
+    let check = &checks[0];
+    assert_eq!(
+        check["step"],
+        "reference check of the auxiliary sequences (W0610)"
+    );
+    // The readouts of the two used slots, against every transcript of the reference.
+    assert_eq!(check["sequences"], 2);
+    assert_eq!(check["transcripts"], 27);
+    let seconds = check["seconds"].as_f64().unwrap();
+    for part in ["gene_table", "transcripts", "scan"] {
+        assert!(check["parts"][part].is_number(), "{check}");
+    }
+    assert_eq!(timings["phases"]["reference_check"], seconds);
+    // The total holds the check: it is no longer time nothing accounts for.
+    assert!(timings["total"].as_f64().unwrap() >= seconds, "{timings}");
+
+    // Without a sequence to check: no line, no entry.
+    let plain = "protocol plain\nreference offt\ntargets {\n  gene UNIQ1\n}\n\
+        site = windows(mrna(transcripts: all), length: 30 nt, step: 10 nt)\n\
+        oligo probe = rc(site)\nselect {\n  take_evenly(5)\n}\nemit probe\n";
+    dir.write("q.upl", plain);
+    let out = dir.run(&["run", "q.upl", "-o", "plain", "--no-report", "--timings"]);
+    let log = stderr(&out);
+    assert!(matches!(out.status.code(), Some(0 | 3)), "{log}");
+    assert!(!log.contains("sequence(s) against"), "{log}");
+    let timings = dir.json("plain/timings.json");
+    assert!(timings["reference_check"].is_null(), "{timings}");
+    assert!(timings["phases"]["reference_check"].is_null(), "{timings}");
+}
