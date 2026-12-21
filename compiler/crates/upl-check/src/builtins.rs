@@ -1068,6 +1068,26 @@ pub fn lookup(name: &str) -> Option<&'static Sig> {
     BUILTINS.iter().find(|s| s.name == name)
 }
 
+/// The parameters that accept a call of the argument constructor `name`, by name and
+/// without repeats, in the order of [`BUILTINS`] (`on` for `target`).
+pub fn constructor_places(name: &str) -> Vec<&'static str> {
+    fn takes(ty: &Ty, name: &str) -> bool {
+        match ty {
+            Ty::Call(names) => names.contains(&name),
+            Ty::List(t) | Ty::Range(t) | Ty::OrRange(t) | Ty::Map(_, t) => takes(t, name),
+            Ty::Either(a, b) => takes(a, name) || takes(b, name),
+            _ => false,
+        }
+    }
+    let mut out: Vec<&'static str> = Vec::new();
+    for p in BUILTINS.iter().flat_map(|s| s.params.iter()) {
+        if takes(&p.ty, name) && !out.contains(&p.name) {
+            out.push(p.name);
+        }
+    }
+    out
+}
+
 /// The names of all built-ins of the given kinds.
 pub fn names(kinds: &[Kind]) -> Vec<&'static str> {
     BUILTINS

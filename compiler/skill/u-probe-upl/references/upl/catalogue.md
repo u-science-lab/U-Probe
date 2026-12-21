@@ -81,7 +81,7 @@ No index is needed.
 
 | Function | Result | Meaning |
 | --- | --- | --- |
-| `subject_mismatches(s, on:, target?:)` | int >= 0 | fewest mismatches of the oligo on a subject, ungapped; the length of `s` when the target has no subject |
+| `subject_mismatches(s, on:, target?:)` | int >= 0 | fewest mismatches of the oligo on a subject, ungapped; the length of `s` when the target has no subject. No placement overhangs: a 20-nt probe that pairs with a 21-nt relative over 19 nt (2 mismatches) with its last base beyond the relative's end scores 14, not 2, while `subject_dg` gives about -17 kcal/mol; for subjects about as long as the oligo, require on `subject_dg` / `subject_bound` as well |
 | `subject_dg(s, on:, at:, target?:)` | kcal/mol, <= 0 | most stable duplex of the oligo anywhere on a subject (mismatches and loops included); 0: none |
 | `subject_bound(s, on:, at:, target?:, wash?:)` | float 0-1 | bound fraction at that site, the hairpin of `s` competing; the model of `offtarget_*` |
 
@@ -100,7 +100,8 @@ strongest binding over the list is the value.
 | `sibling_transcripts()` | every other annotated transcript of the target's gene |
 
 `SEQ` is a literal or a `seq` / `seq[n]` table column (one value per target; `""` = no subject),
-never a candidate's sequence (`E0551`); a bare string in `on:` is `E0200`. Subjects read from a
+never a candidate's sequence and not one element of a list column (`TABLE.column[2]`: give it a
+`seq` column of its own; both `E0551`); a bare string in `on:` is `E0200`. Subjects read from a
 target or the reference follow `target:` (`rna`: as written; `dna`: both strands), taken from the
 `experiment` block or the source. A target is never its own subject, so
 `on: [target(A), target(B)]` measures each against the other.
@@ -125,7 +126,7 @@ means no other gene, so the specificity requirement is `require m <= 1`.
 | `method` | `end_to_end` \| `local` | `end_to_end`: every site within `mismatches` substitutions, no indels, exhaustive (Bowtie 1, or the in-process index with `--backend native`). `local`: Bowtie 2 local alignment, heuristic, at most 100 hits; cannot align sequences below 22 nt (`W0007`) and misses sites up to 30 nt |
 | `mismatches` | int 0-3 | required with `end_to_end`, forbidden with `local` (`E0502`) |
 | `strand` | `sense` \| `antisense` \| `both` | orientation of the sites counted, relative to `s`: `sense` when `s` is `site` or a site part (the probe is its reverse complement), `antisense` when `s` is the probe sequence itself. `both` on a sense sequence also counts transcripts the probe cannot bind (`W0008`) |
-| `exempt?` | `copies(kmer = 30 nt, shared = 0.5)` | a gene with a transcript holding at least `shared` of the target's distinct `kmer`-mers (12-32 nt) is not counted unless it is protein-coding; listed in `.copies` |
+| `exempt?` | `copies(kmer = 30 nt, shared = 0.5)` | a gene with a transcript holding at least `shared` of the target's distinct `kmer`-mers (12-32 nt) is not counted unless it is protein-coding or the annotation gives it no biotype; listed in `.copies`. The share is over all windows of the target (UTRs included with `mrna()`): a pseudogene that copies only the CDS of a long mRNA stays below 0.5 and is counted; the run says so (`W0756`) |
 | `binding?` | list of 2 or more site parts | units of several oligos: `s` must be `site`; each entry is a site part or a `+` of adjacent parts in order (`[site.arm5 + site.arm3, site.primer]`). Each entry is searched on its own; a gene counts when every entry has a site on one of its transcripts. Needs `end_to_end` |
 | `max_gap?` | length | with `binding`: the sites must also lie on one strand, not overlapping, within this distance |
 | `expression?` | a `sample` name | off-target genes below the sample's thresholds are not counted; listed in `.unexpressed` |

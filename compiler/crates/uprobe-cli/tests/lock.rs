@@ -91,6 +91,39 @@ fn the_lock_records_the_source_the_table_and_the_platform() {
     assert_eq!(read(&dir.join("out/pinned.lock.json")), text);
 }
 
+/// `plan --json` gives the hash a run records (`lock.md` 2, `plan.md` 7): `sha256` equals
+/// `plan.sha256` of the lock for the same protocol and passes, with and without `--no-opt`,
+/// and for a protocol with `relax`, whose levels are hashed too.
+#[test]
+fn plan_json_gives_the_plan_hash_of_the_lock() {
+    let relaxed = LITERAL.replace("emit probe", "select {\n  take_evenly(3)\n}\nemit probe")
+        + "relax when count < 3 {\n  level { require g >= 0.2 }\n}\n";
+    for (name, source) in [("hash", LITERAL.to_string()), ("hash-relax", relaxed)] {
+        let dir = scratch(name);
+        std::fs::write(dir.join("p.upl"), &source).unwrap();
+        let mut seen = Vec::new();
+        for extra in [&[][..], &["--no-opt"][..]] {
+            let mut run_args = vec!["run", "p.upl", "-o", "out"];
+            run_args.extend(extra);
+            let ran = run_in(&dir, &run_args);
+            assert_eq!(ran.code, 0, "{name}: {}", ran.stderr);
+            let lock = json(&dir.join("out/pinned.lock.json"));
+            let mut plan_args = vec!["plan", "p.upl", "--json"];
+            plan_args.extend(extra);
+            let planned = run_in(&dir, &plan_args);
+            assert_eq!(planned.code, 0, "{name}: {}", planned.stderr);
+            let plan: Value = serde_json::from_str(&planned.stdout).unwrap();
+            let hash = plan["sha256"].as_str().unwrap();
+            assert_eq!(hash.len(), 64);
+            assert_eq!(plan["sha256"], lock["plan"]["sha256"], "{name} {extra:?}");
+            assert_eq!(plan["passes"], lock["plan"]["passes"], "{name} {extra:?}");
+            seen.push(hash.to_string());
+        }
+        // Another plan, another hash.
+        assert_ne!(seen[0], seen[1], "{name}");
+    }
+}
+
 #[test]
 fn a_locked_rerun_of_an_unchanged_protocol_passes_with_identical_output() {
     let dir = literal_run("unchanged");

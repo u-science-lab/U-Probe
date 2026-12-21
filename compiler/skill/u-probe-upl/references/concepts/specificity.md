@@ -134,6 +134,12 @@ it; no probe choice can avoid it, and counting it removes all probes. Decide ins
   stay counted with it. README shares: EEF1A1P5 holds 81% of the EEF1A1
   merged CDS 30-mers; mouse Gapdh retrocopy Gm13394 76% (668 TPM in NIH/3T3); paralog ACTG1 only 5-7% of
   ACTB (stays counted); SPDYE8-15 hold 84-89% of SPDYE17 (the probes detect the family).
+  The share is counted over all windows of the target, not over the windows that hit the copy: a
+  processed pseudogene that holds only the CDS of an mRNA with long UTRs stays below 0.5 with
+  `mrna()` (RAC1P2: 0.20 of the 2.3-kb RAC1 mRNA) and is counted, so a junction probe inside the CDS
+  still fails `<= 1`. The run then says that nothing was exempt and why (`W0756`: largest share and
+  gene, or copies kept for being coding or without biotype). An annotation without `gene_type` /
+  `gene_biotype` (e.g. one registered from a transcriptome FASTA) exempts nothing.
 - Then report: if a copy is expressed, the probe set measures target + copy. Say so to the user.
 - Partial escape: old copies diverge; ligation-based single-probe methods can discriminate a single
   base at the ligation junction (Larsson C et al. 2004 Nat Methods 1:227, doi:10.1038/nmeth723), so a

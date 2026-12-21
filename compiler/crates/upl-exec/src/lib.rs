@@ -79,6 +79,8 @@ pub const NOTE_UNCHECKED_RECORDS: &str = "W0752";
 /// on blastn (`spec/cross-hybridization.md` 5). Until native-local it was also given for
 /// Bowtie 2 local alignment, which now has an in-process back end.
 pub const NOTE_EXTERNAL_ONLY: &str = "W0751";
+/// `exempt: copies(...)` exempted no gene for a target whose candidates hit other genes.
+pub const NOTE_NO_COPIES: &str = "W0756";
 /// `isoform_coverage` on literal targets: nothing to evaluate.
 pub const NOTE_NO_ISOFORMS: &str = "W0740";
 /// Candidates removed by `on_error: drop`.
@@ -125,6 +127,10 @@ pub const CODES: &[(&str, &str)] = &[
     (
         NOTE_UNCHECKED_RECORDS,
         "the record names of a transcriptome index could not be checked",
+    ),
+    (
+        NOTE_NO_COPIES,
+        "`exempt: copies(...)` exempts no gene for a target",
     ),
     (
         NOTE_EXTERNAL_ONLY,
@@ -255,6 +261,12 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect()
+}
+
+/// SHA-256 of a plan, lower-case hex: `plan.sha256` of the lock file a run of this plan
+/// writes (`compiler/spec/lock.md` 2), and `sha256` of `uprobe-upl plan --json`.
+pub fn plan_sha256(plan: &Plan) -> String {
+    output::plan_hash(plan)
 }
 
 /// The stem of the output files of a protocol: its name with anything but word characters,

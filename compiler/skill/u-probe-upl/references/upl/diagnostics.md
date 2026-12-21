@@ -46,7 +46,7 @@ that is silently wrong. Fix the first error of a declaration first; later ones m
 | `E0402`, `E0403` | slice outside the sequence; position 0 or reversed | 1-based, inclusive; last n bases `s[-n .. -1]` |
 | `E0405` | list element chosen by `index` | `cycle(list, index)` |
 | `E0407` | table read, a target binds no row | `with TABLE ROW` on every target |
-| `E0411`, `E0412` | table number column in `windows` or in a measurement | per-target numbers go to slices, select steps, the right side of `require` |
+| `E0411`, `E0412` | table number column in `windows` (a part length `parts: [a TABLE.n]` included) or in a measurement | per-target numbers go to slices, select steps, the right side of `require` |
 | `E0500` | target kind does not fit the source | `gene` and `transcript` with `mrna`/`cds`/`utr`, `region` with `genome`, `sequence` with `literal()` |
 | `E0501` | conditions lack a field the method reads | add `temperature`, `sodium` or `probe` to the `conditions` named in `at:` |
 | `E0502` - `E0504` | `mismatches` without `end_to_end` (or the reverse); `binding` without `end_to_end` or `site`; `max_gap` without `binding` | |
@@ -89,6 +89,7 @@ that is silently wrong. Fix the first error of a declaration first; later ones m
 | `W0019` | `search: budgeted` on `mapped_genes(method: local)` / `mapped_sites`: faster, may miss sites | fine for screening; the default `exhaustive` when every off-target site must count |
 | `W0020` | template that nothing calls | call it or delete it |
 | `W0021` | `isoform_coverage` cannot read an emitted oligo (gene targets): the run will report `insufficient_data` | `rc(site)` / `rc(site.PART)` operands; `rc(site.b) + rc(site.a)` for `rc(site.a + site.b)` |
+| `W0022` | a literal with an ambiguity code (`R`, `N` among bases, ...) in an emitted oligo | write the base; a literal of `N` only (placeholder, spacer) is not reported and must be replaced before ordering |
 | `W0101` | (plan) requirement that always holds | harmless; often a length requirement on a fixed length |
 | `W0102` | (plan) requirement no candidate can pass | the design will be empty: fix the bound |
 
@@ -124,6 +125,7 @@ declaration (an output file that cannot be written, the plugin cache).
 | `W0752` | the record names of such an index could not be checked (`bowtie-inspect` missing) | install it with the aligner |
 | `E0754` | expression table of a `sample` unusable (file, column, no gene of the annotation listed) | path relative to the protocol; `ids`, `value` are column names; right species and id type |
 | `W0741` | candidates dropped by `on_error: drop` of an external measurement | read the plugin's message; `on_error: fail` to stop instead |
+| `W0756` | `exempt: copies()` exempted no gene for a target whose windows hit other genes; the message gives the largest share and its gene, or the copies kept as coding / without biotype | `concepts/specificity.md`: tile `cds()`, lower `shared:` and say so, or report the gene |
 | `W0751` | `--backend native` or `auto`, and `cross_hybridization` (default `search: seeded`) runs on blastn: its filter is calibrated to blastn | none needed; `search: exhaustive` runs in process but finds more conflicts |
 | `E0760` - `E0762` | `--locked`: no lock file; an input differs from the lock; the table differs | run once without `--locked`; restore the input |
 | `W0762` | `lock diff`: the runs used equivalent back ends (Bowtie 1 / Jellyfish, `--backend native`) and their tables have the same checksum: same result expected, exit code not affected | none needed |

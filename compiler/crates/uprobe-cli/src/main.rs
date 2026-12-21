@@ -525,6 +525,8 @@ fn plan(
     if json {
         let mut out = plan.to_json();
         out["file"] = serde_json::json!(name);
+        // What a run of this plan writes as `plan.sha256` of its lock file (`lock.md` 2).
+        out["sha256"] = serde_json::json!(upl_exec::plan_sha256(&plan));
         out["diagnostics"] = source.json(&notes);
         emit(&format!("{out:#}\n"));
     } else {

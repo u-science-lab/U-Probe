@@ -39,6 +39,11 @@ pub mod codes {
     pub const QUOTED_KEY: &str = "E0044";
     pub const YAML_BOOLEAN: &str = "E0045";
 
+    /// A code of the checker (`upl-check`, "table column used as an argument of `windows`")
+    /// that the parser reports where the grammar has no place for the column: a part length
+    /// (`parts: [name TABLE.column]`). Listed with the checker's codes, not in [`ALL`].
+    pub const COLUMN_AS_PART_LENGTH: &str = "E0411";
+
     /// Every code of this crate with its one-line title.
     pub const ALL: &[(&str, &str)] = &[
         (UNEXPECTED_CHARACTER, "unexpected character"),

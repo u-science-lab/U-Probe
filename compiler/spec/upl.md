@@ -346,9 +346,22 @@ protocol it applies to the gene targets, and a listed id must still belong to on
 target and transcript targets of the same gene may also stand side by side. Shared exons are
 then tiled once per target, and the same window is a candidate of each of them, with its own
 row; nothing in this version removes or marks such a window. A probe meant to tell the
-isoforms apart is placed by position (`require` on `start`/`end` against a per-target
-number), and that it does not bind the other isoform is the user's to show
-(`isoform_coverage` below reports it for exact matches).
+isoforms apart is placed on what the isoforms do not share and measured against the other
+one. The junction measurements place it (section 9.2): with `absent_from:
+sibling_targets()` they count only the exon-exon junctions that the other isoform targets
+do not have, `junction_overhang(site, ...)` giving the bases of the window on the shorter
+side of such a junction and `junction_distance(site.part, ...)` the distance from a part
+boundary to the nearest one, so no coordinate has to be found outside the protocol (a
+per-target number and a `require` on `start`/`end` still work). The measurements against
+named subjects measure it (section 9.1): `subject_mismatches`, `subject_dg` and
+`subject_bound` of the probe `on: sibling_targets()`, or on `sibling_transcripts()` for
+every other annotated transcript of the gene, say how well it pairs with the other isoform,
+and a `require` on them removes the windows that bind it. What these numbers do not capture stays the user's to show: a
+subject measurement is one oligo on one site as one helix, so the cooperative binding of
+two padlock arms, a looped-out exon between two matching arms, and the discrimination of a
+ligase or polymerase at a mismatch are not in it (section 9.1, "What the numbers do not
+say"); a junction is a position in the annotation, not evidence that the transcript is
+expressed; and `isoform_coverage` (below) reports exact matches only.
 
 **What the gene-level measurements say for a transcript target.** They are the measurements
 of a gene target whose gene is `GENE`; none of them looks at which transcript of the own
@@ -605,6 +618,8 @@ molecule it is; a bare sequence is not accepted (`E0200`).
 `SEQ` is a sequence literal or a `seq` or `seq[n]` column of a table (`TABLE.column`: the
 value of the candidate's target; a list gives one subject per element; an empty sequence
 gives none). It is a constant of the target and never depends on the candidate (`E0551`).
+One element of a list column (`TABLE.column[2]`) cannot be named in this version, although
+it is a constant: a list column is read whole (`E0551`, which says so).
 
 `target:` (`rna` | `dna`) says what a subject read from a target or from the reference is:
 `rna`, the sequence is an RNA, read as written with the RNA/DNA parameters; `dna`, it is a
@@ -628,7 +643,7 @@ a subject gets the values below.
 
 | Measurement | Value | Without a subject |
 |---|---|---|
-| `subject_mismatches` | the fewest mismatching positions when the reverse complement of `s` and a subject strand are laid on each other without gaps, the shorter over its whole length on the longer; the minimum over placements, strands and subjects. A letter outside `ACGT` on either side is a mismatch | the length of `s` |
+| `subject_mismatches` | the fewest mismatching positions when the reverse complement of `s` and a subject strand are laid on each other without gaps, the shorter over its whole length on the longer; the minimum over placements, strands and subjects. A letter outside `ACGT` on either side is a mismatch. No placement overhangs: a 20-nt probe that pairs with a 21-nt subject over 19 nt with 2 mismatches and has its last base beyond the subject's end is not laid that way, so the value is that of the best placement that fits (14 in the miR-16 / miR-195 case), while `subject_dg` of the same pair shows strong binding (about -17 kcal/mol): for subjects about as long as the oligo, read `subject_mismatches` together with `subject_dg` or `subject_bound`, or measure a part of the oligo that fits inside the subject | the length of `s` |
 | `subject_dg` | the free energy at `at` of the most stable duplex of `s` anywhere on a subject strand, loops and mismatches included; the minimum over strands and subjects; 0 when no duplex is more stable than the free strands | 0 kcal/mol |
 | `subject_bound` | the bound fraction of that most stable site at `at` and its `probe` concentration, the probe's own hairpin competing; with `wash`, the smaller of the fractions at the hybridisation and at the wash; the maximum over strands and subjects | 0 |
 
@@ -783,6 +798,7 @@ The checker knows the range of each built-in measurement and compares constant b
 |---|---|---|
 | `gc`, `base_fraction` | 0 .. 1 | `E0219`, `W0015` |
 | `max_homopolymer`, `max_window_count`, `mapped_genes`, `kmer_count` | 0 and above | `E0219`, `W0015` |
+| `mapped_genes` of `site` or a site part, when the own gene is certain to be counted (below) | 1 and above | `E0219`, `W0015` |
 | `mapped_sites` | 0 .. 100 | `E0219`, `W0015` |
 | `fold` | 0 kcal/mol and above | `E0219`, `W0015` |
 | `hairpin_dg`, `dimer_dg` | 0 kcal/mol and below | `E0219`, `W0015` |
@@ -801,6 +817,18 @@ The checker knows the range of each built-in measurement and compares constant b
 with its unit or as a fraction, `gc in 40 % .. 60 %` or `gc in 0.40 .. 0.60` (`40 %` is the
 `float` 0.40, section 1). `rna_dna_dg37`, `duplex_dg`, `self_match`, `start`, `end` and external measurements
 have no known range.
+
+`mapped_genes` counts the target's own gene (section 9), so the count of a window of the
+target is never 0 and `require genes <= 0` or `genes < 1` removes every candidate. The
+checker says so (`E0219`; `genes >= 1` is `W0015`) only where the own site is certain to be
+found: the measured sequence is `site` or a site part; the source is `mrna`, `cds` or `utr`
+and every target is a `transcript` target or a `gene` target tiled over one transcript
+(`transcripts: canonical`, `mane` or a list; with `all` a window of the merged exon model
+need not lie on any one transcript); the search is `method: end_to_end` with `strand: sense`
+or `both`, without `binding`. Everywhere else (a `sequence` or `region` target, an oligo or
+`rc(site)` as the sequence, `strand: antisense`, `method: local`, `binding`) the range
+starts at 0. (A window with an `N` of the reference can still miss its own site; such a
+window is no probe.)
 
 `select { ... }` runs its steps **top to bottom**, each per target unless stated; a step may
 appear more than once. Parameters are required unless marked opt. or given a default in section 12. Without `select`, every candidate that passes the requirements is emitted.
@@ -832,7 +860,8 @@ is that of the row the candidate's target binds; the table must be bound by ever
 are checked for every row. A number column is not accepted on the left of a comparison, as an
 argument of a measurement, `conditions`, `sample`, `modify` or `summary` (`E0412`), nor as an
 argument of `windows(...)` or its source in this version (`E0411`: windows are produced once,
-with the same lengths for every target). `int` columns may also be used in `int` arithmetic of
+with the same lengths for every target; a part length `parts: [name TABLE.column]` included,
+which the parser reports with the same code). `int` columns may also be used in `int` arithmetic of
 a `part` or `oligo` (`cycle(code.readouts, code.offset + 1)`); a list index `list[i]` stays a
 constant.
 
@@ -1029,7 +1058,13 @@ reported: it documents the experiment); a lower-is-better measurement (`fold`, `
 on the same measurement (no effect); `mapped_genes` with `method: local` on a sequence whose
 maximum length is below 22 nt (never aligns); `mapped_genes` with `strand: both` or `antisense`
 on a sense sequence (`site`, a site part or a slice of one); a `sodium` outside 1 mM - 5 M or a
-`probe` outside 0.001 nM - 100 uM (the unit is probably wrong: `sodium: 390 nM`).
+`probe` outside 0.001 nM - 100 uM (the unit is probably wrong: `sodium: 390 nM`); a sequence
+literal with a letter outside `ACGT` in an emitted oligo, directly or through a part
+(`W0022`: an ambiguity code is synthesised as a mix of bases and leaves the thermodynamic
+measurements undefined). A literal of `N` only is not reported: it is the placeholder and
+spacer convention of the examples (`"NNNNNNNNNNNNNNNNNNNN"` for a primer to be filled in,
+`repeat("N", 3)`), to be replaced before ordering. Sequences read from table cells are not
+judged.
 
 31. `reference` is declared when a target is a `gene`, `transcript` or `region`, the source is not
     `literal()`, or a measurement, step or external function needs the reference (`E0517`).

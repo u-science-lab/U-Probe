@@ -181,6 +181,7 @@ codes! {
     BUDGETED_SEARCH = "W0019", "`search: budgeted` may miss sites";
     UNUSED_TEMPLATE = "W0020", "template that nothing calls";
     ISOFORM_OLIGO_NOTE = "W0021", "`isoform_coverage` cannot evaluate an emitted oligo";
+    AMBIGUOUS_BASE = "W0022", "emitted oligo with an ambiguity code from a literal";
 }
 
 /// Binding an `extern` block to an installed plugin (`uprobe-upl plugin check`, later `run`).

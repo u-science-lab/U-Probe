@@ -85,7 +85,24 @@ fn an_import_is_the_declaration_written_in_place() {
     );
     let (_, declarations) = LIB.split_once('\n').unwrap();
     let inlined = upl_check::analyze(&main_with(declarations));
-    assert!(inlined.diagnostics.is_empty(), "{:#?}", inlined.diagnostics);
+    // The one difference: a row that no target binds is reported in the file that declares
+    // the table (`W0014`), with or without a `from`, and not for the rows of a library.
+    let unbound: Vec<&str> = inlined.diagnostics.iter().map(|d| d.code).collect();
+    assert_eq!(unbound, ["W0014"], "{:#?}", inlined.diagnostics);
+    assert!(inlined.diagnostics[0].message.contains("row `R1`"));
+    let bare = LIB.replace(" from \"order 7\"", "");
+    assert_ne!(bare, LIB);
+    let without_source = analyze(
+        &main_with(
+            "import readout, hyb from \"lab/lib.upl\"\nimport spacer, nupack from \"lab/lib.upl\"",
+        ),
+        &[("lab/lib.upl", &bare)],
+    );
+    assert!(
+        without_source.diagnostics.is_empty(),
+        "{:#?}",
+        without_source.diagnostics
+    );
     let (a, b) = (imported.protocol.unwrap(), inlined.protocol.unwrap());
     assert_eq!(
         upl_check::explain::to_json(&a),
