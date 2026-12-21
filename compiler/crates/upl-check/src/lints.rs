@@ -16,7 +16,67 @@ pub(crate) fn lints(file: &ast::File, p: &Protocol, earlier: &[Diagnostic]) -> V
     for r in &p.requires {
         cond(p, &r.cond, &mut out);
     }
+    emitted(p, &mut out);
     out
+}
+
+// ---------------------------------------------------------------------------------------------
+// Emitted oligos
+
+/// The sequence literals of `e`, through the parts it reads: `(span, text)`.
+fn literals(p: &Protocol, e: &Expr, seen: &mut BTreeSet<usize>, out: &mut Vec<(Span, String)>) {
+    match &e.kind {
+        ExprKind::Seq(s) => out.push((e.span, s.clone())),
+        ExprKind::Ref {
+            decl: DeclRef::Sequence(i),
+            ..
+        } => {
+            if seen.insert(*i) {
+                literals(p, &p.sequences[*i].expr, seen, out);
+            }
+        }
+        ExprKind::Call(c) => {
+            for x in c.args.iter().filter_map(|a| a.value.expr()) {
+                literals(p, x, seen, out);
+            }
+        }
+        ExprKind::Element(a, _) | ExprKind::Slice(a, ..) => literals(p, a, seen, out),
+        ExprKind::Add(a, b) | ExprKind::If(_, a, b) => {
+            literals(p, a, seen, out);
+            literals(p, b, seen, out);
+        }
+        _ => {}
+    }
+}
+
+/// `W0022`: an ambiguity code that an emitted oligo statically carries.
+fn emitted(p: &Protocol, out: &mut Vec<Diagnostic>) {
+    // A literal with a letter outside `ACGT`. A literal of `N` only is the placeholder and
+    // spacer convention (`"NNNN"`, `repeat("N", 5)`) and is not reported.
+    let mut seen = BTreeSet::new();
+    for &i in &p.emit {
+        let mut found = Vec::new();
+        literals(p, &p.sequences[i].expr, &mut seen, &mut found);
+        for (span, text) in found {
+            let other: BTreeSet<char> = text.chars().filter(|c| !"ACGT".contains(*c)).collect();
+            if other.is_empty() || text.chars().all(|c| c == 'N') {
+                continue;
+            }
+            let letters: Vec<String> = other.iter().map(|c| format!("`{c}`")).collect();
+            out.push(Diagnostic::warning(
+                codes::AMBIGUOUS_BASE,
+                span,
+                format!(
+                    "the emitted oligo `{}` carries {} from this literal: an ambiguity code is \
+                     synthesised as a mix of bases, and the thermodynamic measurements are \
+                     undefined for a sequence with one; write the base, or a literal of `N` \
+                     only for a placeholder that is replaced before ordering",
+                    p.sequences[i].name,
+                    letters.join(", ")
+                ),
+            ));
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -192,11 +252,14 @@ fn rows(file: &ast::File, p: &Protocol, earlier: &[Diagnostic], out: &mut Vec<Di
         let unread = earlier
             .iter()
             .any(|d| d.code == codes::UNUSED_TABLE && d.message.contains(&read));
-        if !bound || unread || !t.from.is_empty() || a.rows.len() != t.rows.len() {
+        // The rows of an imported library are not this file's to remove: a library offers
+        // more rows than one protocol binds. Imported declarations lie after the file.
+        let imported = t.span.start > file.span.end;
+        if !bound || unread || imported || a.rows.len() != t.rows.len() {
             continue;
         }
         for (row, (r, ar)) in t.rows.iter().zip(&a.rows).enumerate() {
-            if users.contains_key(&(table, row)) || !r.from.is_empty() {
+            if users.contains_key(&(table, row)) {
                 continue;
             }
             out.push(Diagnostic::warning(
@@ -245,6 +308,12 @@ fn range_of(p: &Protocol, call: &hir::Call, depth: usize) -> Option<Range> {
         // Requirements on a length are decided from the static lengths by the plan
         // (`W0101`, `W0102`); only a bound below 1 nt is decided by the range alone.
         "length" => range(1.0, f64::INFINITY, false, "a length of at least 1 nt"),
+        "mapped_genes" if counts_own_gene(p, call) => range(
+            1.0,
+            f64::INFINITY,
+            true,
+            "a count of 1 or more (the target's own gene is counted)",
+        ),
         "max_homopolymer" | "max_window_count" | "mapped_genes" | "kmer_count"
         | "subject_mismatches" => range(0.0, f64::INFINITY, true, "a count, 0 or more"),
         "mapped_sites" => range(0.0, 100.0, true, "a count between 0 and 100"),
@@ -294,6 +363,35 @@ fn range_of(p: &Protocol, call: &hir::Call, depth: usize) -> Option<Range> {
         }
         _ => return None,
     })
+}
+
+/// Whether a `mapped_genes` count is certain to include the target's own gene, so that it is
+/// never 0: the searched sequence is the site or one of its parts, a stretch of one
+/// transcript of the own gene (every target a `transcript`, or a `gene` tiled over one
+/// transcript; not the merged exon model of `transcripts: all`, whose windows need not lie on
+/// any one transcript, nor a `sequence` or `region` target), and the search finds every copy
+/// of it on the sense strand (`end_to_end`, `strand: sense` or `both`, no `binding`).
+fn counts_own_gene(p: &Protocol, call: &hir::Call) -> bool {
+    let s = call.arg("s").and_then(|a| a.value.expr());
+    let whole = s.is_some_and(|s| matches!(s.kind, ExprKind::Site | ExprKind::SitePart(..)));
+    let source = p.site.call.args.first().and_then(|a| a.value.call());
+    let one_transcript = source.and_then(|c| c.arg("transcripts")).is_some_and(|a| {
+        matches!(a.value.word(), Some("canonical" | "mane"))
+            || matches!(a.value.kind, ValueKind::List(_))
+    });
+    let targets = !p.targets.is_empty()
+        && p.targets.iter().all(|t| match t.kind {
+            hir::TargetKind::Transcript => true,
+            hir::TargetKind::Gene => one_transcript,
+            _ => false,
+        });
+    whole
+        && targets
+        && matches!(p.site.source, "mrna" | "cds" | "utr")
+        && call.word("method") == Some("end_to_end")
+        && matches!(call.word("strand"), Some("sense" | "both"))
+        // With `binding`, `max_gap` may be smaller than the distance of the target's own parts.
+        && call.arg("binding").is_none()
 }
 
 fn measure_call<'p>(p: &'p Protocol, e: &'p Expr) -> Option<&'p hir::Call> {

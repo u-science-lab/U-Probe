@@ -1662,3 +1662,55 @@ fn yaml_mode(backend: upl_align::Backend) {
         backend.as_str()
     ));
 }
+
+/// `exempt: copies(...)` that exempts nothing for a target says so (`W0756`): the note names
+/// the target, the number of other genes hit and the largest share below the minimum, and
+/// leaves out the targets that have an exempt copy.
+#[test]
+fn copies_that_exempt_nothing_are_explained() {
+    let Some(setup) = setup() else { return };
+    let note = |run: &Run| -> Vec<String> {
+        let found = run.notes.iter().filter(|n| n.starts_with("W0756"));
+        found.cloned().collect()
+    };
+    // k = 32: no gene of the fixture holds half of a target's 32-mers.
+    let none = run_upl(setup, &migrate("copies_k32").output.unwrap(), true, 1).unwrap();
+    let stats = &none.summary["off_targets"]["attributes"];
+    let (name, stats) = stats.as_object().unwrap().iter().next().unwrap();
+    assert_eq!(stats["copy_genes"], 0, "{stats}");
+    let notes = note(&none);
+    assert_eq!(notes.len(), 1, "{:?}", none.notes);
+    let text = &notes[0];
+    assert!(
+        text.contains(&format!("`{name}`: `exempt: copies(kmer: 32 nt")),
+        "{text}"
+    );
+    assert!(text.contains("exempts no gene for "), "{text}");
+    assert!(text.contains("other gene(s) hit: "), "{text}");
+    for target in ["PARA1 (7 other gene(s) hit", "SHA1 (1 other gene(s) hit"] {
+        assert!(text.contains(target), "{text}");
+    }
+    assert!(
+        text.contains("the largest share below it is 0.762 ("),
+        "{text}"
+    );
+
+    // The default k: targets with an exempt copy are not named.
+    let some = run_upl(setup, &migrate("copies_default").output.unwrap(), true, 1).unwrap();
+    let stats = &some.summary["off_targets"]["attributes"];
+    let (_, stats) = stats.as_object().unwrap().iter().next().unwrap();
+    let exempted: Vec<&String> = stats["copies"].as_object().unwrap().keys().collect();
+    assert!(!exempted.is_empty(), "{stats}");
+    for text in note(&some) {
+        let named = text.split("exempts no gene for ").nth(1).unwrap();
+        let named = named.split(". A gene is exempt").next().unwrap();
+        for target in &exempted {
+            assert!(
+                !named
+                    .split("; ")
+                    .any(|t| t.starts_with(&format!("{target} ("))),
+                "{text}"
+            );
+        }
+    }
+}

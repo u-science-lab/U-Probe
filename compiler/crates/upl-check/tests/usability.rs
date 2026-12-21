@@ -245,3 +245,270 @@ fn percent_bound_is_the_fraction_in_the_resolved_protocol() {
         bounds("require g in 0.40 .. 0.60\n")
     );
 }
+
+// ---------------------------------------------------------------------------------------------
+// Messages that say what is accepted, and the lints of emitted oligos and of `mapped_genes`.
+
+/// A protocol of transcript targets with a modification, a subject table and a search.
+const ISOFORMS: &str = "protocol q
+reference hg38
+targets {
+  transcript A = \"ENST00000335181\" of PKM with row A
+  transcript B = \"ENST00000319622\" of PKM with row B
+}
+table row(avoid: seq[2], flank: nt) {
+  A = [[\"TAGCAGCACATAATGGTTTGTG\", \"TAGCAGCACAGAAATATTGGC\"], 10]
+  B = [[\"TAGCAGCACATAATGGTTTGTG\", \"TAGCAGCACAGAAATATTGGC\"], 12]
+}
+site = windows(mrna(), length: 20 nt)
+oligo binding = rc(site)
+modify binding(five_prime: phosphate)
+measure near = subject_mismatches(binding, on: rna(row.avoid))
+measure across = junction_overhang(site, absent_from: sibling_targets())
+measure genes = mapped_genes(site, method: end_to_end, mismatches: 2, strand: sense)
+require near >= 3
+require across >= 5 nt
+require genes <= 1
+emit binding
+";
+
+fn isoforms(from: &str, to: &str) -> Vec<(String, String)> {
+    assert!(ISOFORMS.contains(from), "{from}");
+    codes(&ISOFORMS.replacen(from, to, 1))
+}
+
+#[test]
+fn the_isoform_protocol_is_clean() {
+    assert_eq!(codes(ISOFORMS), vec![]);
+}
+
+#[test]
+fn a_list_element_as_a_subject_gets_its_own_reason() {
+    let m = only(&isoforms("rna(row.avoid)", "rna(row.avoid[2])"), "E0551");
+    assert!(m.contains("found `row.avoid[2]`"), "{m}");
+    assert!(
+        m.contains("one element of a list column cannot be named"),
+        "{m}"
+    );
+    assert!(!m.contains("never depends on the candidate"), "{m}");
+    // A piece of the site does depend on the candidate.
+    let found = isoforms("rna(row.avoid)", "rna(rc(site))");
+    let m = &found.iter().find(|(c, _)| c == "E0551").unwrap().1;
+    assert!(
+        m.contains("a subject never depends on the candidate"),
+        "{m}"
+    );
+}
+
+#[test]
+fn a_misplaced_constructor_is_told_where_it_belongs() {
+    let m = only(
+        &isoforms("absent_from: sibling_targets()", "absent_from: target(B)"),
+        "E0310",
+    );
+    assert!(
+        m.contains("`absent_from` takes `sibling_targets(...)`, `sibling_transcripts(...)`, `transcript(...)`"),
+        "{m}"
+    );
+    assert!(
+        m.contains("`target(...)` is not one of them: it is a value of `on`"),
+        "{m}"
+    );
+    assert!(!m.contains("argument constructor"), "{m}");
+    // `five_prime` takes words and one call: both are listed, and the call's own place.
+    let m = only(
+        &isoforms("five_prime: phosphate", "five_prime: disulfide(after: 3)"),
+        "E0310",
+    );
+    assert!(
+        m.contains("`five_prime` takes one of `phosphate`, `hydroxyl` or `fluorophore(...)`"),
+        "{m}"
+    );
+    assert!(
+        m.contains("`disulfide(...)` is not one of them: it is a value of `internal`"),
+        "{m}"
+    );
+    // A function of another kind keeps its description.
+    let m = only(
+        &isoforms("five_prime: phosphate", "five_prime: rc(\"A\")"),
+        "E0310",
+    );
+    assert!(m.contains("`rc` is a sequence function"), "{m}");
+}
+
+#[test]
+fn an_unknown_word_lists_the_calls_the_argument_takes() {
+    let m = only(
+        &isoforms("five_prime: phosphate", "five_prime: acrydite"),
+        "E0303",
+    );
+    assert!(
+        m.contains("expected one of `phosphate`, `hydroxyl`, `fluorophore(...)`"),
+        "{m}"
+    );
+    let m = only(
+        &isoforms("five_prime: phosphate", "five_prime: phosphat"),
+        "E0303",
+    );
+    assert!(m.contains("did you mean `phosphate`?"), "{m}");
+}
+
+#[test]
+fn a_column_as_a_part_length_is_explained_like_a_column_as_length() {
+    let parts = isoforms("length: 20 nt", "parts: [flank_up row.flank, core 20 nt]");
+    let m = only(&parts, "E0411");
+    assert!(
+        m.contains("the length of part `flank_up` cannot be read from a table column"),
+        "{m}"
+    );
+    assert!(m.contains("`row.flank` is a per-target value"), "{m}");
+    let src = ISOFORMS.replacen(
+        "length: 20 nt",
+        "parts: [flank_up row.flank, core 20 nt]",
+        1,
+    );
+    let d = &analyze(&src).diagnostics[0];
+    assert_eq!(&src[d.span.start..d.span.end], "row.flank");
+    // The same column as `length:`.
+    let length = isoforms("length: 20 nt", "length: row.flank");
+    assert!(
+        length
+            .iter()
+            .any(|(c, m)| c == "E0411" && m.contains("`row.flank` is a per-target value")),
+        "{length:?}"
+    );
+}
+
+#[test]
+fn an_ambiguity_code_in_an_emitted_literal_is_reported() {
+    // Directly, and through a part; the span is the literal.
+    for (from, to) in [
+        (
+            "oligo binding = rc(site)",
+            "oligo binding = rc(site) + \"ACGNT\"",
+        ),
+        (
+            "oligo binding = rc(site)",
+            "part tail = \"TTRTT\"\noligo binding = rc(site) + tail",
+        ),
+    ] {
+        let src = ISOFORMS.replacen(from, to, 1);
+        let analysis = analyze(&src);
+        let found: Vec<_> = analysis.diagnostics.iter().collect();
+        assert_eq!(found.len(), 1, "{found:?}");
+        let d = found[0];
+        assert_eq!(d.code, "W0022");
+        assert!(!d.is_error());
+        assert!(
+            d.message.contains("the emitted oligo `binding` carries `"),
+            "{}",
+            d.message
+        );
+        let at = &src[d.span.start..d.span.end];
+        assert!(at == "\"ACGNT\"" || at == "\"TTRTT\"", "{at}");
+        assert!(analysis.protocol.is_some());
+    }
+    // Placeholders and spacers of `N` only are the convention of the examples: no report.
+    for to in [
+        "oligo binding = \"NNNNNNNNNNNNNNNNNNNN\" + rc(site) + \"N\"",
+        "oligo binding = rc(site) + repeat(\"N\", 3)",
+    ] {
+        assert_eq!(isoforms("oligo binding = rc(site)", to), vec![], "{to}");
+    }
+    // A literal that no emitted oligo carries is not judged.
+    let unread = isoforms(
+        "oligo binding = rc(site)",
+        "part other = \"ACGNT\"\noligo binding = rc(site)",
+    );
+    assert!(unread.iter().all(|(c, _)| c != "W0022"), "{unread:?}");
+}
+
+#[test]
+fn mapped_genes_counts_the_own_gene() {
+    // The site of a transcript target is on its own transcript: the count is never 0.
+    for never in [
+        "require genes <= 0",
+        "require genes < 1",
+        "require genes == 0",
+    ] {
+        let m = only(&isoforms("require genes <= 1", never), "E0219");
+        assert!(m.contains("no candidate can pass"), "{m}");
+        assert!(
+            m.contains("a count of 1 or more (the target's own gene is counted)"),
+            "{m}"
+        );
+    }
+    let m = only(
+        &isoforms("require genes <= 1", "require genes >= 1"),
+        "W0015",
+    );
+    assert!(m.contains("holds for every candidate"), "{m}");
+    assert_eq!(isoforms("require genes <= 1", "require genes <= 2"), vec![]);
+
+    // Where the own site is not certain to be found the range starts at 0.
+    let zero = |edits: &[(&str, &str)]| {
+        let mut src = ISOFORMS.replacen("require genes <= 1", "require genes <= 0", 1);
+        for (from, to) in edits {
+            assert!(src.contains(from), "{from}");
+            src = src.replacen(from, to, 1);
+        }
+        let found = codes(&src);
+        assert!(
+            found.iter().all(|(c, _)| c != "E0219"),
+            "{edits:?}: {found:?}"
+        );
+    };
+    zero(&[("strand: sense)", "strand: antisense)")]);
+    zero(&[(
+        "mapped_genes(site, method: end_to_end, mismatches: 2",
+        "mapped_genes(site, method: local",
+    )]);
+    zero(&[("mapped_genes(site,", "mapped_genes(binding,")]);
+    zero(&[(
+        "mapped_genes(site,",
+        "mapped_genes(site[1 .. 10] + site[12 .. 20],",
+    )]);
+    // A gene target on the merged exon model, and a gene target on one transcript.
+    let genes = [
+        (
+            "transcript A = \"ENST00000335181\" of PKM with row A",
+            "gene PKM with row A",
+        ),
+        (
+            "transcript B = \"ENST00000319622\" of PKM with row B",
+            "gene GAPDH with row B",
+        ),
+        (
+            "absent_from: sibling_targets()",
+            "absent_from: sibling_transcripts()",
+        ),
+    ];
+    let mut merged = genes.to_vec();
+    merged.push(("mrna()", "mrna(transcripts: all)"));
+    zero(&merged);
+    let mut src = ISOFORMS.replacen("require genes <= 1", "require genes <= 0", 1);
+    for (from, to) in genes.iter().chain(&[("mrna()", "mrna(transcripts: mane)")]) {
+        src = src.replacen(from, to, 1);
+    }
+    let found = codes(&src);
+    assert!(found.iter().any(|(c, _)| c == "E0219"), "{found:?}");
+    // A sequence target has no gene of its own in general.
+    let literal = with("measure genes = mapped_genes(site, method: end_to_end, mismatches: 2, strand: sense)\nrequire genes <= 0\n");
+    assert!(literal.iter().all(|(c, _)| c != "E0219"), "{literal:?}");
+}
+
+#[test]
+fn an_unbound_row_with_a_source_is_reported_too() {
+    // `from` is provenance; only the rows of an imported library are exempt (`upl.md` 5).
+    let table = TABLE.replace(
+        "}\n",
+        "  SPARE = [\"ATCC\", 3] from \"order 7\"\n} from \"lab\"\n",
+    );
+    let found = codes(&format!("{HEAD}{table}{BODY}"));
+    assert!(
+        found
+            .iter()
+            .any(|(c, m)| c == "W0014" && m.contains("row `SPARE`")),
+        "{found:?}"
+    );
+}

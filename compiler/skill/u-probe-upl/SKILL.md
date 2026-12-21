@@ -443,8 +443,9 @@ fewer probes than `min_probes`. Examples: `examples/merfish.upl`, `seqfish_plus_
 6. "Expressed" means expressed in the user's sample: the `sample` table with `exempt: copies()` and
    `min_fraction_of_target` (`level: transcripts`) is the starting configuration, not a relaxation.
    `exempt` exempts only non-protein-coding genes that contain most of the target (processed
-   pseudogenes, retrocopies: they are hit by every probe); paralogs and protein-coding copies stay
-   counted and copies are named in the report. Without a table every annotated gene counts (`references/concepts/specificity.md`).
+   pseudogenes, retrocopies: they are hit by every probe); paralogs, protein-coding copies and
+   partial copies (a pseudogene of the CDS alone, of an mRNA with long UTRs) stay
+   counted and copies are named in the report; a run that exempts nothing says why (`W0756`). Without a table every annotated gene counts (`references/concepts/specificity.md`).
 7. Give every Tm with its conditions; a Tm window without them is meaningless (`references/concepts/hybridization-and-tm.md`).
 8. U-Probe's output is the source of truth: never hand-edit or retype sequences; after any change
    (trim, flank, readout swap) re-run or re-check with `scripts/check_probes.py` and the

@@ -2070,6 +2070,9 @@ impl Context {
         let mut copies: HashMap<(usize, u32), f64> = HashMap::new();
         let mut not_exempt: Vec<(usize, String, f64, String)> = Vec::new();
         let mut without_sequence: Vec<String> = Vec::new();
+        // Per target with other genes hit: their number and the largest share below the
+        // minimum with its gene (`W0756` says why a target has no exempt copy).
+        let mut below: BTreeMap<usize, (usize, Option<(f64, String)>)> = BTreeMap::new();
         if let Some((k, min_shared)) = exempt {
             // Per target, the genes hit by one of its keys that are not its own.
             let mut flags: BTreeMap<usize, Vec<bool>> = BTreeMap::new();
@@ -2108,6 +2111,8 @@ impl Context {
                 if !any_kmer {
                     without_sequence.push(target.clone());
                 }
+                let seen = below.entry(*t).or_insert((0, None));
+                seen.0 = genes_hit.len();
                 for number in genes_hit {
                     let gene = &gene_names[*number as usize];
                     let Some(Some(share)) = self
@@ -2118,6 +2123,9 @@ impl Context {
                         continue;
                     };
                     if share < min_shared {
+                        if seen.1.as_ref().is_none_or(|(best, _)| share > *best) {
+                            seen.1 = Some((share, gene.clone()));
+                        }
                         continue;
                     }
                     match genes.biotypes.get(gene) {
@@ -2255,6 +2263,57 @@ impl Context {
             for (target, share, label, why) in listed {
                 let entry = kept.entry(target.clone()).or_insert_with(|| json!({}));
                 entry[label] = json!({"share": round3(share), "not_exempt": why});
+            }
+            // One line for the targets whose off-target genes were all counted: without
+            // it `copies: {}` does not say whether nothing was a copy or nothing qualified.
+            let mut silent: Vec<String> = Vec::new();
+            for (t, (hit, best)) in &below {
+                if *hit == 0 || copies.keys().any(|(target, _)| target == t) {
+                    continue;
+                }
+                let holders = not_exempt.iter().filter(|x| x.0 == *t).count();
+                let mut why = Vec::new();
+                if holders > 0 {
+                    why.push(format!(
+                        "{holders} gene(s) hold the share and stay counted, being protein-coding or of \
+                         a biotype the annotation does not give"
+                    ));
+                }
+                match best {
+                    Some((share, gene)) => why.push(format!(
+                        "the largest share below it is {} ({})",
+                        round3(*share),
+                        label(gene)
+                    )),
+                    None if holders == 0 => why.push("none shares a k-mer with it".into()),
+                    None => {}
+                }
+                silent.push(format!(
+                    "{} ({hit} other gene(s) hit: {})",
+                    plan.targets[*t].name,
+                    why.join("; ")
+                ));
+            }
+            if !silent.is_empty() {
+                let more = silent.len().saturating_sub(5);
+                silent.truncate(5);
+                let more = if more > 0 {
+                    format!("; and {more} more target(s)")
+                } else {
+                    String::new()
+                };
+                self.notes.push(Diagnostic::warning(
+                    crate::NOTE_NO_COPIES,
+                    plan.spans.column(&name),
+                    format!(
+                        "`{name}`: `exempt: copies(kmer: {k} nt, shared: {min_shared})` exempts \
+                         no gene for {}{more}. A gene is exempt when one of its transcripts \
+                         holds at least that share of the distinct {k}-mers of all windows of \
+                         the target and its biotype is not protein-coding \
+                         (`off_targets.attributes.{name}` of summary.json)",
+                        silent.join("; ")
+                    ),
+                ));
             }
             if !kept.is_empty() {
                 stats["copies_not_exempt"] = Json::Object(kept);

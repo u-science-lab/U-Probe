@@ -300,6 +300,12 @@ lengths of the same start only; it does not move starts (see "Overlapping or clu
 - A gene listed in `.copies` is exempt from the count and from `pool_limit`; read the list before
   delivery (a copy that is a real, expressed gene still produces signal).
   `off_targets.attributes.<m>.copies_not_exempt` names the copies that stay counted and why.
+- `exempt: copies()` that exempts nothing for a target says so in the run log
+  (`warning[W0756]` on standard error), with the reason: the largest share below `shared:` and its gene (the
+  share is over all windows of the target, so a processed pseudogene holding only the CDS of an
+  mRNA with long UTRs has e.g. 0.2 and stays counted), or genes that hold the share but are
+  protein-coding or have no biotype (a GTF without `gene_type` / `gene_biotype` exempts nothing).
+  Then: tile `cds()`, lower `shared:` and state it, or leave the requirement and report the gene.
 - `sample`: warning `off_target_genes_not_in_expression_table` (genes, or with `level:
   transcripts` genes with hit transcripts the table lacks; counted unless `absent: ignore`); a
   table with no matching id stops the run (`E0754`: wrong species, identifiers or annotation

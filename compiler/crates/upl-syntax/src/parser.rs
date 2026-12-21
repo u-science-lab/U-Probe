@@ -1619,6 +1619,24 @@ impl Parser<'_> {
                 }
                 ValueKind::PartSpec { name, min, max }
             }
+            // `name TABLE.column`: a part length read from a table column. Two names in a
+            // row are no value, so this is the only reading; it gets the checker's
+            // explanation of a column as `length:` rather than "expected `,`".
+            (TokenKind::Ident, TokenKind::Ident)
+                if matches!(self.kind_at(2), TokenKind::Dot)
+                    && matches!(self.kind_at(3), TokenKind::Ident) =>
+            {
+                let name = self.ident("a part name")?;
+                let last = (self.pos + 2).min(self.toks.len() - 1);
+                let column = Span::new(self.span().start, self.toks[last].span.end);
+                let message = format!(
+                    "the length of part `{}` cannot be read from a table column in this version: windows are the same for every target; `{}` is a per-target value",
+                    name.name,
+                    self.text(column)
+                );
+                self.error(codes::COLUMN_AS_PART_LENGTH, column, message);
+                return Err(());
+            }
             (TokenKind::Ident, TokenKind::Kw(dir @ (Kw::Ascending | Kw::Descending))) => {
                 let direction = if *dir == Kw::Ascending {
                     Direction::Ascending

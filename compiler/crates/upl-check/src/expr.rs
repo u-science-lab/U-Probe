@@ -361,6 +361,26 @@ impl Checker<'_> {
         error_value(v.span)
     }
 
+    /// Reports a built-in call that the argument `what` of type `ty` does not take. An
+    /// argument constructor is right somewhere else, and the message says where.
+    fn wrong_call(&mut self, sig: &Sig, span: Span, ty: &Ty, what: &str) {
+        let places = builtins::constructor_places(sig.name);
+        let reason = if sig.kind == Kind::Helper && !places.is_empty() {
+            format!(
+                "`{}(...)` is not one of them: it is a value of `{}`",
+                sig.name,
+                places.join("`, `")
+            )
+        } else {
+            format!("`{}` is {}", sig.name, sig.kind.describe())
+        };
+        self.error(
+            codes::WRONG_CALL_KIND,
+            span,
+            format!("`{what}` takes {}; {reason}", ty.describe()),
+        );
+    }
+
     fn of_expr(e: Expr) -> Value {
         Value {
             span: e.span,
@@ -693,16 +713,7 @@ impl Checker<'_> {
                         error_value(v.span)
                     }
                     Some(sig) => {
-                        self.error(
-                            codes::WRONG_CALL_KIND,
-                            c.name.span,
-                            format!(
-                                "`{what}` takes {}; `{}` is {}",
-                                ty.describe(),
-                                sig.name,
-                                sig.kind.describe()
-                            ),
-                        );
+                        self.wrong_call(sig, c.name.span, ty, what);
                         error_value(v.span)
                     }
                     None => {
@@ -751,13 +762,26 @@ impl Checker<'_> {
                     _ => false,
                 };
                 if !constant {
+                    // One element of a list column is a constant of the target too; what is
+                    // missing is a way to name it, so the reason differs.
+                    let element = matches!(
+                        &x.kind,
+                        ExprKind::Element(list, _) if matches!(list.kind, ExprKind::Cell { .. })
+                    );
+                    let reason = if element {
+                        "one element of a list column cannot be named as a subject in this \
+                         version: a `seq[n]` column is read whole (`TABLE.column`, every element \
+                         a subject); give the sequence a `seq` column of its own"
+                    } else {
+                        "a subject never depends on the candidate"
+                    };
                     self.error(
                         codes::SUBJECT_NOT_CONSTANT,
                         e.span,
                         format!(
                             "the sequence of a subject is one constant per target: a sequence \
                              literal or a `seq` column of a table (`TABLE.column`), found `{}`; \
-                             a subject never depends on the candidate",
+                             {reason}",
                             x.text()
                         ),
                     );
@@ -775,6 +799,31 @@ impl Checker<'_> {
                     }
                     _ => false,
                 };
+                // A bare word where words and calls are both accepted: an unknown word is
+                // answered with everything the argument takes, the calls included.
+                if let (Ty::Enum(words), Ty::Call(calls), Some(n)) = (a, b, name) {
+                    if !words.contains(&n) {
+                        let calls: Vec<String> =
+                            calls.iter().map(|c| format!("{c}(...)")).collect();
+                        let mut all: Vec<&str> = words.to_vec();
+                        all.extend(calls.iter().map(String::as_str));
+                        let what = format!("value of `{what}`");
+                        self.unknown(codes::UNKNOWN_WORD, v.span, &what, n, &all, false);
+                        return error_value(v.span);
+                    }
+                }
+                // A call that neither alternative takes: answered with both alternatives.
+                if let Some(ast::ExprKind::Call(c)) = expr.map(|e| &e.kind) {
+                    let listed = |t: &Ty| matches!(t, Ty::Call(names) if names.contains(&c.name.name.as_str()));
+                    let other = builtins::lookup(&c.name.name)
+                        .filter(|sig| sig.kind != Kind::Measurement && c.plugin.is_none());
+                    if let (Some(sig), false) = (other, listed(a) || listed(b)) {
+                        if matches!(a, Ty::Call(_)) || matches!(b, Ty::Call(_)) {
+                            self.wrong_call(sig, c.name.span, ty, what);
+                            return error_value(v.span);
+                        }
+                    }
+                }
                 if fits(a) {
                     self.value(v, a, what)
                 } else if fits(b) {

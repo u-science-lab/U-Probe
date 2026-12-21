@@ -197,8 +197,9 @@ fn requested(plan: &Plan, t: usize) -> Option<i64> {
         .filter(|v| *v > 0)
 }
 
-/// SHA-256 of the plan as JSON, hex: the identity of what was executed.
-fn plan_hash(plan: &Plan) -> String {
+/// SHA-256 of the plan as JSON, hex: the identity of what was executed (`plan.sha256` of the
+/// lock file, and `sha256` of `uprobe-upl plan --json`).
+pub(crate) fn plan_hash(plan: &Plan) -> String {
     use sha2::{Digest, Sha256};
     let text = serde_json::to_string(plan).unwrap_or_default();
     Sha256::digest(text.as_bytes())
