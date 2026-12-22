@@ -154,9 +154,11 @@ pub fn conditions(record: Option<&Value>, what: &str) -> Result<Conditions, RunE
     })
 }
 
-fn target_of(args: &[(String, Value)]) -> Target {
+/// The parameter set of a call: `cdna`, the first-strand cDNA of the source transcript, is
+/// DNA and is scored exactly as `dna`.
+pub(crate) fn target_of(args: &[(String, Value)]) -> Target {
     match arg(args, "target") {
-        Some(Value::Word(w)) if w == "dna" => Target::Dna,
+        Some(Value::Word(w)) if w == "dna" || w == "cdna" => Target::Dna,
         Some(Value::Word(w)) if w == "rna" => Target::Rna,
         // `hairpin_dg`, `dimer_dg` and `dimer_limit`: DNA strands.
         _ => Target::Dna,
@@ -168,6 +170,11 @@ fn target_name(t: Target) -> &'static str {
         Target::Dna => "dna",
         Target::Rna => "rna",
     }
+}
+
+/// Whether a call states a first-strand cDNA target (`target: cdna`).
+pub(crate) fn is_cdna(args: &[(String, Value)]) -> bool {
+    matches!(arg(args, "target"), Some(Value::Word(w)) if w == "cdna")
 }
 
 /// `f` over `items`, in order, on up to `threads` threads.
@@ -253,10 +260,10 @@ impl Thermo {
         }
     }
 
-    fn note(&mut self, key: &str, function: &str, target: Target, flags: Flags) {
+    fn note(&mut self, key: &str, function: &str, target: &'static str, flags: Flags) {
         let u = self.used.entry(key.to_string()).or_default();
         u.function = function.to_string();
-        u.targets.insert(target_name(target));
+        u.targets.insert(target);
         u.flags |= flags;
     }
 
@@ -335,10 +342,13 @@ impl Thermo {
         for (_, f) in &scored {
             flags |= *f;
         }
+        // The lock records the stated target: `cdna` is scored as DNA and named as itself.
         let measured = if function == "hairpin_dg" || function == "dimer_dg" {
-            Target::Dna
+            "dna"
+        } else if is_cdna(&m.args) {
+            "cdna"
         } else {
-            target
+            target_name(target)
         };
         self.note(&name, function, measured, flags);
         table.cols[m.out] = Some(Cells::Num(rows.iter().map(|k| scored[*k].0).collect()));
@@ -419,7 +429,7 @@ impl Thermo {
             flags |= f;
         }
         pairs.sort_by_key(|p| (p.first, p.second));
-        self.note("dimer_limit", "dimer_limit", Target::Dna, flags);
+        self.note("dimer_limit", "dimer_limit", "dna", flags);
         Ok((pairs, n * (n + 1) / 2))
     }
 

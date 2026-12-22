@@ -187,6 +187,16 @@ experiment {
 }
 ```
 
+**cDNA.** `target_type` is `rna` or `dna`. U-Probe YAML has no first-strand cDNA target
+(`upl.md` 18.1): `target_type: cdna` is `M0002`, and `migrate` never writes `target cdna`,
+also not for a padlock whose arms are the sense sequence (the bundled `padlock_iss`), because
+the YAML does not say whether that is a cDNA design or a missing `rc`. For the same reason
+the translation is not judged: the block hybridises `probes`, every emitted oligo, and the
+warning of a hybridised oligo of the target's own strand (`W0023`) is only for an oligo the
+block names. To state a cDNA design, edit the UPL: `target cdna` and
+`hybridize padlock at hyb`, as `compiler/examples/padlock_iss.upl` does; its windows, oligos,
+measurements and plan are those of the translation (`upl-migrate/tests/templates.rs`).
+
 ### hybridization
 
 | YAML | UPL (`conditions`) |

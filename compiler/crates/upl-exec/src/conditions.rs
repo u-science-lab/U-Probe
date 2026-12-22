@@ -1855,6 +1855,9 @@ pub struct FromPlan {
     /// The target type: the `target` of a thermodynamic measurement (the experiment block's
     /// or the call's), else from the source (`genome` DNA; `mrna`, `cds`, `utr` RNA).
     pub target: Option<Target>,
+    /// A thermodynamic measurement states `target: cdna` (first-strand cDNA): the sweep
+    /// does not model it (`conditions.md` 1).
+    pub cdna: bool,
     /// The hybridisation and wash conditions of the thermodynamic measurements and steps
     /// (`at`, `wash`), else the declared `conditions` named `hyb` (or the only one).
     pub hyb: Option<Conditions>,
@@ -1924,6 +1927,7 @@ pub fn from_plan(plan: &upl_plan::Plan, declared: &[upl_plan::Value]) -> FromPla
     }
     let record = |v: Option<&Value>| crate::thermo::conditions(v, "conditions").ok();
     for a in &args {
+        out.cdna |= crate::thermo::is_cdna(a);
         if out.target.is_none() {
             out.target = match crate::eval::arg(a, "target") {
                 Some(Value::Word(w)) if w == "rna" => Some(Target::Rna),

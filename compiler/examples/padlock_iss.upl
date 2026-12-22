@@ -25,6 +25,15 @@ conditions hyb(temperature: 45 C, sodium: 75 mM, magnesium: 10 mM, probe: 10 nM,
 conditions design(sodium: 75 mM, magnesium: 10 mM, probe: 100 nM, formamide: 20 %)
   from "multi_padlock_design lib/screenseq.py"
 
+// The padlock is hybridised and ligated on the first-strand cDNA that reverse transcription
+// makes in situ. `target cdna` says so: the bound molecule is the reverse complement of the
+// window, the arms are the mRNA sequence itself, and a `duplex_dg` or `bound_fraction` of an
+// arm would use the DNA/DNA parameters.
+experiment {
+  target cdna
+  hybridize padlock at hyb
+}
+
 // The parts serve only the junction search: nt 6-25 of the window, around the ligation junction
 // between nt 15 (end of arm_3) and nt 16 (start of arm_5).
 site = windows(
@@ -33,7 +42,7 @@ site = windows(
   parts: [arm_3_end 5 nt, junction 20 nt, arm_5_end 5 nt]
 )
 
-// The padlock binds cDNA, so its arms are the mRNA sequence itself.
+// The padlock binds cDNA (`target cdna` above), so its arms are the mRNA sequence itself.
 part padlock_arm_5 = site[16 .. 30]
 part padlock_arm_3 = site[1 .. 15]
 

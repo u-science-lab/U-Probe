@@ -38,7 +38,8 @@ use upl_thermo::{Engine, Envelope};
 pub struct Site {
     /// The record, in the order of the indexed FASTA.
     pub record: u32,
-    /// The target strand is the record's forward strand (always, for an RNA target).
+    /// The target strand is the record's forward strand (always, for an RNA target; never,
+    /// for first-strand cDNA).
     pub forward: bool,
     /// The paired target span in forward record coordinates, `[start, end)`.
     pub start: u64,
@@ -51,6 +52,28 @@ pub struct Site {
     pub perfect: bool,
     /// Watson-Crick pairs of the duplex (at the first engine).
     pub pairs: usize,
+}
+
+/// Which strands of the records are targets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Strands {
+    /// The records as written: transcripts as RNA.
+    Forward,
+    /// Both strands: double-stranded DNA, a genome.
+    Both,
+    /// The reverse complements of the records: the first-strand cDNA of transcripts.
+    Reverse,
+}
+
+impl From<bool> for Strands {
+    /// `true`: both strands; `false`: the forward strands.
+    fn from(both: bool) -> Strands {
+        if both {
+            Strands::Both
+        } else {
+            Strands::Forward
+        }
+    }
 }
 
 /// How the recall seeds: the shortest seed, and the substitutions a seed may have.
@@ -111,8 +134,10 @@ fn revcomp(s: &[u8]) -> Vec<u8> {
 
 /// The sites of `probe` (5'->3', DNA, as synthesised) in `index` whose duplex at
 /// `engines[0]` is at or below `envelope.dg_max` (`envelope` computed for this probe on
-/// `engines[0]`). With `both`, the reverse strands of the records are targets too (a DNA
-/// target); otherwise only the forward strands (transcripts as RNA). The other engines
+/// `engines[0]`). `strands` (or `true` for both, `false` for forward): with both, the
+/// reverse strands of the records are targets too (a DNA target); forward, only the
+/// forward strands (transcripts as RNA); reverse, only the reverse strands (the
+/// first-strand cDNA of transcripts). The other engines
 /// (e.g. the wash) score the same windows. Seeds are at least `seeds.floor` bases, exact or
 /// with one substitution (module documentation). Sorted by record, strand (forward first),
 /// start.
@@ -121,7 +146,7 @@ pub fn recall(
     engines: &[&Engine],
     probe: &[u8],
     envelope: &Envelope,
-    both: bool,
+    strands: impl Into<Strands>,
     seeds: Seeds,
 ) -> (Vec<Site>, Work) {
     let proven = match seeds.mismatches {
@@ -137,7 +162,7 @@ pub fn recall(
         proven,
         target_gap: envelope.target_gap,
     };
-    let (mut sets, work) = recall_sets(index, &[set], probe, both, seeds);
+    let (mut sets, work) = recall_sets(index, &[set], probe, strands, seeds);
     (sets.pop().unwrap_or_default(), work)
 }
 
@@ -162,9 +187,10 @@ pub fn recall_sets(
     index: &Index,
     sets: &[RecallSet],
     probe: &[u8],
-    both: bool,
+    strands: impl Into<Strands>,
     seeds: Seeds,
 ) -> (Vec<Vec<Site>>, Work) {
+    let strands = strands.into();
     let mut work = Work::default();
     let mut out: Vec<Vec<Site>> = vec![Vec::new(); sets.len()];
     let seed_of = |s: &RecallSet| s.proven.max(seeds.floor);
@@ -180,7 +206,12 @@ pub fn recall_sets(
     }
     let site_rc = revcomp(&probe);
     for forward in [true, false] {
-        if !forward && !both {
+        let searched = match strands {
+            Strands::Both => true,
+            Strands::Forward => forward,
+            Strands::Reverse => !forward,
+        };
+        if !searched {
             continue;
         }
         // Forward strand: the target holds the probe's reverse complement. Reverse strand:

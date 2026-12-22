@@ -32,7 +32,7 @@ reference); `target` is also inferred from the source (mrna/cds/utr: `rna`, geno
 
 | Function | Result | Arguments | Needs |
 | --- | --- | --- | --- |
-| `duplex_dg(s, at:, target:)` | kcal/mol | dG of probe `s` (5'->3') with its perfect target at `at` (formamide included); `target`: `rna` (RNA/DNA) \| `dna` | |
+| `duplex_dg(s, at:, target:)` | kcal/mol | dG of probe `s` (5'->3') with its perfect target at `at` (formamide included); `target`: `rna` (RNA/DNA) \| `dna` \| `cdna` (first-strand cDNA: DNA/DNA, probe side = sense; `language.md`, experiment) | |
 | `hairpin_dg(s, at:)` | kcal/mol, <= 0 | most stable DNA hairpin of `s` (0: none); no `target:` (`E0532`) | |
 | `bound_fraction(s, at:, target:, wash?:)` | float 0-1 | fraction of perfect targets bound at the conditions' `probe` concentration, the hairpin of `s` competing; with `wash`, the smaller of the two fractions. `require on >= 50 %` | |
 | `dimer_dg(s, with?: OLIGO, at:)` | kcal/mol, <= 0 | most stable DNA duplex of `s` with itself, or with the oligo or part `with` of the same unit | |
@@ -96,7 +96,9 @@ No index is needed.
 | `subject_bound(s, on:, at:, target?:, wash?:)` | float 0-1 | bound fraction at that site, the hairpin of `s` competing; the model of `offtarget_*` |
 
 `s` is the oligo as synthesised (the probe, an arm, `rc(site)`), never the site: `site` against
-an RNA is `E0550` with the fix `rc(site)`. `on:` is required: one subject or a list, the
+an RNA is `E0550` with the fix `rc(site)`. Under `target cdna` the oligo is the sense sequence
+and a subject read from a target or the reference is its first-strand cDNA (the reverse
+complement, one DNA strand): there `rc(site)` is the `E0550` mistake. `on:` is required: one subject or a list, the
 strongest binding over the list is the value.
 
 | Subject | What the oligo is measured against |
@@ -113,7 +115,7 @@ strongest binding over the list is the value.
 never a candidate's sequence, not one element of a list column (`TABLE.column[2]`: give it a
 `seq` column of its own) and not a design-level oligo (write the literal, or build the oligo from
 a `seq` column and name the column; all `E0551`); a bare string in `on:` is `E0200`. Subjects read from a
-target or the reference follow `target:` (`rna`: as written; `dna`: both strands), taken from the
+target or the reference follow `target:` (`rna`: as written; `dna`: both strands; `cdna`: the reverse complement, one DNA strand), taken from the
 `experiment` block or the source. A target is never its own subject, so
 `on: [target(A), target(B)]` measures each against the other.
 

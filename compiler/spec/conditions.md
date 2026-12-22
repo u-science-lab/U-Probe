@@ -60,6 +60,7 @@ The oligo is the given sequence. A sequence with a letter outside `ACGT` has no 
 | Item | From | Default |
 |---|---|---|
 | target type (probe/target duplex model) | `--target-type`; the `target` of a thermodynamic measurement (the `experiment` block's or the call's); the source (`genome` DNA, `mrna`/`cds`/`utr` RNA) | RNA |
+| first-strand cDNA | a protocol whose `experiment` states `target cdna`, or with a measurement that writes `target: cdna` (`upl.md` 18.1), is refused (exit 2, "not yet supported for cDNA targets"), whatever `--target-type` says: the sweep places probes on transcripts as RNA or on a genome as double-stranded DNA, and would report RNA numbers for probes that bind the other strand as DNA. `run` models cDNA in its thermodynamic measurements | - |
 | declared hybridisation conditions | `--declared`; the `at` of a thermodynamic measurement or `dimer_limit`; the `conditions` declaration named `hyb` (or the only one) | none |
 | wash | `--wash`; the `wash` of a thermodynamic measurement; `--no-wash` ignores it | none |
 | sodium, probe-concentration axes | `--sodium`, `--probe-conc`; the declared conditions' value (with `--sweep wash`: sodium the wash's, else the hybridisation's; probe the hybridisation's) | 390 mM, 2.6 nM |

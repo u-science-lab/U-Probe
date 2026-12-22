@@ -663,7 +663,7 @@ may be called only in a `measure` declaration. A parameter is required unless it
 | `junction_distance(s, absent_from:)` | `length` >= 0 nt | distance from the boundary after the last base of `s` (`site` or a site part) to the nearest exon-exon junction of the target's transcript; 0 nt: the boundary is a junction; undefined for a target without one. `absent_from` (opt.): which junctions count. Section 9.2 |
 | `junction_overhang(s, absent_from:)` | `length` >= 0 nt | for the junction inside `s` (`site` or a site part) that leaves the most on both sides, the shorter side; 0 nt when no junction lies inside `s`. Section 9.2 |
 | `start(s)`, `end(s)` (`target_start`, `target_end`) | `length` | 1-based position of the first / last base of `site` or a site part along the target |
-| `duplex_dg(s, at:, target:)` (`duplex_dg`) | `energy` | nearest-neighbour free energy of `s` (the probe, 5'->3') paired with its perfect complement at `at`; `target`: `rna` (RNA/DNA hybrid) \| `dna`. Section 18 |
+| `duplex_dg(s, at:, target:)` (`duplex_dg`) | `energy` | nearest-neighbour free energy of `s` (the probe, 5'->3') paired with its perfect complement at `at`; `target`: `rna` (RNA/DNA hybrid) \| `dna` \| `cdna` (first-strand cDNA: DNA/DNA, as `dna`). Section 18 |
 | `hairpin_dg(s, at:)` (`hairpin_dg`) | `energy` <= 0 | most stable hairpin of `s` as DNA at `at` (salt, temperature; formamide not modelled); 0 when none is stable. No `target:` (`E0532`) |
 | `bound_fraction(s, at:, target:, wash:)` (`bound_fraction`) | `float` 0-1 | two-state fraction of perfect targets bound by probe `s` at `at` and its `probe` concentration, the probe's own hairpin competing (`thermo.md` 11); with `wash` (opt.): the smaller of the fractions at `at` and at `wash` |
 | `dimer_dg(s, with:, at:)` (`dimer_dg`) | `energy` <= 0 | most stable duplex of `s` with itself, or with the oligo or part `with` (opt.) of the same unit, DNA/DNA at `at`; 0 when none |
@@ -740,7 +740,8 @@ reverse complement of `s`. Passing the sense sequence is the one mistake to make
 reported: when every piece of the site in `s` is in sense orientation and a subject is a
 single strand of the same sense (an `rna(...)`, or a subject read from a target or from the
 reference with `target: rna`), the call is an error (`E0550`, check 49) with the fix
-`rc(...)`.
+`rc(...)`. With `target: cdna` the rule is the same and the orientations are the other way
+round (below).
 
 **Subjects.** `on:` is required and takes one subject or a list. A subject says what
 molecule it is; a bare sequence is not accepted (`E0200`).
@@ -761,12 +762,46 @@ gives none). It is a constant of the target and never depends on the candidate (
 One element of a list column (`TABLE.column[2]`) cannot be named in this version, although
 it is a constant: a list column is read whole (`E0551`, which says so).
 
-`target:` (`rna` | `dna`) says what a subject read from a target or from the reference is:
-`rna`, the sequence is an RNA, read as written with the RNA/DNA parameters; `dna`, it is a
-double-stranded DNA, read on both strands with the DNA/DNA parameters. Left out, it comes
+`target:` (`rna` | `dna` | `cdna`) says what a subject read from a target or from the
+reference is: `rna`, the sequence is an RNA, read as written with the RNA/DNA parameters;
+`dna`, it is a double-stranded DNA, read on both strands with the DNA/DNA parameters;
+`cdna`, it is the first-strand cDNA of that transcript, one DNA strand, the reverse
+complement of the spliced sequence, with the DNA/DNA parameters. Left out, it comes
 from the `experiment` block or the source, as for the other thermodynamic measurements
 (section 18); when neither says it and such a subject is named, the call is an error
 (`E0531`). It does not apply to `rna`, `dna` and `dsdna`, which say it themselves.
+
+**Subjects on a cDNA target.** Under `experiment { target cdna }` (section 18) the probes
+are hybridised to reverse-transcribed cDNA, so a transcript named as a subject is met as
+its cDNA:
+
+```upl
+experiment {
+  target cdna
+  hybridize padlock at hyb
+}
+part arm_3 = site[1 .. 15]                                   // sense: the padlock binds cDNA
+// The other isoform, as its first-strand cDNA: the reverse complement of ENST00000348035,
+// one DNA strand, DNA/DNA parameters. `arm_3` is in sense, so it is the probe side.
+measure leak = subject_bound(arm_3, on: transcript("ENST00000348035", of: RAC1))
+measure sibs = subject_mismatches(arm_3, on: sibling_targets())   // each sibling's cDNA
+measure mir  = subject_dg(rc(site), on: rna(relatives.avoid))     // a given RNA: unchanged
+```
+
+| Subject under `target: cdna` | The molecule | Strands |
+|---|---|---|
+| `transcript(...)`, `target(...)`, `sibling_targets()`, `sibling_transcripts()` | the first-strand cDNA of each transcript: the reverse complement of its full spliced sequence, a single DNA strand | that strand only; DNA/DNA parameters |
+| `rna(SEQ)`, `dna(SEQ)`, `dsdna(SEQ)` | as in the table above: they say what they are | unchanged |
+
+The same-sense mistake is the inverse one: a cDNA is the antisense of the transcript, so
+the copy of the subject is `rc(site)`. When every piece of the site in `s` is a reverse
+complement and a subject is read from a target or the reference with `target: cdna`, the
+call is `E0550`; when `s` is written `rc(X)` the fix is `X`. The sense sequence against a
+given `rna(...)` stays `E0550` whatever the target type: an RNA is an RNA. In the lock and
+in `summary.json` such a subject is labelled `first-strand cDNA of transcript ID` (or `of
+target NAME (ID)`), `molecule: dna`, `strands: as_written`, with the checksum of the cDNA
+sequence. `cdna` needs a spliced-RNA source (`E0540`, section 18), so a `sequence` or
+`region` target is never read this way.
 
 A subject is a sequence, not a set of candidates. All subjects are read when the plan is
 bound to the reference, before any window is cut, so two targets may name each other and
@@ -1293,7 +1328,10 @@ reported: it documents the experiment); a lower-is-better measurement (`fold`, `
 `kmer_count`, `mapped_genes`) sorted `descending`; `pool_limit` together with `require m <= 1`
 on the same measurement (no effect); `mapped_genes` with `method: local` on a sequence whose
 maximum length is below 22 nt (never aligns); `mapped_genes` with `strand: both` or `antisense`
-on a sense sequence (`site`, a site part or a slice of one); a `sodium` outside 1 mM - 5 M or a
+on a sense sequence (`site`, a site part or a slice of one); under `experiment { target cdna }`,
+`mapped_genes` with `strand: sense` on a sequence whose pieces of the site are all reverse
+complements (`W0024`, section 18); the oligo or part that `hybridize` names when every piece
+of the site in it has the strand of the target itself (`W0023`, section 18); a `sodium` outside 1 mM - 5 M or a
 `probe` outside 0.001 nM - 100 uM (the unit is probably wrong: `sodium: 390 nM`); a sequence
 literal with a letter outside `ACGT` in an emitted or design-level oligo, directly or through
 a part (`W0022`: an ambiguity code is synthesised as a mix of bases and leaves the thermodynamic
@@ -1388,7 +1426,10 @@ Measurements against named subjects (section 9.1)
     sense orientation and a subject is a single strand of the same sense (`rna(...)`, or
     `target`, `transcript`, `sibling_targets`, `sibling_transcripts` with `target: rna`),
     the call is an error (`E0550`) with the fix `rc(s)`. A sequence without a piece of the
-    site, or with pieces of both orientations, is not judged.
+    site, or with pieces of both orientations, is not judged. With `target: cdna` such a
+    subject is the first-strand cDNA, the antisense of the transcript, and the error is for
+    an `s` whose pieces are all reverse complements (the fix of `rc(X)` is `X`); an `s`
+    with a piece under another function (`reverse`) is not judged there.
 50. A subject says what it is: `on:` takes subject constructors only (`E0200` for a bare
     sequence), each only there. `target(NAME)` names a declared target (`E0304`); the id of
     `transcript("ID", of: GENE)` is a string without white space (`E0553`); the sequence of
@@ -1588,6 +1629,13 @@ Where the strawman (DESIGN.md 3.2-3.4) was ambiguous or could not express 0.7.0:
 | D95 | A gap between two exons of a transcript is a junction only when it is at least `min_intron` long; the default is 20 nt. The value is an argument of the `reference` declaration (`reference hg38(min_intron: 30 nt)`), a contextual word; the gaps left out are reported once per run (`W0607`); the lock records the value only when it is stated or when a gap was left out. Window generation is not changed. | Ensembl 113 has 79 gaps of 1 to 19 nt, none of which is a spliced intron (frameshift and sequence-correction devices in 46 protein-coding transcripts, alignment gaps of pseudogenes), and a "junction probe" placed there is designed against a sequence the RNA does not have, with nothing in the run saying so. 20 nt removes all of them; it is below the shortest spliceosomal introns (about 30 nt) and below the 26-nt intron of XBP1 that IRE1 removes, which is a real junction and the reason not to take 30. The 18 other gaps of 20 to 29 nt are in pseudogene and non-coding models with mostly non-canonical ends; they stay, because a threshold cannot tell them from XBP1 and the user can raise it. It is a property of how the annotation is read, one per protocol, so it stands on `reference` and not on each measurement (two measurements of one protocol must not disagree on what a junction is, and the lock records one value). A stated value joins the plan, so `plan.sha256` changes only for protocols that state it; recording the default in every lock would have changed the lock of every existing junction run for no change of result. Merging the two segments in the window source was not done: the annotated sequence without the gap bases is what the annotation says the transcript is, sequence corrections are right about it, and changing it would change every table of such a transcript. |
 | D96 | The threshold of the reference check (`W0610`, the hits of `accept reference_hits`, `W0611`) for a sequence of `L` nt against a reference with `N` transcript bases is the smallest `k >= 14` with `(L - k + 1) * 2N / 4^k <= 0.05`, at most `L` (`encoding.md` 7). The level 0.05 is a constant of the compiler, not a protocol setting. The line of `W0610` states the threshold and why. | At a fixed 14 nt the warning was the expected state on a whole transcriptome: 83 % of random 20-mers, 98 % of random 30-mers and 57 % of the standard-library sequences share that much with the human one (`notes/w0610-hg38`), so it said nothing about the sequence and no redesign removed it. A higher fixed number is wrong at both ends (it hides a 14-nt run on a 100-kb reference, where it is far above chance, and is chance again on a genome). With the size and the length the warning means the same everywhere: more than a random sequence of this length would share. On the human transcriptome 0.05 warns 1 % of random 20-mers and 3 of the 116 shipped sequences (three 15-nt readouts that occur whole in a transcript: the cap at `L`), where 14 nt warned 66; a setting would let a protocol silence the check without a reason, which `accept reference_hits` asks for. Every reference under 113 kb of transcripts keeps 14 nt for every length up to 72 nt. |
 | D97 | Every reference check records, for each checked sequence, its longest shared run, where it is, the threshold applied and the transcript bases of the reference (`reference_check` of `summary.json`), and prints one line with the number of sequences, how many reach their threshold and the largest run, whether or not anything warns. A run under 14 nt is not resolved. | A threshold that grows with the reference leaves a 16- or 17-nt run with an abundant transcript unwarned on a large reference; whether it binds is a thermodynamic question the run length does not answer. Recording the run keeps the fact available without the 16 warning lines of a 16-bit design, and a silent check is otherwise indistinguishable from one that did not run. |
+| D98 | A third target type, `cdna`: the first-strand cDNA of the source transcript. `target cdna` in `experiment` and `target: cdna` wherever a measurement takes `target:`. It is legal only with a spliced-RNA source (`mrna`, `cds`, `utr`), an error otherwise (`E0540`), and never inferred. | Padlock ISS and HybISS hybridise to reverse-transcribed cDNA, and until now only a comment said so: the arms were sense with nothing to check them against, and a thermodynamic measurement added to such a protocol silently scored an RNA/DNA hybrid of the wrong strand. A word of its own, not `dna` with a flag: `dna` on a spliced source means "double-stranded, both strands" for subjects and "the genome" for the off-target scope, and neither is true of a first strand. There is no cDNA of a genome window (introns, both strands) and none of a literal that does not say what it is, so those are errors rather than guesses. |
+| D99 | A cDNA target is scored with the DNA/DNA parameter set and the salt rule of `dna`, to the last digit; the lock names it `cdna`. | The duplex is DNA/DNA. Nothing in the model depends on how the DNA strand was made, so a second code path could only drift; the lock keeps the stated word because it is what the protocol claims about the experiment. |
+| D100 | Under `cdna` every strand rule is the same rule with the orientations exchanged: `W0018` is for the antisense sequence, `E0550` for the antisense sequence against a subject read from a target or the reference, and such a subject is read as that transcript's first-strand cDNA (reverse complement, one strand, DNA/DNA). `rna(SEQ)`, `dna(SEQ)` and `dsdna(SEQ)` are unchanged. | The bound molecule is the reverse complement of the window, so the probe side is the sense sequence. A subject constructor that names a transcript means "that molecule as the probe meets it", which under cDNA is its cDNA; a constructor that gives a sequence and says what it is must keep meaning what it says, or a miRNA written `rna(...)` would change strand with a line of the `experiment` block. |
+| D101 | `W0023`: the oligo or part that `hybridize` names has the strand of its target (all its pieces of the site in sense on RNA, all reverse complements on cDNA). Only when the block names the oligo, the source is spliced RNA, the target type is `rna` or `cdna` (stated or inferred), and the orientation is the same for every piece; never for `hybridize probes`, a `dna` target, a `genome()` or `literal()` source, or an oligo with a piece under a function other than `rc`. | The missing `rc` is the commonest strand mistake and no measurement need touch the oligo to expose it. A false positive costs more than a miss: `probes` may hold a primer and a padlock of opposite strands (SNAIL with RT, an RT primer next to a cDNA padlock), double-stranded DNA binds either strand, a genome window is the + strand whatever strand the gene is on (an intron probe of a minus-strand gene is rightly `site`), and a design that is right must not be told to add `rc`. Over the protocols of the repository (examples, skill templates, fixtures, and the translations of every YAML) it fires on none. |
+| D102 | Sequence-level searches do not depend on the target type. `mapped_genes(rc(site), strand: sense)` is warned (`W0024`) only under a stated `target cdna`; `W0008` is unchanged. | A sense probe binds the cDNA of the transcripts that hold a copy of the window; an antisense probe binds those same transcripts as RNA. So the right search is the same for both designs, and a search can be right or wrong without reference to the target type. The one new warning is the search a cDNA protocol is most likely to carry over from an RNA one written around `rc(site)`; reporting it for RNA protocols too would change the diagnostics of protocols that exist. |
+| D103 | The thermodynamic off-target measurements under `cdna` search the reverse strands of the transcripts with the DNA/DNA model (`scope: transcriptome`, the default for `cdna`); `scope: genome` is as for `dna`. `uprobe-upl conditions` refuses a cDNA protocol. | The recall already searched forward strands (RNA) or both (genome); the reverse strands alone are the third choice of the same loop, and the DNA/DNA model on a reverse strand is what the genome search already runs. Values are tested against a direct computation and against the subject measurements on the cDNA of the same transcript. The sweep ties the transcriptome to the RNA model and the DNA model to the genome in its own code; computing RNA numbers for a cDNA protocol would be a wrong answer with no sign of it, so it stops with a message until it is taught. |
+| D104 | `migrate` never writes `cdna`; `target_type: cdna` is `M0002`. The block it writes hybridises `probes`, so a translated padlock with sense arms gets no `W0023`. `explain` prints an `experiment` entry only for a cDNA protocol. | U-Probe 0.7.0 YAML has no cDNA target, and a translation must not state more than its source: sense arms may be a cDNA design or a mistake, and the YAML does not say which. Because the translated block names no oligo, the warning has nothing to judge, which is the same rule as D101 and needs no exception for translated files. The hand-written `padlock_iss` states `target cdna`; its windows, oligos, measurements and plan are those of the translation. Every other protocol's `explain` output stays byte for byte what it was. |
 
 ## 15. External measurements and selection steps
 
@@ -1829,8 +1877,8 @@ measure hp = hairpin_dg(probe)                 // at: hyb
 
 The block states how the probes are used: which oligo (or part, or `probes`: every emitted
 oligo) hybridises, under which `conditions`, what the target is, and the wash. Each line is
-optional and given at most once (`E0530`); `wash` needs `hybridize` (`E0530`); `target` is `rna`
-or `dna` (`E0303`). `experiment`, `hybridize` and `wash` are not reserved words. `salt_model auto`
+optional and given at most once (`E0530`); `wash` needs `hybridize` (`E0530`); `target` is `rna`,
+`dna` or `cdna` (`E0303`; `cdna`: section 18.1). `experiment`, `hybridize` and `wash` are not reserved words. `salt_model auto`
 (default) selects Owczarzy for direct DNA duplexes and probe dimers with positive
 magnesium, even with explicit conditions. Other cases use SantaLucia, including
 hairpins and the indexed off-target measurements (`thermo.md` 12.3).
@@ -1847,12 +1895,70 @@ The other lines supply arguments the thermodynamic calls leave out (`duplex_dg`,
 | `target:` (`duplex_dg`, `bound_fraction`) | `target` of the block, else the source |
 
 Target inference from the source: `mrna()`, `cds()`, `utr()` -> `rna`; `genome()` -> `dna`;
-`literal()` -> none, so `target:` must be written (`E0531`). A `target` that disagrees with the
-source is allowed and warned (`W0017`). `hairpin_dg` and `dimer_dg` score DNA strands only and
+`literal()` -> none, so `target:` must be written (`E0531`). `cdna` is never inferred. A
+`target` that disagrees with the source is allowed and warned (`W0017`; for `target dna` on a
+spliced source the message names `target cdna`); `target cdna` on a spliced source is not a
+disagreement (18.1). `hairpin_dg` and `dimer_dg` score DNA strands only and
 take no `target:` (`E0532`). A thermodynamic call with no `at:` and no block is `E0201`; the
 conditions must declare `temperature` and `sodium` (all four functions) and `probe`
 (`bound_fraction`, `dimer_limit`), else `E0501`. `duplex_dg` or `bound_fraction` of a sense
 sequence (`site`) on an RNA target is warned (`W0018`): the probe is the reverse complement.
+
+**The hybridised oligo pairs with its target (`W0023`).** When `hybridize` names an oligo or
+a part, the source is spliced RNA (`mrna`, `cds`, `utr`: the window is then known to be the
+sense of the transcript) and the target type is `rna` (stated, or inferred from that source),
+every piece of the site in that oligo should be a reverse complement. If all of them are in sense
+orientation (`part binding = site`, no `rc`), the oligo is a copy of the RNA and cannot pair
+with it: a warning at the name in `hybridize`, which says to build the binding part from
+`rc(site)` or, when the probes bind reverse-transcribed cDNA, to state `target cdna`. The
+warning is silent whenever the answer is not certain: without an `experiment` block or a
+`hybridize` line; for `hybridize probes` (every emitted oligo, none named: a set may hold a
+primer and a padlock of opposite strands); for a `dna` target (both strands are there); for a
+`genome()` or `literal()` source, whatever `target` says (a genome window is the + strand, a
+literal is what was given: neither is known to be the sense of the RNA); for an oligo without a piece of the site, with
+pieces of both orientations (through parts, slices, concatenations and both branches of a
+conditional), or with a piece under a function other than `rc`.
+
+### 18.1 First-strand cDNA: `target cdna`
+
+```upl
+experiment {
+  target cdna                // first-strand cDNA of the source transcript
+  hybridize padlock at hyb
+}
+site = windows(mrna(transcripts: mane), length: 30 nt)
+part padlock_arm_5 = site[16 .. 30]      // sense: the arms are the mRNA sequence itself
+part padlock_arm_3 = site[1 .. 15]
+measure arm_dg = duplex_dg(padlock_arm_3)             // DNA/DNA, target: cdna
+```
+
+Methods that reverse transcribe the RNA in situ and hybridise to the product (padlock ISS,
+HybISS) bind **first-strand cDNA**: one DNA strand, the reverse complement of the
+transcript. `target cdna` states it, and `target: cdna` is accepted wherever a measurement
+takes `target: rna | dna`. The window is still cut from the transcript and `site` is still
+the sense sequence; what changes is the molecule the probes meet.
+
+| Rule | With `target cdna` |
+|---|---|
+| Source | spliced RNA only: `mrna()`, `cds()`, `utr()`. With `genome()` or `literal()` it is an error (`E0540`), in the block and in a call: genomic DNA is `target dna`, and a given sequence states the strand it is with `rna` or `dna`. No `W0017` on a spliced source |
+| Parameters | DNA/DNA, exactly as `target dna`: `duplex_dg`, `bound_fraction` and the `subject_*` and `offtarget_*` measurements give the values `target: dna` gives for the same duplex, with the same salt rule (`thermo.md` 11) |
+| Probe side | the sense sequence. `duplex_dg`, `bound_fraction` or an `offtarget_*` measurement of a sequence whose pieces of the site are all reverse complements is warned (`W0018`); an oligo of the protocol that binds the RNA itself (a reverse-transcription primer) writes `target: rna` in its call |
+| Hybridised oligo | `W0023` inverted: warned when every piece of the site in the oligo that `hybridize` names is a reverse complement (`rc(site)` arms on cDNA), under the same conditions of certainty as above |
+| Subjects (section 9.1) | a subject read from a target or the reference is that transcript's first-strand cDNA; `E0550` is for the antisense sequence; `rna(...)`, `dna(...)`, `dsdna(...)` are unchanged |
+| Sequence searches | unchanged: a probe in sense binds the cDNA of exactly the transcripts that hold a copy of the window, the transcripts an antisense probe binds as RNA. `mapped_genes(site, strand: sense)` is the search for both; `strand: antisense` or `both` on a sense sequence is `W0008` as before. `mapped_genes(rc(site), strand: sense)` counts the transcripts that hold the reverse complement, whose cDNA the probe does not bind: warned (`W0024`, fix `antisense`), only when the block states `target cdna` and every piece of the site in the sequence is a reverse complement. `kmer_count` and `mapped_sites` are not judged |
+| Thermodynamic off-targets | `offtarget_dg`, `offtarget_load`, `specificity`, `offtarget_pool`: default `scope: transcriptome`; the sites are the reverse strands of the transcripts (their cDNA), scored DNA/DNA (`thermo.md` 13). With `scope: genome` the genome is searched on both strands, as for `dna` |
+| `explain`, plan, lock | `explain` prints an `experiment` entry (`target: cdna`, the `hybridize` line) after `site`, for a cDNA protocol only (`explain.md`); every call that reads the target carries `target: cdna` in the plan; the lock records `cdna` on the `thermo` entry, the orientation on `thermo/recall` and the cDNA subjects under `subjects` (`lock.md` 1) |
+| `isoform_coverage` | unchanged, and so not for sense oligos: it reads the `rc(site)` operands of an emitted oligo (check 48), which a cDNA padlock does not have (`E0538` with a `transcript` target, `W0021` otherwise). Use the subject measurements against `sibling_targets()` or `sibling_transcripts()` |
+| `uprobe-upl conditions` | refuses a protocol that states `target cdna` (not yet supported: the sweep models RNA transcripts and genomic DNA, `conditions.md`) |
+| YAML | U-Probe YAML cannot say it. `migrate` never writes `cdna`; `target_type: cdna` is `M0002` (`yaml-mapping.md`) |
+
+Examples: `examples/padlock_iss.upl` (HybISS), `examples/isoform_padlock_cdna.upl` (one
+padlock per isoform-specific junction, each arm measured against the cDNA of the other
+isoform).
+
+Not modelled: the efficiency and extent of reverse transcription (a site 3' of a
+gene-specific primer is not in the cDNA), RNase H digestion of the RNA strand, and second
+strands. A cDNA target is the full first strand of every transcript.
 
 Wash rule: a site counts as bound only when it is bound at the hybridisation and still bound at
 the wash. `bound_fraction` with `wash` is the smaller of the two fractions; `dimer_limit` with

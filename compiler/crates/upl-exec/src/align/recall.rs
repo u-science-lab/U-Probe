@@ -13,7 +13,9 @@
 //! - the envelope of `s` at `dg_max` and the recall with seeds of at least `seed_floor`
 //!   bases (default [`SEED_FLOOR`]), exact (`seed: exact`, the default) or with at most one
 //!   substitution (`seed: one_mismatch`), on both strands of the genome for `scope: genome`,
-//!   the forward strands of the transcripts otherwise;
+//!   the forward strands of the transcripts otherwise; with `target: cdna` on the
+//!   transcriptome, the reverse strands of the transcripts (their first-strand cDNA) with the
+//!   DNA/DNA model;
 //! - per site `theta = bound_fraction(dG_hyb, min(hairpin_hyb, 0), T_hyb, P_hyb)`, the probe's
 //!   DNA hairpin as competitor; with a wash, `min(theta, bound_fraction(dG_wash, ...))` at
 //!   the wash conditions;
@@ -45,7 +47,7 @@
 
 use super::{arg, word, Context, Expression, Used};
 use crate::eval;
-use crate::offtarget::{dg_threshold, recall as recall_sites, Seeds, Work};
+use crate::offtarget::{dg_threshold, recall as recall_sites, Seeds, Strands, Work};
 use crate::select::Kept;
 use crate::table::{Cells, Seq, Table};
 use crate::thermo::{conditions, par_map, PROGRAM};
@@ -84,6 +86,12 @@ pub fn genome_scope(m: &Measure) -> bool {
     }
 }
 
+/// Whether an off-target measurement searches first-strand cDNA: `target: cdna` on the
+/// transcriptome.
+pub fn cdna_scope(m: &Measure) -> bool {
+    word(&m.args, "target") == Some("cdna") && !genome_scope(m)
+}
+
 /// One kept site of a sequence.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Hit {
@@ -113,6 +121,9 @@ struct Params {
     /// The cache key: everything below, as text.
     key: String,
     genome: bool,
+    /// The strands of the records that are targets: both of a genome, the transcripts as
+    /// written, or their reverse complements (first-strand cDNA).
+    strands: Strands,
     target: Target,
     at: Conditions,
     wash: Option<Conditions>,
@@ -126,11 +137,17 @@ fn params(m: &Measure, what: &str) -> Result<Params, RunError> {
         Some(v) => Some(conditions(Some(v), what)?),
         None => None,
     };
+    let cdna = cdna_scope(m);
     let target = match word(&m.args, "target") {
-        Some("dna") => Target::Dna,
+        Some("dna" | "cdna") => Target::Dna,
         _ => Target::Rna,
     };
     let genome = genome_scope(m);
+    let strands = match (genome, cdna) {
+        (true, _) => Strands::Both,
+        (_, true) => Strands::Reverse,
+        _ => Strands::Forward,
+    };
     let min_bound = arg(&m.args, "min_bound")
         .and_then(Value::number)
         .unwrap_or(0.01);
@@ -143,10 +160,17 @@ fn params(m: &Measure, what: &str) -> Result<Params, RunError> {
     };
     Ok(Params {
         key: format!(
-            "{at:?}|{wash:?}|{target:?}|{genome}|{min_bound}|{}|{}",
-            seeds.floor, seeds.mismatches
+            "{at:?}|{wash:?}|{target:?}|{genome}|{min_bound}|{}|{}{}",
+            seeds.floor,
+            seeds.mismatches,
+            if strands == Strands::Reverse {
+                "|cdna"
+            } else {
+                ""
+            }
         ),
         genome,
+        strands,
         target,
         at,
         wash,
@@ -181,6 +205,9 @@ pub(super) struct State {
     stats: BTreeMap<String, Stats>,
     /// The `offtarget_pool` report of `summary.json` (`optimizer.offtarget_pool`).
     pub report: Option<Json>,
+    /// A measurement of the plan searches first-strand cDNA: the reverse strands of the
+    /// transcripts. Known from the plan, before the run.
+    pub cdna: bool,
     threads: usize,
 }
 
@@ -219,7 +246,7 @@ impl State {
                 json!({"program": u.program, "version": u.version, "index": u.index}),
             );
         }
-        Some(json!({
+        let mut entry = json!({
             "backend": "thermo/recall",
             "measures": measures,
             "program": PROGRAM,
@@ -238,7 +265,13 @@ impl State {
                 "wash": "bound = min(theta at hybridisation, theta at wash)",
                 "own": "transcriptome: a transcript of the target's gene; genome: the first perfect full-length site",
             },
-        }))
+        });
+        if self.cdna {
+            entry["parameters"]["cdna"] = json!(
+                "target cdna, transcriptome: the reverse strands of the transcripts (first-strand cDNA), DNA/DNA parameters"
+            );
+        }
+        Some(entry)
     }
 
     /// The statistics of `summary.json` (`off_targets.attributes`), by measurement name.
@@ -357,7 +390,7 @@ fn recall_one(index: &Index, hyb: &At, wash: Option<&At>, s: &[u8], p: &Params) 
     if let Some(w) = wash {
         engines.push(&w.duplex);
     }
-    let (sites, work) = recall_sites(index, &engines, s, &envelope, p.genome, p.seeds);
+    let (sites, work) = recall_sites(index, &engines, s, &envelope, p.strands, p.seeds);
     let folds = Folds::of(hyb, wash, s);
     let hits = sites
         .into_iter()

@@ -16,11 +16,13 @@ use upl_syntax::{Diagnostic, Span};
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Experiment {
     pub legacy_salt: bool,
-    /// `target rna|dna`, with the span of the word.
+    /// `target rna|dna|cdna`, with the span of the word.
     pub target: Option<(String, Span)>,
     /// `hybridize SUBJECT at CONDITIONS`: the subject (an oligo or part name, or `probes`),
     /// the conditions and the span of the line.
     pub hybridize: Option<(String, String, Span)>,
+    /// The span of the subject of `hybridize`.
+    pub hybridized: Option<Span>,
     /// `wash at CONDITIONS`.
     pub wash: Option<(String, Span)>,
 }
@@ -34,6 +36,16 @@ pub fn inferred_target(source: &str) -> Option<&'static str> {
         _ => None,
     }
 }
+
+/// Whether a window source gives spliced RNA, the only template of first-strand cDNA
+/// (`target cdna`, `upl.md` 18).
+pub fn spliced_source(source: &str) -> bool {
+    matches!(source, "mrna" | "cds" | "utr")
+}
+
+/// The words of a target type: `rna`, `dna`, and `cdna` (the first-strand cDNA of the
+/// source transcript: DNA, of the opposite sense).
+pub const TARGET_WORDS: &[&str] = &["rna", "dna", "cdna"];
 
 impl Checker<'_> {
     /// Resolves the names of the block and reports repeated lines.
@@ -75,7 +87,7 @@ impl Checker<'_> {
                     ),
                 },
                 ExperimentItemKind::Target(w) => {
-                    if matches!(w.name.as_str(), "rna" | "dna") {
+                    if TARGET_WORDS.contains(&w.name.as_str()) {
                         out.target = Some((w.name.clone(), w.span));
                     } else {
                         self.unknown(
@@ -83,7 +95,7 @@ impl Checker<'_> {
                             w.span,
                             "value of `target`",
                             &w.name,
-                            &["rna", "dna"],
+                            TARGET_WORDS,
                             false,
                         );
                     }
@@ -93,6 +105,7 @@ impl Checker<'_> {
                     let ok_at = self.conditions_name(at);
                     if ok_subject && ok_at {
                         out.hybridize = Some((subject.name.clone(), at.name.clone(), item.span));
+                        out.hybridized = Some(subject.span);
                     }
                 }
                 ExperimentItemKind::Wash { at } => {
@@ -112,14 +125,27 @@ impl Checker<'_> {
             );
         }
         if let (Some((word, span)), Some(site)) = (&out.target, &self.site) {
-            if let Some(implied) = inferred_target(site.source).filter(|t| t != word) {
+            let source = site.source;
+            if word == "cdna" {
+                // First-strand cDNA is copied from the source's spliced RNA: no warning
+                // there, and no meaning on another source.
+                if !spliced_source(source) {
+                    let span = *span;
+                    self.cdna_source_error(span, "`target cdna`", source);
+                }
+            } else if let Some(implied) = inferred_target(source).filter(|t| t != word) {
+                let hint = if word == "dna" && spliced_source(source) {
+                    "; if the probes bind the reverse-transcribed first strand, write `target \
+                     cdna`"
+                } else {
+                    ""
+                };
                 self.diags.push(Diagnostic::warning(
                     codes::TARGET_TYPE_SOURCE,
                     *span,
                     format!(
-                        "`target {word}`, but the site source `{}` gives {implied}: the \
-                         thermodynamic measurements use the {word} parameters",
-                        site.source
+                        "`target {word}`, but the site source `{source}` gives {implied}: the \
+                         thermodynamic measurements use the {word} parameters{hint}"
                     ),
                 ));
             }
@@ -199,10 +225,48 @@ impl Checker<'_> {
         }
     }
 
+    /// `E0540`: `cdna` with a source that is not spliced RNA.
+    fn cdna_source_error(&mut self, span: Span, what: &str, source: &str) {
+        let why = match source {
+            "genome" => "`genome()` windows are genomic DNA (`target dna`)",
+            "literal" => {
+                "a `literal()` window is a given sequence; state the strand the probes bind \
+                 with `target rna` or `target dna`"
+            }
+            _ => "this source has no transcript",
+        };
+        self.error(
+            codes::CDNA_SOURCE,
+            span,
+            format!(
+                "{what} is the first-strand cDNA of the source transcript and needs a \
+                 spliced-RNA source (`mrna()`, `cds()` or `utr()`): {why}"
+            ),
+        );
+    }
+
+    /// `target: cdna` written in a call of a protocol whose source is not spliced RNA
+    /// (`E0540`). A defaulted `cdna` comes from the block, which has reported it.
+    pub(crate) fn cdna_source_rule(&mut self, call: &hir::Call) {
+        let Some(arg) = call.arg("target").filter(|a| !a.defaulted) else {
+            return;
+        };
+        if arg.value.word() != Some("cdna") {
+            return;
+        }
+        let Some(source) = self.site.as_ref().map(|s| s.source) else {
+            return;
+        };
+        if !spliced_source(source) {
+            self.cdna_source_error(arg.value.span, "`target: cdna`", source);
+        }
+    }
+
     /// The target type of the protocol: `target` of the block, else what the source implies.
     pub(crate) fn target_type(&self) -> Option<&'static str> {
         match self.experiment.as_ref().and_then(|e| e.target.as_ref()) {
             Some((w, _)) if w == "rna" => Some("rna"),
+            Some((w, _)) if w == "cdna" => Some("cdna"),
             Some(_) => Some("dna"),
             None => self.site.as_ref().and_then(|s| inferred_target(s.source)),
         }
@@ -242,7 +306,8 @@ impl Checker<'_> {
                     }
                 });
                 match written.or_else(|| self.target_type())? {
-                    "rna" => Some("transcriptome".into()),
+                    // First-strand cDNA is copied from the transcripts.
+                    "rna" | "cdna" => Some("transcriptome".into()),
                     "dna" => Some("genome".into()),
                     _ => None,
                 }
@@ -414,5 +479,80 @@ impl Checker<'_> {
                 ));
             }
         }
+        // The same rule on first-strand cDNA, inverted: the cDNA is the reverse complement
+        // of the window, so the probe side is the sense sequence.
+        if needs_target && call.word("target") == Some("cdna") {
+            if let Some(s) = call.arg("s").and_then(|a| a.value.expr()) {
+                if self.site_side(s) == Some(Side::Antisense) {
+                    self.diags.push(Diagnostic::warning(
+                        codes::THERMO_ON_SENSE,
+                        s.span,
+                        format!(
+                            "`{name}` scores `{}` as the probe, but it is the antisense \
+                             sequence, a copy of the first-strand cDNA, which no probe for the \
+                             cDNA binds; measure the probe-side sequence, which on cDNA is \
+                             the sense sequence (`site`). For an oligo that binds the RNA \
+                             itself, such as a reverse-transcription primer, write `target: \
+                             rna` in the call",
+                            s.text()
+                        ),
+                    ));
+                }
+            }
+        }
     }
+
+    /// The oligo that `hybridize` names pairs with the target (`W0023`, `upl.md` 18): on an
+    /// RNA target its pieces of the site are reverse complements, on first-strand cDNA they
+    /// are in sense. Reported only when the block names the oligo (not `probes`), the source
+    /// is spliced RNA, the target type is stated or follows from the source, and every piece
+    /// of the site in the oligo has the one wrong orientation.
+    pub(crate) fn hybridized_strand(&mut self) {
+        let Some(e) = self.experiment.as_ref() else {
+            return;
+        };
+        let (Some((subject, ..)), Some(span)) = (e.hybridize.as_ref(), e.hybridized) else {
+            return;
+        };
+        let Some((DeclRef::Sequence(i), decl_span)) = self.names.get(subject.as_str()).copied()
+        else {
+            return;
+        };
+        let Some(expr) = self.seq_expr(i) else {
+            return;
+        };
+        // Only a spliced source makes the window the sense of the RNA: a genome window is
+        // the + strand whatever strand the gene is on, a literal is what was given.
+        if !self.site.as_ref().is_some_and(|s| spliced_source(s.source)) {
+            return;
+        }
+        let (target, side) = (self.target_type(), self.site_side(expr));
+        let subject = subject.clone();
+        let message = match (target, side) {
+            (Some("rna"), Some(Side::Sense)) => format!(
+                "`{subject}` is hybridised to an RNA target, but every piece of the site in it \
+                 is the sense sequence, a copy of the RNA, which it cannot pair with. Build \
+                 the binding part from `rc(site)`; if the probes bind the reverse-transcribed \
+                 first strand, state `target cdna` in `experiment`"
+            ),
+            (Some("cdna"), Some(Side::Antisense)) => format!(
+                "`{subject}` is hybridised to first-strand cDNA, but every piece of the site \
+                 in it is the reverse complement, a copy of the cDNA, which it cannot pair \
+                 with. On cDNA the binding part is the sense sequence (`site`, without \
+                 `rc`); if the probes bind the RNA itself, state `target rna`"
+            ),
+            _ => return,
+        };
+        self.diags.push(
+            Diagnostic::warning(codes::HYBRIDIZED_STRAND, span, message)
+                .with_label(decl_span, "declared here"),
+        );
+    }
+}
+
+/// The one orientation of the pieces of `site` in a sequence.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Side {
+    Sense,
+    Antisense,
 }

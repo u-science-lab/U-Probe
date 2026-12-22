@@ -164,6 +164,10 @@ site = windows(
   length: 30 nt,               // 2 x 15-nt arms
   parts: [arm_3_end 5 nt, junction 20 nt, arm_5_end 5 nt]   // only for the junction search: nt 6-25 of the window
 )
+experiment {
+  target cdna                  // the padlock binds first-strand cDNA: arms in sense, DNA/DNA
+  hybridize padlock at hyb
+}
 part padlock_arm_5 = site[16 .. 30]     // mRNA sense (binds cDNA)
 part padlock_arm_3 = site[1 .. 15]
 oligo padlock = padlock_arm_5 + encoding.ID + "TCTACGAGTTTGCAGTCACG" + padlock_arm_3   // ID + anchor
@@ -211,11 +215,18 @@ Variants (each checked with `uprobe-upl check`):
 - Sequence filters. No homopolymer or low-complexity preference; add a `matches(...)` measure with `require not`
   excluding AAAA/CCCC/GGGG/TTTT if wanted (`measure homopolymers = matches(site, "A{4}|C{4}|G{4}|T{4}")`,
   `require not homopolymers`).
-- Template. The arms suit a cDNA template only. `arm_5_tm`/`arm_3_tm` are reported, not filtered.
+- Template. The arms suit a cDNA template only, and the template says so: `target cdna`. With it,
+  `check` warns if an arm is written `rc(...)` (`W0023`), an added `duplex_dg`, `bound_fraction`
+  or `offtarget_*` measurement of an arm is scored DNA/DNA against the cDNA strand, and
+  `subject_bound(padlock_arm_3, on: transcript(...))` reads the transcript as its cDNA. For a
+  direct-RNA padlock (SplintR, section 4) write `target rna` and build the arms from `rc(site)`:
+  `padlock_arm_5 = rc(site[1 .. 15])`, `padlock_arm_3 = rc(site[16 .. 30])`. `uprobe-upl
+  conditions` does not sweep a cDNA protocol yet. `arm_5_tm`/`arm_3_tm` are reported, not filtered.
 
 ## 7. Pitfalls
 
-- Arm orientation: sense arms for a cDNA template, rc arms for an RNA template; a swapped design binds nothing.
+- Arm orientation: sense arms for a cDNA template (`target cdna`), rc arms for an RNA template (`target rna`); a
+  swapped design binds nothing, and `check` reports it (`W0023`) when the `experiment` block names the padlock.
   In cDNA designs the 5' arm is the downstream half of the mRNA window. Without a 5' phosphate nothing ligates.
 - Tm windows: apply 65-75 °C to the 30-nt arm pair under 75 mM K+ / 10 mM Mg2+ / 20% formamide, never to one arm
   or under 2x SSC, and with `method: multi_padlock_design`: under primer3 the window rejects most published

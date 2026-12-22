@@ -925,10 +925,20 @@ pub enum Item {
     Summary,
 }
 
+/// The stated first-strand cDNA target of a protocol.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Cdna {
+    /// `hybridize SUBJECT at CONDITIONS` of the block, when written.
+    pub hybridize: Option<(String, String)>,
+}
+
 /// The checked protocol.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Protocol {
     pub legacy_salt: bool,
+    /// `experiment { target cdna }`: the probes bind the first-strand cDNA of the source
+    /// transcript (`upl.md` 18). `None` for every other protocol.
+    pub cdna: Option<Cdna>,
     pub name: String,
     pub description: Option<String>,
     /// `None`: the protocol reads no reference (`upl.md` 5; check 31).

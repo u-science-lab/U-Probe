@@ -301,7 +301,7 @@ emit probe
 
 | Function | Value | Engine |
 |---|---|---|
-| `duplex_dg(s, at:, target:)` | `evaluate_dg(Alignment::perfect(s))` at `at`, set `Spec::rna()` for `target: rna`, `Spec::dna()` for `dna`; dG includes the formamide term | per distinct sequence |
+| `duplex_dg(s, at:, target:)` | `evaluate_dg(Alignment::perfect(s))` at `at`, set `Spec::rna()` for `target: rna`, `Spec::dna()` for `dna` and `cdna`; dG includes the formamide term | per distinct sequence |
 | `hairpin_dg(s, at:)` | `hairpin(s)` with `Spec::dna()` at `at`, `min(dG, 0)`; formamide not applied (section 5) | per distinct sequence |
 | `bound_fraction(s, at:, target:, wash:)` | `bound_fraction(duplex_dg, hairpin_dg, T, probe)` (section 1): two-state, perfect target, probe in excess at the `probe` field, the probe's DNA hairpin as competitor. With `wash`: `min(theta(at), theta(wash))` | per distinct sequence |
 | `dimer_dg(s, with:, at:)` | `best_duplex(with or s, s)` with `Spec::dna()` at `at`, `min(dG, 0)`; 0 when no duplex | per distinct pair |
@@ -313,8 +313,8 @@ from `conditions`: `temperature`, `sodium`, `magnesium`, `dntp`, `formamide` for
 `probe` for `bound_fraction` and `dimer_limit` (`E0501` when one without a default is missing).
 
 **Target type.** `target:` chooses the parameter set of the probe/target duplex: `rna` the
-RNA/DNA hybrid set, `dna` the DNA/DNA set. Left out, it is the `target` line of `experiment`,
-else inferred from the source:
+RNA/DNA hybrid set, `dna` the DNA/DNA set, `cdna` (first-strand cDNA, below) the DNA/DNA set
+too. Left out, it is the `target` line of `experiment`, else inferred from the source:
 
 | Source | Target type |
 |---|---|
@@ -323,6 +323,27 @@ else inferred from the source:
 | `literal()` | none: write `target:` or `target` in `experiment` (`E0531`) |
 
 Hairpins and dimers are probe strands, always DNA (`target:` on them is `E0532`).
+
+**First-strand cDNA (`target cdna`, `upl.md` 18.1).** The cDNA that reverse transcription
+makes from a transcript is one DNA strand, the reverse complement of the transcript. It is
+never inferred and needs a spliced source (`E0540`). For the model it is DNA and nothing
+else: `target: cdna` reaches the engine as `Target::Dna`, so `duplex_dg` and
+`bound_fraction` of a sequence are the numbers `target: dna` gives for it, with the same
+`salt_model auto` choice (Owczarzy 2008 with magnesium) and the same flags
+(`uprobe-cli/tests/cdna.rs` compares the two columns of one run as text). What differs is
+which strand is the target, and that is decided outside the engine:
+
+| | `rna` | `dna` | `cdna` |
+|---|---|---|---|
+| Parameter set | RNA/DNA | DNA/DNA | DNA/DNA |
+| Probe side of a window | `rc(site)` | either strand | `site` (the sense sequence) |
+| A transcript as a subject (section 15) | as written | both strands | its reverse complement, one strand |
+| Off-target scope, default (section 13) | transcriptome, forward strands | genome, both strands | transcriptome, reverse strands |
+| Sense sequence measured | `W0018` | not judged | the right one |
+| Antisense sequence measured | the right one | not judged | `W0018` |
+
+Reverse transcription itself is not modelled: every transcript is taken to be copied over
+its whole length, and the RNA strand to be gone.
 
 **Wash rule.** With a `wash` (the block's `wash at W`, or `wash:` in the call) a site counts as
 bound only when it is bound at the hybridisation and still bound after the wash: the bound
@@ -339,7 +360,8 @@ its own `at:`, which then measures under its own conditions only. The energies (
 `best_duplex` per pair, n(n+1)/2 for n distinct sequences (section 9: about 50-200 us a pair).
 
 **Lock file.** One `backends` entry `thermo` records the parameter sets, the model choices of
-the table above and, per measurement and step, the approximation flags its values carried
+the table above and, per measurement and step, the target types (`rna`, `dna`, or `cdna` as
+stated, although it is scored as `dna`) and the approximation flags its values carried
 (`lock.md` 1). `uprobe-upl audit` evaluates these measurements on given probes like any other
 (`audit.md`).
 
@@ -822,7 +844,7 @@ select {
 
 Arguments (all optional but `expression` on `specificity`): `at`, `target`, `wash` as in
 section 11; `scope: transcriptome | genome` (default: genome for a DNA target, else the
-transcriptome; needs the native index of that scope); `exclude: own_gene | none`
+transcriptome, also for a cDNA target; needs the native index of that scope); `exclude: own_gene | none`
 (`offtarget_dg`, `offtarget_load`; the own gene of a `transcript` target is the gene it
 states, so another transcript of that gene is never an off-target: `upl.md` 5.1); `expression: SAMPLE` (gene- or transcript-level; not with
 `scope: genome`, `E0533`); `min_bound` (default 1 %, the recall threshold, 12.1);
@@ -836,6 +858,24 @@ the summed bound fraction of the kept units on an off-target transcript above `m
 Report: `optimizer.offtarget_pool` in `summary.json`; recall statistics (`seed`, `seed_floor`,
 `truncated`, seed lengths, sites) per measurement; one `thermo/recall` lock entry. Semantics of own and off-target sites
 and of the loads: `upl-exec/src/align/recall.rs` module documentation.
+
+**cDNA targets.** With `target: cdna` (from the `experiment` block or the call) and the
+transcriptome scope, the targets of the recall are the reverse strands of the transcript
+records, their first-strand cDNA, and the duplex model is `model_spec(Target::Dna)`:
+`offtarget::Strands::Reverse`, next to `Forward` (RNA) and `Both` (a genome). The seeds are
+then exact copies of the probe itself in the transcript (the cDNA holds its reverse
+complement), the window, widening and scoring are those of a reverse-strand site of a genome
+search, and a site is reported in forward transcript coordinates like every other. Own and
+off-target sites, the loads, `expression:` weights and `offtarget_pool` are by transcript and
+gene as for RNA. `scope: genome` with `cdna` is the genome search of `dna`. Nothing of 12.1
+to 12.4 changes: the envelope is computed for the probe on the DNA/DNA model, as for a DNA
+target. Tested: every value against a direct call of the recall with reverse strands
+(`upl-exec/tests/offtarget.rs`), and `offtarget_dg(exclude: none)` against `subject_dg` on
+the cDNA of the same transcript, an implementation without the index
+(`uprobe-cli/tests/cdna.rs`). The recall figures of 12.5 to 12.8 were measured for RNA and
+genome targets; none was measured for cDNA (reverse strands of a transcriptome, DNA/DNA).
+The lock entry `thermo/recall` gains `parameters.cdna` when a measurement of the plan
+searches cDNA. `uprobe-upl conditions` does not sweep a cDNA protocol (`conditions.md` 1).
 
 YAML (`yaml-mapping.md`): attributes of `type: offtarget_dg | offtarget_load | specificity`
 with `scope`, `exclude`, `min_bound_pct`, `seed`, `seed_floor` (bases), the `experiment` from `hybridization` / `wash` /
@@ -1145,7 +1185,9 @@ nothing: a site without an exact seed of `seed_floor` bases (12.4), or bound bel
 
 Subject kinds and strands: an RNA and a single DNA strand are read as written, a
 double-stranded DNA on both strands; an RNA takes the RNA/DNA parameters, a DNA the DNA/DNA
-ones. `subject_mismatches` is not thermodynamic: the fewest mismatches of the reverse
+ones. A subject read from a target or the reference with `target: cdna` is the reverse
+complement of the transcript, one DNA strand (`upl.md` 9.1): the sequence is turned when the
+subjects are bound, and from there it is a `dna` subject read as written. `subject_mismatches` is not thermodynamic: the fewest mismatches of the reverse
 complement of the oligo on a subject strand, without gaps.
 
 Cost: one fill of the duplex search per subject strand, proportional to probe length times

@@ -918,6 +918,54 @@ const CASES: &[Case] = &[
         &[("", "measure dg = duplex_dg(site.left, at: hyb)")],
         "site.left",
     ),
+    // First-strand cDNA targets (`upl.md` 18): the bound molecule is the reverse complement
+    // of the window, so every strand rule is inverted, and the source must be spliced RNA.
+    c(
+        "E0540",
+        &[("mrna(transcripts: mane)", "genome()"), ("", "experiment { target cdna }")],
+        "cdna",
+    ),
+    c(
+        "E0540",
+        &[
+            ("mrna(transcripts: mane)", "genome()"),
+            ("", "measure dg = duplex_dg(left_binding, at: hyb, target: cdna)"),
+        ],
+        "cdna",
+    ),
+    c(
+        "W0018",
+        &[("", "experiment { target cdna }\nmeasure dg = duplex_dg(left_binding, at: hyb)")],
+        "left_binding",
+    ),
+    c(
+        "W0023",
+        &[("", "oligo sense_probe = amp.init + site.left\nexperiment { hybridize sense_probe at hyb }")],
+        "sense_probe",
+    ),
+    c(
+        "W0023",
+        &[("", "experiment {\n  target cdna\n  hybridize probe_a at hyb\n}")],
+        "probe_a",
+    ),
+    f(
+        "W0024",
+        &[(
+            "",
+            "experiment { target cdna }\nmeasure g2 = mapped_genes(left_binding, method: end_to_end, mismatches: 1, strand: sense)",
+        )],
+        "sense",
+        "antisense",
+    ),
+    f(
+        "E0550",
+        &[(
+            "",
+            "measure sb = subject_bound(rc(site.left), on: target(ACTB), at: hyb, target: cdna)",
+        )],
+        "rc(site.left)",
+        "site.left",
+    ),
     // Modifications (`upl.md` 7.1, check 16). `probe_a` is `amp.init` (8 nt), "AA" and
     // `left_binding` (25 nt): 35 nt.
     c("E0408", &[(PS, "[nucleotide(\"LNA\", at: 5), fluorophore(\"Cy3\", at: 5)]")], "fluorophore(\"Cy3\", at: 5)"),

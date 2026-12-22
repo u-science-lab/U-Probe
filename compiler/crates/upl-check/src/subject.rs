@@ -5,6 +5,7 @@
 
 use crate::check::{Checker, Slot};
 use crate::codes;
+use crate::experiment::Side;
 use crate::hir::{self, DeclRef, ExprKind, TargetKind, ValueKind};
 use upl_syntax::{Diagnostic, Span};
 
@@ -26,6 +27,9 @@ impl hir::Call {
 struct Strands {
     sense: bool,
     antisense: bool,
+    /// A piece of the site whose orientation is not followed (under `reverse`, a template,
+    /// an unresolved name): the expression has no one orientation.
+    opaque: bool,
 }
 
 impl Strands {
@@ -33,6 +37,7 @@ impl Strands {
         Strands {
             sense: self.sense || o.sense,
             antisense: self.antisense || o.antisense,
+            opaque: self.opaque || o.opaque,
         }
     }
 }
@@ -48,13 +53,17 @@ impl Checker<'_> {
             ExprKind::Site | ExprKind::SitePart(..) => Strands {
                 sense: true,
                 antisense: false,
+                opaque: false,
             },
             ExprKind::Ref {
                 decl: DeclRef::Sequence(i),
                 ..
             } => match self.seqs.get(*i) {
                 Some(Slot::Done(s)) => self.site_strands(&s.expr, depth + 1),
-                _ => Strands::default(),
+                _ => Strands {
+                    opaque: true,
+                    ..Strands::default()
+                },
             },
             ExprKind::Add(a, b) => self
                 .site_strands(a, depth + 1)
@@ -73,9 +82,48 @@ impl Checker<'_> {
                 Strands {
                     sense: inner.antisense,
                     antisense: inner.sense,
+                    opaque: inner.opaque,
                 }
             }
+            // Any other call over a piece of the site (`reverse`, a helper): not followed.
+            ExprKind::Call(c) => {
+                let inner = c
+                    .args
+                    .iter()
+                    .filter_map(|a| a.value.expr())
+                    .map(|x| self.site_strands(x, depth + 1))
+                    .fold(Strands::default(), Strands::union);
+                Strands {
+                    sense: false,
+                    antisense: false,
+                    opaque: inner.sense || inner.antisense || inner.opaque,
+                }
+            }
+            ExprKind::Element(base, _) => self.site_strands(base, depth + 1),
+            ExprKind::Error => Strands {
+                opaque: true,
+                ..Strands::default()
+            },
             _ => Strands::default(),
+        }
+    }
+
+    /// The one orientation of the pieces of `site` in `e`: `None` when it has no piece of
+    /// the site, pieces of both orientations, or a piece whose orientation is not followed.
+    pub(crate) fn site_side(&self, e: &hir::Expr) -> Option<Side> {
+        let s = self.site_strands(e, 0);
+        match (s.sense, s.antisense, s.opaque) {
+            (true, false, false) => Some(Side::Sense),
+            (false, true, false) => Some(Side::Antisense),
+            _ => None,
+        }
+    }
+
+    /// The expression of the part or oligo `i`, once checked.
+    pub(crate) fn seq_expr(&self, i: usize) -> Option<&hir::Expr> {
+        match self.seqs.get(i) {
+            Some(Slot::Done(s)) => Some(&s.expr),
+            _ => None,
         }
     }
 
@@ -190,13 +238,46 @@ impl Checker<'_> {
         // Check 49: a sense piece of the site does not pair with a subject of the same sense.
         if let Some(s) = call.arg("s").and_then(|a| a.value.expr()) {
             let strands = self.site_strands(s, 0);
-            let same_sense = subjects.iter().find(|c| match c.name {
-                "rna" => true,
-                "target" | "sibling_targets" | "transcript" | "sibling_transcripts" => {
-                    target_type == Some("rna")
+            let of_reference = |c: &&&hir::Call| {
+                matches!(
+                    c.name,
+                    "target" | "sibling_targets" | "transcript" | "sibling_transcripts"
+                )
+            };
+            let same_sense = subjects
+                .iter()
+                .find(|c| c.name == "rna" || (of_reference(c) && target_type == Some("rna")));
+            // First-strand cDNA is the reverse complement of the transcript: there the
+            // copy of the subject is the antisense sequence.
+            let cdna = subjects
+                .iter()
+                .find(|c| of_reference(c) && target_type == Some("cdna"));
+            if let (Some(Side::Antisense), Some(c)) = (self.site_side(s), cdna) {
+                let c_text = c.text();
+                let mut d = Diagnostic::error(
+                    codes::SUBJECT_SENSE,
+                    s.span,
+                    format!(
+                        "`{name}` measures `{}` as the oligo, but it is the antisense sequence \
+                         of the target: with `target: cdna` the subject `{c_text}` is the \
+                         first-strand cDNA, itself the reverse complement of the transcript, \
+                         so the oligo is a copy of it, not its complement, and would be \
+                         measured as not binding it. Measure the probe-side sequence, which \
+                         on cDNA is the sense sequence",
+                        s.text()
+                    ),
+                );
+                if let ExprKind::Call(inner) = &s.kind {
+                    if let (true, Some(x)) = (
+                        inner.name == "rc",
+                        inner.args.first().and_then(|a| a.value.expr()),
+                    ) {
+                        d = d.with_fix(s.span, x.text());
+                    }
                 }
-                _ => false,
-            });
+                d = d.with_label(c.span, "a first-strand cDNA: the antisense of the target");
+                self.diags.push(d);
+            }
             if let (true, false, Some(c)) = (strands.sense, strands.antisense, same_sense) {
                 let c_text = c.text();
                 let mut d = Diagnostic::error(

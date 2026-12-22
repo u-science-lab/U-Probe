@@ -97,7 +97,10 @@ Rules that are easy to get wrong:
 - `experiment { target rna  hybridize probe at hyb  wash at hyb_wash }` (each line optional,
   any order; `probes` = every emitted oligo) gives the thermodynamic calls their `at:`,
   `target:`, `wash:` and `oligos:` when the call leaves them out. `target` is inferred from the
-  source (mrna/cds/utr: rna, genome: dna, literal: write it). A site is bound only if bound at
+  source (mrna/cds/utr: rna, genome: dna, literal: write it). `target cdna` (never inferred;
+  spliced sources only, E0540): probes on first-strand cDNA, the reverse complement of the
+  window as DNA; the binding part is `site` without `rc`, scored DNA/DNA; W0023 when the
+  oligo `hybridize` names has the target's own strand (sense on rna, rc on cdna; spliced sources). A site is bound only if bound at
   the hybridisation and still at the wash.
 - Measurement functions are called only in `measure`; `require` and `select` use the names.
 - All `require`s apply first; `select` steps then run top to bottom.
@@ -187,7 +190,8 @@ subject_dg(s, on: SUBJECTS, at:, target?:)                   -> kcal/mol <= 0 (m
 subject_bound(s, on: SUBJECTS, at:, target?:, wash?:)        -> float 0-1 (bound fraction at that site)
   s: the oligo, never the site (E0550). SUBJECTS: one or a list, strongest binding wins:
   rna(SEQ) | dna(SEQ) | dsdna(SEQ)        SEQ: "ACGT..." or TABLE.column (seq, seq[n]); as written / as written / both strands
-  target(NAME) | transcript("ID", of: GENE) | sibling_targets() | sibling_transcripts()   read by target: (rna: as written)
+  target(NAME) | transcript("ID", of: GENE) | sibling_targets() | sibling_transcripts()   read by target: (rna: as written;
+    dna: both strands; cdna: the reverse complement, one DNA strand, and then `s` is the sense sequence)
   a target is never its own subject; no index; same duplex model as offtarget_* (upl.md 9.1)
 mapped_genes(s, method: end_to_end | local, mismatches: 0-3 (end_to_end only), strand: sense | antisense | both,
              exempt?: copies(kmer = 30 nt, shared = 0.5), binding?: [site.a, site.b + site.c], max_gap?: L,
