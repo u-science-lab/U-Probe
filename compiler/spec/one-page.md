@@ -123,7 +123,9 @@ Rules that are easy to get wrong:
   `oligo anchor per design = repeat("T", 30) accept reference_hits "binds poly(A) by design"`;
   on a table, `} accept reference_hits "reason" from "..."` (`upl.md` 21.8). The reason is
   required (`E0570`); not on a `part` or a per-window oligo (`E0571`). `run` still searches
-  and prints the count instead of `W0610`; a clause that accepts nothing is `W0611`.
+  and prints the count instead of `W0610`; a clause that accepts nothing is `W0611`. The
+  threshold of the check is 14 nt on a small reference and grows with the reference and
+  the sequence (18 nt for a 20-mer on the human transcriptome; `encoding.md` 7).
   `accept` and `reference_hits` are not reserved.
 - A template names an expression with typed parameters (`upl.md` 20):
   `template tailed(binding: seq, arm: seq, copies: int) = binding + join(for k in 1 .. copies: "TT" + arm)`,

@@ -148,9 +148,21 @@ Keys to read first:
   `max`) of its measurements.
 - `accepted_reference_hits` (only with `accept reference_hits`, `language.md`): per accepted
   sequence `name`, `declaration` and `declared` (the table or oligo with the clause), `reason`,
-  `hits` (transcripts sharing 14 nt or more) and `shared` (the longest run). Report these to the
+  `hits` (transcripts sharing a run of `max_shared` nt or more, the threshold applied to this
+  sequence) and `shared` (the longest run). Report these to the
   user with the reason: they are hits the protocol chose to keep. A `W0610` entry of `warnings`
-  is a hit nobody accepted; a `W0611` entry is a clause that accepted nothing.
+  is a hit nobody accepted (`max_shared` is its threshold, `hits` the transcripts that reach
+  it); a `W0611` entry is a clause that accepted nothing.
+- `reference_check` (whenever the reference check ran): per check (`auxiliary sequences`,
+  `design-level oligos`) the `transcript_bases` of the reference, `at_or_above_threshold`,
+  `largest_run`, and for every checked sequence `name`, `length`, `threshold`, `longest_run`
+  (`null` under 14 nt) with its `transcript`, `gene` and `orientation`, `hits` and `result`
+  (`warned`, `accepted`, `below_threshold`). The threshold is 14 nt on a small reference and
+  grows with the reference and the sequence (18 nt for a 20-mer on the human transcriptome),
+  so that only a run longer than a random sequence would share is warned. A `below_threshold`
+  sequence with a run of 16 or 17 nt is not an error, but say it when the user asks how
+  specific a readout or an amplifier is: the run is exact, and whether it binds was not
+  computed. The run log has the same in one line (`note: reference check of the ...`).
 - `reference`: name, registry, and for `fasta` and `gtf` path, size and `sha256`; `generator`:
   the compiler version. The conditions of each Tm are in the protocol (`explain`), not in the
   summary.

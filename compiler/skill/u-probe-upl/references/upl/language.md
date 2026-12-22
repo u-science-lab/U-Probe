@@ -296,7 +296,9 @@ require readout_tm >= 30 C                                  // a design-level ch
   `E0568` before any window is cut. Keep it in a `require` of its own (`E0567`); it cannot be
   used in `select`, `summary` or `relax` (`E0569`).
 - With a `reference`, `run` checks each design-level sequence against the transcriptome
-  (`W0610`). `audit` and `conditions` do not cover design-level oligos (`W0032`).
+  (`W0610`: an exact run that reaches the threshold of the sequence, 14 nt on a small
+  reference, 18 nt for a 20-mer and 19 nt for a 30-mer on the human transcriptome; the
+  longest run of every checked sequence is in `summary.json`, `results.md`). `audit` and `conditions` do not cover design-level oligos (`W0032`).
 - A sequence that is meant to bind broadly (a poly(T) anchor, a published amplifier) says so
   on its own declaration, with a reason: `oligo anchor per design = repeat("T", 30) accept
   reference_hits "binds poly(A) by design"`. The same clause closes a `table`, after `}` and
@@ -305,7 +307,8 @@ require readout_tm >= 30 C                                  // a design-level ch
   reason and the number of transcripts, and `summary.json` lists it under
   `accepted_reference_hits`. Do not add the clause to silence a warning you have not read: an
   empty reason is `E0570`, a clause on a `part` or on a per-candidate oligo is `E0571`, and a
-  clause that accepts nothing is `W0611` at run time (remove it). `accept` and
+  clause that accepts nothing is `W0611` at run time (remove it; this includes a run that is
+  under the threshold on this reference, such as 15 nt of a 36-mer on the human one). `accept` and
   `reference_hits` are not reserved words.
 - `modify` works on them with every kind and position rule. A name from a `text` column
   follows the level: `oligo readout_probe per row of readout = ...` with

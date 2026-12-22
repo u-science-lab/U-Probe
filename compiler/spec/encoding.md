@@ -455,7 +455,7 @@ table has fewer rows than slots is `E0858` too.
 | a slot whose load exceeds 1.5 x the mean load (with a sample) | `W0851` | sample | `check::load_imbalance` |
 | expected spots in a round above `max_spots` (expression x on-bits imaged in the round) | `W0852` | sample, imaging | `Imaging::density_findings` |
 | a target with fewer probes than `min_probes` after selection | `W0853` | run | `check::under_probed` |
-| an auxiliary sequence with a hit in the reference (Bowtie end-to-end, 2 mismatches over its length, or a shared run of `>= 14` nt with an expressed transcript) | `W0610` | reference | `upl_exec::reference_check::auxiliary_hits` (exact runs `>= 14` nt with any transcript, either orientation, reported by `run`; Bowtie and expression weighting not yet) |
+| an auxiliary sequence with a hit in the reference (Bowtie end-to-end, 2 mismatches over its length, or a shared run of `>= 14` nt with an expressed transcript) | `W0610` | reference | `upl_exec::reference_check::auxiliary_hits` (exact runs with any transcript, either orientation, that reach the threshold `k(L, N)` below: 14 nt on a small reference, more on a large one; reported by `run`; Bowtie and expression weighting not yet) |
 
 `W0610` also covers the design-level oligos of a protocol (`upl.md` 21.5): with a reference,
 `run` checks every distinct design-level sequence the same way and reports it as
@@ -469,11 +469,60 @@ under `accepted_reference_hits`. On a table the clause covers every sequence the
 reads from it (the readouts of used slots, the component cells of bound rows). A clause on
 a declaration none of whose checked sequences has a hit is `W0611`.
 
-The thresholds 12 nt (auxiliary vs auxiliary) and 14 nt (auxiliary vs reference) are defaults
-with sources to confirm: Moffitt 2016 required no cross-homology over 11 contiguous nt among
-readouts and against the transcriptome (SI, transcribed in `fish-methods-corpus/MERFISH`), which
-the shipped readouts pass (test `readouts_are_distinct_and_moffitt_set_is_orthogonal`). Both are
-arguments of `codebook` and `amplify` (`max_shared:`), so a protocol can state its own with a
+**The threshold of the reference check.** A run counts for `W0610`, for the hits of
+`accept reference_hits` and for `W0611` when it reaches the threshold of its sequence, which
+depends on the length `L` of the sequence and on the number `N` of transcript bases of the
+reference (the bases of every transcript the check reads, summed):
+
+```
+k(L, N) = the smallest k >= 14 with (L - k + 1) * 2N / 4^k <= 0.05, at most L
+```
+
+`(L - k + 1) * 2N / 4^k` is the expected number of exact runs of `k` nt that a uniform random
+sequence of `L` nt shares with `N` bases read on both strands. So the warning means the same
+on every reference: the sequence shares more with it than a random sequence of its length
+would. On a small reference the threshold is 14 nt, the floor (`N` up to 958 kb for a
+20-mer, 394 kb for a 30-mer, 113 kb for 72 nt); on the human transcriptome (`N` =
+564,119,462) it is 18 nt for 20 nt, 19 for 30 and 21 for 72, where 14 nt is what 83 % of
+random 20-mers share (`notes/w0610-hg38/README.md`). A sequence shorter than 14 nt is never
+reported. "At most `L`": a sequence too short to meet the level on a reference (15 to 17 nt
+on the human transcriptome) is reported when the whole of it occurs in a transcript, which
+for a 15-mer there is expected of a random sequence about once; the line says so. The level
+0.05 is a constant of the compiler (`upl_exec::reference_check::CHANCE_LEVEL`), not a
+protocol setting: on the human transcriptome it warns about 1 % of random 20-mers and, of
+the 116 standard-library sequences of 14 nt or more, none of the 20- and 30-nt readouts,
+HCR initiators and hairpins, and the 3 of the 64 15-nt seqFISH+ readouts that occur whole
+in a transcript (`R76`, `R163`, `R331`; at a fixed 14 nt it was 66 of the 116). 0.3 would
+give 17 nt for a 20-mer, which 2 of the 16 shipped 20-nt readouts reach, and 0.01 gives 19 nt.
+
+- The line of `W0610` states the threshold applied and why: the floor, or the size of the
+  reference. Its `max_shared` in `summary.json` is that threshold, and its `hits` are the
+  transcripts that reach it.
+- The hit count of an accepted sequence (its `note:` line, `hits` of
+  `accepted_reference_hits`) counts the transcripts that reach the threshold; an acceptance
+  is unnecessary (`W0611`) when no checked sequence of the declaration reaches its
+  threshold, and its line then gives the longest run that fell short.
+- Nothing is hidden by a higher threshold: for every checked sequence `summary.json`
+  records the longest shared run, where it is, the threshold and `N` under
+  `reference_check` (`summary.md` 3), and `run` prints one line per check whatever it
+  found:
+
+  ```
+  note: reference check of the auxiliary sequences: 4 sequence(s) against reference `hg38` (387,944 transcript(s), 564,119,462 bases); threshold 18 nt (the shortest run, of 14 nt at least and of the whole sequence at most, that a random sequence of that length is expected to share with a reference of this size at most 0.05 times); 0 at or above it; largest shared run 16 nt (readout `RS0015`: transcript ENST00000608623, gene LINC01278, as written)
+  ```
+
+  A run under 14 nt is not looked for (the scan seeds on 14-mers): such a sequence has
+  `longest_run: null`, and a check without any run says "no shared run of 14 nt or more".
+- What the threshold does not say: a 16- or 17-nt exact run with an abundant transcript is
+  not warned on a large reference. Whether such a run binds is a thermodynamic question
+  (section 12, "Thresholds"); the longest run is recorded so that it can be asked.
+
+The thresholds 12 nt (auxiliary vs auxiliary) and 14 nt (the floor of auxiliary vs reference)
+are defaults with sources to confirm: Moffitt 2016 required no cross-homology over 11
+contiguous nt among readouts and against the transcriptome (SI, transcribed in
+`fish-methods-corpus/MERFISH`), which the shipped readouts pass (test
+`readouts_are_distinct_and_moffitt_set_is_orthogonal`). The first is an argument of `codebook`
+and `amplify` (`max_shared:`), so a protocol can state its own with a
 source. The thermodynamic successor (a pair counts when `dimer_limit` finds it bound, `thermo.md`
 11) replaces the run length once section 3 settles.
 
@@ -650,10 +699,12 @@ inside a protocol into a table. Direct YAML runs still require a probe design wi
   for them (`E0407`, the target binds no codebook row): in v1 they belong to oligos that do not
   read the codebook.
 - **Thresholds.** `max_shared:` of `codebook` (default 12 nt) sets the auxiliary-vs-auxiliary
-  run; the reference check `W0610` uses 14 nt. Both are inferred from Moffitt 2016's 11-nt rule
-  (open question 7). On a whole transcriptome 14 nt is the chance level (83 % of random
-  20-mers share that much with the human one): `notes/w0610-hg38/README.md` has the
-  measurement and a proposed rule; the check is unchanged.
+  run; the reference check `W0610` uses 14 nt as its floor. Both are inferred from Moffitt
+  2016's 11-nt rule (open question 7). On a whole transcriptome 14 nt is the chance level
+  (83 % of random 20-mers share that much with the human one), so the threshold of the
+  reference check grows with the reference and the sequence (section 7, `upl.md` D96;
+  measurement in `notes/w0610-hg38/README.md`). It is still an exact-run test: whether a run
+  below the threshold binds at the conditions of its step is not asked.
 
 ## 13. Open questions (recommendation in each)
 
@@ -692,7 +743,8 @@ inside a protocol into a table. Direct YAML runs still require a probe design wi
    maximum in practice) and report both the maximum load and spots per round; revisit if a
    decoder needs a different target.
 7. **Orthogonality thresholds.** 12 nt between auxiliary sequences, 14 nt against the
-   reference are defaults inferred from Moffitt 2016's 11-nt rule. Recommendation: make both
+   reference are defaults inferred from Moffitt 2016's 11-nt rule (since 2026-12-22 the
+   14 nt are the floor of a threshold that grows with the reference, section 7). Recommendation: make both
    `max_shared:` arguments with sources, and switch to the thermodynamic test (`dimer_limit`)
    once it is the default for probe pools.
 8. **Parity with seqwalk.** The native orthogonal generator meets the same guarantee (no shared

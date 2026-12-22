@@ -136,7 +136,10 @@ amplifier, bridge or readout probe that exists once per design, per target or pe
 table.
 
 **Accepted reference hits.** With a reference, `run` reports a readout, an amplifier
-component or a design-level oligo that shares 14 nt or more with a transcript (`W0610`). A
+component or a design-level oligo that shares more with a transcript than a random sequence
+of its length would (`W0610`: 14 nt or more on a small reference, 18 nt for a 20-mer on the
+human transcriptome; `spec/encoding.md` 7), and records the longest shared run of every
+checked sequence in `summary.json` (`reference_check`). A
 sequence that is meant to bind there says so on its own declaration, with a reason:
 `oligo anchor per design = repeat("T", 30) accept reference_hits "binds poly(A) by design"`
 (the same clause closes a `table`). The search still runs; the hits are counted in a `note:`

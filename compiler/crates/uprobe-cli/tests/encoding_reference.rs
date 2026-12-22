@@ -87,6 +87,45 @@ fn planted_readout_is_reported_against_the_reference() {
     assert_eq!(w[0]["hits"][0]["transcript"], "UNIQ2-201");
     assert_eq!(w[0]["hits"][0]["gene"], "UNIQ2");
     assert_eq!(w[0]["hits"][0]["shared"], 20);
+    assert_eq!(w[0]["max_shared"], 14);
+    // The threshold and why (the reference is small: 14 nt, the floor).
+    assert!(
+        lines[0].contains(
+            "a run of 14 nt or more is reported for a sequence of 20 nt (the shortest run reported, inferred from Moffitt 2016's 11-nt rule; reference `offt` has 23,551 transcript bases, too few to raise it; expression not weighed)"
+        ),
+        "{}",
+        lines[0]
+    );
+    // One line for the check whatever it found, and every checked sequence in
+    // `summary.json`: its longest run (none of 14 nt for `R1`), the threshold and the
+    // transcript bases of the reference.
+    let noted: Vec<&str> = stderr
+        .lines()
+        .filter(|l| l.starts_with("note: reference check of the "))
+        .collect();
+    assert_eq!(
+        noted,
+        ["note: reference check of the auxiliary sequences: 2 sequence(s) against reference `offt` (27 transcript(s), 23,551 bases); threshold 14 nt (the shortest run, of 14 nt at least and of the whole sequence at most, that a random sequence of that length is expected to share with a reference of this size at most 0.05 times); 1 at or above it; largest shared run 20 nt (readout `R2`: transcript UNIQ2-201, gene UNIQ2, reverse complement)"],
+        "{stderr}"
+    );
+    assert_eq!(
+        summary["reference_check"],
+        serde_json::json!([{
+            "checked": "auxiliary sequences",
+            "reference": "offt",
+            "transcripts": 27,
+            "transcript_bases": 23551,
+            "min_run": 14,
+            "chance_level": 0.05,
+            "at_or_above_threshold": 1,
+            "largest_run": 20,
+            "sequences": [
+                {"name": "R1", "length": 20, "threshold": 14, "longest_run": null, "hits": 0, "result": "below_threshold"},
+                {"name": "R2", "length": 20, "threshold": 14, "longest_run": 20, "hits": 1, "result": "warned",
+                 "transcript": "UNIQ2-201", "gene": "UNIQ2", "orientation": "reverse complement"},
+            ],
+        }])
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
