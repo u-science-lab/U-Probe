@@ -480,6 +480,9 @@ const ABSENT_FROM: Param = opt(
 /// The measurements of a position against the exon-exon junctions of the target's
 /// transcript (`upl.md` 9.2).
 pub const JUNCTION_MEASURES: &[&str] = &["junction_distance", "junction_overhang"];
+/// The minimum intron length of a reference that does not state `min_intron` (`upl.md` 9.2,
+/// D95): a gap between two exons of one transcript that is shorter is not a junction.
+pub const DEFAULT_MIN_INTRON: u32 = 20;
 const POSITIONS: Param = opt("positions", Ty::Range(&Ty::Int));
 const COUNT: Param = pos("count", Ty::Int).optional().within(1.0, INF);
 const PER_TARGET: Param = opt("per_target", Ty::Map(MapKey::Target, &Ty::Int)).within(1.0, INF);

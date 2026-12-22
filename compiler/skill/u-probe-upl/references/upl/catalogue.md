@@ -73,6 +73,16 @@ tagged transcripts: `E0613`). A reference registered from a transcriptome FASTA 
 and passes no `require` on `junction_distance`. The lock file lists the junctions used
 (`reference.junctions`).
 
+Minimum intron length: a gap between two exons shorter than `min_intron` (default 20 nt) is not
+a junction. Annotations hold such gaps for frameshifts and sequence corrections (Ensembl 113:
+79 below 20 nt, e.g. OAZ3, FOXO6), and a "junction probe" there would be designed against a
+sequence the RNA does not have. A run that meets one prints `W0607` once, with the target, the
+position and the coordinates, and records it in the lock (`reference.excluded_gaps`). The
+windows are not changed: windows across the gap are still cut (from the annotated sequence,
+without the gap bases) and now count as lying inside one exon; to drop them, use the position
+from the warning: `require end(site) <= 260 nt or start(site) > 260 nt`. Another value is
+stated on the reference: `reference hg38(min_intron: 30 nt)`; `1 nt` counts every gap.
+
 ### Against a named sequence or transcript (`subject_*`)
 
 "Must not bind the other isoform / this family member / this vector" and "must also bind X".

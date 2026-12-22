@@ -651,7 +651,9 @@ inside a protocol into a table. Direct YAML runs still require a probe design wi
   read the codebook.
 - **Thresholds.** `max_shared:` of `codebook` (default 12 nt) sets the auxiliary-vs-auxiliary
   run; the reference check `W0610` uses 14 nt. Both are inferred from Moffitt 2016's 11-nt rule
-  (open question 7).
+  (open question 7). On a whole transcriptome 14 nt is the chance level (83 % of random
+  20-mers share that much with the human one): `notes/w0610-hg38/README.md` has the
+  measurement and a proposed rule; the check is unchanged.
 
 ## 13. Open questions (recommendation in each)
 

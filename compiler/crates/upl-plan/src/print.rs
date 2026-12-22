@@ -332,7 +332,7 @@ impl Plan {
         };
         let _ = writeln!(
             out,
-            "plan {}: reference {}{}, {} target(s), {passes}",
+            "plan {}: reference {}{}{}, {} target(s), {passes}",
             self.protocol,
             self.reference.as_deref().unwrap_or("none"),
             if self.reference_files.is_some() {
@@ -340,6 +340,8 @@ impl Plan {
             } else {
                 ""
             },
+            self.min_intron
+                .map_or(String::new(), |nt| format!(", min_intron {nt} nt")),
             self.targets.len()
         );
         if !self.params.is_empty() {

@@ -42,7 +42,9 @@ emit probe
 `protocol NAME ["description"]` comes first; `NAME` prefixes the output files. `reference NAME` (a
 key of the registry `genomes.yaml`; or, for one-off use, an inline reference that names its files:
 `reference mine(fasta: "genome.fa", gtf: "genes.gtf", index_dir: "idx")`, paths relative to the
-protocol, warning `W0016`) is required as soon as a target is a `gene` or `region`, the source is not
+protocol, warning `W0016`; `reference hg38(min_intron: 30 nt)` sets the shortest gap between
+exons that the junction measurements take for an intron, default 20 nt, and is not an inline
+reference) is required as soon as a target is a `gene` or `region`, the source is not
 `literal()`, or `mapped_genes`, `mapped_sites`, `kmer_count`, `avoid_clusters`, `isoform_coverage`
 is used (`E0517` otherwise); the protocol above needs none and runs without `-g`.
 

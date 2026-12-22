@@ -385,16 +385,16 @@ pub fn after_binding(p: &Protocol) -> Vec<Fact> {
             "the annotated isoforms of each target (`isoform_coverage`)".to_string(),
         );
     }
-    if p.measures
-        .iter()
-        .any(|m| !m.call.is_external() && crate::builtins::JUNCTION_MEASURES.contains(&m.call.name))
-    {
+    if has_junction_measure(p) {
         fact(
             "exon_junctions",
             reference,
-            "the exon-exon junctions of each target's transcript, and which of them \
-             `absent_from` leaves (`junction_distance`, `junction_overhang`)"
-                .to_string(),
+            format!(
+                "the exon-exon junctions of each target's transcript, and which of them \
+                 `absent_from` leaves (`junction_distance`, `junction_overhang`); a gap \
+                 between two exons shorter than `min_intron` ({}) is not a junction",
+                min_intron_text(p)
+            ),
         );
     }
     if has_step(p, "avoid_clusters") {
@@ -452,6 +452,12 @@ fn to_json_base(p: &Protocol) -> Json {
             if let Some(files) = &r.files {
                 out["files"] = files.json();
             }
+            if r.min_intron.is_some() || has_junction_measure(p) {
+                out["min_intron"] = json!({
+                    "nt": r.min_intron.unwrap_or(crate::builtins::DEFAULT_MIN_INTRON),
+                    "defaulted": r.min_intron.is_none(),
+                });
+            }
             out
         }),
         "plugins": p.plugins.iter().map(|plugin| json!({
@@ -498,6 +504,24 @@ fn len_text(len: Len) -> String {
     }
 }
 
+fn has_junction_measure(p: &Protocol) -> bool {
+    p.measures
+        .iter()
+        .any(|m| !m.call.is_external() && crate::builtins::JUNCTION_MEASURES.contains(&m.call.name))
+}
+
+/// The minimum intron length in force, `20 nt`. Whether it was written is the `defaulted`
+/// flag of `reference.min_intron`, not part of a fact (a file and its explicit form state
+/// the same facts).
+fn min_intron_text(p: &Protocol) -> String {
+    let nt = p
+        .reference
+        .as_ref()
+        .and_then(|r| r.min_intron)
+        .unwrap_or(crate::builtins::DEFAULT_MIN_INTRON);
+    format!("{nt} nt")
+}
+
 fn args_text(call: &hir::Call, out: &mut String) {
     for a in &call.args {
         let label = if a.positional {
@@ -537,8 +561,17 @@ fn args_text(call: &hir::Call, out: &mut String) {
 pub fn to_text(p: &Protocol) -> String {
     let mut out = format!("protocol {}\n", p.name);
     if let Some(r) = &p.reference {
-        let files = r.files.as_ref().map_or(String::new(), |f| f.args_text());
-        out.push_str(&format!("reference {}{files}\n", hir::name_text(&r.name)));
+        out.push_str(&format!(
+            "reference {}{}\n",
+            hir::name_text(&r.name),
+            r.args_text()
+        ));
+        if r.min_intron.is_none() && has_junction_measure(p) {
+            out.push_str(&format!(
+                "    min_intron: {} nt    [default; nt]\n",
+                crate::builtins::DEFAULT_MIN_INTRON
+            ));
+        }
     }
     for plugin in &p.plugins {
         out.push_str(&format!(

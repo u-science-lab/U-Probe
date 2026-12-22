@@ -83,6 +83,8 @@ pub const NOTE_MANE_FALLBACK: &str = "W0602";
 pub const NOTE_DUPLICATE_GENE_NAME: &str = "W0603";
 /// A target without a junction that a junction measurement counts.
 pub const NOTE_NO_JUNCTION: &str = "W0606";
+/// Gaps between exons shorter than the minimum intron length, not counted as junctions.
+pub const NOTE_SHORT_GAPS: &str = "W0607";
 
 pub const CODES: &[(&str, &str)] = &[
     (NO_REGISTRY, "no reference registry"),
@@ -141,6 +143,10 @@ pub const CODES: &[(&str, &str)] = &[
         NOTE_NO_JUNCTION,
         "target without a junction that a junction measurement counts",
     ),
+    (
+        NOTE_SHORT_GAPS,
+        "annotation gaps shorter than the minimum intron length are not junctions",
+    ),
 ];
 
 /// The measurements of a position against the exon-exon junctions (`upl.md` 9.1).
@@ -161,6 +167,43 @@ impl Junction {
     /// The junction as the lock file records it.
     pub fn text(&self) -> String {
         format!("{}:{}", self.after, self.place)
+    }
+
+    /// The number of genome bases between the two sides (`place` is
+    /// `chrom:donor|acceptor(strand)`, a contig name may hold `:`).
+    pub fn gap(&self) -> u64 {
+        let coordinates = self.place.rsplit(':').next().unwrap_or("");
+        let coordinates = coordinates.split('(').next().unwrap_or("");
+        match coordinates.split_once('|') {
+            Some((a, b)) => match (a.parse::<u64>(), b.parse::<u64>()) {
+                (Ok(a), Ok(b)) => a.abs_diff(b).saturating_sub(1),
+                _ => 0,
+            },
+            None => 0,
+        }
+    }
+}
+
+/// The minimum intron length of a reference that does not state `min_intron`
+/// (`upl.md` 9.2).
+pub const DEFAULT_MIN_INTRON: u32 = upl_check::builtins::DEFAULT_MIN_INTRON;
+
+/// What the junction measurements of a plan take for an intron (`upl.md` 9.2,
+/// "Minimum intron length").
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ShortGaps {
+    /// The minimum intron length applied, in nt.
+    pub min_intron: u32,
+    /// Whether the protocol states it (`reference NAME(min_intron: N nt)`).
+    pub stated: bool,
+    /// Per target of the plan: the gaps between two segments of its sequence that are
+    /// shorter and so are no junction, 5'->3', written as a junction is.
+    pub per_target: Vec<Vec<Junction>>,
+}
+
+impl ShortGaps {
+    pub fn any(&self) -> bool {
+        self.per_target.iter().any(|gaps| !gaps.is_empty())
     }
 }
 
@@ -478,7 +521,10 @@ pub struct Bound {
     /// One entry per distinct `absent_from` setting of the junction measurements of the plan
     /// (`upl.md` 9.1); empty for a plan without one.
     pub junctions: std::sync::Arc<Vec<JunctionSet>>,
-    /// Warnings of the binding (`W0600`-`W0606`).
+    /// The minimum intron length the junctions were found with and the gaps it left out;
+    /// `None` for a plan without a junction measurement.
+    pub short_gaps: Option<ShortGaps>,
+    /// Warnings of the binding (`W0600`-`W0607`).
     pub notes: Vec<Diagnostic>,
     /// The subjects of the `subject_*` measurements, per measurement and target
     /// (`upl.md` 9.1); empty for a plan without one.
@@ -977,6 +1023,8 @@ impl Binder<'_> {
                     .flatten()
             })
             .collect();
+        let min_intron = plan.min_intron.unwrap_or(DEFAULT_MIN_INTRON).max(1) as u64;
+        let mut short: Vec<Vec<Junction>> = vec![Vec::new(); n];
         let mut sets = Vec::new();
         for ((filter, args, _), listed) in wanted.iter().zip(&listed) {
             let named = absent_from(args);
@@ -1046,21 +1094,38 @@ impl Binder<'_> {
                     if hi <= lo + 1 {
                         continue; // abutting pieces: no intron between them
                     }
-                    total += 1;
-                    if shared.contains(&(at.contig, at.strand, lo as u32, hi as u32)) {
-                        continue;
-                    }
-                    per_target[ti].push(Junction {
+                    let place = || Junction {
                         after: tile.offset + before as i64,
                         place: format!(
                             "{}:{donor}|{acceptor}({})",
                             annotation.contigs[at.contig as usize], tile.strand as char
                         ),
-                    });
+                    };
+                    if hi - lo - 1 < min_intron {
+                        // A gap of the annotation too short to be an intron: no junction
+                        // under any setting. Recorded once per target.
+                        let gap = place();
+                        if !short[ti].contains(&gap) {
+                            short[ti].push(gap);
+                        }
+                        continue;
+                    }
+                    total += 1;
+                    if shared.contains(&(at.contig, at.strand, lo as u32, hi as u32)) {
+                        continue;
+                    }
+                    per_target[ti].push(place());
                 }
                 if per_target[ti].is_empty() {
                     let target = &target.name;
-                    let why = if total == 0 {
+                    let why = if total == 0 && !short[ti].is_empty() {
+                        format!(
+                            "transcript `{id}` has no exon-exon junction in the sequence the \
+                             windows are cut from: the {} gap(s) between its segments are \
+                             shorter than `min_intron` ({min_intron} nt)",
+                            short[ti].len()
+                        )
+                    } else if total == 0 {
                         format!(
                             "transcript `{id}` has no exon-exon junction in the sequence the \
                              windows are cut from ({} segment)",
@@ -1109,6 +1174,50 @@ impl Binder<'_> {
                 per_target,
             });
         }
+        let gaps = ShortGaps {
+            min_intron: min_intron as u32,
+            stated: plan.min_intron.is_some(),
+            per_target: short,
+        };
+        if gaps.any() {
+            // One warning for the run: the targets and their gaps.
+            let listed: Vec<String> = plan
+                .targets
+                .iter()
+                .zip(&gaps.per_target)
+                .filter(|(_, found)| !found.is_empty())
+                .map(|(t, found)| {
+                    let places: Vec<String> = found
+                        .iter()
+                        .map(|g| format!("after base {} ({}, {} nt)", g.after, g.place, g.gap()))
+                        .collect();
+                    format!("target `{}`: {}", t.name, places.join(", "))
+                })
+                .collect();
+            let first = plan
+                .targets
+                .iter()
+                .zip(&gaps.per_target)
+                .position(|(_, found)| !found.is_empty())
+                .unwrap_or(0);
+            self.bound.notes.push(Diagnostic::warning(
+                NOTE_SHORT_GAPS,
+                self.span(first),
+                format!(
+                    "gaps between exons shorter than `min_intron` ({min_intron} nt{}) are not \
+                     counted as junctions: {}. Such a gap is not an intron (an annotation uses it \
+                     for a translational frameshift, a correction of the genome sequence or \
+                     a gap in the alignment of a pseudogene), and `junction_distance` and `junction_overhang` treat the two segments \
+                     around it as one exon. The windows across it are still cut from the \
+                     annotated sequence, which lacks the bases of the gap: keep windows off \
+                     it with a `require` on `start(site)` and `end(site)`, or write \
+                     `reference {name}(min_intron: 1 nt)` to count every gap",
+                    if gaps.stated { "" } else { ", the default" },
+                    listed.join("; ")
+                ),
+            ));
+        }
+        self.bound.short_gaps = Some(gaps);
         self.bound.junctions = std::sync::Arc::new(sets);
         Ok(())
     }

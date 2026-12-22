@@ -617,11 +617,15 @@ emit probe
             );
         }
     }
-    // spec 9.2 states what is done with annotation gaps of a few bases (nothing).
+    // spec 9.2 states what is done with annotation gaps of a few bases, with the default
+    // the compiler applies.
     let spec = read(&here().join("../../spec/upl.md"));
     assert!(
-        spec.contains("**Very short introns.**")
-            && spec.contains("No\nminimum intron length is applied."),
+        spec.contains("**Minimum intron length.**")
+            && spec.contains(&format!(
+                "{} nt\nunless the `reference` declaration states another value",
+                upl_check::builtins::DEFAULT_MIN_INTRON
+            )),
         "spec/upl.md 9.2"
     );
     // Undefined fails the requirement: only the target with a junction has rows.
@@ -696,6 +700,10 @@ emit probe
         written["reference"]["transcripts"]["PARA2"],
         json!({"selection": "canonical", "chosen_by": "Ensembl_canonical", "ids": ["PARA2-201"]})
     );
+    // No gap was left out and the protocol states no `min_intron`: the lock has neither
+    // key, as before the setting existed.
+    assert!(written["reference"].get("min_intron").is_none());
+    assert!(written["reference"].get("excluded_gaps").is_none());
     let table_before = read(&dir.join("out/jx_probes.tsv"));
     let again = run_in(&dir, &["run", "p.upl", "-o", "out", "--locked"]);
     assert_eq!(again.code, 0, "{}", again.stderr);
@@ -863,11 +871,12 @@ fn the_isoform_padlock_example_gives_the_probes_of_its_hand_computed_form() {
     assert_eq!(best, Some(nicks[0]), "{spreads:?}");
 }
 
-/// A gap of one base between two exons of the annotation is a junction like any other
-/// (`upl.md` 9.2, "Very short introns"): no minimum intron length is applied, and the lock
-/// file shows the gap by its coordinates. Exons that abut have no junction.
+/// A gap between two exons shorter than the minimum intron length is not a junction
+/// (`upl.md` 9.2, "Minimum intron length"): by default 20 nt, so the one-base gap of the
+/// fixture is left out, reported once (`W0607`) and recorded in the lock; the windows are
+/// cut as before. `min_intron: 1 nt` counts it. Exons that abut never have a junction.
 #[test]
-fn a_gap_of_one_base_in_the_annotation_counts_as_a_junction() {
+fn a_gap_shorter_than_the_minimum_intron_is_not_a_junction() {
     let dir = scratch("tiny");
     append_gtf(
         &dir,
@@ -876,6 +885,10 @@ fn a_gap_of_one_base_in_the_annotation_counts_as_a_junction() {
             exon("ISO1-205", 38001, 38300),
             exon("ISO1-205", 38302, 38500),
             exon("ISO1-205", 38501, 38700),
+            // The same gap, then the intron of ISO1-201 (200 nt).
+            exon("ISO1-206", 38001, 38300),
+            exon("ISO1-206", 38302, 38700),
+            exon("ISO1-206", 38901, 39300),
         ]
         .concat(),
     );
@@ -883,26 +896,203 @@ fn a_gap_of_one_base_in_the_annotation_counts_as_a_junction() {
 reference offt
 targets {
   transcript tiny = "ISO1-205" of ISO1
+  transcript mixed = "ISO1-206" of ISO1
+  transcript long = "ISO1-201" of ISO1
 }
 site = windows(mrna(), length: 30 nt)
 oligo probe = rc(site)
 measure d = junction_distance(site)
 measure across = junction_overhang(site)
-require across >= 10 nt
+measure specific = junction_overhang(site, absent_from: sibling_targets())
+require across == 0 nt
 emit probe
 "#;
     let ran = design(&dir, protocol);
     assert_eq!(ran.code, 0, "{}", ran.stderr);
-    assert!(!ran.stderr.contains("W0606"), "{}", ran.stderr);
-    let lock = lock(&dir, "out", "jx");
-    assert_eq!(
-        lock["reference"]["junctions"]["all"],
-        json!({"tiny": ["300:chrA:38300|38302(+)"]})
+    // One warning for the run, with both targets and no other.
+    assert_eq!(ran.stderr.matches("W0607").count(), 1, "{}", ran.stderr);
+    for what in [
+        "shorter than `min_intron` (20 nt, the default) are not counted as junctions",
+        "target `tiny`: after base 300 (chrA:38300|38302(+), 1 nt)",
+        "target `mixed`: after base 300 (chrA:38300|38302(+), 1 nt)",
+        "reference offt(min_intron: 1 nt)",
+    ] {
+        assert!(ran.stderr.contains(what), "{what}:\n{}", ran.stderr);
+    }
+    assert!(
+        !ran.stderr.contains("target `long`: after"),
+        "{}",
+        ran.stderr
     );
-    // Windows with 10 to 20 nt on each side of the gap: 11 of them.
+    // `tiny` has no junction left, under either setting: one `W0606` each, which says why
+    // (the third is `mixed` under `sibling_targets()`: its one junction is shared).
+    assert_eq!(ran.stderr.matches("W0606").count(), 3, "{}", ran.stderr);
+    assert!(
+        ran.stderr.contains(
+            "target `tiny`: transcript `ISO1-205` has no exon-exon junction in the sequence \
+             the windows are cut from: the 1 gap(s) between its segments are shorter than \
+             `min_intron` (20 nt)"
+        ),
+        "{}",
+        ran.stderr
+    );
+    let written = lock(&dir, "out", "jx");
+    assert_eq!(
+        written["reference"]["junctions"]["all"],
+        json!({
+            "tiny": [],
+            "mixed": ["699:chrA:38700|38901(+)"],
+            "long": ["300:chrA:38300|38501(+)", "500:chrA:38700|38901(+)"],
+        })
+    );
+    // The gap is no junction of `mixed`, so nothing of it is "absent from" anything; its
+    // one junction is also a junction of `long`.
+    assert_eq!(
+        written["reference"]["junctions"]["sibling_targets()"],
+        json!({
+            "tiny": [],
+            "mixed": [],
+            "long": ["300:chrA:38300|38501(+)"],
+        })
+    );
+    assert_eq!(written["reference"]["min_intron"], json!(20));
+    assert_eq!(
+        written["reference"]["excluded_gaps"],
+        json!({
+            "tiny": ["300:chrA:38300|38302(+)"],
+            "mixed": ["300:chrA:38300|38302(+)"],
+        })
+    );
+    // Window generation is unchanged: every window of `tiny` (699 nt: 670 windows) is
+    // there, those across the gap included, and they lie "within one exon".
     let rows = table(&dir.join("out/jx_probes.tsv"));
-    assert_eq!(rows.len() - 1, 11);
-    assert!(numbers(&rows, "across")
+    let targets = column(&rows, "target");
+    let starts = numbers(&rows, "start");
+    let tiny: Vec<i64> = targets
         .iter()
-        .all(|v| (10..=15).contains(v)));
+        .zip(&starts)
+        .filter(|(t, _)| *t == "tiny")
+        .map(|(_, s)| *s)
+        .collect();
+    assert_eq!(tiny, (1..=670).collect::<Vec<i64>>());
+    // `mixed`: the windows across base 699|700 are gone, those across the gap are kept, and
+    // the distance is measured to the junction that is left.
+    let d = column(&rows, "d");
+    let mixed: Vec<(i64, &str)> = targets
+        .iter()
+        .zip(starts.iter().zip(&d))
+        .filter(|(t, _)| *t == "mixed")
+        .map(|(_, (s, d))| (*s, d.as_str()))
+        .collect();
+    assert!(mixed.contains(&(271, "399")), "{mixed:?}"); // ends on base 300, the gap
+    assert!(mixed.contains(&(285, "385")), "{mixed:?}"); // across the gap
+    assert!(mixed.contains(&(670, "0")), "{mixed:?}"); // ends on base 699
+    assert!(!mixed.iter().any(|(s, _)| (671..=699).contains(s)));
+    // A locked run agrees with the lock it wrote.
+    let again = run_in(&dir, &["run", "p.upl", "-o", "out", "--locked"]);
+    assert_eq!(again.code, 0, "{}", again.stderr);
+
+    // Stated: `1 nt` counts every gap, as before the setting existed. No warning, the
+    // value in the lock, no list of gaps.
+    let every = protocol
+        .replace("reference offt\n", "reference offt(min_intron: 1 nt)\n")
+        .replace("require across == 0 nt", "require across >= 10 nt");
+    let ran = design(&dir, &every);
+    assert_eq!(ran.code, 0, "{}", ran.stderr);
+    assert!(!ran.stderr.contains("W0607"), "{}", ran.stderr);
+    assert!(!ran.stderr.contains("W0016"), "{}", ran.stderr);
+    let written = lock(&dir, "out", "jx");
+    assert_eq!(
+        written["reference"]["junctions"]["all"]["tiny"],
+        json!(["300:chrA:38300|38302(+)"])
+    );
+    assert_eq!(written["reference"]["min_intron"], json!(1));
+    assert!(written["reference"].get("excluded_gaps").is_none());
+    // Windows of `tiny` with 10 to 20 nt on each side of the gap: 11 of them.
+    let rows = table(&dir.join("out/jx_probes.tsv"));
+    let tiny = column(&rows, "target")
+        .iter()
+        .filter(|t| *t == "tiny")
+        .count();
+    assert_eq!(tiny, 11);
+
+    // Stated at the default: the same junctions as unstated, and the value is in the lock
+    // although it is the default. A larger value leaves out the 200-nt intron too.
+    let stated = protocol.replace("reference offt\n", "reference offt(min_intron: 20 nt)\n");
+    let ran = design(&dir, &stated);
+    assert_eq!(ran.code, 0, "{}", ran.stderr);
+    assert!(
+        ran.stderr.contains("shorter than `min_intron` (20 nt) are"),
+        "{}",
+        ran.stderr
+    );
+    let large = protocol.replace("reference offt\n", "reference offt(min_intron: 201 nt)\n");
+    let ran = design(&dir, &large);
+    assert_eq!(ran.code, 0, "{}", ran.stderr);
+    let written = lock(&dir, "out", "jx");
+    assert_eq!(written["reference"]["min_intron"], json!(201));
+    assert_eq!(
+        written["reference"]["excluded_gaps"]["long"],
+        json!(["300:chrA:38300|38501(+)", "500:chrA:38700|38901(+)"])
+    );
+
+    // `explain` shows the value and where it comes from; `fmt` keeps the argument.
+    let shown = |text: &str| -> Value {
+        std::fs::write(dir.join("e.upl"), text).unwrap();
+        let ran = run_in(&dir, &["explain", "e.upl", "--json"]);
+        assert_eq!(ran.code, 0, "{}", ran.stderr);
+        serde_json::from_str(&ran.stdout).unwrap()
+    };
+    assert_eq!(
+        shown(protocol)["reference"]["min_intron"],
+        json!({"nt": 20, "defaulted": true})
+    );
+    let explained = shown(&every);
+    assert_eq!(
+        explained["reference"]["min_intron"],
+        json!({"nt": 1, "defaulted": false})
+    );
+    let fact = explained["after_binding"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["fact"] == "exon_junctions")
+        .unwrap_or_else(|| panic!("{explained}"));
+    assert!(
+        fact["text"]
+            .as_str()
+            .unwrap()
+            .contains("shorter than `min_intron` (1 nt) is not a junction"),
+        "{fact}"
+    );
+    let text = run_in(&dir, &["explain", "p.upl"]);
+    assert!(
+        text.stdout.contains("reference offt(min_intron: 201 nt)\n"),
+        "{}",
+        text.stdout
+    );
+    std::fs::write(dir.join("p.upl"), protocol).unwrap();
+    let text = run_in(&dir, &["explain", "p.upl"]);
+    assert!(
+        text.stdout
+            .contains("reference offt\n    min_intron: 20 nt    [default; nt]\n"),
+        "{}",
+        text.stdout
+    );
+    std::fs::write(dir.join("f.upl"), &every).unwrap();
+    let formatted = run_in(&dir, &["fmt", "f.upl"]);
+    assert_eq!(formatted.code, 0, "{}", formatted.stderr);
+    assert!(
+        (formatted.stdout.clone() + &read(&dir.join("f.upl")))
+            .contains("reference offt(min_intron: 1 nt)\n"),
+        "{}",
+        formatted.stdout
+    );
+    // A protocol without a junction measurement and without the argument shows nothing.
+    let plain = protocol
+        .lines()
+        .filter(|l| !l.contains("junction_") && !l.starts_with("require"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(shown(&plain)["reference"].get("min_intron").is_none());
 }
