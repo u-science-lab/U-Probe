@@ -31,7 +31,8 @@ validated protocol.
 Decision rule:
 - Validated chemistry and SBL decoding with few rounds -> `mipseq`.
 - Ligation templated by DNA (T4 ligase), longer 19-25-nt sites, STARmap workflow -> `starmap`.
-- Single padlock on cDNA (RT first), HybISS readout -> `padlock_iss` (padlock-iss-hybiss.md).
+- Single padlock on cDNA (RT first), HybISS readout -> `padlock_iss` (padlock-iss-hybiss.md), the
+  one template that states `target cdna`; `double_hyb_rca` binds the RNA and stays an RNA design.
 - `double_hyb_rca` only when you want this 17-nt-barcode layout (e.g. your own hybridization
   readout sequences) or a starting point for a custom two-oligo RCA design; then fix the items in
   sections 6-7 first.

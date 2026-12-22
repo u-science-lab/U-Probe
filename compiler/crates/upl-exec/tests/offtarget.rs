@@ -11,7 +11,7 @@ use upl_align::gtf::GeneTable;
 use upl_align::index::{self, Kind};
 use upl_align::native::Native;
 use upl_align::tools::Tools;
-use upl_exec::offtarget::{dg_threshold, recall, Seeds};
+use upl_exec::offtarget::{dg_threshold, recall, Seeds, Strands};
 use upl_exec::{run, Options, Outcome};
 use upl_thermo::{Conditions, Model, Spec};
 
@@ -171,6 +171,24 @@ fn direct_sites_with(
     min_bound: f64,
     seeds: Seeds,
 ) -> Vec<Direct> {
+    let strands = if genome {
+        Strands::Both
+    } else {
+        Strands::Forward
+    };
+    direct_sites_on(probe, genome, strands, with_wash, min_bound, seeds)
+}
+
+/// The sites on the given strands of the records; the model is DNA/DNA for the genome and
+/// for the reverse strands of the transcripts (first-strand cDNA), RNA/DNA otherwise.
+fn direct_sites_on(
+    probe: &[u8],
+    genome: bool,
+    strands: Strands,
+    with_wash: bool,
+    min_bound: f64,
+    seeds: Seeds,
+) -> Vec<Direct> {
     let reference = reference_of(genomes());
     let kind = if genome {
         Kind::NativeGenome
@@ -179,7 +197,11 @@ fn direct_sites_with(
     };
     let native = Native::open(&reference.path(kind)).unwrap();
     let index = native.index();
-    let base = if genome { Spec::dna() } else { Spec::rna() };
+    let base = if genome || strands == Strands::Reverse {
+        Spec::dna()
+    } else {
+        Spec::rna()
+    };
     let model = Model::new(Spec {
         max_loop: 6,
         ..base
@@ -194,7 +216,13 @@ fn direct_sites_with(
     } else {
         vec![&eng]
     };
-    let (sites, _) = recall(index, &engines, probe, &env, genome, seeds);
+    let (sites, _) = recall(index, &engines, probe, &env, strands, seeds);
+    if strands == Strands::Reverse {
+        assert!(
+            sites.iter().all(|s| !s.forward),
+            "cDNA sites are reverse strands"
+        );
+    }
     let hp = |c: Conditions| {
         dna.at(c)
             .unwrap()
@@ -362,6 +390,115 @@ fn transcriptome_values_equal_a_direct_computation() {
         recall[0]
     );
     assert_eq!(recall[0]["measures"].as_array().unwrap().len(), 7);
+}
+
+/// `target cdna`: the probe is the sense sequence, the sites are the reverse strands of the
+/// transcripts (their first-strand cDNA), the model is DNA/DNA. Every value equals a direct
+/// computation, and the sites are where the antisense probe finds the RNA.
+#[test]
+fn cdna_values_equal_a_direct_computation_on_the_reverse_strands() {
+    let src = format!(
+        "{HEAD}{}",
+        r#"experiment { target cdna hybridize probe at hyb }
+site = windows(mrna(transcripts: all), length: 30 nt, step: 37 nt)
+oligo probe = site
+measure od = offtarget_dg(probe)
+measure od_all = offtarget_dg(probe, exclude: none)
+measure ol = offtarget_load(probe)
+measure ol_genes = offtarget_load(probe, expression: genes)
+measure sp = specificity(probe, expression: genes)
+measure od_wash = offtarget_dg(probe, wash: hyb_wash)
+measure od_genome = offtarget_dg(probe, scope: genome)
+measure od_dna = offtarget_dg(probe, target: dna, scope: genome)
+emit probe
+"#
+    );
+    let outcome = go(&src);
+    let rows = rows(&outcome);
+    assert!(rows.len() > 20, "{}", rows.len());
+    let reference = reference_of(genomes());
+    let genes = GeneTable::read(reference.gtf.as_ref().unwrap()).unwrap();
+    let gene_w = table("refs/offt/expr_genes.tsv", 0, 2);
+    let cdna = |probe: &[u8], wash: bool| {
+        direct_sites_on(probe, false, Strands::Reverse, wash, 0.01, Seeds::exact(12))
+    };
+    let (mut with_off, mut checked, mut own_sites) = (0, 0, 0);
+    let mut seen = BTreeSet::new();
+    for row in &rows {
+        let probe = row["probe"].as_bytes().to_vec();
+        assert_eq!(row["probe"], row["site"]);
+        let target = row["target"].clone();
+        if !seen.insert((probe.clone(), target.clone())) {
+            continue;
+        }
+        let sites = cdna(&probe, false);
+        let own_keys = genes.target_keys(&target);
+        let (own, off): (Vec<&Direct>, Vec<&Direct>) = sites
+            .iter()
+            .partition(|s| own_keys.contains(genes.gene_of(&s.0)));
+        own_sites += own.len();
+        let dg = off.iter().map(|s| s.2).fold(0.0, f64::min);
+        let dg_all = sites.iter().map(|s| s.2).fold(0.0, f64::min);
+        assert!(close(num(row, "od"), dg), "{row:?}: {dg}");
+        assert!(close(num(row, "od_all"), dg_all), "{row:?}: {dg_all}");
+        let load = direct_load(&off, &genes, None, None);
+        assert!(close(num(row, "ol"), load), "{row:?}: {load}");
+        let load_g = direct_load(&off, &genes, Some(&gene_w), None);
+        assert!(close(num(row, "ol_genes"), load_g), "{row:?}: {load_g}");
+        let on = direct_load(&own, &genes, Some(&gene_w), None);
+        let sp = if on + load_g > 0.0 {
+            on / (on + load_g)
+        } else {
+            0.0
+        };
+        assert!(close(num(row, "sp"), sp), "{row:?}: {sp}");
+        with_off += usize::from(!off.is_empty());
+        let washed = cdna(&probe, true);
+        let dg_w = washed
+            .iter()
+            .filter(|s| !own_keys.contains(genes.gene_of(&s.0)))
+            .map(|s| s.2)
+            .fold(0.0, f64::min);
+        assert!(close(num(row, "od_wash"), dg_w), "{row:?}: {dg_w}");
+        // The designed site: on the reverse strand of the target's own transcript, at the
+        // window in forward transcript coordinates (the paired span may leave an end base
+        // of the window out).
+        let start: u64 = row["start"].parse().unwrap();
+        assert!(
+            own.iter()
+                .any(|s| (s.1 + 1).abs_diff(start) <= 2 && s.0.ends_with(&row["transcripts"])),
+            "{row:?}: {own:?}"
+        );
+        // On the genome a cDNA target is searched as DNA: both strands.
+        assert_eq!(row["od_genome"], row["od_dna"]);
+        checked += 1;
+    }
+    assert!(
+        checked >= 20 && with_off >= 3 && own_sites >= checked,
+        "{checked} {with_off} {own_sites}"
+    );
+    let stats = &outcome.summary["off_targets"]["attributes"]["ol"];
+    assert_eq!(stats["scope"], "transcriptome", "{stats}");
+    assert_eq!(
+        outcome.summary["off_targets"]["attributes"]["od_genome"]["scope"],
+        "genome"
+    );
+    let backends = outcome.lock["backends"].as_array().unwrap();
+    let recall = backends
+        .iter()
+        .find(|b| b["backend"] == "thermo/recall")
+        .unwrap();
+    assert!(recall["parameters"]["cdna"].is_string(), "{recall}");
+    // The RNA protocol's entry has no such key: its lock is as it was.
+    let rna = go(&format!("{HEAD}{TRANSCRIPTOME}"));
+    let entry = rna.lock["backends"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["backend"] == "thermo/recall")
+        .unwrap()
+        .clone();
+    assert!(entry["parameters"].get("cdna").is_none(), "{entry}");
 }
 
 /// `seed: one_mismatch` and `seed_floor`: the values are those of the recall with those

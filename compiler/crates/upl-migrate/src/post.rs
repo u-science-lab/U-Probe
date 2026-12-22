@@ -323,7 +323,13 @@ impl Mig<'_> {
                     "M0002",
                     "target_type",
                     root.key_line("target_type"),
-                    "target_type must be rna or dna",
+                    if word == "cdna" {
+                        "target_type must be rna or dna: U-Probe YAML has no first-strand cDNA \
+                         target; translate without `target_type` and state `target cdna` in \
+                         the `experiment` block of the UPL by hand (`upl.md` 18)"
+                    } else {
+                        "target_type must be rna or dna"
+                    },
                 );
             }
             lines.push(format!("  target {word}"));

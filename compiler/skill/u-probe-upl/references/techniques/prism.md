@@ -157,7 +157,8 @@ U-Probe cannot do:
 
 ## 7. Pitfalls
 
-- Swapped arms or sense arms (cDNA style) bind nothing; no 5' phosphate, no ligation.
+- Swapped arms or sense arms (cDNA style) bind nothing; no 5' phosphate, no ligation. PRISM padlocks
+  are ligated on the RNA: an RNA design, never `target cdna`.
 - Codeword digits (Y, B, R, G) are not the segment order (G, R, B, Y). The 64-panel workbook writes
   Cy3 levels 0/2/5 where Extended Data Fig. 7 says 0/1/2.
 - Use the empirical pooling, not the theoretical one (3R: 9.6:2.4 uL vs 3:1, ST2); ratios "can be

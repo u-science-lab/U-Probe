@@ -90,6 +90,17 @@ conditions hyb(temperature: 45 C, sodium: 75 mM, magnesium: 10 mM, probe: 10 nM,
 conditions hyb_target_tm(sodium: 75 mM, magnesium: 10 mM, probe: 100 nM, formamide: 20 %)
   from "multi_padlock_design lib/screenseq.py"
 
+// The padlock is hybridised and ligated on the first-strand cDNA made by in situ reverse
+// transcription. `target cdna` states it: the bound molecule is the reverse complement of the
+// window, so the arms below are the mRNA sequence itself (no rc), `check` warns if an arm is
+// written `rc(...)` (W0023), and a `duplex_dg`, `bound_fraction` or `offtarget_*` measurement
+// you add uses the DNA/DNA parameters on the cDNA strand. For direct RNA padlocks (SplintR)
+// write `target rna` and build the arms from `rc(site)`.
+experiment {
+  target cdna
+  hybridize padlock at hyb
+}
+
 // Optional: genes not expressed in your sample are not counted as off-targets (they stay listed
 // in target_mapped_genes.unexpressed). A single padlock makes signal after RCA, so keep
 // `require target_mapped_genes <= 1`: no expressed off-target per probe. Supply your own table
@@ -119,7 +130,8 @@ site = windows(
     from "multi_padlock_design lib/readblast.py (junction +-5 nt)"
 )
 
-// The padlock binds cDNA, so its arms are the mRNA sequence itself (no rc).
+// The padlock binds cDNA (`target cdna` above), so its arms are the mRNA sequence itself (no
+// rc).
 part padlock_arm_5 = site[16 .. 30]
 part padlock_arm_3 = site[1 .. 15]
 

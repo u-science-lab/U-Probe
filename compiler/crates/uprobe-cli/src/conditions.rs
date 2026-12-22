@@ -440,6 +440,16 @@ pub fn run(args: &ConditionsArgs) -> Result<ExitCode, ExitCode> {
             plan.reference_files = None;
         }
         info = sweep::from_plan(&plan, &upl_plan::declared_conditions(protocol));
+        // The sweep places the probes on the transcripts as RNA (or on the genome as DNA).
+        // First-strand cDNA is neither: refuse rather than report RNA numbers for it.
+        if protocol.cdna.is_some() || info.cdna {
+            return Err(usage(
+                "`conditions` is not yet supported for cDNA targets: the protocol states \
+                 `target cdna`, and the sweep models probes on RNA transcripts or on genomic \
+                 DNA only. The thermodynamic measurements of `run` (`duplex_dg`, \
+                 `bound_fraction`, `offtarget_*`, `subject_*`) do model first-strand cDNA",
+            ));
+        }
         protocol_samples = upl_plan::declared_samples(protocol);
         protocol_dir = path.parent().map(Path::to_path_buf);
         emitted = info.oligos.clone();

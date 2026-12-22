@@ -426,6 +426,16 @@ pub fn after_binding(p: &Protocol) -> Vec<Fact> {
 /// The resolved protocol as JSON; the schema is documented in `compiler/spec/explain.md`.
 pub fn to_json(p: &Protocol) -> Json {
     let mut out = to_json_base(p);
+    if let Some(cdna) = &p.cdna {
+        out["experiment"] = json!({
+            "target": "cdna",
+            "molecule": "dna",
+            "strand": "reverse complement of the window",
+            "hybridize": cdna.hybridize.as_ref().map(|(subject, at)| json!({
+                "subject": subject, "at": at,
+            })),
+        });
+    }
     if let Some(relax) = &p.relax {
         out["relax"] = json!({
             "threshold": relax.threshold_text,
@@ -649,6 +659,19 @@ pub fn to_text(p: &Protocol) -> String {
                         part.name,
                         len_text(part.len)
                     ));
+                }
+                // Only a first-strand cDNA target is stated here: it turns every strand
+                // rule around, and a protocol without a thermodynamic call shows it
+                // nowhere else.
+                if let Some(cdna) = &p.cdna {
+                    out.push_str(
+                        "experiment\n    target: cdna    [written; the first-strand cDNA of the \
+                         source transcript: DNA/DNA parameters, the reverse complement of the \
+                         window, so the probe side is the sense sequence]\n",
+                    );
+                    if let Some((subject, at)) = &cdna.hybridize {
+                        out.push_str(&format!("    hybridize: {subject} at {at}    [written]\n"));
+                    }
                 }
             }
             Item::Decl(DeclRef::Sequence(i)) => {

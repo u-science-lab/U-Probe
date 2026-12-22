@@ -44,7 +44,7 @@ What UPL's `site` is:
 | Target molecule | It reads (5'->3') | Probe binding part | UPL expression |
 | --- | --- | --- | --- |
 | mRNA / pre-mRNA / ncRNA (smFISH, MERFISH, seqFISH+, HCR, direct-RNA padlocks) | `site` | reverse complement | `rc(site)` (or `rc(site.NAME)`) |
-| cDNA made in situ by reverse transcription (padlock ISS, HybISS) | `rc(site)` | RNA-sense sequence | `site[a .. b]` |
+| cDNA made in situ by reverse transcription (padlock ISS, HybISS) | `rc(site)` | RNA-sense sequence | `site[a .. b]`, with `experiment { target cdna ... }` |
 | Denatured genomic DNA (Oligopaint, DNA FISH) | both strands | either; one strand per probe | `site` (binds the - strand) or `rc(site)` (binds the + strand) |
 | Readout probe R (as ordered, labelled) binding the primary probe | primary carries `rc(R)` | - | `rc(code.R1)` when the table (`code` here) stores the readout probe's own sequence |
 | PCR primers of an oligo pool | forward primer as is at 5'; reverse primer as its reverse complement at 3' | - | string literals in the `oligo` |
@@ -106,6 +106,10 @@ H5|H3 junction.
   (`part padlock_arm_5 = site[16 .. 30]`, `part padlock_arm_3 = site[1 .. 15]` for 2 x 15 nt).
 - Check: joining the 3' arm to the 5' arm (arm_3 + arm_5) gives the reverse complement of the bound
   strand's site; for cDNA padlocks, that is `site` itself.
+- State which it is. A cDNA design writes `target cdna` in its `experiment` block; then `check`
+  verifies the arms (`W0023`: an `rc` arm on cDNA, or a sense arm on RNA, in the oligo that
+  `hybridize` names), thermodynamic measurements score DNA/DNA on the cDNA strand, and a
+  transcript named as a subject is read as its cDNA (`references/upl/language.md`, experiment).
 
 ### Padlock + primer and other two-oligo units
 

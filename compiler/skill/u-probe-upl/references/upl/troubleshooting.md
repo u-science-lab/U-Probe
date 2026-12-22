@@ -260,7 +260,11 @@ lengths of the same start only; it does not move starts (see "Overlapping or clu
   every row; or off-target lists contain antisense transcripts. **Causes and fixes:**
   - Binding part written as `site` for an RNA target: it must be `rc(site)` (`site` is the RNA
     sense sequence, 5'->3'). Exception: padlocks that bind **cDNA** (HybISS) carry the RNA-sense
-    sequence in their arms.
+    sequence in their arms, and the protocol says so with `experiment { target cdna  hybridize
+    padlock at hyb }` (`language.md`, experiment).
+  - `warning[W0023]` at `hybridize`: the named oligo has the strand of its own target. On an RNA
+    target add the `rc`; for a cDNA design state `target cdna`; under `target cdna` remove an
+    `rc` from the arms. It is only reported when the block names the oligo (not `probes`).
   - `mapped_genes` on a binding part (antisense) with `strand: sense`: use `strand: antisense`, or
     better measure `site` with `strand: sense`.
   - `strand: both` also counts transcripts antisense to the target, which the probe cannot bind

@@ -238,6 +238,60 @@ fn thermodynamic_attributes_wash_and_dimer_limit() {
     assert!(m.output.is_none() && has(&m, "M0002"));
 }
 
+/// A padlock whose arms are the sense sequence (a cDNA design) with a thermodynamic
+/// attribute: `migrate` never writes `target cdna` (YAML cannot say it), and the block it
+/// writes hybridises `probes`, not a named oligo, so the translation does not get the
+/// warning of a hybridised oligo of the target's own strand (`W0023`), which would be a guess
+/// about a design the YAML does not describe.
+#[test]
+fn a_sense_padlock_is_not_judged_and_cdna_is_never_written() {
+    let hyb = "hybridization: {temperature_c: 45, na_mM: 75, mg_mM: 10, probe_nM: 10}";
+    let padlock = "probes:\n  padlock:\n    template: '{arm_5}ACGTACGTAC{arm_3}'\n    parts:\n      arm_5: {expr: 'target_region[15:30]'}\n      arm_3: {expr: 'target_region[0:15]'}";
+    let sections = [
+        ("hybridization", hyb),
+        ("probes", padlock),
+        (
+            "attributes",
+            "attributes:\n  gc: {target: target_region, type: gc_content}\n  hp: {target: padlock, type: hairpin_dg}",
+        ),
+        ("summary", "summary: {report_name: rna_report, attributes: [gc, hp]}"),
+    ];
+    let m = run(&sections);
+    assert_has(&m, &["experiment { hybridize probes at hyb }"]);
+    assert!(!upl(&m).contains("cdna"), "{}", upl(&m));
+    let a = upl_check::analyze(upl(&m));
+    assert!(!a.has_errors(), "{:?}", a.diagnostics);
+    assert!(
+        a.diagnostics.iter().all(|d| d.code != "W0023"),
+        "{:?}",
+        a.diagnostics
+    );
+    // The same protocol with the oligo named by hand is the mistake the warning is for,
+    // and `target cdna` is how a cDNA design says that it is none.
+    let named = upl(&m).replace("hybridize probes at hyb", "hybridize padlock at hyb");
+    let a = upl_check::analyze(&named);
+    assert!(a.diagnostics.iter().any(|d| d.code == "W0023"), "{named}");
+    let stated = named.replace("experiment {", "experiment {\n  target cdna");
+    let a = upl_check::analyze(&stated);
+    assert!(a.diagnostics.iter().all(|d| d.code != "W0023"), "{stated}");
+    assert!(!a.has_errors(), "{:?}", a.diagnostics);
+
+    // `target_type: cdna` is not YAML: refused, with the way to say it.
+    let mut with_type = sections.to_vec();
+    with_type.push(("target_type", "target_type: cdna"));
+    let m = run(&with_type);
+    assert!(
+        m.output.is_none() && has(&m, "M0002"),
+        "{}",
+        m.render("test")
+    );
+    assert!(
+        m.render("test").contains("`target cdna`"),
+        "{}",
+        m.render("test")
+    );
+}
+
 /// The off-target extension (`yaml-mapping.md`): the attributes `offtarget_dg`,
 /// `offtarget_load`, `specificity` and the step `offtarget_pool`.
 #[test]

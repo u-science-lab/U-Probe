@@ -78,6 +78,11 @@ replaces it.
   writes the generated block out).
 - **No legacy PCR defaults.** `conditions` has no default `temperature`, `sodium`, `probe`
   (YAML: 37 C, 50 mM, 50 nM) and `dntp` defaults to 0 (YAML: 0.6 mM): write the experiment's values.
+- **cDNA targets are UPL only.** YAML has `target_type: rna | dna`; `target_type: cdna` is
+  refused (`M0002`). `migrate` never writes `target cdna`, and it does not judge a padlock with
+  sense arms (its `experiment` hybridises `probes`, which `W0023` does not check). For a cDNA
+  design add `target cdna` and `hybridize OLIGO at hyb` to the translated `experiment` block (or
+  write the block) by hand, as `templates/padlock_iss.upl` has it.
 - **Explicit strand and sample.** `mapped_genes` has no default `strand` (YAML: `both`); a
   `sample` applies only to the measurements that name it (YAML: to every `mapped_genes`).
 - **Names and columns.** `probe.part` is the flat name `probe_part`; the table has `site`,

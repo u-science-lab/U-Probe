@@ -429,7 +429,8 @@ fewer probes than `min_probes`. Examples: `examples/merfish.upl`, `seqfish_plus_
 ## Core rules
 
 1. A probe binds its reverse complement: an RNA probe's binding part is `rc(site)`, readout
-   sites rc of the labelled oligo; only cDNA padlock arms carry the RNA sense (`references/concepts/probe-architecture.md`).
+   sites rc of the labelled oligo; only cDNA padlock arms carry the RNA sense, and such a protocol states
+   `experiment { target cdna ... }` (`references/concepts/probe-architecture.md`, `references/upl/language.md`).
 2. Design on the reference transcript (`transcripts: mane` in human, `canonical` elsewhere) unless
    the user names isoforms; not the longest isoform and not `all`, which add alternative exons, 3'
    ends and retained introns the reference mRNA lacks. Isoform coverage only breaks ties; a reference

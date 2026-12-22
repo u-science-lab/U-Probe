@@ -872,6 +872,10 @@ impl Context {
             recall: recall::State::default(),
         };
         ctx.recall.salt = crate::thermo::SaltUsage::new(plan, true);
+        ctx.recall.cdna = plan
+            .measures()
+            .into_iter()
+            .any(|m| recall::FUNCTIONS.contains(&m.function.as_str()) && recall::cdna_scope(m));
         let id = |record: &Option<crate::bind::FileRecord>, path: &Path| match record {
             Some(r) => Some(FileId {
                 size: r.size,

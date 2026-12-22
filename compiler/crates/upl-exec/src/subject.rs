@@ -380,9 +380,20 @@ impl Binder<'_> {
                 }
             };
             // The molecule of a subject taken from the reference or from a target.
+            // `cdna`: the first-strand cDNA of the transcript, one DNA strand, the reverse
+            // complement of the spliced sequence.
+            let cdna = word(&m.args, "target") == Some("cdna");
             let of_reference = match word(&m.args, "target") {
-                Some("dna") => Target::Dna,
+                Some("dna" | "cdna") => Target::Dna,
                 _ => Target::Rna,
+            };
+            let both_strands = of_reference == Target::Dna && !cdna;
+            let read = move |label: String, seq: Vec<u8>| -> (String, Vec<u8>) {
+                if cdna {
+                    (format!("first-strand cDNA of {label}"), revcomp(&seq))
+                } else {
+                    (label, seq)
+                }
             };
             let mut isoforms = |gene: &str, t: usize| -> Isoforms {
                 if let Some(known) = spliced.get(gene) {
@@ -418,7 +429,7 @@ impl Binder<'_> {
                      isoforms: &mut dyn FnMut(&str, usize) -> Isoforms,
                      problem: &mut dyn FnMut(&'static str, String)| {
                         let other = &plan.targets[x];
-                        let both = of_reference == Target::Dna;
+                        let both = both_strands;
                         if self.bound.invalid.get(x).copied().unwrap_or(false) {
                             problem(
                                 SUBJECT_UNRESOLVED,
@@ -432,13 +443,9 @@ impl Binder<'_> {
                         }
                         if !other.annotated() {
                             for tile in &self.bound.tiles[x] {
-                                found.push((
-                                    format!("target {}", other.name),
-                                    kind,
-                                    of_reference,
-                                    both,
-                                    tile.seq.clone(),
-                                ));
+                                let (label, seq) =
+                                    read(format!("target {}", other.name), tile.seq.clone());
+                                found.push((label, kind, of_reference, both, seq));
                             }
                             return;
                         }
@@ -450,13 +457,9 @@ impl Binder<'_> {
                             Ok(all) => {
                                 for (id, seq) in all {
                                     if chosen.is_empty() || chosen.contains(&id) {
-                                        found.push((
-                                            format!("target {} ({id})", other.name),
-                                            kind,
-                                            of_reference,
-                                            both,
-                                            seq,
-                                        ));
+                                        let (label, seq) =
+                                            read(format!("target {} ({id})", other.name), seq);
+                                        found.push((label, kind, of_reference, both, seq));
                                     }
                                 }
                             }
@@ -567,11 +570,13 @@ impl Binder<'_> {
                                         if let Some((_, seq)) =
                                             all.into_iter().find(|(i, _)| i == id)
                                         {
+                                            let (label, seq) =
+                                                read(format!("transcript {id}"), seq);
                                             found.push((
-                                                format!("transcript {id}"),
+                                                label,
                                                 "transcript",
                                                 of_reference,
-                                                of_reference == Target::Dna,
+                                                both_strands,
                                                 seq,
                                             ));
                                         }
@@ -598,11 +603,13 @@ impl Binder<'_> {
                                 Ok(all) => {
                                     for (id, seq) in all {
                                         if !chosen.contains(&id) {
+                                            let (label, seq) =
+                                                read(format!("transcript {id}"), seq);
                                             found.push((
-                                                format!("transcript {id}"),
+                                                label,
                                                 "sibling_transcripts",
                                                 of_reference,
-                                                of_reference == Target::Dna,
+                                                both_strands,
                                                 seq,
                                             ));
                                         }

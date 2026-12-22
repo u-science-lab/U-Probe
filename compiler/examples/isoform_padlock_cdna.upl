@@ -1,0 +1,70 @@
+// Isoform-specific padlocks on first-strand cDNA: the cDNA form of isoform_padlock.upl.
+//
+// The RNA is reverse transcribed in situ and the padlock is hybridised and ligated on the
+// cDNA (padlock ISS, HybISS; examples/padlock_iss.upl). `target cdna` states it
+// (spec/upl.md 18.1): the bound molecule is the reverse complement of the window, so the
+// arms are the sense sequence, without `rc`, and every thermodynamic measurement of an arm
+// uses the DNA/DNA parameters. `check` would warn about an `rc` arm here (W0023).
+//
+// What the target type changes in the measurements below:
+//   arm_3_on, arm_5_on   bound fraction of each arm on its cDNA site (DNA/DNA)
+//   leak_3, leak_5       the same arm on the other isoform: `sibling_targets()` is read as
+//                        that transcript's first-strand cDNA (spec/upl.md 9.1)
+// What it does not change: `to_junction` (a position on the transcript) and `genes` (the
+// transcripts that hold the window are the ones whose cDNA the padlock binds).
+//
+// As in isoform_padlock.upl, an arm that also binds the other isoform does not by itself
+// give a ligated padlock there: ligation and the cooperation of the two arms are not
+// modelled, and reverse transcription is taken to copy every transcript completely.
+
+protocol isoform_padlock_cdna "One cDNA padlock per isoform-specific junction: RAC1B (exon 3b included) and RAC1 (skipped)"
+
+reference hg38
+
+targets {
+  transcript RAC1_incl = "ENST00000356142" of RAC1 with junction incl
+  transcript RAC1_skip = "ENST00000348035" of RAC1 with junction skip
+}
+
+table junction(id: seq) {
+  incl = ["TAGACGTAGTGAGCATGACT"]
+  skip = ["CCGTTACGATCAGGTCAATG"]
+} from "ID sequences: placeholders"
+
+conditions lig(temperature: 45 C, sodium: 75 mM, magnesium: 10 mM, probe: 10 nM, formamide: 20 %)
+  from "assumed: the HybISS hybridization and ligation mix (examples/padlock_iss.upl)"
+
+experiment {
+  target cdna
+  hybridize padlock at lig
+}
+
+// The window is the upstream half and the downstream half of the ligation site, RNA sense.
+site = windows(mrna(), length: 40 nt, parts: [up 20 nt, down 20 nt])
+
+// On cDNA the 5' arm is the downstream half of the mRNA window, the 3' arm the upstream half.
+part arm_5 = site.down from "5'-phosphate end: its first base is the first base after the junction"
+part arm_3 = site.up from "3'-OH end: its last base is the last base before the junction"
+part anchor = "TGCGTCTATTTAGTGGAGCC"
+
+oligo padlock = arm_5 + junction.id + anchor + arm_3
+
+modify padlock(five_prime: phosphate)
+
+measure to_junction = junction_distance(site.up, absent_from: sibling_targets())
+measure arm_5_on = bound_fraction(arm_5)
+measure arm_3_on = bound_fraction(arm_3)
+measure leak_5 = subject_bound(arm_5, on: sibling_targets())
+measure leak_3 = subject_bound(arm_3, on: sibling_targets())
+measure genes = mapped_genes(site, method: end_to_end, mismatches: 2, strand: sense)
+
+require to_junction == 0 nt
+require arm_5_on >= 50 % and arm_3_on >= 50 %
+
+select {
+  take_best(1, by: genes ascending)
+}
+
+emit padlock
+
+summary(columns: [to_junction, arm_5_on, arm_3_on, leak_5, leak_3, genes])

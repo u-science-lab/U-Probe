@@ -119,6 +119,7 @@ codes! {
     TRANSCRIPTS_NO_GENE = "E0537", "`transcripts:` chooses in a protocol without a `gene` target";
     ISOFORM_OLIGO = "E0538", "`isoform_coverage` cannot evaluate an emitted oligo (transcript targets)";
     BAD_TRANSCRIPT_ID = "E0539", "transcript target without a usable id";
+    CDNA_SOURCE = "E0540", "`cdna` target with a source that is not spliced RNA";
     // E0545-E0547: positions relative to exon-exon junctions (`upl.md` 9.2).
     JUNCTION_OF = "E0545", "junction measurement of something that is not the site or a site part";
     JUNCTION_NO_EXONS = "E0546", "junction measurement on a target or source without exon structure";
@@ -198,11 +199,13 @@ codes! {
     VACUOUS_REQUIREMENT = "W0015", "requirement that every value of the measurement satisfies";
     INLINE_REFERENCE = "W0016", "inline reference: the protocol names its reference files";
     TARGET_TYPE_SOURCE = "W0017", "stated target type disagrees with the source";
-    THERMO_ON_SENSE = "W0018", "thermodynamic measurement of a sense sequence on an RNA target";
+    THERMO_ON_SENSE = "W0018", "thermodynamic measurement of a sequence of the target's own strand";
     BUDGETED_SEARCH = "W0019", "`search: budgeted` may miss sites";
     UNUSED_TEMPLATE = "W0020", "template that nothing calls";
     ISOFORM_OLIGO_NOTE = "W0021", "`isoform_coverage` cannot evaluate an emitted oligo";
     AMBIGUOUS_BASE = "W0022", "emitted or design-level oligo with an ambiguity code from a literal";
+    HYBRIDIZED_STRAND = "W0023", "hybridised oligo of the same strand as its target";
+    CDNA_SEARCH_STRAND = "W0024", "antisense sequence searched on the sense strand for a cDNA target";
     MODIFIED_AS_DNA = "W0026", "thermodynamic measurement of a sequence with a modified nucleotide or a spacer";
     DESIGN_LEVEL_CONSTANT = "W0031", "design-level oligo declared per target or per row with the same sequence everywhere";
     DESIGN_NOT_AUDITED = "W0032", "design-level oligos are not part of `audit` or `conditions`";

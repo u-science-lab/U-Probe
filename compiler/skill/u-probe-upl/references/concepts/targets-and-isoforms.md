@@ -112,7 +112,8 @@ an isoform-unique exon (or exon part), or an exon-exon junction only that isofor
   measure to_junction = junction_distance(site.up, absent_from: sibling_targets())
   require to_junction == 0 nt        // the nick on a junction the other isoform target lacks
   ```
-  (`compiler/examples/isoform_padlock.upl`.) A transcript target tiles the whole isoform, shared
+  (`compiler/examples/isoform_padlock.upl`; for padlocks on cDNA, with sense arms and `target cdna`,
+  `compiler/examples/isoform_padlock_cdna.upl`.) A transcript target tiles the whole isoform, shared
   exons included: put the probes on the unique part with the junction measurements (below), with
   `subject_*` against the other isoform, or by position (`start`, `end` against a per-target
   number). Leave `transcripts:` out.

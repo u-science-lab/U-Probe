@@ -146,7 +146,8 @@ protocol.
 conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 2.6 nM, formamide: 10 %)
 conditions hyb_wash(temperature: 37 C, sodium: 30 mM, probe: 2.6 nM, formamide: 10 %)
 experiment {
-  target rna                  // optional: inferred from the source (mrna/cds/utr rna, genome dna)
+  target rna                  // optional: inferred from the source (mrna/cds/utr rna, genome dna);
+                              // `cdna` (first-strand cDNA) is never inferred: state it
   hybridize probe at hyb      // an oligo or part, or `probes` (every emitted oligo)
   wash at hyb_wash            // optional; needs `hybridize`
 }
@@ -162,6 +163,37 @@ no wash. Wash rule: bound only if bound at the hybridisation and still bound at 
 smaller bound fraction; a dimer pair conflicts only if over `max_bound` under both). With a
 `literal()` source write `target` (`E0531`); `target` against the source warns (`W0017`);
 `duplex_dg`/`bound_fraction` of `site` (sense) on RNA warns (`W0018`): measure `rc(site)`.
+When `hybridize` names an oligo or part (not `probes`) whose pieces of the site are all in
+sense on an RNA target (source `mrna` / `cds` / `utr`), `check` warns (`W0023`): the binding part lacks its `rc`, or the
+design binds cDNA and must say so.
+
+**Probes on cDNA: `target cdna`.** Padlock ISS and HybISS hybridise to the first-strand cDNA
+made by in situ reverse transcription: one DNA strand, the reverse complement of the window.
+
+```upl
+experiment {
+  target cdna                 // first-strand cDNA of the source transcript
+  hybridize padlock at hyb
+}
+part padlock_arm_5 = site[16 .. 30]       // sense: no rc
+part padlock_arm_3 = site[1 .. 15]
+measure arm_on = bound_fraction(padlock_arm_3)     // DNA/DNA; target: cdna from the block
+```
+
+| With `target cdna` | |
+| --- | --- |
+| Source | `mrna()`, `cds()` or `utr()` only; `genome()` or `literal()` is `E0540` |
+| Binding part | `site` or a slice of it, without `rc`; an `rc(site)` arm in the hybridised oligo is `W0023` |
+| `duplex_dg`, `bound_fraction`, `offtarget_*` | DNA/DNA parameters, the values of `target: dna`; measure the sense sequence (the antisense one is `W0018`). An RT primer of the same protocol binds the RNA: `target: rna` in its call |
+| `mapped_genes` | unchanged: `mapped_genes(site, ..., strand: sense)` counts the transcripts whose cDNA the padlock binds. `rc(site)` with `strand: sense` is `W0024` |
+| `offtarget_dg`, `offtarget_load`, `specificity` | search the transcriptome on the cDNA strand (default scope `transcriptome`) |
+| `subject_*` with `transcript(...)`, `target(...)`, `sibling_*()` | the subject is that transcript's cDNA: measure the sense arm; `rc(site)` is `E0550`. `rna(SEQ)` / `dna(SEQ)` / `dsdna(SEQ)` are what they say, as always |
+| `isoform_coverage()` | not for sense oligos (it reads `rc(site)` operands: `E0538` / `W0021`); measure each arm with `subject_bound(arm, on: sibling_targets())` instead (`compiler/examples/isoform_padlock_cdna.upl`) |
+| `uprobe-upl conditions` | not yet supported for cDNA targets (it stops with that message) |
+| YAML | no YAML form: `migrate` never writes it; add the two lines to the UPL |
+
+Do not write `target dna` for cDNA: on a spliced source it warns (`W0017`), reads subjects as
+double-stranded and sends the off-target measurements to the genome.
 
 ### site
 

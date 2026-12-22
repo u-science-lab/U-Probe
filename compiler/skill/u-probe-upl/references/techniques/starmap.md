@@ -109,7 +109,8 @@ the published sequences.
 
 ## 4. Target region and template
 
-- Template: RNA directly (no RT, no cDNA). Wang 2018: "only the shortest isoforms were considered
+- Template: RNA directly (no RT, no cDNA): the template is an RNA design and does not state
+  `target cdna`. Wang 2018: "only the shortest isoforms were considered
   and the coding regions were used except for non-coding RNAs". All 36 sampled 2018 pairs lie in
   the CDS of the canonical Ensembl transcript; in later sets 11-17% of sampled pairs lie outside
   the CDS (64-gene: 11/64; 2,766-gene: 4/36), so PLUS is not strictly CDS-only.

@@ -453,7 +453,7 @@ pub const ONE_MISMATCH_MIN_FLOOR: f64 = 12.0;
 /// qualifying alignment the seeds reach, or within a budget per sequence.
 const LOCAL_SEARCH: Ty = Ty::Enum(&["exhaustive", "budgeted"]);
 /// The strand the probes bind (`spec/thermo.md` 11.2).
-pub const TARGET_TYPE: Ty = Ty::Enum(&["rna", "dna"]);
+pub const TARGET_TYPE: Ty = Ty::Enum(&["rna", "dna", "cdna"]);
 const S: Param = pos("s", Ty::Seq);
 /// The subject constructors (`upl.md` 9.1): what `on:` of a `subject_*` measurement names.
 pub const SUBJECT_CALLS: &[&str] = &[

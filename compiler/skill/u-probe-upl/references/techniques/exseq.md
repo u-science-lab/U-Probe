@@ -160,7 +160,9 @@ or decoding (ExSeqProcessing).
 
 ## 7. Pitfalls
 
-- Sense arms (HybISS cDNA layout) bind nothing on RNA; arm_5 is rc of the upstream half.
+- Sense arms (HybISS cDNA layout) bind nothing on RNA; arm_5 is rc of the upstream half. Targeted
+  ExSeq padlocks are ligated on the RNA (SplintR): the template is an RNA design and must not say
+  `target cdna` (that word is for `padlock_iss`).
 - No 5' phosphate, no circle. Missing RCA primer, no amplicon.
 - Codes: low-complexity codes look like artefacts (2222); 4-round codes need the checksum or the
   58-code subset (distance 2); the SOLiD BC must match the specification the sequencing uses.

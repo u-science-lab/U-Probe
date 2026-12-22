@@ -457,6 +457,9 @@ impl<'a> Checker<'a> {
                         }
                         None => self.measure_rules(&call, c.name.span),
                     }
+                    if builtin {
+                        self.cdna_source_rule(&call);
+                    }
                     if builtin && builtins::SUBJECT.contains(&sig.name) {
                         self.subject_rules(&call, c.name.span);
                     }
@@ -667,6 +670,37 @@ impl<'a> Checker<'a> {
                                 ),
                             )
                             .with_fix(a.value.span, "sense"),
+                        );
+                    }
+                    // On first-strand cDNA the probe is the sense sequence and binds the
+                    // cDNA of every transcript that holds a copy of the window: the same
+                    // transcripts as on RNA. An antisense sequence searched in its own
+                    // orientation finds the transcripts that hold the reverse complement
+                    // of the window, whose cDNA the probe cannot bind.
+                    let cdna = self
+                        .experiment
+                        .as_ref()
+                        .and_then(|e| e.target.as_ref())
+                        .is_some_and(|(w, _)| w == "cdna");
+                    if cdna
+                        && word == "sense"
+                        && self.site_side(s) == Some(crate::experiment::Side::Antisense)
+                    {
+                        self.diags.push(
+                            Diagnostic::warning(
+                                codes::CDNA_SEARCH_STRAND,
+                                a.value.span,
+                                format!(
+                                    "`strand: sense` on `{}`, the reverse complement of the \
+                                     window, counts the transcripts that hold that reverse \
+                                     complement; with `target cdna` the probes are the sense \
+                                     sequence and bind the cDNA of the transcripts that hold \
+                                     the window itself: search the sense sequence with \
+                                     `strand: sense`, or this one with `strand: antisense`",
+                                    s.text()
+                                ),
+                            )
+                            .with_fix(a.value.span, "antisense"),
                         );
                     }
                 }
@@ -2526,6 +2560,7 @@ impl<'a> Checker<'a> {
         }
         order.append(&mut self.order);
         self.design_levels();
+        self.hybridized_strand();
 
         // Pass 4: modify, require, select, emit, summary.
         let mut modifications = Vec::new();
@@ -2736,6 +2771,16 @@ impl<'a> Checker<'a> {
         emit_decl?;
         Some(hir::Protocol {
             legacy_salt: self.experiment.as_ref().is_some_and(|e| e.legacy_salt),
+            cdna: self
+                .experiment
+                .as_ref()
+                .filter(|e| e.target.as_ref().is_some_and(|(w, _)| w == "cdna"))
+                .map(|e| hir::Cdna {
+                    hybridize: e
+                        .hybridize
+                        .as_ref()
+                        .map(|(subject, at, _)| (subject.clone(), at.clone())),
+                }),
             name: header.name.name.clone(),
             description: header.description.as_ref().map(|d| d.value.clone()),
             reference,

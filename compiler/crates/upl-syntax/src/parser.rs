@@ -260,7 +260,7 @@ impl Parser<'_> {
         let conditions = "the name of a `conditions` declaration";
         let kind = match word.as_str() {
             "salt_model" => ExperimentItemKind::SaltModel(self.ident("`auto` or `santalucia`")?),
-            "target" => ExperimentItemKind::Target(self.ident("`rna` or `dna`")?),
+            "target" => ExperimentItemKind::Target(self.ident("`rna`, `dna` or `cdna`")?),
             "hybridize" => {
                 let subject = self.ident("the name of an oligo or part, or `probes`")?;
                 self.word("at", "`at` and the conditions of the hybridisation")?;

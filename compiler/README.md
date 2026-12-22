@@ -231,7 +231,9 @@ Opt-in nearest-neighbour energies (`upl-thermo`, in process, every parameter wit
 concentration) and `dimer_dg`, and the select step `dimer_limit`, the energy-based successor of
 `cross_hybridization`. An `experiment { target rna  hybridize probe at hyb  wash at hyb_wash }`
 block gives them their conditions; with a wash, a site counts as bound only if it is still bound
-after the wash. YAML protocols get them with `wash:`, `target_type:`, attributes of the same
+after the wash. `target cdna` states that the probes bind reverse-transcribed first-strand cDNA
+(padlock ISS, HybISS): the binding part is the sense sequence, scored DNA/DNA, and `check`
+warns when the hybridised oligo has the strand of its own target (`spec/upl.md` 18.1). YAML protocols get them with `wash:`, `target_type:`, attributes of the same
 names and `post_process.dimer_limit`. The lock file records the parameter sets and every
 approximation used. Details: `spec/thermo.md` 11, `spec/upl.md` 18.
 

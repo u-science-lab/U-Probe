@@ -21,7 +21,8 @@ DNA loci and small molecules (aptamers) are read with the same padlock/RCA chemi
 
 Choose it for: targeted panels of tens to ~1,000 genes with few sequencing rounds; direct RNA
 detection without RT; SNV / allele / m6A readouts at the ligation junction.
-Choose instead: `padlock_iss` (padlock-iss-hybiss.md) for cDNA-based HybISS; `starmap`
+Choose instead: `padlock_iss` (padlock-iss-hybiss.md) for cDNA-based HybISS (its template states
+`target cdna`; `mipseq` ligates on the RNA and must not); `starmap`
 (starmap.md) when ligation should be templated by DNA (the primer), not by RNA;
 `double_hyb_rca` (double-hyb-rca.md) only for U-Probe's 17-nt-barcode RCA layout.
 

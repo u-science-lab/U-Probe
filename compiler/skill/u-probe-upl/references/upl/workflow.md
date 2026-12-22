@@ -221,7 +221,7 @@ Do these on the final TSV and `summary.json`; report any failure instead of hidi
 | Status | `status`, exit code | `ok`; `partial` only with an explanation per target |
 | Probes per target | `targets.<t>.final` vs `requested_probes`; `check_probes.py` distinct oligos | the technique's minimum (technique file; e.g. Stellaris recommends at least 25 of up to 48 smFISH probes); an oligo with several sites counts once |
 | Right transcripts | `targets.<t>.transcripts`, column `transcripts` | the isoform the user asked for (`chosen_by`) |
-| Strand | for a few rows: binding part == reverse complement of `site` (RNA probes; `references/concepts/probe-architecture.md`) | true; padlocks on cDNA are the exception |
+| Strand | for a few rows: binding part == reverse complement of `site` (RNA probes; `references/concepts/probe-architecture.md`) | true; padlocks on cDNA are the exception (binding part == `site`; the protocol states `target cdna`) |
 | Own-gene hit | the `mapped_genes` measurement on `site` with `strand: sense` | >= 1 on every row (0 means the window was not found in its own gene: wrong `strand`, wrong measured sequence, or `method: local` on < 22 nt); literal-sequence targets absent from the annotation are 0 by design |
 | Off-targets | `<measure>.off_targets`, `off_targets.attributes.*`, `.copies` | empty for `<= 1`; copies named and acceptable |
 | Tm, GC | `attributes` stats; histogram from TSV | inside the windows you set; Tm computed under the declared conditions |

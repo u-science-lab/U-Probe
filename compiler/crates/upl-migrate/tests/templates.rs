@@ -382,6 +382,17 @@ fn templates_equal_the_hand_translations() {
         }
     }
     assert!(failures.is_empty(), "\n{}", failures.join("\n"));
+    // One statement is the hand translation's alone: HybISS padlocks bind first-strand cDNA.
+    // The YAML cannot say it, `migrate` never writes it, and it changes no window, oligo or
+    // measurement of the template (compared above), only what a thermodynamic measurement
+    // added later would score and what `check` says about an `rc` arm.
+    let migrated = migrate_template("padlock_iss").output.expect("translated");
+    assert!(explain(&migrated, "padlock_iss")
+        .get("experiment")
+        .is_none());
+    let hand = explain(&read("compiler/examples/padlock_iss.upl"), "padlock_iss");
+    assert_eq!(hand["experiment"]["target"], "cdna");
+    assert_eq!(hand["experiment"]["hybridize"]["subject"], "padlock");
 }
 
 /// Lines only in one of two texts (order kept; good enough to read a mismatch).
