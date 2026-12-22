@@ -2227,17 +2227,21 @@ pub fn check_dialect(file: &ast::File, python: bool) -> Checked {
 }
 
 impl<'a> Checker<'a> {
-    /// An inline reference, `reference NAME(fasta: "...", gtf: "...", index_dir: "...")`:
-    /// named string arguments, `fasta` required (`upl.md` 5). Warns `W0016`: a protocol that
-    /// names its files does not run on another machine.
-    fn reference_files(
+    /// The arguments of `reference NAME(...)` (`upl.md` 5): the files of an inline reference
+    /// (`fasta: "..."`, `gtf: "..."`, `index_dir: "..."`: named strings, `fasta` required as
+    /// soon as one of them is written; warns `W0016`, a protocol that names its files does
+    /// not run on another machine) and the setting `min_intron: N nt` (`upl.md` 9.2), which
+    /// may stand alone on a reference of the registry.
+    fn reference_args(
         &mut self,
         decl: Span,
         name: &str,
         args: &ast::Args,
-    ) -> Option<hir::ReferenceFiles> {
-        const KEYS: [&str; 3] = ["fasta", "gtf", "index_dir"];
+    ) -> (Option<hir::ReferenceFiles>, Option<u32>) {
+        const FILES: [&str; 3] = ["fasta", "gtf", "index_dir"];
+        const KEYS: [&str; 4] = ["fasta", "gtf", "index_dir", "min_intron"];
         let mut files = hir::ReferenceFiles::default();
+        let mut min_intron = None;
         let mut seen: Vec<&str> = Vec::new();
         let mut ok = true;
         for arg in &args.args {
@@ -2245,8 +2249,9 @@ impl<'a> Checker<'a> {
                 self.error(
                     codes::TOO_MANY_POSITIONAL,
                     arg.span,
-                    "the files of an inline reference are named: `fasta: \"genome.fa\"`, \
-                     `gtf: \"genes.gtf\"`, `index_dir: \"DIR\"`",
+                    "the arguments of a reference are named: the files of an inline reference \
+                     (`fasta: \"genome.fa\"`, `gtf: \"genes.gtf\"`, `index_dir: \"DIR\"`) and \
+                     `min_intron: 20 nt`",
                 );
                 ok = false;
                 continue;
@@ -2256,7 +2261,7 @@ impl<'a> Checker<'a> {
                 self.unknown(
                     codes::UNKNOWN_ARGUMENT,
                     key.span,
-                    "argument of an inline reference",
+                    "argument of a reference",
                     key_name,
                     &KEYS,
                     false,
@@ -2275,6 +2280,35 @@ impl<'a> Checker<'a> {
                 continue;
             }
             seen.push(key_name);
+            if key_name == "min_intron" {
+                // A whole number of nt, 1 or more: exons that abut never have a junction.
+                let nt = match &arg.value.kind {
+                    ast::ValueKind::Expr(ast::Expr {
+                        kind:
+                            ast::ExprKind::Quantity(ast::Quantity {
+                                number,
+                                unit: ast::Unit::Nt,
+                                ..
+                            }),
+                        ..
+                    }) if !number.float => number.text.parse::<u32>().ok().filter(|n| *n >= 1),
+                    _ => None,
+                };
+                match nt {
+                    Some(nt) => min_intron = Some(nt),
+                    None => {
+                        self.error(
+                            codes::TYPE_MISMATCH,
+                            arg.value.span,
+                            "`min_intron` of a reference is a length of 1 nt or more, a whole \
+                             number: `min_intron: 20 nt` (`1 nt` counts every gap between two \
+                             exons as a junction)",
+                        );
+                        ok = false;
+                    }
+                }
+                continue;
+            }
             let text = match &arg.value.kind {
                 ast::ValueKind::Expr(ast::Expr {
                     kind: ast::ExprKind::Str(s),
@@ -2296,7 +2330,8 @@ impl<'a> Checker<'a> {
                 _ => files.index_dir = Some(text),
             }
         }
-        if !seen.contains(&"fasta") {
+        let inline = seen.iter().any(|k| FILES.contains(k));
+        if (inline || seen.is_empty()) && ok && !seen.contains(&"fasta") {
             self.error(
                 codes::MISSING_ARGUMENT,
                 args.span,
@@ -2306,7 +2341,10 @@ impl<'a> Checker<'a> {
             ok = false;
         }
         if !ok {
-            return None;
+            return (None, None);
+        }
+        if !inline {
+            return (None, min_intron);
         }
         self.diags.push(Diagnostic::warning(
             codes::INLINE_REFERENCE,
@@ -2317,7 +2355,7 @@ impl<'a> Checker<'a> {
                  genome add {name} --fasta ...`) and write `reference {name}`"
             ),
         ));
-        Some(files)
+        (Some(files), min_intron)
     }
 
     /// Check 31: a protocol without `reference` may not read the reference. `reference` is
@@ -2674,15 +2712,18 @@ impl<'a> Checker<'a> {
             .collect();
         let header = file.protocol.as_ref()?;
         let reference = match find("reference").map(|d| (d.span, &d.kind)) {
-            Some((span, DeclKind::Reference(r))) => Some(hir::Reference {
-                span,
-                name: r.name.text().to_string(),
-                from: froms(&r.from),
-                files: r
-                    .args
-                    .as_ref()
-                    .and_then(|args| self.reference_files(span, r.name.text(), args)),
-            }),
+            Some((span, DeclKind::Reference(r))) => {
+                let (files, min_intron) = r.args.as_ref().map_or((None, None), |args| {
+                    self.reference_args(span, r.name.text(), args)
+                });
+                Some(hir::Reference {
+                    span,
+                    name: r.name.text().to_string(),
+                    from: froms(&r.from),
+                    files,
+                    min_intron,
+                })
+            }
             _ => None,
         };
         if reference.is_none() {

@@ -524,6 +524,28 @@ const CASES: &[Case] = &[
         &[("reference hg38\n", "reference hg38(gtf: \"a.gtf\")\n")],
         "(gtf: \"a.gtf\")",
     ),
+    // `min_intron` is a setting, not a file: a whole number of nt, 1 or more.
+    c(
+        "E0200",
+        &[("reference hg38\n", "reference hg38(min_intron: 0 nt)\n")],
+        "0 nt",
+    ),
+    c(
+        "E0200",
+        &[("reference hg38\n", "reference hg38(min_intron: 20)\n")],
+        "20",
+    ),
+    c(
+        "E0200",
+        &[("reference hg38\n", "reference hg38(min_intron: 2.5 nt)\n")],
+        "2.5 nt",
+    ),
+    f(
+        "E0302",
+        &[("reference hg38\n", "reference hg38(min_introns: 20 nt)\n")],
+        "min_introns",
+        "min_intron",
+    ),
     c(
         "E0200",
         &[("reference hg38\n", "reference hg38(fasta: 3)\n")],

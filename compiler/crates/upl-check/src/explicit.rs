@@ -154,6 +154,31 @@ pub fn explicit(file: &ast::File, checked: &Checked) -> ast::File {
             _ => {}
         }
     }
+    // The minimum intron length of the junction measurements (`upl.md` 9.2): a default of
+    // the `reference` declaration, written out when a junction measurement reads it.
+    let default_min_intron = checked.protocol.as_ref().is_some_and(|p| {
+        p.reference.as_ref().is_some_and(|r| r.min_intron.is_none())
+            && p.measures.iter().any(|m| {
+                !m.call.is_external() && crate::builtins::JUNCTION_MEASURES.contains(&m.call.name)
+            })
+    });
+    if default_min_intron {
+        for decl in &mut out.decls {
+            if let DeclKind::Reference(r) = &mut decl.kind {
+                let arg = parse_arg(
+                    "min_intron",
+                    &format!("{} nt", crate::builtins::DEFAULT_MIN_INTRON),
+                );
+                r.args
+                    .get_or_insert_with(|| ast::Args {
+                        span: Span::default(),
+                        args: Vec::new(),
+                    })
+                    .args
+                    .push(arg);
+            }
+        }
+    }
     if let Some(p) = checked.protocol.as_ref().filter(|p| !p.summary_written) {
         let args: Vec<String> = p
             .summary

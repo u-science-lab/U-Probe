@@ -238,6 +238,23 @@ pub(crate) fn lock(plan: &Plan, bound: &Bound, plugins: &[(String, String, Strin
             }
             json["junctions"] = Json::Object(sets);
         }
+        // The minimum intron length (`upl.md` 9.2): recorded when the protocol states it or
+        // when it left a gap out, so that the lock of a run it did not touch is unchanged.
+        if let Some(gaps) = bound.short_gaps.as_ref() {
+            if gaps.stated || gaps.any() {
+                json["min_intron"] = json!(gaps.min_intron);
+            }
+            if gaps.any() {
+                let mut per_target = Map::new();
+                for (t, found) in plan.targets.iter().zip(&gaps.per_target) {
+                    if !found.is_empty() {
+                        let texts: Vec<String> = found.iter().map(|j| j.text()).collect();
+                        per_target.insert(t.name.clone(), json!(texts));
+                    }
+                }
+                json["excluded_gaps"] = Json::Object(per_target);
+            }
+        }
         json
     });
     let mut lock = json!({

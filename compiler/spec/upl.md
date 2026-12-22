@@ -86,7 +86,7 @@ Default    = IDENT | [ "-" ] ( INT | FLOAT | QUANTITY ) .
 Flag       = "heavy" | "reference" | "per_target" .
 UNIT       = "nt" | "C" | "M" | "mM" | "uM" | "nM" | "kcal/mol" .
 
-Reference  = "reference" Name [ Args ] [ From ] .     (* Args: an inline reference *)
+Reference  = "reference" Name [ Args ] [ From ] .     (* Args: an inline reference, min_intron *)
 Targets    = "targets" "{" Target { Target } "}" .
 Target     = ( "gene" Name | "region" STRING | "sequence" Name "=" STRING
              | "transcript" Name "=" STRING "of" Name )       (* contextual words; section 5.1 *)
@@ -280,7 +280,12 @@ table amplifier(init1: seq, spacer1: seq, readouts: seq[4]) {
   warns `W0016`: a protocol that names files runs only where they are; register them
   (`uprobe-upl genome add`) for a protocol meant to be shared. An inline reference reads no
   registry; its lock file has `reference.registry: null`. YAML has no counterpart (`genome:`
-  is always a registry key), so `migrate` never writes one. The declaration is **optional exactly when nothing reads a reference**: every
+  is always a registry key), so `migrate` never writes one. One more named argument is a
+  setting, not a file: `min_intron: N nt`, the shortest gap between two exons that the
+  junction measurements take for an intron (section 9.2; default 20 nt). It may stand alone,
+  on a reference of the registry (`reference hg38(min_intron: 30 nt)`, which is not an inline
+  reference and has no `W0016`), or next to the files. `min_intron` is a word only as that
+  argument name. The declaration is **optional exactly when nothing reads a reference**: every
   target is a `sequence`, the source is `literal()`, and no built-in measurement or step that
   needs the reference (`mapped_genes`, `mapped_sites`, `kmer_count`, `avoid_clusters`,
   `isoform_coverage`) and no external function with the flag `reference` is used. Otherwise a
@@ -884,18 +889,54 @@ measured (section 9.1), not implied.
 `absent_from` names transcripts, not targets of this candidate: as for subjects, a target
 is never compared with its own transcript.
 
-**Very short introns.** A junction is every place where two consecutive exons of the
-transcript are separated by at least one base in the genome; exons that abut have none. No
-minimum intron length is applied. An annotation may hold gaps of a few bases that are not
-introns: Ensembl 113 for GRCh38 has 57 of 1 to 5 nt (32 of 1 nt), which mark a translational
-frameshift or a correction of the genome sequence (for example in OAZ3 and FOXO6); their
-ends are not splice sites, and the mature RNA most likely still has the bases the
-annotation leaves out. Both measurements count such a gap as a junction like any other:
-`junction_distance == 0 nt` is reported there, and a probe placed on it is designed against
-a sequence that lacks those bases. Nothing in the run says so. What shows it is the
-`donor|acceptor` pair of the junction in the lock file (`reference.junctions`), whose two
-coordinates differ by 6 or less, and `mapped_sites` of the window, which finds the
-target's own locus where a window across a real junction finds nothing.
+**Minimum intron length.** A gap between two consecutive segments counts as an intron,
+and the boundary as a junction, when it is at least `min_intron` long in the genome: 20 nt
+unless the `reference` declaration states another value (`reference hg38(min_intron: 30 nt)`,
+section 5; a whole number of nt, 1 or more, else `E0200`). The length of a gap is the number
+of genome bases between the two segments. Segments that abut (0 nt) never have a junction;
+`min_intron: 1 nt` counts every other gap, as the compiler did before the setting existed.
+
+An annotation holds gaps that are not introns. Ensembl 113 for GRCh38 has 79 of 1 to 19 nt
+among its 1,776,466 exon-exon gaps (57 of 1 to 5 nt, 32 of them of 1 nt; 22 of 6 to 19 nt):
+those in protein-coding transcripts (46) mark a translational frameshift or a correction of
+the genome sequence (for example in OAZ3 and FOXO6), the others are gaps in the alignment
+of pseudogenes and a few lncRNA models. Their ends are not splice sites (5 of the 50
+distinct ones read GT..AG or GC..AG), and the mature RNA most likely still has the bases
+the annotation leaves out. The spliceosome needs more than that: the shortest introns
+documented as spliced are around 30 nt, and from 30 nt up the annotated gaps mostly have
+canonical ends (10 of 20 distinct ones at 30 to 34 nt, 21 of 29 at 35 to 39 nt, 97 % from
+65 nt). The default lies below every such intron and below the 26-nt intron of XBP1 that
+IRE1 removes (not spliceosomal, and a real junction of the spliced mRNA, annotated in
+ENST00000344347); the 28 gaps of 20 to 29 nt that remain are that one and 27 in
+pseudogene, lncRNA and processed-transcript models.
+
+A gap shorter than `min_intron`:
+
+- **is no junction for either measurement, under any `absent_from`.** The two segments
+  around it are one exon: `junction_distance` is taken to the nearest junction that is
+  left, `junction_overhang` of a window across the gap is 0 nt unless another junction
+  lies inside it, and a target all of whose gaps are short has none (`W0606`).
+- **does not change the windows.** `mrna()` and `cds()` cut the same windows from the same
+  sequence as before, the annotated one, which lacks the bases of the gap; the window
+  columns (`segment`, `genome_start`, `genome_end`) still show two segments. So a window
+  across the gap now passes `junction_overhang == 0 nt` and is designed against a sequence
+  that, for a frameshift device, the mature RNA does not have (the RNA has the skipped
+  base; the probe meets it with a one-base bulge). The measurements do not remove such
+  windows; a protocol that must not have them says so with the position the warning
+  gives, for a gap after base 260: `require end(site) <= 260 nt or start(site) > 260 nt`.
+- **is reported.** Binding prints one warning for the run (`W0607`) that lists, per
+  target, each gap left out: its position on the target, its genome coordinates as a
+  junction is written, and its length. No warning without such a gap.
+- **is recorded.** The lock has `reference.min_intron` when the protocol states the
+  value or when a gap was left out, and `reference.excluded_gaps` with the gaps per target
+  in the second case (`lock.md` 1). A run that states nothing and meets no short gap has
+  neither key: its lock is the lock it had before the setting existed. `explain` shows the
+  value and whether it was written (`explain.md`), `fmt --explicit` writes the default
+  on the `reference` of a protocol with a junction measurement, and the plan carries the
+  value when it is written (`plan.md` 7).
+
+`E0614` (below) is unchanged: it asks whether the annotation has any gap at all between two
+exons, which tells a genome annotation from a transcriptome.
 
 **Where the measurements are rejected.** A measurement is taken for every target, so every
 target must have an exon structure:
@@ -1439,7 +1480,8 @@ diagnostic type:
   (section 9.2): a `gene` target for which `transcripts:` chose several transcripts
   (`E0613`), an annotation without any intron (`E0614`), a `transcript(...)` of
   `absent_from` that is not in the annotation or belongs to another gene (`E0620`,
-  `E0621`), a target without a junction that counts (`W0606`);
+  `E0621`), a target without a junction that counts (`W0606`), the gaps between exons that
+  are shorter than `min_intron` and so are no junctions (`W0607`);
 - every declared plugin is registered on this machine and reports the declared signatures;
 - every measurement value, hence every `require` outcome and every selection result.
 
@@ -1543,6 +1585,7 @@ Where the strawman (DESIGN.md 3.2-3.4) was ambiguous or could not express 0.7.0:
 | D92 | The acceptance is not in the plan and is recorded in the lock as `source.accepted_reference_hits` (declaration, name, reason), absent without the clause. The hit counts are not in the lock. | It changes no node and no output table, so plans and `plan.sha256` stay as they were, with and without the clause. It is part of what the protocol declares, and the lock is where a reader looks for what a run was held to: an imported library that gains an acceptance changes this key next to the import's hash. Counts are a result of the reference, which the lock identifies already; they are in `summary.json`. |
 | D93 | A transcript id written with a version must be the version the annotation has: another version, or an annotation that gives none, is `E0609`, for a `transcript` target, `transcripts: [ids]` and a `transcript(...)` subject alike. The annotation's version is the `.N` of its `transcript_id`, else its `transcript_version`. An id without version is accepted and the resolved version is recorded in the lock (`reference.transcripts[NAME].version` when the id does not carry it). | A written version is a statement about which exon structure was meant; taking whichever version is at hand makes a protocol pinned to version 3 run on the exons of version 4 without a word, and the rule "as written, else without its version" did exactly that, for an Ensembl GTF (whose ids carry no version, so the written one was dropped) and for a GENCODE GTF (where `.3` matched `.4`). The error names the version found, so the fix is one edit after a look at the transcript. One code for the three places, because it is one mistake. Without a version nothing is claimed, so nothing is checked; the lock then holds the run to what was resolved. The version is a key of its own beside `ids`, not appended to the id, because `ids` is the `transcript_id` as the annotation writes it and is what the table and the transcriptome records carry. |
 | D94 | With a `transcript` target, `isoform_coverage` reads `rc` of a concatenation of whole window parts (`rc(site.a + site.b)`) as the parts in reverse order (`rc(site.b) + rc(site.a)`). Without one the oligo is not read (`W0021`, `insufficient_data`), as before. | The two expressions are the same oligo, and a split probe is most naturally written as the reverse complement of its whole footprint; rejecting it (`E0538`) asked for a rewrite that changes nothing. U-Probe 0.7.0 does not read the form, and its result is kept for every protocol it can run (D58), so the reading is limited to protocols it cannot run: those with a transcript target. A slice, `reverse`, or a concatenation that holds anything but whole parts of the window is still not read. |
+| D95 | A gap between two exons of a transcript is a junction only when it is at least `min_intron` long; the default is 20 nt. The value is an argument of the `reference` declaration (`reference hg38(min_intron: 30 nt)`), a contextual word; the gaps left out are reported once per run (`W0607`); the lock records the value only when it is stated or when a gap was left out. Window generation is not changed. | Ensembl 113 has 79 gaps of 1 to 19 nt, none of which is a spliced intron (frameshift and sequence-correction devices in 46 protein-coding transcripts, alignment gaps of pseudogenes), and a "junction probe" placed there is designed against a sequence the RNA does not have, with nothing in the run saying so. 20 nt removes all of them; it is below the shortest spliceosomal introns (about 30 nt) and below the 26-nt intron of XBP1 that IRE1 removes, which is a real junction and the reason not to take 30. The 27 other gaps of 20 to 29 nt are in pseudogene and non-coding models with mostly non-canonical ends; they stay, because a threshold cannot tell them from XBP1 and the user can raise it. It is a property of how the annotation is read, one per protocol, so it stands on `reference` and not on each measurement (two measurements of one protocol must not disagree on what a junction is, and the lock records one value). A stated value joins the plan, so `plan.sha256` changes only for protocols that state it; recording the default in every lock would have changed the lock of every existing junction run for no change of result. Merging the two segments in the window source was not done: the annotated sequence without the gap bases is what the annotation says the transcript is, sequence corrections are right about it, and changing it would change every table of such a transcript. |
 
 ## 15. External measurements and selection steps
 

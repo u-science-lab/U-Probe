@@ -276,7 +276,7 @@ that `finalize` unfolds into `assign_index`, its builds and its measurements.
 | `plan_version` | `1` |
 | `file` | the path as given |
 | `sha256` | the SHA-256 of this plan as a lock file records it: equal to `plan.sha256` of the lock that `uprobe-upl run` writes for the same protocol and the same passes (`lock.md` 2, which says what is hashed). It is not the hash of this output. With `--passes` it is the hash of the plan printed, which a run executes only when the list is the one a run applies |
-| `protocol`, `description`, `reference` | from the protocol header and `reference`; an inline reference adds `reference_files` (`{fasta, gtf, index_dir}` as written) and the text form prints `reference NAME (inline)` |
+| `protocol`, `description`, `reference` | from the protocol header and `reference`; an inline reference adds `reference_files` (`{fasta, gtf, index_dir}` as written) and the text form prints `reference NAME (inline)`; a stated `min_intron` (`upl.md` 9.2) adds the key `min_intron` (nt) and `, min_intron N nt` in the text form, and is absent otherwise, so the plan and its hash are unchanged for a protocol that does not state it |
 | `passes` | the passes applied, in order; empty for `--no-opt` |
 | `params`, `targets` | the per-target parameter table (section 2) |
 | `columns` | section 1 |

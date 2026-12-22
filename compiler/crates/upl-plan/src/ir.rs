@@ -1407,6 +1407,10 @@ pub struct Plan {
     /// `None` for a key of the registry.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reference_files: Option<ReferenceFiles>,
+    /// `min_intron: N nt` of the `reference` declaration, when the protocol states it
+    /// (`upl.md` 9.2); `None` (and no key in the serialised plan): the default applies.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min_intron: Option<u32>,
     /// The names of the passes applied, in the order they ran; empty for an unoptimised plan.
     pub passes: Vec<String>,
     /// The per-target parameter table: one column per entry of `params`, one row per target.
@@ -1499,6 +1503,7 @@ impl DesignGroup {
             description: None,
             reference: None,
             reference_files: None,
+            min_intron: None,
             passes: Vec::new(),
             params: self.params.clone(),
             targets: self

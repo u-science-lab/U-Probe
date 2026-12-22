@@ -459,6 +459,7 @@ fn lowerer(p: &Protocol) -> Lowerer<'_> {
                     gtf: f.gtf.clone(),
                     index_dir: f.index_dir.clone(),
                 }),
+            min_intron: p.reference.as_ref().and_then(|r| r.min_intron),
             passes: Vec::new(),
             params: Vec::new(),
             targets,

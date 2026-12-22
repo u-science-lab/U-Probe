@@ -34,6 +34,7 @@ fn hand_built() -> Plan {
         description: None,
         reference: Some("hg38".into()),
         reference_files: None,
+        min_intron: None,
         passes: Vec::new(),
         params: Vec::new(),
         targets: vec![Target {

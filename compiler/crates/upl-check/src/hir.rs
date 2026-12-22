@@ -640,6 +640,26 @@ pub struct Reference {
     /// The files of an inline reference (`reference NAME(fasta: ..., gtf: ...)`); `None` for a
     /// key of the registry.
     pub files: Option<ReferenceFiles>,
+    /// `min_intron: N nt` as written (`upl.md` 9.2): a gap between two exons of a transcript
+    /// shorter than this is not a junction. `None`: not written, the default
+    /// ([`crate::builtins::DEFAULT_MIN_INTRON`]) applies.
+    pub min_intron: Option<u32>,
+}
+
+impl Reference {
+    /// The arguments in canonical form, `(fasta: "...", min_intron: 20 nt)`; empty without
+    /// any.
+    pub fn args_text(&self) -> String {
+        let mut parts = self.files.as_ref().map_or(Vec::new(), |f| f.arg_texts());
+        if let Some(nt) = self.min_intron {
+            parts.push(format!("min_intron: {nt} nt"));
+        }
+        if parts.is_empty() {
+            String::new()
+        } else {
+            format!("({})", parts.join(", "))
+        }
+    }
 }
 
 /// The files of an inline reference, as written (relative paths are relative to the
@@ -652,8 +672,8 @@ pub struct ReferenceFiles {
 }
 
 impl ReferenceFiles {
-    /// `(fasta: "...", gtf: "...", index_dir: "...")` in canonical form.
-    pub fn args_text(&self) -> String {
+    /// `fasta: "..."`, `gtf: "..."`, `index_dir: "..."` in canonical form.
+    fn arg_texts(&self) -> Vec<String> {
         let mut parts = vec![format!("fasta: {}", quote(&self.fasta))];
         if let Some(gtf) = &self.gtf {
             parts.push(format!("gtf: {}", quote(gtf)));
@@ -661,7 +681,7 @@ impl ReferenceFiles {
         if let Some(dir) = &self.index_dir {
             parts.push(format!("index_dir: {}", quote(dir)));
         }
-        format!("({})", parts.join(", "))
+        parts
     }
 
     pub fn json(&self) -> serde_json::Value {
