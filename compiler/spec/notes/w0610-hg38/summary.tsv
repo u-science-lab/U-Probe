@@ -1,0 +1,14 @@
+set	length	n	quantity	median	max	>=14	>=15	>=16	>=17	>=18	>=19	>=20
+random20	20	1000	observed (mean longest 14.5)	14	19	0.833	0.487	0.173	0.052	0.010	0.004	0.000
+random20	20	-	chance, uniform (mean longest 16.0)	-	-	1.000	0.998	0.731	0.231	0.048	0.008	0.001
+random20	20	-	chance, occupancy	-	-	0.990	0.755	0.293	0.072	0.014	0.002	0.000
+random30	30	1000	observed (mean longest 15.4)	15	19	0.978	0.784	0.401	0.142	0.038	0.010	0.000
+random30	30	-	chance, uniform (mean longest 16.8)	-	-	1.000	1.000	0.981	0.601	0.192	0.048	0.011
+random30	30	-	chance, occupancy	-	-	1.000	0.976	0.646	0.229	0.060	0.014	0.003
+stdlib:readout_probe	30	16	observed	14	17	0.875	0.375	0.125	0.062	0.000	0.000	0.000
+stdlib:readout_probe	20	16	observed	16	17	1.000	0.938	0.562	0.125	0.000	0.000	0.000
+stdlib:hcr_initiator_odd	18	5	observed	15	17	1.000	0.800	0.400	0.200	0.000	0.000	0.000
+stdlib:hcr_initiator_even	18	5	observed	14	15	1.000	0.400	0.000	0.000	0.000	0.000	0.000
+stdlib:hcr_hairpin_h1	72	5	observed	17	20	1.000	1.000	0.800	0.800	0.400	0.200	0.200
+stdlib:hcr_hairpin_h2	72	5	observed	17	17	1.000	1.000	0.800	0.600	0.000	0.000	0.000
+stdlib:readout_probe	15	64	observed	13	15	0.250	0.047	0.000	0.000	0.000	0.000	0.000
