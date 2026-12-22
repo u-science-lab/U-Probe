@@ -406,6 +406,21 @@ struct Query {
     accept: Option<usize>,
 }
 
+/// One sequence of an acceptance, as the reference check found it.
+#[derive(Debug, Clone)]
+pub struct Accepted {
+    /// The index of the acceptance.
+    pub accept: usize,
+    /// The sequence as `W0610` names it.
+    pub name: String,
+    /// Its length, nt.
+    pub length: usize,
+    /// The threshold applied to it.
+    pub threshold: usize,
+    /// Its longest shared run (`None`: under 14 nt).
+    pub longest: Option<usize>,
+}
+
 /// What a reference check found.
 #[derive(Debug, Default)]
 pub struct Checked {
@@ -413,8 +428,10 @@ pub struct Checked {
     pub log: Vec<String>,
     /// The search ran (`false`: nothing to search, or a `note:` line says why it could not).
     pub ran: bool,
-    /// Per acceptance (by index): the sequences searched for it, and those with hits.
-    pub searched: Vec<(usize, usize)>,
+    /// The sequences searched for an acceptance.
+    pub searched: Vec<Accepted>,
+    /// The transcript bases read: the size of the reference the thresholds come from.
+    pub transcript_bases: u64,
     /// What the search cost, for `timings.json` (`spec/summary.md`, "Timings"); `None` when
     /// it did not run.
     pub timing: Option<Value>,
@@ -438,12 +455,15 @@ pub fn add_timings(timings: &mut Value, checks: &[Checked]) {
     timings["reference_check"] = Value::Array(entries);
 }
 
-/// `W0610` (`spec/encoding.md` 7): the auxiliary sequences of the protocol sharing a run of
-/// `>= MAX_SHARED_REFERENCE` nt with a transcript of the reference, in either orientation
-/// (`upl_exec::reference_check::auxiliary_hits`). Appends one entry per sequence with hits to
-/// `summary["warnings"]`, or to `summary["accepted_reference_hits"]` when its table carries
-/// `accept reference_hits`, and returns the lines for the log; never fails the run (a check
-/// that cannot run gives a `note:` line). Nothing when the protocol has no auxiliary sequence.
+/// `W0610` (`spec/encoding.md` 7): the auxiliary sequences of the protocol sharing a run with
+/// a transcript of the reference, in either orientation
+/// (`upl_exec::reference_check::auxiliary_hits`), that reaches the threshold of the sequence
+/// (`upl_exec::reference_check::threshold`: from its length and the transcript bases of the
+/// reference, at least 14 nt). Appends one entry per such sequence to `summary["warnings"]`,
+/// or to `summary["accepted_reference_hits"]` when its table carries `accept reference_hits`,
+/// and one entry for the check, with every sequence, to `summary["reference_check"]`; returns
+/// the lines for the log; never fails the run (a check that cannot run gives a `note:` line).
+/// Nothing when the protocol has no auxiliary sequence.
 pub fn reference_check(
     plan: &upl_plan::Plan,
     genomes: Option<&Path>,
@@ -550,7 +570,8 @@ fn reference_check_of(
     accepted: &[Acceptance],
     summary: &mut Value,
 ) -> Checked {
-    use upl_check::encoding::MAX_SHARED_REFERENCE as K;
+    use crate::transcriptome::thousands;
+    use upl_exec::reference_check::{expected_runs, threshold, CHANCE_LEVEL, MIN_RUN};
     let mut out = Checked::default();
     if queries.is_empty() {
         return out;
@@ -560,16 +581,17 @@ fn reference_check_of(
         .map(|q| (q.name.clone(), q.sequence.clone()))
         .collect();
     let started = std::time::Instant::now();
-    let searched =
-        match upl_exec::reference_check::auxiliary_hits(plan, genomes, base_dir, &auxiliary, K) {
-            Ok(searched) => searched,
-            Err(e) => {
-                out.log.push(format!(
+    let searched = match upl_exec::reference_check::auxiliary_hits(
+        plan, genomes, base_dir, &auxiliary, MIN_RUN,
+    ) {
+        Ok(searched) => searched,
+        Err(e) => {
+            out.log.push(format!(
                 "note: the auxiliary sequences were not checked against the reference (W0610): {e}"
             ));
-                return out;
-            }
-        };
+            return out;
+        }
+    };
     // The step line of the run log and the entry of `timings.json` (`spec/summary.md`,
     // "Timings"): the check reads every transcript, which on a full annotation is the
     // slowest thing a small run does.
@@ -600,7 +622,8 @@ fn reference_check_of(
             .map(|(name, s)| (name.to_string(), json!(millis(*s))))
             .collect::<serde_json::Map<String, Value>>(),
     }));
-    let hits = searched.hits;
+    let bases = searched.transcript_bases;
+    out.transcript_bases = bases;
     out.ran = true;
     let reference = plan.reference.as_deref().unwrap_or("");
     let orientation = |rc: bool| {
@@ -610,22 +633,125 @@ fn reference_check_of(
             "as written"
         }
     };
-    for (query, hits) in queries.iter().zip(hits) {
-        let (name, what) = (&query.name, query.what);
-        if let Some(a) = query.accept {
-            match out.searched.iter_mut().find(|(i, _)| *i == a) {
-                Some(entry) => entry.1 += usize::from(!hits.is_empty()),
-                None => out.searched.push((a, usize::from(!hits.is_empty()))),
+    // Per sequence: its threshold (from its length and the size of the reference), its
+    // longest run (the first hit; `None` under 14 nt) and the hits that reach the threshold.
+    let found: Vec<(usize, Vec<upl_exec::reference_check::ReferenceHit>, usize)> = queries
+        .iter()
+        .zip(searched.hits)
+        .map(|(query, hits)| {
+            let k = threshold(query.sequence.len(), bases);
+            let reaching = hits.iter().take_while(|h| h.shared >= k).count();
+            (k, hits, reaching)
+        })
+        .collect();
+    // One line for the check, whatever it found, and its entry of `summary.json`.
+    let reaching = found.iter().filter(|f| f.2 > 0).count();
+    let (low, high) = found.iter().fold((usize::MAX, 0), |(low, high), f| {
+        (low.min(f.0), high.max(f.0))
+    });
+    let thresholds = if low == high {
+        format!("{low} nt")
+    } else {
+        format!("{low} to {high} nt, by sequence length")
+    };
+    let largest = queries
+        .iter()
+        .zip(&found)
+        .filter_map(|(query, f)| f.1.first().map(|hit| (query, hit)))
+        .reduce(|best, next| {
+            if next.1.shared > best.1.shared {
+                next
+            } else {
+                best
             }
+        });
+    let largest_text = match largest {
+        Some((query, hit)) => format!(
+            "largest shared run {} nt ({} `{}`: transcript {}, gene {}, {})",
+            hit.shared,
+            query.what,
+            query.name,
+            hit.transcript,
+            hit.gene,
+            orientation(hit.reverse_complement)
+        ),
+        None => format!("no shared run of {MIN_RUN} nt or more"),
+    };
+    out.log.push(format!(
+        "note: reference check of the {what}: {} sequence(s) against reference `{reference}` ({} transcript(s), {} bases); threshold {thresholds} (the shortest run, of {MIN_RUN} nt at least and of the whole sequence at most, that a random sequence of that length is expected to share with a reference of this size at most {CHANCE_LEVEL} times); {reaching} at or above it; {largest_text}",
+        queries.len(),
+        thousands(searched.transcripts),
+        thousands(bases as usize),
+    ));
+    let sequences: Vec<Value> = queries
+        .iter()
+        .zip(&found)
+        .map(|(query, (k, hits, reaching))| {
+            let mut entry = json!({
+                "name": query.name,
+                "length": query.sequence.len(),
+                "threshold": k,
+                "longest_run": hits.first().map(|h| h.shared),
+                "hits": reaching,
+                "result": match (reaching, query.accept) {
+                    (0, _) => "below_threshold",
+                    (_, Some(_)) => "accepted",
+                    (_, None) => "warned",
+                },
+            });
+            if let Some(hit) = hits.first() {
+                entry["transcript"] = json!(hit.transcript);
+                entry["gene"] = json!(hit.gene);
+                entry["orientation"] = json!(orientation(hit.reverse_complement));
+            }
+            entry
+        })
+        .collect();
+    let entry = json!({
+        "checked": what,
+        "reference": reference,
+        "transcripts": searched.transcripts,
+        "transcript_bases": bases,
+        "min_run": MIN_RUN,
+        "chance_level": CHANCE_LEVEL,
+        "at_or_above_threshold": reaching,
+        "largest_run": largest.map(|(_, hit)| hit.shared),
+        "sequences": sequences,
+    });
+    match summary["reference_check"].as_array_mut() {
+        Some(list) => list.push(entry),
+        None => summary["reference_check"] = json!([entry]),
+    }
+    for (query, (k, hits, reaching)) in queries.iter().zip(found) {
+        let (name, what) = (&query.name, query.what);
+        let length = query.sequence.len();
+        if let Some(a) = query.accept {
+            out.searched.push(Accepted {
+                accept: a,
+                name: name.clone(),
+                length,
+                threshold: k,
+                longest: hits.first().map(|h| h.shared),
+            });
         }
-        let Some(first) = hits.first() else {
+        if reaching == 0 {
             continue;
-        };
+        }
+        let (first, hits) = (&hits[0], &hits[..reaching]);
         if let Some(a) = query.accept.map(|a| &accepted[a]) {
             // `accept reference_hits` on the declaration (`upl.md` 21.8): searched all the
-            // same, reported with the reason and the count, and recorded.
+            // same, reported with the reason and the count, and recorded. The count is of
+            // the transcripts that reach the threshold of the sequence.
+            let raised = if k > MIN_RUN {
+                format!(
+                    "; the threshold is {k} nt for a sequence of {length} nt against the {} transcript bases of this reference",
+                    thousands(bases as usize)
+                )
+            } else {
+                String::new()
+            };
             out.log.push(format!(
-                "note: reference hits accepted: {what} `{name}` shares {K} nt or more with {} transcript(s) of reference `{reference}` (longest run {} nt: transcript {}, gene {}, {}); accepted by `accept reference_hits` on {} `{}`: {:?}",
+                "note: reference hits accepted: {what} `{name}` shares {k} nt or more with {} transcript(s) of reference `{reference}` (longest run {} nt: transcript {}, gene {}, {}{raised}); accepted by `accept reference_hits` on {} `{}`: {:?}",
                 hits.len(),
                 first.shared,
                 first.transcript,
@@ -642,7 +768,7 @@ fn reference_check_of(
                 "reason": a.reason,
                 "hits": hits.len(),
                 "shared": first.shared,
-                "max_shared": K,
+                "max_shared": k,
             });
             match summary["accepted_reference_hits"].as_array_mut() {
                 Some(list) => list.push(entry),
@@ -654,8 +780,24 @@ fn reference_check_of(
             1 => String::new(),
             n => format!(" and {} more transcripts", n - 1),
         };
+        // Why this threshold: the floor, a reference large enough to raise it, or the whole
+        // sequence when even that is at chance level.
+        let size = thousands(bases as usize);
+        let why = if expected_runs(length, k, bases) > CHANCE_LEVEL {
+            format!(
+                "the whole sequence: reference `{reference}` has {size} transcript bases, and a random sequence is expected to share any shorter run with them more than {CHANCE_LEVEL} times"
+            )
+        } else if k == MIN_RUN {
+            format!(
+                "the shortest run reported, inferred from Moffitt 2016's 11-nt rule; reference `{reference}` has {size} transcript bases, too few to raise it"
+            )
+        } else {
+            format!(
+                "the threshold grows with the reference: `{reference}` has {size} transcript bases, and {k} nt is the shortest run, of at least {MIN_RUN} nt, that a random sequence of this length is expected to share with them at most {CHANCE_LEVEL} times; a shorter run is at chance level there"
+            )
+        };
         out.log.push(format!(
-            "warning[W0610]: {what} `{name}` shares {} nt with transcript {} (gene {}, {}){more}: it could bind that RNA in the sample; every transcript of reference `{reference}` was checked for exact runs of {K} nt or more in either orientation (default threshold, inferred from Moffitt 2016's 11-nt rule; expression not weighed); use another sequence, or, if it is meant to bind there, say so with `accept reference_hits \"reason\"` on {}",
+            "warning[W0610]: {what} `{name}` shares {} nt with transcript {} (gene {}, {}){more}: it could bind that RNA in the sample; every transcript of reference `{reference}` was checked for exact runs in either orientation, and a run of {k} nt or more is reported for a sequence of {length} nt ({why}; expression not weighed); use another sequence, or, if it is meant to bind there, say so with `accept reference_hits \"reason\"` on {}",
             first.shared,
             first.transcript,
             first.gene,
@@ -679,7 +821,7 @@ fn reference_check_of(
                 })
                 .collect();
             warnings
-                .push(json!({"code": "W0610", "sequence": name, "max_shared": K, "hits": hits}));
+                .push(json!({"code": "W0610", "sequence": name, "max_shared": k, "hits": hits}));
         }
     }
     out
@@ -687,7 +829,8 @@ fn reference_check_of(
 
 /// `W0611` (`upl.md` 21.8): the acceptances that accepted nothing. `checks` are the reference
 /// checks of the run; an acceptance is unnecessary when the check of its kind ran and none of
-/// its sequences has a hit, or (a table) when no check reads a sequence of it. `tables_read`
+/// its sequences shares a run that reaches its threshold (the threshold of `W0610`), or (a
+/// table) when no check reads a sequence of it. `tables_read`
 /// and `oligos_read`: whether the auxiliary sequences, and the design-level oligos, were
 /// looked at (`false` without a reference, and when their check could not run): nothing is
 /// said about a clause whose sequences were not. Appends to `summary["warnings"]` and
@@ -701,7 +844,7 @@ pub fn unnecessary_acceptances(
     summary: &mut Value,
 ) -> Vec<String> {
     use upl_check::encoding::codes::ACCEPTED_NO_HIT;
-    use upl_check::encoding::MAX_SHARED_REFERENCE as K;
+    use upl_exec::reference_check::MIN_RUN;
     let mut log = Vec::new();
     for (i, a) in accepted.iter().enumerate() {
         let read = match a.declaration {
@@ -711,19 +854,55 @@ pub fn unnecessary_acceptances(
         if !read {
             continue;
         }
-        let found: Vec<(usize, usize)> = checks
+        let found: Vec<(&Accepted, u64)> = checks
             .iter()
-            .flat_map(|c| c.searched.iter().filter(|(j, _)| *j == i).copied())
+            .flat_map(|c| {
+                c.searched
+                    .iter()
+                    .filter(|s| s.accept == i)
+                    .map(|s| (s, c.transcript_bases))
+            })
             .collect();
-        let (searched, with_hits) = (found.len(), found.iter().map(|f| f.1).sum::<usize>());
-        if with_hits > 0 {
+        if found
+            .iter()
+            .any(|(s, _)| s.longest.is_some_and(|run| run >= s.threshold))
+        {
             continue;
         }
-        let why = if searched == 0 && a.declaration == "table" {
+        let why = if found.is_empty() && a.declaration == "table" {
             "the reference check reads none of its sequences in this protocol (it reads the readouts of used slots and the component cells of bound rows; a design-level oligo built from the table takes the clause itself)".to_string()
         } else {
+            let (low, high) = found
+                .iter()
+                .fold((usize::MAX, MIN_RUN), |(low, high), (s, _)| {
+                    (low.min(s.threshold), high.max(s.threshold))
+                });
+            let low = low.min(high);
+            let reach = if low == high {
+                format!("shares {low} nt or more")
+            } else {
+                format!(
+                    "shares a run of its threshold ({low} to {high} nt, by sequence length) or more"
+                )
+            };
+            // A run that would have counted on a smaller reference: say what it is, and why
+            // it does not count here.
+            let longest = found
+                .iter()
+                .filter_map(|(s, bases)| s.longest.map(|run| (run, *s, *bases)))
+                .reduce(|best, next| if next.0 > best.0 { next } else { best });
+            let below = match longest {
+                Some((run, s, bases)) => format!(
+                    " (the longest shared run is {run} nt, of `{}`: under the threshold of {} nt for a sequence of {} nt against the {} transcript bases of this reference, where a run that short is at chance level)",
+                    s.name,
+                    s.threshold,
+                    s.length,
+                    crate::transcriptome::thousands(bases as usize)
+                ),
+                None => String::new(),
+            };
             format!(
-                "none of its checked sequences shares {K} nt or more with a transcript of reference `{reference}`"
+                "none of its checked sequences {reach} with a transcript of reference `{reference}`{below}"
             )
         };
         log.push(format!(

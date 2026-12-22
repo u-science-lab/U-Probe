@@ -385,7 +385,8 @@ fn without_a_reference_the_clauses_are_recorded_and_nothing_is_said() {
 /// `examples/accepted_hits.upl` against a reference with a poly(A) run planted in UNIQ2 (20
 /// nt in place of the planted readout, next to two more A): the anchor is accepted with its
 /// count. (The example names hg38; here its genes are those of
-/// the test reference, where the amplifier strand has no hit and its clause is reported.)
+/// the test reference. The amplifier strand carries no clause: on hg38 its longest run is
+/// under the threshold, and here it has none; nothing is unnecessary.)
 #[test]
 fn the_example_accepts_the_hits_of_its_anchor() {
     let example = std::fs::read_to_string(here().join("../../examples/accepted_hits.upl")).unwrap();
@@ -420,17 +421,33 @@ fn the_example_accepts_the_hits_of_its_anchor() {
         "{}",
         noted[0]
     );
-    assert!(!log.contains("W0610"), "{log}");
-    let stale = lines(&log, "warning[W0611]");
-    assert_eq!(stale.len(), 1, "{log}");
-    assert!(stale[0].contains("on oligo `amplifier`"), "{}", stale[0]);
+    assert!(!log.contains("W0610") && !log.contains("W0611"), "{log}");
+    // Every checked sequence is in `summary.json`, the amplifier strand included.
+    let summary = dir.json("out/summary.json");
+    let checked: Vec<(&str, u64, &str)> = summary["reference_check"][0]["sequences"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| {
+            (
+                s["name"].as_str().unwrap(),
+                s["threshold"].as_u64().unwrap(),
+                s["result"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert!(
+        checked.contains(&("anchor", 14, "accepted"))
+            && checked.contains(&("amplifier", 14, "below_threshold")),
+        "{checked:?}"
+    );
     let lock = dir.json("out/accepted_hits.lock.json");
     assert_eq!(
         lock["source"]["accepted_reference_hits"]
             .as_array()
             .unwrap()
             .len(),
-        2
+        1
     );
 }
 

@@ -5,6 +5,11 @@
 //! and the FASTA (`upl_align::gtf::write_transcripts`, streamed, no file written); every
 //! transcript is checked (expression is not weighed). Deterministic: the hits come in order of
 //! the longest shared run, then of the transcript in the transcriptome.
+//!
+//! How long a run is worth a warning depends on the size of the reference and on the length
+//! of the sequence ([`threshold`]): the scan keeps every run of [`MIN_RUN`] nt or more, counts
+//! the transcript bases it reads, and the caller reports the runs that reach the threshold of
+//! their sequence.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
@@ -26,6 +31,43 @@ pub struct ReferenceHit {
     /// Whether the run is shared by the reverse complement of the sequence (the sequence as
     /// written pairs with the transcript); `false`: the sequence as written occurs in it.
     pub reverse_complement: bool,
+}
+
+/// The shortest shared run the check ever reports, and the length of the seeds of the scan:
+/// a run below it is not looked for. Inferred from Moffitt 2016's 11-nt rule
+/// (`spec/encoding.md` 7).
+pub const MIN_RUN: usize = upl_check::encoding::MAX_SHARED_REFERENCE;
+
+/// The chance level of [`threshold`]: the expected number of runs of the threshold length
+/// that a random sequence shares with the reference is at most this. A constant of the
+/// compiler, not a protocol setting (`spec/encoding.md` 7, `spec/notes/w0610-hg38`): 0.05
+/// warns about 1 % of random 20-mers on the human transcriptome and none of the
+/// standard-library sequences of 18 nt or more.
+pub const CHANCE_LEVEL: f64 = 0.05;
+
+/// The run length from which a sequence of `length` nt is reported against a reference of
+/// `transcript_bases` bases (`W0610`): the smallest `k >= MIN_RUN` with
+/// `(length - k + 1) * 2 * transcript_bases / 4^k <= CHANCE_LEVEL`, at most `length`. The
+/// left side is the expected number of exact runs of `k` nt that a uniform random sequence
+/// shares with that many bases read on both strands. "At most `length`": a sequence too short
+/// to meet the level is reported when the whole of it occurs in a transcript. A sequence
+/// shorter than [`MIN_RUN`] has the threshold [`MIN_RUN`], which it cannot reach.
+pub fn threshold(length: usize, transcript_bases: u64) -> usize {
+    let mut k = MIN_RUN;
+    while k < length && expected_runs(length, k, transcript_bases) > CHANCE_LEVEL {
+        k += 1;
+    }
+    k
+}
+
+/// The expected number of exact runs of `k` nt that a uniform random sequence of `length` nt
+/// shares with `transcript_bases` bases read on both strands:
+/// `(length - k + 1) * 2 * transcript_bases / 4^k` (0 when `k > length`).
+pub fn expected_runs(length: usize, k: usize, transcript_bases: u64) -> f64 {
+    if k > length {
+        return 0.0;
+    }
+    (length - k + 1) as f64 * 2.0 * transcript_bases as f64 / 4f64.powi(k as i32)
 }
 
 fn base(b: u8) -> Option<u64> {
@@ -98,6 +140,8 @@ pub struct SharedKmers {
     /// (query, transcript order) -> best hit.
     best: BTreeMap<(usize, usize), ReferenceHit>,
     scanned: usize,
+    /// Bases of the transcripts scanned.
+    bases: u64,
 }
 
 /// 2^20 bits (128 KiB): the last 10 bases of a k-mer.
@@ -140,6 +184,7 @@ impl SharedKmers {
             filter,
             best: BTreeMap::new(),
             scanned: 0,
+            bases: 0,
         }
     }
 
@@ -147,6 +192,7 @@ impl SharedKmers {
     pub fn scan(&mut self, record: &str, transcript: &str, gene: &str, seq: &[u8]) {
         let order = self.scanned;
         self.scanned += 1;
+        self.bases += seq.len() as u64;
         if self.seeds.is_empty() {
             return;
         }
@@ -261,6 +307,8 @@ pub struct Searched {
     pub hits: Vec<Vec<ReferenceHit>>,
     /// Transcripts read.
     pub transcripts: usize,
+    /// Their bases, summed: the size of the reference for [`threshold`].
+    pub transcript_bases: u64,
     /// Wall-clock seconds by part, in order: `gene_table` (the genes of the annotation),
     /// `transcripts` (reading the exons and splicing them from the FASTA), `scan` (looking for
     /// shared runs).
@@ -269,7 +317,8 @@ pub struct Searched {
 
 /// `W0610` for a plan: the transcripts of the plan's reference (from its GTF and FASTA, as the
 /// executor extracts them) sharing a run of `>= k` nt with each `(name, sequence)`, in either
-/// orientation; every transcript is checked. `Err`: why the check could not run (no
+/// orientation; every transcript is checked, and its bases are counted. The caller keeps the
+/// hits that reach the [`threshold`] of their sequence. `Err`: why the check could not run (no
 /// reference, no GTF, files unreadable).
 pub fn auxiliary_hits(
     plan: &Plan,
@@ -312,6 +361,7 @@ pub fn auxiliary_hits(
     let read_seconds = (started.elapsed().as_secs_f64() - scan_seconds).max(0.0);
     Ok(Searched {
         transcripts: m.scanned,
+        transcript_bases: m.bases,
         hits: m.finish(),
         parts: vec![
             ("gene_table", table_seconds),
@@ -385,6 +435,61 @@ mod tests {
         let hits = shared_kmer_hits(&transcripts, &queries, 14);
         assert_eq!(hits[0].len(), 1);
         assert_eq!((hits[0][0].gene.as_str(), hits[0][0].shared), ("B", 14));
+    }
+
+    /// `spec/notes/w0610-hg38`: the human transcriptome (GRCh38, Ensembl 113) has
+    /// 564,119,462 transcript bases.
+    #[test]
+    fn the_threshold_grows_with_the_reference_and_the_sequence() {
+        const HG38: u64 = 564_119_462;
+        assert_eq!(threshold(20, HG38), 18);
+        assert_eq!(threshold(30, HG38), 19);
+        assert_eq!(threshold(72, HG38), 21);
+        // The table of the note.
+        for (bases, expected) in [
+            (100_000, [14, 14, 14]),
+            (1_000_000, [15, 15, 16]),
+            (4_600_000, [16, 16, 17]),
+            (35_000_000, [17, 18, 19]),
+        ] {
+            assert_eq!(
+                [20, 30, 72].map(|l| threshold(l, bases)),
+                expected,
+                "{bases}"
+            );
+        }
+        // Small references keep 14 nt, up to the sizes the note gives (959 kb for a
+        // 20-mer, 395 kb for a 30-mer, 114 kb for 72 nt).
+        assert_eq!(threshold(20, 0), 14);
+        assert_eq!((threshold(20, 958_000), threshold(20, 960_000)), (14, 15));
+        assert_eq!((threshold(30, 394_000), threshold(30, 396_000)), (14, 15));
+        assert_eq!((threshold(72, 113_000), threshold(72, 115_000)), (14, 15));
+        // At most the length of the sequence; a sequence too short to hold a run of 14 nt
+        // keeps 14.
+        assert_eq!(threshold(15, HG38), 15);
+        assert_eq!(threshold(18, u64::MAX), 18);
+        assert_eq!(threshold(14, HG38), 14);
+        assert_eq!(threshold(10, HG38), 14);
+        // The level is met at the threshold and not one below it.
+        let expected = |l: usize, k: usize| expected_runs(l, k, HG38);
+        assert!(expected(20, 18) <= CHANCE_LEVEL && expected(20, 17) > CHANCE_LEVEL);
+        assert!(expected(72, 21) <= CHANCE_LEVEL && expected(72, 20) > CHANCE_LEVEL);
+        assert!((expected(20, 18) - 0.0493).abs() < 1e-4);
+    }
+
+    #[test]
+    fn the_bases_of_the_transcripts_are_counted() {
+        let mut m = SharedKmers::new(
+            &[("q".to_string(), "ACGTACGGATCCATGCAAGG".to_string())],
+            MIN_RUN,
+        );
+        m.scan("A_a", "a", "A", b"GGATCCATGCAAGGTT");
+        m.scan("B_b", "b", "B", b"ACGTNNNN");
+        assert_eq!((m.scanned, m.bases), (2, 24));
+        // Also without a query that can seed.
+        let mut m = SharedKmers::new(&[("q".to_string(), "ACGT".to_string())], MIN_RUN);
+        m.scan("A_a", "a", "A", b"GGATCCATGCAAGGTT");
+        assert_eq!(m.bases, 16);
     }
 
     #[test]
