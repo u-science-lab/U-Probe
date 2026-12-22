@@ -111,8 +111,8 @@ that is silently wrong. Fix the first error of a declaration first; later ones m
 | `W0031` | an oligo `per target` / `per row of T` that reads no table column: every instance is the same | the fix: `per design` |
 | `W0032` | `audit` / `conditions` with a protocol that has design-level oligos: they are not checked there | `uprobe-upl run` builds them and checks their requirements |
 | `W0033` | an emitted or design-level oligo without a `modify` concatenates an oligo that has one: the modifications are not carried over | give the oligo its own `modify` with everything it carries; nothing to do when the copy is meant to be unmodified |
-| `W0610` | at run: a readout, a component or a design-level oligo shares 14 nt or more with a transcript of the reference | use another sequence; if it is meant to bind there, `accept reference_hits "reason"` on its table or oligo |
-| `W0611` | at run: `accept reference_hits` on a table or oligo none of whose checked sequences has a hit | remove the clause |
+| `W0610` | at run: a readout, a component or a design-level oligo shares a run with a transcript of the reference that reaches its threshold. The threshold grows with the reference and the sequence: 14 nt on a small reference; on the human transcriptome 18 nt for a 20-mer, 19 nt for a 30-mer, 21 nt for 72 nt, and the whole sequence for 15 to 17 nt. The line states the threshold and why | use another sequence; if it is meant to bind there, `accept reference_hits "reason"` on its table or oligo. A run under the threshold is not warned: read it in `reference_check` of `summary.json` |
+| `W0611` | at run: `accept reference_hits` on a table or oligo none of whose checked sequences has a hit (a run that reaches the threshold of `W0610`; the line gives the longest run that fell short) | remove the clause |
 | `W0101` | (plan) requirement that always holds | harmless; often a length requirement on a fixed length |
 | `W0102` | (plan) requirement no candidate can pass | the design will be empty: fix the bound |
 

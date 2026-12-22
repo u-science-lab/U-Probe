@@ -109,7 +109,9 @@ pub mod codes {
 /// Default of `max_shared:` between auxiliary sequences (`spec/encoding.md` 7): inferred from
 /// Moffitt 2016's rule of no cross-homology over 11 contiguous nt (SI).
 pub const MAX_SHARED_AUX: usize = 12;
-/// Default of `max_shared:` against the reference (`W0610`), inferred from the same rule.
+/// The shortest run the reference check reports (`W0610`), inferred from the same rule: the
+/// threshold on a small reference. A larger reference raises it
+/// (`upl_exec::reference_check::threshold`).
 pub const MAX_SHARED_REFERENCE: usize = 14;
 /// `W0851`: a slot load above this factor times the mean.
 pub const LOAD_FACTOR: f64 = 1.5;

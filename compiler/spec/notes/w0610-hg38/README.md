@@ -3,8 +3,10 @@
 `W0610` (`encoding.md` 7, `upl.md` 21.5) warns when an auxiliary sequence shares an exact
 run of 14 nt or more with a transcript of the reference, in either orientation. On the
 human reference 27 of 30 generated 20-nt readouts trigger it. This note measures how long a
-run a sequence shares with the human transcriptome by chance, and proposes a rule. The
-compiler is unchanged by it. Measured 2026-12-21; nothing here was tested in a lab.
+run a sequence shares with the human transcriptome by chance, and proposes a rule. Measured
+2026-12-21 with the compiler as it then was (a fixed 14 nt); the rule was implemented on
+2026-12-22 (`encoding.md` 7, `upl.md` D96 and D97; "Implemented" below). Nothing here was
+tested in a lab.
 
 ## What was measured
 
@@ -75,7 +77,7 @@ What it shows:
    readouts and 10 initiators reaches 18 nt. The longest run of all is 20 nt, in a 72-nt
    hairpin (B5 H1).
 
-## Proposal (not implemented)
+## Proposal (implemented 2026-12-22)
 
 Candidates:
 
@@ -106,28 +108,51 @@ whether or not it warns (the third candidate, without its noise).
 | 564 Mb (this reference) | 18 | 19 | 21 |
 
 On this reference that warns 1.0 % of the random 20-mers and 1.0 % of the random 30-mers
-(the bound is 5 %; the difference is item 2), none of the 116 standard-library sequences,
+(the bound is 5 %; the difference is item 2), none of the standard-library sequences of 18
+nt or more (the 20- and 30-nt readouts, the initiators, the hairpins),
 and still the 30-nt poly(T) anchor (30 nt shared) and any sequence copied from a
-transcript. 14 nt stays the threshold while `N <= 0.05 * 4^14 / (2 * (L - 13))`: 959 kb
-for a 20-mer, 395 kb for a 30-mer, 114 kb for a 72-nt hairpin.
+transcript. "At most L" matters for the 15-nt seqFISH+ readouts: no k up to 15 meets the
+level there (`2N / 4^15` = 1.05), so their threshold is the whole sequence, and the 3 of
+the 64 that occur whole in a transcript (R76, R163, R331 in `longest_run.tsv`) are still
+reported: 3 of the 116 sequences, where 14 nt reported 66. (An earlier version of this
+paragraph said none of the 116.) 14 nt stays the threshold while
+`N <= 0.05 * 4^14 / (2 * (L - 13))`: 958 kb for a 20-mer, 394 kb for a 30-mer, 113 kb for
+a 72-nt hairpin.
 
-Why it was not implemented with this measurement:
+### Implemented
+
+`upl_exec::reference_check::threshold` is `k(L, N)` with the level as the constant
+`CHANCE_LEVEL` = 0.05, not a protocol setting; `N` is the sum of the lengths of the
+transcripts the check reads (564,119,462 on this reference, the number above). `W0610`,
+the hit counts of `accept reference_hits` and `W0611` use it. Each check prints one line
+and writes `reference_check` in `summary.json`: for every checked sequence the longest
+run, where it is, the threshold and `N`. Checked on this reference with the compiler:
+
+- the 116 standard-library sequences as design-level oligos: thresholds 15 (15 nt), 18
+  (18 and 20 nt), 19 (30 nt) and 21 (72 nt); the longest runs are those of
+  `longest_run.tsv`; reported: the three 15-nt readouts above, nothing else;
+- `examples/merfish.upl`: no warning, largest run 16 nt (RS0015);
+  `examples/seqfish_plus_codebook.upl`: no warning, largest run 14 nt;
+- `examples/accepted_hits.upl`: the poly(T) anchor shares 19 nt or more with 7,865
+  transcripts (30 nt at most) and is accepted; the 36-nt amplifier strand shares 15 nt at
+  most, under its threshold of 20 nt, so its `accept reference_hits` was `W0611` and the
+  example no longer carries it.
+- the test references of the repository have 390 to 23,551 transcript bases: 14 nt for
+  every sequence up to 297 nt, so nothing changes there.
+
+The points that were open when this note was written, and how they were settled:
 
 - **The level 0.05 is a choice the data do not make.** 0.3 gives 17 nt for a 20-mer here
-  (5 % of random sequences warned, 3 of the 96 readouts), 0.05 gives 18 (1 %, none), 0.01
-  gives 19. Which of these a lab wants to see is a decision.
+  (5 % of random 20-mers warned, 2 of the 16 20-nt readouts), 0.05 gives 18 (1 %, none of
+  them), 0.01 gives 19. Settled: 0.05, as a named constant.
 - **It changes more than the warning.** `W0611` (an acceptance that accepts nothing) and
   the transcript counts of `accept reference_hits` in `summary.json` are defined by the
-  same threshold; a clause that is needed today at 14 nt becomes "unnecessary" for most
-  sequences on a large reference.
-- **"Exactly as today on the fixtures" does not hold for every length**: a 72-nt hairpin
-  keeps 14 nt only below 114 kb of transcript sequence, which the larger test fixture may
-  exceed.
+  same threshold; a clause that was needed at 14 nt becomes "unnecessary" for most
+  sequences on a large reference. Settled: one threshold for all three; the line of
+  `W0611` gives the run that fell short and the threshold.
+- **"Exactly as before on the fixtures"** holds: the largest test reference has 23,551
+  transcript bases, far below the 113 kb at which a 72-nt hairpin leaves 14 nt.
 - A 16- or 17-nt exact run with an abundant transcript goes unwarned on a large
-  reference. That is the honest consequence of "chance level", and the reason to print
-  the longest run always; whether such a run matters is the thermodynamic question,
+  reference. That is the honest consequence of "chance level", and the reason the longest
+  run is always recorded; whether such a run matters is the thermodynamic question,
   which this rule does not answer.
-
-The change itself is small (`upl_exec::reference_check`: scan with 14-nt seeds as now,
-count the bases scanned, keep the hits of each sequence that reach its `k(L, N)`; the
-texts that say "14 nt or more" take the number).
