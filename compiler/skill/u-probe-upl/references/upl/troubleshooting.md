@@ -278,7 +278,9 @@ lengths of the same start only; it does not move starts (see "Overlapping or clu
     padlock at hyb }` (`language.md`, experiment).
   - `warning[W0023]` at `hybridize`: the named oligo has the strand of its own target. On an RNA
     target add the `rc`; for a cDNA design state `target cdna`; under `target cdna` remove an
-    `rc` from the arms. It is only reported when the block names the oligo (not `probes`).
+    `rc` from the arms. Name every oligo that binds (`hybridize odd, even at hyb`): each is
+    judged. Without a name it is reported, at the oligo, only when every emitted oligo is one
+    sense copy of the window on an RNA target.
   - `mapped_genes` on a binding part (antisense) with `strand: sense`: use `strand: antisense`, or
     better measure `site` with `strand: sense`.
   - `strand: both` also counts transcripts antisense to the target, which the probe cannot bind

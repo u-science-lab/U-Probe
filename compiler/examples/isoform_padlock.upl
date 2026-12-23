@@ -36,6 +36,11 @@ table junction(id: seq) {
 conditions lig(temperature: 45 C, sodium: 75 mM, magnesium: 10 mM, probe: 10 nM, formamide: 20 %)
   from "assumed: the HybISS hybridization and ligation mix (examples/padlock_iss.upl)"
 
+// The padlock hybridises to the RNA itself (the cDNA design: isoform_padlock_cdna.upl).
+experiment {
+  hybridize padlock at lig
+}
+
 // The window is the upstream half and the downstream half of the ligation site, RNA sense.
 site = windows(mrna(), length: 40 nt, parts: [up 20 nt, down 20 nt])
 

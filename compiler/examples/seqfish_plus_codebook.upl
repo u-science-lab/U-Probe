@@ -41,6 +41,7 @@ imaging channel_1(rounds: 64, channels: ["Alexa647"], map: sequential, max_spots
   from "Eng 2019, Methods"
 
 experiment {
+  hybridize primary_probe at hyb
   image code with channel_1
 }
 

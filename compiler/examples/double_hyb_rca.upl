@@ -29,6 +29,11 @@ conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 30 nM, formamide: 10 %)
 conditions legacy(sodium: 50 mM, probe: 50 nM)
   from "U-Probe example protocol tests/data/double_hyb_rca.yaml"
 
+// Both oligos hybridise to the RNA: the circle probe and, next to it, the amplification primer.
+experiment {
+  hybridize circle_probe, amp_probe at hyb
+}
+
 // The parts serve only the off-target search: the 26 nt both circle arms bind.
 site = windows(
   cds(transcripts: mane) from "U-Probe choice; no published source",

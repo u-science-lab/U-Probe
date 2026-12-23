@@ -37,6 +37,7 @@ imaging two_colour(rounds: 8, channels: ["Cy5", "Alexa750"], map: sequential)
   from "Moffitt 2016, two-colour imaging"
 
 experiment {
+  hybridize encoding_probe at hyb
   image code with two_colour
 }
 

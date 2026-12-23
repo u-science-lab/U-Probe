@@ -137,7 +137,7 @@ What to edit:
   the table in section 2 (the template ships B1 and B2 only). Or `import hcr from "std:encoding"`:
   rows B1-B5 with columns `odd`, `spacer_odd`, `spacer_even`, `even` and the hairpins `h1`, `h2`
   (72 nt, Choi 2014 SI S6, dyes omitted); then `gene X with hcr B3`, `hcr.odd + hcr.spacer_odd +
-  probe_odd_binding`, and `experiment { hybridize probes at hyb  amplify hcr }` (without `amplify
+  probe_odd_binding`, and `experiment { hybridize probe_odd, probe_even at hyb  amplify hcr }` (without `amplify
   hcr`: `E0855`; `check` prints the patent notice `W0850`).
 - `take_evenly(N)`: 20 for qHCR; 25-30+ for dHCR (all passing pairs if fewer).
 - Add a `sample` and `expression: NAME` on `target_mapped_genes` so only expressed off-target genes remove pairs.

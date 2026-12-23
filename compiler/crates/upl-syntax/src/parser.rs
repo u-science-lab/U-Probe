@@ -248,7 +248,7 @@ impl Parser<'_> {
         Ok(Experiment { items, dangling })
     }
 
-    /// `"target" IDENT | "hybridize" IDENT "at" IDENT | "wash" "at" IDENT`.
+    /// `"target" IDENT | "hybridize" IDENT { "," IDENT } "at" IDENT | "wash" "at" IDENT`.
     fn experiment_item(&mut self) -> PResult<ExperimentItem> {
         let item = self.begin();
         if !self.at_experiment_item() {
@@ -262,10 +262,17 @@ impl Parser<'_> {
             "salt_model" => ExperimentItemKind::SaltModel(self.ident("`auto` or `santalucia`")?),
             "target" => ExperimentItemKind::Target(self.ident("`rna`, `dna` or `cdna`")?),
             "hybridize" => {
-                let subject = self.ident("the name of an oligo or part, or `probes`")?;
-                self.word("at", "`at` and the conditions of the hybridisation")?;
+                let mut subjects = vec![self.ident("the name of an oligo or part, or `probes`")?];
+                while self.eat(&TokenKind::Comma).is_some() {
+                    subjects.push(self.ident("the name of an oligo or part")?);
+                }
+                self.word(
+                    "at",
+                    "`at` and the conditions of the hybridisation (several oligos are \
+                     separated by `,`)",
+                )?;
                 ExperimentItemKind::Hybridize {
-                    subject,
+                    subjects,
                     at: self.ident(conditions)?,
                 }
             }

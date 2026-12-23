@@ -18,7 +18,7 @@ Decl   = "reference" Name
        | "table" IDENT "(" IDENT ":" Type { "," IDENT ":" Type } ")" [ "shared" ]
                  "{" { Name "=" "[" Cells "]" } "}"      (* a column may also be "text" *)
        | "conditions" IDENT Args | "sample" IDENT Args
-       | "experiment" "{" ["target" IDENT] ["hybridize" IDENT "at" IDENT] ["wash" "at" IDENT] "}"
+       | "experiment" "{" ["target" IDENT] ["hybridize" IDENT {"," IDENT} "at" IDENT] ["wash" "at" IDENT] "}"
        | "site" "=" "windows" Args
        | "part" IDENT "=" Expr | "oligo" IDENT [Per] "=" Expr | "modify" IDENT Args
        | "measure" IDENT "=" Call
@@ -95,12 +95,13 @@ Rules that are easy to get wrong:
 - `index` (1, 2, 3, ... along each target after selection) may be used in `part`/`oligo` only;
   nothing that depends on it can be measured for `require` or `select`.
 - `experiment { target rna  hybridize probe at hyb  wash at hyb_wash }` (each line optional,
-  any order; `probes` = every emitted oligo) gives the thermodynamic calls their `at:`,
+  any order; `probes` = every emitted oligo; several oligos: `hybridize odd, even at hyb`) gives the thermodynamic calls their `at:`,
   `target:`, `wash:` and `oligos:` when the call leaves them out. `target` is inferred from the
   source (mrna/cds/utr: rna, genome: dna, literal: write it). `target cdna` (never inferred;
   spliced sources only, E0540): probes on first-strand cDNA, the reverse complement of the
-  window as DNA; the binding part is `site` without `rc`, scored DNA/DNA; W0023 when the
-  oligo `hybridize` names has the target's own strand (sense on rna, rc on cdna; spliced sources). A site is bound only if bound at
+  window as DNA; the binding part is `site` without `rc`, scored DNA/DNA; W0023 when an
+  oligo `hybridize` names has the target's own strand (sense on rna, rc on cdna; spliced sources),
+  and, with no oligo named, when every emitted oligo is one sense copy of the window on rna. A site is bound only if bound at
   the hybridisation and still at the wash.
 - Measurement functions are called only in `measure`; `require` and `select` use the names.
 - All `require`s apply first; `select` steps then run top to bottom.

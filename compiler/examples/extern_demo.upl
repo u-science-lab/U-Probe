@@ -27,6 +27,10 @@ table panel(count: int, min_tm: C, binding: int) {
 
 conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 2.6 nM, formamide: 10 %)
 
+experiment {
+  hybridize probe at hyb
+}
+
 site = windows(mrna(transcripts: mane), length: 40 nt, parts: [left 20 nt, right 20 nt])
 
 part binding = rc(site)[1 .. panel.binding]

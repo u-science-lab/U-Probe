@@ -37,6 +37,7 @@ imaging three_colour(
 ) from "Choi 2018, multiplexed imaging"
 
 experiment {
+  hybridize probe_odd, probe_even at hyb
   image amplifier with three_colour
 }
 

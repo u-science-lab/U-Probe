@@ -224,6 +224,12 @@ fn outcome(label: &str, m: &Migration, tally: &mut Tally) -> String {
                 upl,
                 "{label}: the output is canonical"
             );
+            // A translation states no hybridised oligo; the warning of a set of sense
+            // copies (`upl.md` 18, D106) finds none in these files.
+            assert!(
+                analysis.diagnostics.iter().all(|d| d.code != "W0023"),
+                "{label}: W0023 on a translation\n{upl}"
+            );
             assert!(
                 m.diagnostics.iter().all(|d| d.severity != Severity::Error),
                 "{label}"
@@ -330,6 +336,53 @@ fn corpus_migrates_without_panic_and_matches_the_table() {
         current.as_deref(),
         Some(table.trim()),
         "compiler/spec/migrate-corpus.md is out of date; run the test with UPDATE_CORPUS=1"
+    );
+}
+
+/// `W0023` without a named oligo (`upl.md` 18, D106) over every YAML file of the repository
+/// that `migrate` accepts, the test corpora of the other crates and the templates included:
+/// a padlock with sense arms (the cDNA design of `padlock_iss`) is not judged, and the one
+/// translation that is warned is the fixture whose probe is the window itself, written as
+/// "an oligo that copies the window binds nothing".
+#[test]
+fn only_a_copy_of_the_window_is_warned_among_the_translations() {
+    let root = repo();
+    let mut files = Vec::new();
+    for dir in [
+        "compiler/crates",
+        "examples",
+        "fish-methods-corpus",
+        "recovery",
+        "tests",
+        "uprobe",
+    ] {
+        walk(&root.join(dir), "yaml", &mut files);
+        walk(&root.join(dir), "yml", &mut files);
+    }
+    files.sort();
+    let (mut translated, mut warned) = (0, Vec::new());
+    for path in &files {
+        let label = path
+            .strip_prefix(&root)
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/");
+        let Ok(text) = std::fs::read_to_string(path) else {
+            continue;
+        };
+        let Some(upl) = migrate(&text, &Options::default()).output else {
+            continue;
+        };
+        translated += 1;
+        let analysis = upl_check::analyze(&upl);
+        if analysis.diagnostics.iter().any(|d| d.code == "W0023") {
+            warned.push(label);
+        }
+    }
+    assert!(translated >= 400, "{translated} translations");
+    assert_eq!(
+        warned,
+        ["compiler/crates/upl-exec/tests/align_corpus/iso_sense_copy.yaml"]
     );
 }
 

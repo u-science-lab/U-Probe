@@ -801,9 +801,9 @@ pub enum ExperimentItemKind {
     Target(Ident),
     /// `salt_model auto` or `salt_model santalucia`.
     SaltModel(Ident),
-    /// `hybridize NAME at CONDITIONS`: NAME is an oligo, a part or `probes` (every emitted
-    /// oligo).
-    Hybridize { subject: Ident, at: Ident },
+    /// `hybridize NAME { , NAME } at CONDITIONS`: each NAME is an oligo or a part; one NAME
+    /// may instead be `probes` (every emitted oligo). `subjects` is never empty.
+    Hybridize { subjects: Vec<Ident>, at: Ident },
     /// `wash at CONDITIONS`.
     Wash { at: Ident },
     /// `image NAME with IMAGING`: NAME is a codebook or an amplifier table

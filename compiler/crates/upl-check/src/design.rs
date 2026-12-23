@@ -620,14 +620,17 @@ impl<'a> Checker<'a> {
         for (span, message) in misuse {
             self.error(codes::DESIGN_IN_SELECTION, span, message);
         }
-        if let Some((subject, _, span)) = self.experiment.as_ref().and_then(|e| e.hybridize.clone())
-        {
-            if let Some((DeclRef::Sequence(i), _)) = self.names.get(subject.as_str()).copied() {
+        if let Some(h) = self.experiment.as_ref().and_then(|e| e.hybridize.clone()) {
+            for (subject, span) in h.named() {
+                let Some((DeclRef::Sequence(i), _)) = self.names.get(subject.as_str()).copied()
+                else {
+                    continue;
+                };
                 window_parts.push(i);
                 if self.design.per[i].is_some() {
                     self.error(
                         codes::DESIGN_IN_SELECTION,
-                        span,
+                        *span,
                         format!(
                             "`hybridize` names what binds the target in a candidate; \
                              `{subject}` is a design-level oligo"

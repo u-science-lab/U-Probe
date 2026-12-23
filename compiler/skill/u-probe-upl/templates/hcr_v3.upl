@@ -83,6 +83,11 @@ table amplifier(init_odd: seq, spacer_odd: seq, spacer_even: seq, init_even: seq
 conditions hyb(temperature: 37 C, sodium: 975 mM, probe: 4 nM, formamide: 30 %)
   from "Choi 2018, SI S2.1.3-S2.1.4"
 
+// Both halves of a pair hybridise to the mRNA, side by side, in the same probe mix.
+experiment {
+  hybridize probe_odd, probe_even at hyb
+}
+
 // mrna(transcripts: mane): mRNA of the MANE Select transcript, the Ensembl canonical one without
 // it. The whole mRNA, UTRs included.
 // Source: Choi 2018, SI section S4 (target mRNA sequences from NCBI). The published human ACTB

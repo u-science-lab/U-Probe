@@ -120,6 +120,11 @@ conditions hyb(
 //   min_fraction_of_target: 0.05
 // )
 
+// Every oligo of the set hybridises to the mRNA.
+experiment {
+  hybridize smfish_probe at hyb
+}
+
 // mrna(transcripts: mane): mRNA (5' UTR, CDS and 3' UTR) of the MANE Select transcript, the
 // Ensembl canonical one without it. The whole mRNA; `cds(...)` for the coding region only.
 // Source: Raj 2008, Supplement, "Probe sequences used in this study": one accession per gene,

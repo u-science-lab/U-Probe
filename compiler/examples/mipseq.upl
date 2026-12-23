@@ -21,6 +21,11 @@ table barcode(b1: seq, b2: seq) {
 conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 30 nM, formamide: 10 %)
   from "MiP-Seq preprint, Methods"
 
+// The padlock and the RCA initiator primer hybridise to the same RNA, side by side.
+experiment {
+  hybridize padlock, rca_primer at hyb
+}
+
 // Reading the RNA 5'->3': the padlock's 5' arm site, its 3' arm site (adjacent, no ligation
 // gap), one unbound nucleotide and the primer site.
 site = windows(

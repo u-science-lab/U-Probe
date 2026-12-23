@@ -107,6 +107,11 @@ uses).
 The plan is compiled with the passes `cse`, `finalize` and `batch` (no `fold` of constant
 requirements, no `dead`, no `filters`), and walked once over the probes.
 
+The audit reads the plan, not the `experiment` block: the thermodynamic calls arrive with
+their `at:`, `target:` and `wash:` filled in, and a `dimer_limit` that leaves `oligos:` out
+has the oligos that `hybridize` names, all of them when it names several (`hybridize odd,
+even at hyb`; `upl.md` 18). Nothing else of the audit depends on those names.
+
 - **`require`**: every item of every requirement is evaluated per probe. A failing item is
   `E0822` with the measured value, the bound as written, the margin (how far outside the
   bound, in the unit of the bound), and the protocol span. For off-target counts the

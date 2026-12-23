@@ -28,6 +28,11 @@ conditions hyb(temperature: 40 C, sodium: 390 mM, probe: 100 nM, formamide: 10 %
 conditions design(sodium: 300 mM, probe: 5 nM)
   from "Ren 2025, Experimental design: Padlock and primer probe design"
 
+// SNAIL: the padlock and the primer hybridise to the same mRNA, side by side.
+experiment {
+  hybridize padlock, primer at hyb
+}
+
 // 40-46 nt = padlock site + gap + primer site; every split that fits is a candidate.
 // The paper allows a gap of 0; no published pair uses it.
 site = windows(

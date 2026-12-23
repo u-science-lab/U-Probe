@@ -561,8 +561,9 @@ fn experiment_item_doc(i: &ExperimentItem) -> Doc {
     out.push(text(match &i.kind {
         ExperimentItemKind::SaltModel(t) => format!("salt_model {}", t.name),
         ExperimentItemKind::Target(t) => format!("target {}", t.name),
-        ExperimentItemKind::Hybridize { subject, at } => {
-            format!("hybridize {} at {}", subject.name, at.name)
+        ExperimentItemKind::Hybridize { subjects, at } => {
+            let names: Vec<&str> = subjects.iter().map(|s| s.name.as_str()).collect();
+            format!("hybridize {} at {}", names.join(", "), at.name)
         }
         ExperimentItemKind::Wash { at } => format!("wash at {}", at.name),
         ExperimentItemKind::Image { subject, with } => {

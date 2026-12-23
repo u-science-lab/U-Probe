@@ -431,9 +431,11 @@ pub fn to_json(p: &Protocol) -> Json {
             "target": "cdna",
             "molecule": "dna",
             "strand": "reverse complement of the window",
-            "hybridize": cdna.hybridize.as_ref().map(|(subject, at)| json!({
-                "subject": subject, "at": at,
-            })),
+            // One name: `subject`, as before `hybridize` took several; several: `subjects`.
+            "hybridize": cdna.hybridize.as_ref().map(|(subjects, at)| match &subjects[..] {
+                [subject] => json!({ "subject": subject, "at": at }),
+                _ => json!({ "subjects": subjects, "at": at }),
+            }),
         });
     }
     if let Some(relax) = &p.relax {
@@ -669,8 +671,11 @@ pub fn to_text(p: &Protocol) -> String {
                          source transcript: DNA/DNA parameters, the reverse complement of the \
                          window, so the probe side is the sense sequence]\n",
                     );
-                    if let Some((subject, at)) = &cdna.hybridize {
-                        out.push_str(&format!("    hybridize: {subject} at {at}    [written]\n"));
+                    if let Some((subjects, at)) = &cdna.hybridize {
+                        out.push_str(&format!(
+                            "    hybridize: {} at {at}    [written]\n",
+                            subjects.join(", ")
+                        ));
                     }
                 }
             }

@@ -30,6 +30,11 @@ conditions hyb(
 //   sample cells(file: "expression.tsv", level: genes, ids: ["gene_id"], value: "TPM",
 //                min_value: 1, min_fraction_of_target: 0.05, absent: count)
 
+// Every oligo of the set hybridises to the mRNA.
+experiment {
+  hybridize smfish_probe at hyb
+}
+
 site = windows(
   mrna(transcripts: mane) from "Raj 2008, Supplement, Probe sequences used in this study",
   length: 20 nt from "Raj 2008, Supplementary Methods (17-22 nt)"

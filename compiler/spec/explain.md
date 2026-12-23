@@ -25,7 +25,7 @@ Object keys are printed in alphabetical order.
 | `plugins` | array of PLUGIN, one per `extern` block in source order; always present, empty without plugins |
 | `declarations` | array of DECLARATION in dependency order (below) |
 | `after_binding` | array of FACT: what is known only after binding to a reference |
-| `experiment` | only for a protocol whose `experiment` block states `target cdna` (`upl.md` 18.1); absent otherwise. `{"target": "cdna", "molecule": "dna", "strand": "reverse complement of the window", "hybridize": {"subject", "at"} or null}`. The text form prints the same after `site`: `experiment`, `target: cdna    [written; ...]` and, with a `hybridize` line, `hybridize: SUBJECT at CONDITIONS    [written]` |
+| `experiment` | only for a protocol whose `experiment` block states `target cdna` (`upl.md` 18.1); absent otherwise. `{"target": "cdna", "molecule": "dna", "strand": "reverse complement of the window", "hybridize": {"subject", "at"} or null}`; when the line names several oligos (`upl.md` 18, D105) the object is `{"subjects": [...], "at"}`, the names in the order written, and has no `subject`. The text form prints the same after `site`: `experiment`, `target: cdna    [written; ...]` and, with a `hybridize` line, `hybridize: SUBJECT at CONDITIONS    [written]` (several: `hybridize: A, B at CONDITIONS`) |
 
 `from` is everywhere the array of source strings of the `from` clauses (empty when none).
 
