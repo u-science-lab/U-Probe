@@ -151,7 +151,8 @@ conditions hyb_wash(temperature: 37 C, sodium: 30 mM, probe: 2.6 nM, formamide: 
 experiment {
   target rna                  // optional: inferred from the source (mrna/cds/utr rna, genome dna);
                               // `cdna` (first-strand cDNA) is never inferred: state it
-  hybridize probe at hyb      // an oligo or part, or `probes` (every emitted oligo)
+  hybridize probe at hyb      // an oligo or part, several (`hybridize odd, even at hyb`), or
+                              // `probes` (every emitted oligo)
   wash at hyb_wash            // optional; needs `hybridize`
 }
 measure on = bound_fraction(rc(site))     // = (rc(site), at: hyb, target: rna, wash: hyb_wash)
@@ -166,9 +167,14 @@ no wash. Wash rule: bound only if bound at the hybridisation and still bound at 
 smaller bound fraction; a dimer pair conflicts only if over `max_bound` under both). With a
 `literal()` source write `target` (`E0531`); `target` against the source warns (`W0017`);
 `duplex_dg`/`bound_fraction` of `site` (sense) on RNA warns (`W0018`): measure `rc(site)`.
-When `hybridize` names an oligo or part (not `probes`) whose pieces of the site are all in
-sense on an RNA target (source `mrna` / `cds` / `utr`), `check` warns (`W0023`): the binding part lacks its `rc`, or the
-design binds cDNA and must say so.
+Name every oligo that binds the target (both halves of a split pair, a padlock and its
+primer); a name twice or `probes` next to a name is `E0541`, and `dimer_limit()` takes the
+names as its `oligos:`. When `hybridize` names an oligo or part whose pieces of the site are
+all in sense on an RNA target (source `mrna` / `cds` / `utr`), `check` warns (`W0023`), for
+each name: the binding part lacks its `rc`, or the design binds cDNA and must say so. With
+no name (no block, or `hybridize probes`) the same warning is given only when every emitted
+oligo holds exactly one piece of the site and in sense, a set of copies of the RNA; a pair
+with one `rc` missing, or a padlock with sense arms, is judged only when named.
 
 **Probes on cDNA: `target cdna`.** Padlock ISS and HybISS hybridise to the first-strand cDNA
 made by in situ reverse transcription: one DNA strand, the reverse complement of the window.

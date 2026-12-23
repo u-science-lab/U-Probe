@@ -107,6 +107,11 @@ conditions hyb(temperature: 37 C, sodium: 390 mM, formamide: 30 %)
 // the formula does not use), and `require binding_tm in 66 C .. 76 C` keeps 66-76 C.
 conditions hyb_binding_tm(sodium: 300 mM, probe: 5 nM) from "Moffitt 2016, SI Methods"
 
+// The encoding probe hybridises to the mRNA; the readouts are hybridised to it afterwards.
+experiment {
+  hybridize encoding_probe at hyb
+}
+
 // mrna(transcripts: mane): mRNA of the MANE Select transcript, the Ensembl canonical one without
 // it. The whole mRNA, as the Ensembl cDNA the authors designed on.
 // Source: Chen 2015, Methods (one isoform per gene); Moffitt and Zhuang 2016 (the transcriptome

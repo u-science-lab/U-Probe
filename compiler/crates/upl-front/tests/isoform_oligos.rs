@@ -84,11 +84,12 @@ fn an_oligo_the_step_cannot_read_is_an_error_with_a_transcript_target() {
     .enumerate()
     {
         let (diagnostics, usable) = found(&format!("err{i}"), TRANSCRIPTS, oligo);
-        assert_eq!(
-            diagnostics,
-            vec![("E0538".to_string(), true, "isoform_coverage()".to_string())],
-            "{oligo}"
-        );
+        let mut expected = vec![("E0538".to_string(), true, "isoform_coverage()".to_string())];
+        if *oligo == "site" {
+            // The one emitted oligo is a copy of the RNA (`upl.md` 18, D106).
+            expected.insert(0, ("W0023".to_string(), false, "probe".to_string()));
+        }
+        assert_eq!(diagnostics, expected, "{oligo}");
         assert!(!usable, "{oligo}");
     }
 }

@@ -254,7 +254,8 @@ concentration) and `dimer_dg`, and the select step `dimer_limit`, the energy-bas
 `cross_hybridization`; against the indexed reference `offtarget_dg`, `offtarget_load`,
 `specificity` and the select step `offtarget_pool` (`spec/thermo.md` 12). A modified oligo is
 measured as unmodified DNA (`W0026` for a `nucleotide` or a `spacer`). An `experiment { target rna  hybridize probe at hyb  wash at hyb_wash }`
-block gives them their conditions; with a wash, a site counts as bound only if it is still bound
+block gives them their conditions (`hybridize` names every oligo that binds the target:
+`hybridize probe_odd, probe_even at hyb`); with a wash, a site counts as bound only if it is still bound
 after the wash. `target cdna` states that the probes bind reverse-transcribed first-strand cDNA
 (padlock ISS, HybISS): the binding part is the sense sequence, scored DNA/DNA, and `check`
 warns when the hybridised oligo has the strand of its own target (`spec/upl.md` 18.1). YAML protocols get them with `wash:`, `target_type:`, attributes of the same

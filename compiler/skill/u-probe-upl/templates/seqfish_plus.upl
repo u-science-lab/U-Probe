@@ -95,6 +95,11 @@ conditions hyb(
   formamide: 40 %
 ) from "Eng 2019, Methods"
 
+// The primary probe hybridises to the mRNA; the readouts are hybridised to it afterwards.
+experiment {
+  hybridize primary_probe at hyb
+}
+
 // length and source: 28 nt from CDS exons.
 //   Source: Eng 2019, Methods.
 //   Quote: "28-nt sequences of each gene were extracted first using the exons from within the

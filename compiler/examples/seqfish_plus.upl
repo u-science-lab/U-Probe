@@ -25,6 +25,11 @@ conditions hyb(
   formamide: 40 %
 ) from "Eng 2019, Methods"
 
+// The primary probe hybridises to the mRNA; the readouts are hybridised to it afterwards.
+experiment {
+  hybridize primary_probe at hyb
+}
+
 site = windows(
   cds(transcripts: mane) from "Eng 2019, Methods; Eng 2017 (RNA SPOTs), Methods",
   length: 28 nt from "Eng 2019, Methods"

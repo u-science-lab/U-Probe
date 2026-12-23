@@ -120,6 +120,7 @@ codes! {
     ISOFORM_OLIGO = "E0538", "`isoform_coverage` cannot evaluate an emitted oligo (transcript targets)";
     BAD_TRANSCRIPT_ID = "E0539", "transcript target without a usable id";
     CDNA_SOURCE = "E0540", "`cdna` target with a source that is not spliced RNA";
+    HYBRIDIZE_SUBJECTS = "E0541", "`hybridize` names an oligo twice, or `probes` next to a name";
     // E0545-E0547: positions relative to exon-exon junctions (`upl.md` 9.2).
     JUNCTION_OF = "E0545", "junction measurement of something that is not the site or a site part";
     JUNCTION_NO_EXONS = "E0546", "junction measurement on a target or source without exon structure";

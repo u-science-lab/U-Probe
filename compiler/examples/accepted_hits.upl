@@ -41,6 +41,10 @@ table readout(arm: seq) {
 
 conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 5 nM, formamide: 30 %)
 
+experiment {
+  hybridize probe at hyb
+}
+
 site = windows(mrna(), length: 30 nt)
 
 // The clause closes the declaration of the sequence it is about, before `from`.

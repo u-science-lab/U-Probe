@@ -330,3 +330,51 @@ impl Checker<'_> {
         }
     }
 }
+
+impl Checker<'_> {
+    /// How many pieces of `site` the expression holds: every `site`, site part or slice of
+    /// one, read through parts, slices, concatenations and `rc`; a conditional counts its
+    /// larger branch. Two arms of a padlock are two pieces.
+    pub(crate) fn site_pieces(&self, e: &hir::Expr) -> usize {
+        self.count_pieces(e, 0)
+    }
+
+    fn count_pieces(&self, e: &hir::Expr, depth: usize) -> usize {
+        if depth > 64 {
+            return 0;
+        }
+        match &e.kind {
+            ExprKind::Site | ExprKind::SitePart(..) => 1,
+            ExprKind::Ref {
+                decl: DeclRef::Sequence(i),
+                ..
+            } => match self.seqs.get(*i) {
+                Some(Slot::Done(s)) => self.count_pieces(&s.expr, depth + 1),
+                _ => 0,
+            },
+            ExprKind::Add(a, b) => {
+                self.count_pieces(a, depth + 1) + self.count_pieces(b, depth + 1)
+            }
+            ExprKind::Slice(base, ..) | ExprKind::Element(base, _) => {
+                self.count_pieces(base, depth + 1)
+            }
+            ExprKind::If(_, a, b) => self
+                .count_pieces(a, depth + 1)
+                .max(self.count_pieces(b, depth + 1)),
+            ExprKind::Call(c) => c
+                .args
+                .iter()
+                .filter_map(|a| a.value.expr())
+                .map(|x| self.count_pieces(x, depth + 1))
+                .sum(),
+            _ => 0,
+        }
+    }
+
+    /// Whether the expression holds a piece of `site` at all, in any orientation or under
+    /// any function.
+    pub(crate) fn reads_site(&self, e: &hir::Expr) -> bool {
+        let s = self.site_strands(e, 0);
+        s.sense || s.antisense || s.opaque
+    }
+}

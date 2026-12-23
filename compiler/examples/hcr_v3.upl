@@ -24,6 +24,11 @@ table amplifier(init_odd: seq, spacer_odd: seq, spacer_even: seq, init_even: seq
 conditions hyb(temperature: 37 C, sodium: 975 mM, probe: 4 nM, formamide: 30 %)
   from "Choi 2018, SI S2.1.3-S2.1.4"
 
+// Both halves of a pair hybridise to the mRNA, side by side, in the same probe mix.
+experiment {
+  hybridize probe_odd, probe_even at hyb
+}
+
 // A 52-nt window made of the odd probe's site, a 2-nt gap and the even probe's site.
 site = windows(
   mrna(transcripts: mane) from "Choi 2018, SI section S4",

@@ -85,6 +85,11 @@ conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 30 nM, formamide: 10 %)
 conditions hyb_tm1(sodium: 50 mM, probe: 50 nM)
   from "U-Probe example protocol tests/data/double_hyb_rca.yaml"
 
+// Both oligos hybridise to the RNA: the circle probe and, next to it, the amplification primer.
+experiment {
+  hybridize circle_probe, amp_probe at hyb
+}
+
 // Window (length 40, step 20): length 40, step 20 (overlap 20 in the test protocol).
 //   Source: U-Probe example protocol tests/data/double_hyb_rca.yaml
 // Source and transcripts: CDS of the MANE Select transcript, the Ensembl canonical one without

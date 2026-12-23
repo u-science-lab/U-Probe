@@ -572,6 +572,16 @@ const CASES: &[Case] = &[
     ),
     c("E0530", &[("", "experiment { wash at hyb }")], "wash at hyb"),
     c(
+        "E0541",
+        &[("", "experiment { hybridize probe_a, probe_b, probe_a at hyb }")],
+        "probe_a",
+    ),
+    c(
+        "E0541",
+        &[("", "experiment { hybridize probe_a, probes at hyb }")],
+        "probes",
+    ),
+    c(
         "E0531",
         &[
             ("mrna(transcripts: mane)", "literal()"),

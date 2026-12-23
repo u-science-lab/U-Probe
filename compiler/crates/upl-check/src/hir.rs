@@ -928,8 +928,9 @@ pub enum Item {
 /// The stated first-strand cDNA target of a protocol.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cdna {
-    /// `hybridize SUBJECT at CONDITIONS` of the block, when written.
-    pub hybridize: Option<(String, String)>,
+    /// `hybridize SUBJECT { , SUBJECT } at CONDITIONS` of the block, when written: the
+    /// subjects in the order written (never empty) and the conditions.
+    pub hybridize: Option<(Vec<String>, String)>,
 }
 
 /// The checked protocol.

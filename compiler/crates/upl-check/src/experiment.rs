@@ -6,7 +6,7 @@
 //! plan, the executor and the lock see fully resolved calls and a single salt policy for the protocol.
 
 use crate::builtins::{self, Param, Sig};
-use crate::check::Checker;
+use crate::check::{Checker, Slot};
 use crate::codes;
 use crate::hir::{self, DeclRef};
 use upl_syntax::ast::{self, ExperimentItemKind};
@@ -18,13 +18,44 @@ pub(crate) struct Experiment {
     pub legacy_salt: bool,
     /// `target rna|dna|cdna`, with the span of the word.
     pub target: Option<(String, Span)>,
-    /// `hybridize SUBJECT at CONDITIONS`: the subject (an oligo or part name, or `probes`),
-    /// the conditions and the span of the line.
-    pub hybridize: Option<(String, String, Span)>,
-    /// The span of the subject of `hybridize`.
-    pub hybridized: Option<Span>,
+    /// `hybridize SUBJECT { , SUBJECT } at CONDITIONS`, when its names resolve.
+    pub hybridize: Option<Hybridize>,
+    /// A `hybridize` line is written, resolved or not.
+    pub hybridize_written: bool,
     /// `wash at CONDITIONS`.
     pub wash: Option<(String, Span)>,
+}
+
+/// The resolved `hybridize` line.
+#[derive(Debug, Clone)]
+pub(crate) struct Hybridize {
+    /// The subjects in the order written, each with its span: the names of oligos or parts,
+    /// or the one word `probes` (every emitted oligo). Never empty, no name twice.
+    pub subjects: Vec<(String, Span)>,
+    /// The name of the conditions.
+    pub at: String,
+}
+
+impl Hybridize {
+    /// `hybridize probes`: every emitted oligo, none named.
+    pub fn every_probe(&self) -> bool {
+        matches!(&self.subjects[..], [(name, _)] if name == "probes")
+    }
+
+    /// The named oligos and parts; none for `hybridize probes`.
+    pub fn named(&self) -> &[(String, Span)] {
+        if self.every_probe() {
+            &[]
+        } else {
+            &self.subjects
+        }
+    }
+
+    /// The subjects as written: `a, b`.
+    pub fn text(&self) -> String {
+        let names: Vec<&str> = self.subjects.iter().map(|(n, _)| n.as_str()).collect();
+        names.join(", ")
+    }
 }
 
 /// The target type a window source implies: transcripts are RNA, the genome is DNA, a literal
@@ -100,12 +131,15 @@ impl Checker<'_> {
                         );
                     }
                 }
-                ExperimentItemKind::Hybridize { subject, at } => {
-                    let ok_subject = subject.name == "probes" || self.subject(subject);
+                ExperimentItemKind::Hybridize { subjects, at } => {
+                    out.hybridize_written = true;
+                    let ok_subjects = self.subjects(subjects);
                     let ok_at = self.conditions_name(at);
-                    if ok_subject && ok_at {
-                        out.hybridize = Some((subject.name.clone(), at.name.clone(), item.span));
-                        out.hybridized = Some(subject.span);
+                    if ok_subjects && ok_at {
+                        out.hybridize = Some(Hybridize {
+                            subjects: subjects.iter().map(|s| (s.name.clone(), s.span)).collect(),
+                            at: at.name.clone(),
+                        });
                     }
                 }
                 ExperimentItemKind::Wash { at } => {
@@ -153,7 +187,40 @@ impl Checker<'_> {
         self.experiment = Some(out);
     }
 
-    /// The subject of `hybridize`: an oligo or a part.
+    /// The subjects of `hybridize`: `probes` alone, or oligos and parts, each named once
+    /// (`E0541`). Every name is resolved, so each wrong one is reported.
+    fn subjects(&mut self, subjects: &[ast::Ident]) -> bool {
+        let mut ok = true;
+        for (i, id) in subjects.iter().enumerate() {
+            if id.name == "probes" {
+                if subjects.len() > 1 {
+                    self.error(
+                        codes::HYBRIDIZE_SUBJECTS,
+                        id.span,
+                        "`probes` stands for every emitted oligo and is written alone: \
+                         `hybridize probes at CONDITIONS`, or name the oligos that bind the \
+                         target and leave `probes` out",
+                    );
+                    ok = false;
+                }
+                continue;
+            }
+            if let Some(first) = subjects[..i].iter().find(|s| s.name == id.name) {
+                self.error(
+                    codes::HYBRIDIZE_SUBJECTS,
+                    id.span,
+                    format!("`{}` is named twice in `hybridize`; write it once", id.name),
+                );
+                self.label(first.span, "first named here");
+                ok = false;
+                continue;
+            }
+            ok &= self.subject(id);
+        }
+        ok
+    }
+
+    /// One subject of `hybridize`: an oligo or a part.
     fn subject(&mut self, id: &ast::Ident) -> bool {
         match self.names.get(id.name.as_str()).copied() {
             Some((d @ DeclRef::Sequence(_), _)) => {
@@ -287,7 +354,7 @@ impl Checker<'_> {
         };
         let e = self.experiment.as_ref();
         match p.name {
-            "at" => e?.hybridize.as_ref().map(|(_, at, _)| at.clone()),
+            "at" => e?.hybridize.as_ref().map(|h| h.at.clone()),
             // The wash rule belongs to the experiment's own conditions: a call that names its
             // conditions with `at:` measures there, and adds a wash only with `wash:`.
             "wash" if !given("at") => e?.wash.as_ref().map(|(at, _)| at.clone()),
@@ -313,8 +380,8 @@ impl Checker<'_> {
                 }
             }
             "oligos" => {
-                let (subject, ..) = e?.hybridize.as_ref()?;
-                if subject == "probes" {
+                let h = e?.hybridize.as_ref()?;
+                if h.every_probe() {
                     let names: Vec<&str> = self
                         .emit_names
                         .iter()
@@ -323,7 +390,7 @@ impl Checker<'_> {
                         .collect();
                     (!names.is_empty()).then(|| format!("[{}]", names.join(", ")))
                 } else {
-                    Some(format!("[{subject}]"))
+                    Some(format!("[{}]", h.text()))
                 }
             }
             _ => None,
@@ -502,51 +569,127 @@ impl Checker<'_> {
         }
     }
 
-    /// The oligo that `hybridize` names pairs with the target (`W0023`, `upl.md` 18): on an
+    /// Each oligo that `hybridize` names pairs with the target (`W0023`, `upl.md` 18): on an
     /// RNA target its pieces of the site are reverse complements, on first-strand cDNA they
-    /// are in sense. Reported only when the block names the oligo (not `probes`), the source
-    /// is spliced RNA, the target type is stated or follows from the source, and every piece
-    /// of the site in the oligo has the one wrong orientation.
+    /// are in sense. Reported, per name, only when the block names the oligo (not `probes`),
+    /// the source is spliced RNA, the target type is stated or follows from the source, and
+    /// every piece of the site in the oligo has the one wrong orientation.
     pub(crate) fn hybridized_strand(&mut self) {
-        let Some(e) = self.experiment.as_ref() else {
-            return;
-        };
-        let (Some((subject, ..)), Some(span)) = (e.hybridize.as_ref(), e.hybridized) else {
-            return;
-        };
-        let Some((DeclRef::Sequence(i), decl_span)) = self.names.get(subject.as_str()).copied()
-        else {
-            return;
-        };
-        let Some(expr) = self.seq_expr(i) else {
-            return;
-        };
         // Only a spliced source makes the window the sense of the RNA: a genome window is
         // the + strand whatever strand the gene is on, a literal is what was given.
         if !self.site.as_ref().is_some_and(|s| spliced_source(s.source)) {
             return;
         }
-        let (target, side) = (self.target_type(), self.site_side(expr));
-        let subject = subject.clone();
-        let message = match (target, side) {
-            (Some("rna"), Some(Side::Sense)) => format!(
-                "`{subject}` is hybridised to an RNA target, but every piece of the site in it \
-                 is the sense sequence, a copy of the RNA, which it cannot pair with. Build \
-                 the binding part from `rc(site)`; if the probes bind the reverse-transcribed \
-                 first strand, state `target cdna` in `experiment`"
-            ),
-            (Some("cdna"), Some(Side::Antisense)) => format!(
-                "`{subject}` is hybridised to first-strand cDNA, but every piece of the site \
-                 in it is the reverse complement, a copy of the cDNA, which it cannot pair \
-                 with. On cDNA the binding part is the sense sequence (`site`, without \
-                 `rc`); if the probes bind the RNA itself, state `target rna`"
-            ),
-            _ => return,
+        let target = self.target_type();
+        let Some(h) = self
+            .experiment
+            .as_ref()
+            .and_then(|e| e.hybridize.clone())
+            .filter(|h| !h.every_probe())
+        else {
+            // A line whose names did not resolve has been reported: nothing is judged.
+            let unresolved = self
+                .experiment
+                .as_ref()
+                .is_some_and(|e| e.hybridize_written && e.hybridize.is_none());
+            if !unresolved {
+                self.unnamed_strand(target);
+            }
+            return;
         };
-        self.diags.push(
-            Diagnostic::warning(codes::HYBRIDIZED_STRAND, span, message)
-                .with_label(decl_span, "declared here"),
-        );
+        for (subject, span) in h.named() {
+            let Some((DeclRef::Sequence(i), decl_span)) = self.names.get(subject.as_str()).copied()
+            else {
+                continue;
+            };
+            let Some(expr) = self.seq_expr(i) else {
+                continue;
+            };
+            let message = match (target, self.site_side(expr)) {
+                (Some("rna"), Some(Side::Sense)) => format!(
+                    "`{subject}` is hybridised to an RNA target, but every piece of the site \
+                     in it is the sense sequence, a copy of the RNA, which it cannot pair \
+                     with. Build the binding part from `rc(site)`; if the probes bind the \
+                     reverse-transcribed first strand, state `target cdna` in `experiment`"
+                ),
+                (Some("cdna"), Some(Side::Antisense)) => format!(
+                    "`{subject}` is hybridised to first-strand cDNA, but every piece of the \
+                     site in it is the reverse complement, a copy of the cDNA, which it cannot \
+                     pair with. On cDNA the binding part is the sense sequence (`site`, \
+                     without `rc`); if the probes bind the RNA itself, state `target rna`"
+                ),
+                _ => continue,
+            };
+            self.diags.push(
+                Diagnostic::warning(codes::HYBRIDIZED_STRAND, *span, message)
+                    .with_label(decl_span, "declared here"),
+            );
+        }
+    }
+
+    /// `W0023` when no oligo is named (no block, no `hybridize` line, or `hybridize probes`;
+    /// `upl.md` 18, D106): the emitted oligos are judged as a set, and only when nothing in
+    /// the set could bind the RNA. Reported when the target is RNA, at least one emitted
+    /// oligo holds a piece of the site, and every emitted oligo that holds one holds exactly
+    /// one, in sense: a set of copies of the RNA. The whole set stays unjudged when a
+    /// measurement writes `target: cdna` or `dna`, or when one oligo holds a reverse
+    /// complement, two pieces (the arms of a padlock for cDNA, which are the sense sequence
+    /// in exchanged order) or a piece whose orientation is not followed. The caller has
+    /// checked that the source is spliced RNA.
+    fn unnamed_strand(&mut self, target: Option<&'static str>) {
+        if target != Some("rna") {
+            return;
+        }
+        // A measurement that writes `target: cdna` or `target: dna` says what the block does
+        // not: the probes are not, or not only, for the RNA.
+        let other_target = self.measures.iter().any(|m| {
+            matches!(m, Slot::Done(m) if m.call.arg("target").is_some_and(|a| {
+                !a.defaulted && matches!(a.value.word(), Some("cdna" | "dna"))
+            }))
+        });
+        if other_target {
+            return;
+        }
+        let mut copies = Vec::new();
+        for name in self.emit_names.clone() {
+            let Some((DeclRef::Sequence(i), decl_span)) = self.names.get(name).copied() else {
+                continue;
+            };
+            let Some(expr) = self.seq_expr(i) else {
+                return;
+            };
+            if !self.reads_site(expr) {
+                continue;
+            }
+            if self.site_side(expr) != Some(Side::Sense) || self.site_pieces(expr) != 1 {
+                return;
+            }
+            copies.push((name, decl_span));
+        }
+        let stated = self.experiment.as_ref().is_some_and(|e| e.target.is_some());
+        let source = self.site.as_ref().map_or("", |s| s.source);
+        let why = if stated {
+            "`experiment` states `target rna`".to_string()
+        } else {
+            format!("the target type `rna` is inferred from the site source `{source}()`")
+        };
+        let all = if copies.len() == 1 {
+            "no emitted oligo holds a reverse complement of the site"
+        } else {
+            "so does every other emitted oligo that holds a piece of the site"
+        };
+        for (name, span) in copies {
+            self.diags.push(Diagnostic::warning(
+                codes::HYBRIDIZED_STRAND,
+                span,
+                format!(
+                    "`{name}` holds the site as the sense sequence (no `rc`), a copy of the \
+                     RNA, which it cannot pair with, and {all}; {why}. Build the binding \
+                     part from `rc(site)`; if the probes bind the reverse-transcribed first \
+                     strand, state `target cdna` in `experiment`"
+                ),
+            ));
+        }
     }
 }
 

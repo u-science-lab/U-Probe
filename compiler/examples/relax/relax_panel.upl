@@ -21,6 +21,10 @@ table panel(count: int) {
 
 conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 2.6 nM, formamide: 10 %)
 
+experiment {
+  hybridize probe at hyb
+}
+
 site = windows(mrna(transcripts: mane), length: 20 nt)
 
 oligo probe = rc(site)

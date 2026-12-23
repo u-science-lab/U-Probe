@@ -1955,7 +1955,7 @@ impl<'a> Checker<'a> {
                             c.name.span,
                             "`dimer_limit` needs the argument `oligos:` (a list of oligo or part \
                              names), or an `experiment { hybridize NAME at ... }` block whose \
-                             NAME it takes",
+                             names it takes",
                         );
                     }
                 }
@@ -2776,10 +2776,10 @@ impl<'a> Checker<'a> {
                 .as_ref()
                 .filter(|e| e.target.as_ref().is_some_and(|(w, _)| w == "cdna"))
                 .map(|e| hir::Cdna {
-                    hybridize: e
-                        .hybridize
-                        .as_ref()
-                        .map(|(subject, at, _)| (subject.clone(), at.clone())),
+                    hybridize: e.hybridize.as_ref().map(|h| {
+                        let subjects = h.subjects.iter().map(|(n, _)| n.clone()).collect();
+                        (subjects, h.at.clone())
+                    }),
                 }),
             name: header.name.name.clone(),
             description: header.description.as_ref().map(|d| d.value.clone()),

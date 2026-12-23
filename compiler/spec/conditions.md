@@ -66,6 +66,11 @@ The oligo is the given sequence. A sequence with a letter outside `ACGT` has no 
 | sodium, probe-concentration axes | `--sodium`, `--probe-conc`; the declared conditions' value (with `--sweep wash`: sodium the wash's, else the hybridisation's; probe the hybridisation's) | 390 mM, 2.6 nM |
 | expression sample (3.1) | `--sample NAME` (a `sample` declaration of the protocol) or `--sample FILE`; the `expression:` sample of the first thermodynamic measurement that has one; else the protocol's only `sample` declaration; `--no-sample` ignores it | none: equal abundance |
 
+The names of `hybridize` in the `experiment` block are not read: the sweep takes the
+conditions from the calls (which have `at:` from the block when they leave it out) and the
+binding region from the construction of the oligos (section 1), so a block that names one
+oligo, several (`hybridize odd, even at hyb`) or `probes` gives the same sweep (`upl.md` 18).
+
 `FIELDS` is the field list of a UPL `conditions` declaration
 (`temperature: 42 C, sodium: 30 mM, probe: 2.6 nM, formamide: 10 %`; `temperature` and
 `sodium` required). A declaration without `probe` takes the first value of the probe axis.

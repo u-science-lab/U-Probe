@@ -73,6 +73,11 @@ table encoding(B1: seq, B2: seq) {
 conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 30 nM, formamide: 10 %)
   from "MiP-Seq preprint, Methods"
 
+// The padlock and the RCA initiator primer hybridise to the same RNA, side by side.
+experiment {
+  hybridize padlock, rca_primer at hyb
+}
+
 // Source and transcripts: mRNA of the MANE Select transcript, the Ensembl canonical one without
 //   it (the whole mRNA; target_start counts from its 5' end).
 //   Source: Preprint Methods (an exon near the 5' end; CDS and UTRs are not distinguished). Of

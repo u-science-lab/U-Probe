@@ -99,7 +99,8 @@ Cell       = STRING | [ "-" ] ( INT | FLOAT ) | "[" Cell { "," Cell } "]" .
 Conditions = "conditions" IDENT Args [ From ] .
 Sample     = "sample" IDENT Args [ From ] .
 Experiment = "experiment" "{" { ExpItem } "}" .        (* section 18; contextual words *)
-ExpItem    = "target" IDENT | "salt_model" IDENT | "hybridize" IDENT "at" IDENT | "wash" "at" IDENT .
+ExpItem    = "target" IDENT | "salt_model" IDENT | "hybridize" IDENT { "," IDENT } "at" IDENT
+           | "wash" "at" IDENT .
 Site       = "site" "=" Call [ From ] .
 Template   = "template" IDENT "(" Params ")" "=" Expr .     (* section 20; contextual word *)
 Part       = "part" IDENT "=" Expr [ From ] .
@@ -1178,8 +1179,8 @@ value it is attached to in the plan (`uprobe explain`), the lock file and `summa
 
 A default is a constant of this specification. It never depends on the machine, the reference,
 the source kind or another argument. `uprobe explain` shows every resolved default and
-`uprobe fmt --explicit` writes them into the file. These are all the defaults; every other
-parameter is required, or optional in the sense that leaving it out switches a feature off.
+`uprobe fmt --explicit` writes them into the file. These, with the second table below, are
+all the defaults; every other parameter is required, or optional in the sense that leaving it out switches a feature off.
 
 | Where | Parameter | Default | 0.7.0 |
 |---|---|---|---|
@@ -1222,6 +1223,19 @@ parameter is required, or optional in the sense that leaving it out switches a f
 | `summary` | `report` | `none` | `rna_report`/`dna_report` by source |
 | `summary` | `embed_raw` | `false` | same |
 
+The table above is the signature table of the functions and of `conditions`, `sample` and
+`summary` (a test compares the two). Three declarations outside it have defaults of the same
+kind, constants of the specification:
+
+| Declaration | Argument | Default | 0.7.0 |
+|---|---|---|---|
+| the `reference` declaration | `min_intron` | `20 nt` (section 9.2, D95) | (no 0.7.0 setting) |
+| a `codebook` | `assign` | `declaration`; with `words:` (a written codebook) the assignment as written (`encoding.md` 4.3, 4.5) | (no 0.7.0 form) |
+| a `codebook` | `blanks` | `all` (`encoding.md` 4.4) | (no 0.7.0 form) |
+| a `codebook` | `channels` | `1` | (no 0.7.0 form) |
+| a `codebook` | `max_shared` | `12 nt` (`encoding.md` 7) | (no 0.7.0 form) |
+| a generated table, `orthogonal(...)` | `alphabet`, `rc_free`, `seed` | `"ACGT"`, `true`, `0`; GC unrestricted and the lists empty unless `preset:` gives them (`encoding.md` 4.6) | `generate-barcodes` |
+
 Deliberately without a default, although 0.7.0 has one: `conditions` `temperature`, `sodium`,
 `probe` (0.7.0: 37 C, 50 mM, 50 nM, PCR values that are wrong for hybridization);
 `mapped_genes` `strand` (0.7.0 `both`, which counts sites the probe cannot bind) and
@@ -1231,6 +1245,10 @@ which depends on `emit`); `take_uniform` `seed` (0.7.0: unseeded); `take_best` `
 `ids` and `value` (0.7.0 reads them off the file).
 
 `on:` of the subject measurements has no default (section 9.1).
+
+`min_probes:` of `codebook` is not a constant either: left out, it is the count of the `take`
+step of `select`, and without such a step the check it feeds (`W0853`) is off
+(`encoding.md` 4.3).
 
 The `at:`, `target:` and `wash:` of the thermodynamic measurements (those against subjects
 included; `target:` also of `subject_mismatches`) and `dimer_limit`, and the
@@ -1330,8 +1348,9 @@ on the same measurement (no effect); `mapped_genes` with `method: local` on a se
 maximum length is below 22 nt (never aligns); `mapped_genes` with `strand: both` or `antisense`
 on a sense sequence (`site`, a site part or a slice of one); under `experiment { target cdna }`,
 `mapped_genes` with `strand: sense` on a sequence whose pieces of the site are all reverse
-complements (`W0024`, section 18); the oligo or part that `hybridize` names when every piece
-of the site in it has the strand of the target itself (`W0023`, section 18); a `sodium` outside 1 mM - 5 M or a
+complements (`W0024`, section 18); each oligo or part that `hybridize` names when every piece
+of the site in it has the strand of the target itself, and, when none is named, the emitted
+oligos of an RNA protocol that are all single copies of the window (`W0023`, section 18); a `sodium` outside 1 mM - 5 M or a
 `probe` outside 0.001 nM - 100 uM (the unit is probably wrong: `sodium: 390 nM`); a sequence
 literal with a letter outside `ACGT` in an emitted or design-level oligo, directly or through
 a part (`W0022`: an ambiguity code is synthesised as a mix of bases and leaves the thermodynamic
@@ -1636,6 +1655,9 @@ Where the strawman (DESIGN.md 3.2-3.4) was ambiguous or could not express 0.7.0:
 | D102 | Sequence-level searches do not depend on the target type. `mapped_genes(rc(site), strand: sense)` is warned (`W0024`) only under a stated `target cdna`; `W0008` is unchanged. | A sense probe binds the cDNA of the transcripts that hold a copy of the window; an antisense probe binds those same transcripts as RNA. So the right search is the same for both designs, and a search can be right or wrong without reference to the target type. The one new warning is the search a cDNA protocol is most likely to carry over from an RNA one written around `rc(site)`; reporting it for RNA protocols too would change the diagnostics of protocols that exist. |
 | D103 | The thermodynamic off-target measurements under `cdna` search the reverse strands of the transcripts with the DNA/DNA model (`scope: transcriptome`, the default for `cdna`); `scope: genome` is as for `dna`. `uprobe-upl conditions` refuses a cDNA protocol. | The recall already searched forward strands (RNA) or both (genome); the reverse strands alone are the third choice of the same loop, and the DNA/DNA model on a reverse strand is what the genome search already runs. Values are tested against a direct computation and against the subject measurements on the cDNA of the same transcript. The sweep ties the transcriptome to the RNA model and the DNA model to the genome in its own code; computing RNA numbers for a cDNA protocol would be a wrong answer with no sign of it, so it stops with a message until it is taught. |
 | D104 | `migrate` never writes `cdna`; `target_type: cdna` is `M0002`. The block it writes hybridises `probes`, so a translated padlock with sense arms gets no `W0023`. `explain` prints an `experiment` entry only for a cDNA protocol. | U-Probe 0.7.0 YAML has no cDNA target, and a translation must not state more than its source: sense arms may be a cDNA design or a mistake, and the YAML does not say which. Because the translated block names no oligo, the warning has nothing to judge, which is the same rule as D101 and needs no exception for translated files. The hand-written `padlock_iss` states `target cdna`; its windows, oligos, measurements and plan are those of the translation. Every other protocol's `explain` output stays byte for byte what it was. |
+| D105 | `hybridize` takes a comma-separated list of names before `at` (`hybridize probe_odd, probe_even at hyb`), the form of `emit` and `import`; one line, one `conditions`. A name twice, or `probes` next to a name, is `E0541`. `oligos:` of `dimer_limit` becomes every name; `W0023` and the design-level rule read each name; nothing else reads the names. `explain --json` keeps `"subject"` for one name and writes `"subjects"` for several. | A split pair, a SNAIL pair and a padlock with its primer are two oligos in one hybridisation, and with one name only one of them was judged. A bare list is how the language already writes names that are not arguments; brackets are for values of calls. One `conditions` because the oligos are in the same mix: two lines with two conditions would be two steps, which the block does not model. `probes` with a name is either redundant or a slip for an oligo called something else. Every reader either takes all names or none, so no command has to refuse a list. A protocol with one name keeps its `explain` output byte for byte. |
+| D106 | Without a named oligo (no block, no `hybridize`, or `hybridize probes`) `W0023` judges the emitted oligos as a set and fires only for a set of copies of the RNA: spliced source, target `rna` (inferred or stated), every emitted oligo that holds a piece of the site holds exactly one and in sense, and no measurement writes `target: cdna` or `dna`. The message says that the target type was inferred and how to state `target cdna`. Nothing is inferred for `cdna`. | Most protocols name no oligo, and `site` for `rc(site)` is the commonest strand mistake, so the rule of D101 saw few of them: over the bundled examples and skill templates it caught 1 of 41 single removals of an `rc`; this rule alone catches 12, and with the examples stating their oligos (D107) 26. The 15 left are 5 on `literal()` sources, which are not known to be the sense of an RNA, and 10 single arms of an oligo with two pieces of the site, which then holds both orientations and is not judged (a hairpin probe whose stem repeats part of the target looks the same). It keeps D101's order of costs. The legitimate sense designs that cannot say so are the cDNA padlocks of the YAML corpus, and a padlock has two pieces of the site; a mixed set (a primer for the RNA with a padlock for its cDNA) has a reverse complement; both stay unjudged. Over every `.upl` file of the repository and the translation of every YAML that `migrate` accepts (466 files, and the completed fragments of `migrate-corpus.md`) it fires once, on `align_corpus/iso_sense_copy.yaml`, a fixture written as "an oligo that copies the window binds nothing". A per-oligo rule (warn the sense half of a mixed pair) was not adopted: a set with both orientations is what SNAIL with reverse transcription looks like. |
+| D107 | The bundled examples and skill templates of published methods state their experiment: `hybridize` names the oligos that bind the target (both halves of an HCR pair, the padlock and the primer of STARmap and MiP-seq, both oligos of the double-hybridisation RCA design), at the `conditions` the file already declared. No file gained a `conditions` declaration; Oligopaint is left without the line. | An example is what a new protocol is copied from, and the line costs nothing: no thermodynamic call of these files leaves out an argument the line supplies, so plans, plan hashes and probe tables are unchanged, and only the source hash of a lock moves. Oligopaint's emitted oligo is the library template, the probe strand is made from it enzymatically, and on double-stranded DNA `W0023` has nothing to say. |
 
 ## 15. External measurements and selection steps
 
@@ -1875,10 +1897,18 @@ measure on = bound_fraction(rc(site))          // at: hyb, target: rna, wash: hy
 measure hp = hairpin_dg(probe)                 // at: hyb
 ```
 
-The block states how the probes are used: which oligo (or part, or `probes`: every emitted
-oligo) hybridises, under which `conditions`, what the target is, and the wash. Each line is
+The block states how the probes are used: which oligos (or parts, or `probes`: every emitted
+oligo) hybridise, under which `conditions`, what the target is, and the wash. Each line is
 optional and given at most once (`E0530`); `wash` needs `hybridize` (`E0530`); `target` is `rna`,
-`dna` or `cdna` (`E0303`; `cdna`: section 18.1). `experiment`, `hybridize` and `wash` are not reserved words. `salt_model auto`
+`dna` or `cdna` (`E0303`; `cdna`: section 18.1).
+
+`hybridize` takes one name or several, separated by commas as in `emit`:
+`hybridize probe_odd, probe_even at hyb` names both halves of a split pair, `hybridize
+padlock, primer at hyb` the two oligos of a SNAIL pair. The names share the line and its one
+`conditions` (a second `hybridize` line is `E0530`): the oligos named are those that are in
+the hybridisation mix together and bind the target. A name is written once, and `probes`
+stands alone (`E0541`). One name means what it meant before the list existed. What each
+reader of the line does with several names is in "Several hybridised oligos" below. `experiment`, `hybridize` and `wash` are not reserved words. `salt_model auto`
 (default) selects Owczarzy for direct DNA duplexes and probe dimers with positive
 magnesium, even with explicit conditions. Other cases use SantaLucia, including
 hairpins and the indexed off-target measurements (`thermo.md` 12.3).
@@ -1891,7 +1921,7 @@ The other lines supply arguments the thermodynamic calls leave out (`duplex_dg`,
 |---|---|
 | `at:` | `hybridize ... at C` |
 | `wash:` (`bound_fraction`, `dimer_limit`) | `wash at W`, only when the call does not write its own `at:` |
-| `oligos:` (`dimer_limit`) | the `hybridize` subject; `probes`: every emitted oligo |
+| `oligos:` (`dimer_limit`) | the `hybridize` subjects, in the order written; `probes`: every emitted oligo |
 | `target:` (`duplex_dg`, `bound_fraction`) | `target` of the block, else the source |
 
 Target inference from the source: `mrna()`, `cds()`, `utr()` -> `rna`; `genome()` -> `dna`;
@@ -1904,20 +1934,57 @@ conditions must declare `temperature` and `sodium` (all four functions) and `pro
 (`bound_fraction`, `dimer_limit`), else `E0501`. `duplex_dg` or `bound_fraction` of a sense
 sequence (`site`) on an RNA target is warned (`W0018`): the probe is the reverse complement.
 
-**The hybridised oligo pairs with its target (`W0023`).** When `hybridize` names an oligo or
-a part, the source is spliced RNA (`mrna`, `cds`, `utr`: the window is then known to be the
+**The hybridised oligo pairs with its target (`W0023`).** When `hybridize` names oligos or
+parts, the source is spliced RNA (`mrna`, `cds`, `utr`: the window is then known to be the
 sense of the transcript) and the target type is `rna` (stated, or inferred from that source),
-every piece of the site in that oligo should be a reverse complement. If all of them are in sense
-orientation (`part binding = site`, no `rc`), the oligo is a copy of the RNA and cannot pair
-with it: a warning at the name in `hybridize`, which says to build the binding part from
-`rc(site)` or, when the probes bind reverse-transcribed cDNA, to state `target cdna`. The
-warning is silent whenever the answer is not certain: without an `experiment` block or a
-`hybridize` line; for `hybridize probes` (every emitted oligo, none named: a set may hold a
-primer and a padlock of opposite strands); for a `dna` target (both strands are there); for a
-`genome()` or `literal()` source, whatever `target` says (a genome window is the + strand, a
-literal is what was given: neither is known to be the sense of the RNA); for an oligo without a piece of the site, with
-pieces of both orientations (through parts, slices, concatenations and both branches of a
-conditional), or with a piece under a function other than `rc`.
+every piece of the site in each of them should be a reverse complement. If all the pieces of
+one are in sense orientation (`part binding = site`, no `rc`), that oligo is a copy of the RNA
+and cannot pair with it: a warning at its name in `hybridize`, which says to build the binding
+part from `rc(site)` or, when the probes bind reverse-transcribed cDNA, to state `target cdna`.
+Each name is judged on its own, so one half of a split pair without its `rc` is reported
+whatever the other half is. A named oligo is not judged when the answer is not certain: for a
+`dna` target (both strands are there); for a `genome()` or `literal()` source, whatever
+`target` says (a genome window is the + strand, a literal is what was given: neither is known
+to be the sense of the RNA); for an oligo without a piece of the site, with pieces of both
+orientations (through parts, slices, concatenations and both branches of a conditional), or
+with a piece under a function other than `rc`.
+
+**Without a name.** When no oligo is named (no `experiment` block, no `hybridize` line, or
+`hybridize probes`), the emitted oligos are judged together, and only for the one case that
+leaves nothing to guess: a set of copies of the RNA. `W0023` is reported, at the declaration
+of each oligo concerned, when all of these hold:
+
+- the source is spliced RNA and the target type is `rna`, inferred from the source or stated
+  (the message says which, and how to state `target cdna`);
+- at least one emitted oligo holds a piece of the site, and **every** emitted oligo that
+  holds one holds **exactly one**, in sense orientation (`oligo probe = site + readout`);
+- no measurement writes `target: cdna` or `target: dna` in its call.
+
+So the whole set is unjudged as soon as one emitted oligo holds a reverse complement (a
+primer for the RNA next to an oligo for its cDNA, or a pair with one `rc` missing: name the
+oligos to have each judged), two or more pieces of the site (the two arms of a padlock for
+cDNA are the sense sequence, `site[16 .. 30] + ... + site[1 .. 15]`: a design the YAML
+templates hold without being able to say `cdna`), pieces of both orientations, or a piece
+under a function other than `rc`. A protocol with `target cdna` or `target dna`, or with a
+`genome()` or `literal()` source, is never judged this way. An oligo emitted on purpose as a
+copy of the RNA (a sense control) carries the warning; nothing else does over the protocols
+of the repository (D106).
+
+**Several hybridised oligos.** What reads the `hybridize` line, and what it does with
+several names:
+
+| Reader | With `hybridize A, B at C` |
+|---|---|
+| `at:` of every thermodynamic call | `C`: one line, one `conditions`, whatever the number of names |
+| `wash:`, `target:` | unchanged: they do not read the names |
+| `oligos:` of `dimer_limit` | `[A, B]`, in the order written (with `probes`: every emitted oligo) |
+| `W0023` | each name is judged on its own; one warning per name that has the strand of the target |
+| the rule of design-level oligos (`E0569`, section 21) | each name is checked: none may be a design-level oligo |
+| `explain` (a cDNA protocol, 18.1) | `hybridize: A, B at C`; JSON `"subjects": ["A", "B"]` (one name: `"subject": "A"`, as before) |
+| `W0018`, `W0024`, `E0550` | they judge the sequence a measurement is given, not the names of the block: unchanged |
+| the plan, the lock, `run`, `audit`, `conditions` | they do not read the names. They see the calls with the arguments above filled in; `audit` and `conditions` take the conditions from the `at:` of those calls and the binding region from the construction of the oligos (`audit.md` 2, `conditions.md` 1, 2). Naming one oligo, several or `probes` changes nothing there except the `oligos:` of a `dimer_limit` that leaves them out |
+
+No reader takes one name only, so there is none that refuses several.
 
 ### 18.1 First-strand cDNA: `target cdna`
 
@@ -1943,11 +2010,11 @@ the sense sequence; what changes is the molecule the probes meet.
 | Source | spliced RNA only: `mrna()`, `cds()`, `utr()`. With `genome()` or `literal()` it is an error (`E0540`), in the block and in a call: genomic DNA is `target dna`, and a given sequence states the strand it is with `rna` or `dna`. No `W0017` on a spliced source |
 | Parameters | DNA/DNA, exactly as `target dna`: `duplex_dg`, `bound_fraction` and the `subject_*` and `offtarget_*` measurements give the values `target: dna` gives for the same duplex, with the same salt rule (`thermo.md` 11) |
 | Probe side | the sense sequence. `duplex_dg`, `bound_fraction` or an `offtarget_*` measurement of a sequence whose pieces of the site are all reverse complements is warned (`W0018`); an oligo of the protocol that binds the RNA itself (a reverse-transcription primer) writes `target: rna` in its call |
-| Hybridised oligo | `W0023` inverted: warned when every piece of the site in the oligo that `hybridize` names is a reverse complement (`rc(site)` arms on cDNA), under the same conditions of certainty as above |
+| Hybridised oligo | `W0023` inverted: warned, for each oligo that `hybridize` names, when every piece of the site in it is a reverse complement (`rc(site)` arms on cDNA), under the same conditions of certainty as above. The rule without a name (section 18) is for RNA only: with `target cdna` and no name, nothing is judged (a reverse-transcription primer is a reverse complement and belongs to such a protocol) |
 | Subjects (section 9.1) | a subject read from a target or the reference is that transcript's first-strand cDNA; `E0550` is for the antisense sequence; `rna(...)`, `dna(...)`, `dsdna(...)` are unchanged |
-| Sequence searches | unchanged: a probe in sense binds the cDNA of exactly the transcripts that hold a copy of the window, the transcripts an antisense probe binds as RNA. `mapped_genes(site, strand: sense)` is the search for both; `strand: antisense` or `both` on a sense sequence is `W0008` as before. `mapped_genes(rc(site), strand: sense)` counts the transcripts that hold the reverse complement, whose cDNA the probe does not bind: warned (`W0024`, fix `antisense`), only when the block states `target cdna` and every piece of the site in the sequence is a reverse complement. `kmer_count` and `mapped_sites` are not judged |
+| Sequence searches | unchanged: a probe in sense binds the cDNA of exactly the transcripts that hold a copy of the window, the transcripts an antisense probe binds as RNA. `mapped_genes(site, strand: sense)` is the search for both; `strand: antisense` or `both` on a sense sequence is `W0008` as before, and as before `W0008` reads one piece only: `site`, a site part, a slice of one, or a part that is one (section 13). A concatenation is not read, so the two arms of a padlock searched as one sequence (`site[16 .. 30] + site[1 .. 15]`, or `arm_5 + arm_3`) draw no `W0008` with `strand: antisense`, on cDNA or on RNA; search an arm, or the window. `mapped_genes(rc(site), strand: sense)` counts the transcripts that hold the reverse complement, whose cDNA the probe does not bind: warned (`W0024`, fix `antisense`), only when the block states `target cdna` and every piece of the site in the sequence is a reverse complement. `kmer_count` and `mapped_sites` are not judged |
 | Thermodynamic off-targets | `offtarget_dg`, `offtarget_load`, `specificity`, `offtarget_pool`: default `scope: transcriptome`; the sites are the reverse strands of the transcripts (their cDNA), scored DNA/DNA (`thermo.md` 13). With `scope: genome` the genome is searched on both strands, as for `dna` |
-| `explain`, plan, lock | `explain` prints an `experiment` entry (`target: cdna`, the `hybridize` line) after `site`, for a cDNA protocol only (`explain.md`); every call that reads the target carries `target: cdna` in the plan; the lock records `cdna` on the `thermo` entry, the orientation on `thermo/recall` and the cDNA subjects under `subjects` (`lock.md` 1) |
+| `explain`, plan, lock | `explain` prints an `experiment` entry (`target: cdna`, the `hybridize` line with every name) after `site`, for a cDNA protocol only (`explain.md`); every call that reads the target carries `target: cdna` in the plan; the lock records `cdna` on the `thermo` entry, the orientation on `thermo/recall` and the cDNA subjects under `subjects` (`lock.md` 1) |
 | `isoform_coverage` | unchanged, and so not for sense oligos: it reads the `rc(site)` operands of an emitted oligo (check 48), which a cDNA padlock does not have (`E0538` with a `transcript` target, `W0021` otherwise). Use the subject measurements against `sibling_targets()` or `sibling_transcripts()` |
 | `uprobe-upl conditions` | refuses a protocol that states `target cdna` (not yet supported: the sweep models RNA transcripts and genomic DNA, `conditions.md`) |
 | YAML | U-Probe YAML cannot say it. `migrate` never writes `cdna`; `target_type: cdna` is `M0002` (`yaml-mapping.md`) |
