@@ -44,7 +44,7 @@ RNA window (sense), nt 1..40, 5'->3':
   [arm site A: nt 1-13][arm site B: nt 14-26][nt 27, unbound][primer site: nt 28-40]
 
 (a) Oligos, 5'->3'
-circle_probe, 61 nt (needs a 5' phosphate for ligation; the template does not mark it):
+circle_probe, 61 nt (needs a 5' phosphate for ligation; `modify`, section 7; not in the template):
 5'-[part1 13]-[barcode1 17]-N-[barcode2 17]-[part3 13]-3'
    rc(nt 1-13)                                rc(nt 14-26)
 amp_probe (template order amp_probe_part2 + "N" + rc(barcode2)), 31 nt:
@@ -186,7 +186,7 @@ emit circle_probe, amp_probe
 What to edit:
 1. `table encoding`: real barcode1/barcode2 per gene (17 nt each, or your readout lengths).
 2. Replace the literal `"N"` spacers in `circle_probe` and `amp_probe` with defined bases (a synthesized N is
-   a degenerate mix).
+   a degenerate mix; `check` does not warn here: `W0022` exempts a literal of `N` only, and table cells).
 3. Optional `sample` with `expression:` on the `mapped_genes` measurements; `method: end_to_end`,
    `mismatches: 2` on `n_mapped_genes` too for an exhaustive search of the whole window.
 4. `step: 1 nt` for more candidates (the `mipseq` template uses 1); keep `spacing`.
@@ -221,7 +221,9 @@ state; `step: 20 nt` (the `mipseq` template scans every position).
   template leaves it commented out (it is not a column of the table).
 - Tm windows are on the legacy conditions (`hyb_tm1`); do not compare them with Tm computed under
   `conditions hyb` (they differ by ~2 C here, more for other buffers).
-- The circle needs a 5'-phosphate (order it or use T4 PNK); U-Probe does not annotate it.
+- The circle needs a 5'-phosphate (order it or use T4 PNK). For a circle probe synthesised phosphorylated,
+  declare it with `modify circle_probe(five_prime: phosphate)` (column `circle_probe.modifications`); the
+  template leaves it out to keep the table of the YAML template.
 - Do not loosen `n_mapped_genes` or `arm_mapped_genes` beyond 1: one unit makes one spot, so every
   off-target unit is a false molecule (the test protocol's `<= 4` kept units with 3 off-target genes).
 - A gene-specific primer tail means one primer sequence per gene and barcode; barcode2 must also be

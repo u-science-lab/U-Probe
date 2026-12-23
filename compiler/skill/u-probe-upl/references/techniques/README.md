@@ -32,7 +32,7 @@ method's own published values (run it with those, not with the values of your pr
 | --- | --- | --- |
 | 1-3 genes, absolute counts, simplest assay? | smFISH or smiFISH | 24-48 unamplified oligos per RNA; no barcodes. |
 | RNA shorter than ~600 nt, or sample too bright/thick for unamplified spots? | HCR v3 (or an RCA method) | Amplified signal; 5-20 pairs suffice. |
-| More than ~10 genes in the same cells? | MERFISH or seqFISH+ | Combinatorial barcodes, readout probes, codebooks. |
+| More than ~10 genes in the same cells? | MERFISH or seqFISH+ | Combinatorial barcodes, readout probes, codebooks (UPL `codebook`: `merfish.md` section 4, `seqfish-plus.md` section 7). |
 | Genes with very high expression in a multiplex panel? | image them sequentially or drop them | Optical crowding breaks combinatorial decoding (`merfish.md` section 5). |
 | Does one bound probe (or pair) make a spot? | HCR, padlock/RCA (incl. ExSeq, PRISM, RAEFISH, OpenFISH), TDDN-FISH: yes | Each probe or pair must be specific; filter per probe. |
 | | smFISH, smiFISH, MERFISH, seqFISH+: no | A false spot needs many probes on one off-target RNA; a few promiscuous probes cost background. |
@@ -52,7 +52,12 @@ method's own published values (run it with those, not with the values of your pr
 
 - Probe binding sequence = reverse complement of the RNA (`rc(site)`); use `strand: sense`
   in `mapped_genes` on `site`. Readout/initiator/FLAP sites = rc of the labelled oligo.
-- Design on the reference transcript (`transcripts: mane`) unless the user names isoforms.
+- Design on the reference transcript (`transcripts: mane`) unless the user names isoforms: then one
+  `transcript NAME = "ENST..." of GENE` target per isoform (`references/concepts/targets-and-isoforms.md`).
+- Reagents that exist once (labelled readout, imager or FLAP oligos, amplifiers, bridges, primers)
+  are design-level oligos (`oligo NAME per design | per row of TABLE | per target = ...`), written to
+  `<protocol>_design_oligos.tsv`; a dye, a 5' phosphate or another modification is a `modify` on the
+  oligo that carries it (SKILL.md). The templates declare neither.
 - Give every Tm with its conditions (Na+, formamide, probe concentration); a Tm window is meaningless
   without them. U-Probe computes Tm under the protocol's `conditions` (named in `at:`).
 - Windows of 30 nt or less need `method: end_to_end` (Bowtie 1) for off-targets; add a `sample`

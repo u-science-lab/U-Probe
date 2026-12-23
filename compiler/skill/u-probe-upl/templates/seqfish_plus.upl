@@ -70,6 +70,17 @@ targets {
 //   15-nt readout probes were designed"
 // One row per gene: the gene's readout probes, rounds I-IV in order.
 // PLACEHOLDERS: four 15-nt readout probes (round I, round II, round III, round IV).
+// A codebook can replace this table and the `with encoding ROW` of the targets:
+// `import seqfish_takei2025 from "std:encoding"` (the 64 readouts of Takei et al. 2025; Eng
+// 2019's are not shipped) and
+// `codebook code(pseudocolour(rounds: 4, colours: 16), readouts: seqfish_takei2025)` give each
+// gene a word; the oligo then reads `rc(code.readout(index))`. The template keeps the table of
+// the YAML template.
+// The dye-labelled readout probes are not declared here (this table has a row per gene, not
+// per readout). With a readout table they are `oligo readout_probe per row of TABLE =
+// TABLE.probe` and `modify readout_probe(five_prime: fluorophore("NAME"))` (Eng 2019: a 5'
+// amine coupled to the dye); they are written to NAME_design_oligos.tsv, not to the probe
+// table.
 table encoding(readouts: seq[4]) {
   GAPDH = [["NNNNNNNNNNNNNNN", "NNNNNNNNNNNNNNN", "NNNNNNNNNNNNNNN", "NNNNNNNNNNNNNNN"]]
 }

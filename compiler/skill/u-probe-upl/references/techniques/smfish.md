@@ -23,6 +23,8 @@ RNA 3'-.......[ site 1 ]--2-3 nt--[ site 2 ]--2-3 nt--[ site 3 ]....... (x 25-48
 
 - No flanks, no readouts: the probe is only the binding sequence; the dye is a synthesis
   modification (3' amine, coupled after synthesis, HPLC-purified), not part of the designed sequence.
+  A set synthesised with its dye declares it: `modify smfish_probe(three_prime: fluorophore("Cy5"))`
+  (column `smfish_probe.modifications`; the template declares none, section 6).
 
 ## 3. Design parameters
 
@@ -54,8 +56,11 @@ background); region (CDS only vs UTRs, below); probe dose (Stellaris 125 nM tota
   using UTRs to tell paralogs apart; Lyubimova 2013 avoids UTRs where possible.
 - U-Probe template: whole MANE Select mRNA (`mrna(transcripts: mane)`), so paralog-rich genes still reach 48;
   `cds(transcripts: mane)` reproduces Raj 2008.
-- Isoforms: probes on constitutive exons count all isoforms; to target one isoform, list its transcript
-  id and keep probes on its unique exons or junctions (check `segment` / `transcripts`).
+- Isoforms: probes on constitutive exons count all isoforms; to target one isoform, make it a
+  `transcript` target (`transcript RAC1_b = "ENST00000356142" of RAC1`; source `mrna()`, `E0537`
+  with `transcripts:` when no `gene` target is left) and keep the probes the gene's other
+  transcripts do not bind: `measure other = subject_bound(smfish_probe_binding, on:
+  sibling_transcripts(), at: hyb)`, `require other <= 5 %` (`references/concepts/targets-and-isoforms.md`).
 - Introns (transcription sites, iceFISH): up to 8 kb of introns shared by all isoforms, avoiding the
   last intron (Stellaris); use `genome()` intervals (`region` targets).
 
@@ -101,7 +106,8 @@ reference build`), or run with `--backend native`, which needs no Bowtie 1 (Bowt
 cannot align 20-mers and would report no off-targets); uncomment `sample` with the sample's table and
 add `expression: cells` to `target_mapped_genes` (the default configuration with `exempt: copies(...)`,
 SKILL.md rule 6); `spacing(2 nt)` only for the Stellaris designer's spacing; `cds(transcripts: mane)`
-for a CDS-only set. Keep `length: 20 nt`. A range such as
+for a CDS-only set. The template has no `modify` (same table as the YAML template); add the line
+of section 2 for dye-labelled oligos. Keep `length: 20 nt`. A range such as
 `length: 18 nt .. 22 nt` makes windows of every length and `spacing` keeps the shortest passing
 window at each start, so most of the set drops to 18-19 nt, not just the GC-skewed sites. If 20-nt
 sites fall short, report the shortfall first; then take another length only where 20 fails, from
@@ -135,7 +141,8 @@ Template departures:
 - Masking: Stellaris masking level 5 (species-specific) excludes abundant-RNA cross-hybridization;
   U-Probe's equivalent is the off-target search with an expression table.
 - "125 nM" in Stellaris protocols is total oligo, not per probe.
-- Multi-gene experiments: one dye per gene; check that no probe of gene A lists gene B in
+- Multi-gene experiments: one dye per gene (a `text` column: `table colour(dye: text)`, `gene X with
+  colour ROW`, `fluorophore(colour.dye)`); check that no probe of gene A lists gene B in
   `target_mapped_genes.off_targets`.
 
 ## 8. Checklist

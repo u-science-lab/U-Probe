@@ -54,18 +54,30 @@ Copy this checklist into your notes and tick it off:
 - [ ] 4. Copy the template; edit reference, targets, tables, conditions, sample, probe count
 - [ ] 5. uprobe-upl check: no errors, every warning read; explain: confirm what will run; plan: cost
 - [ ] 6. uprobe-upl run --json into a fresh output directory (after step 5)
-- [ ] 7. Inspect summary.json (including optimizer and relax when used) and the *_probes.tsv
+- [ ] 7. Inspect summary.json (optimizer, relax, reference_check when present), *_probes.tsv, *_design_oligos.tsv
 - [ ] 8. Verify with check_probes.py (the method's own values), then the technique checklist
 - [ ] 9. Short: report it, then only the allowed levers, one per run; never relax a rule
 - [ ] 10. Deliver in the requested format, with the protocol, summary.json and the lock file
 ```
+
+Feedback commands: use the cheapest one that answers the question, and know its limits.
+
+| Command | Tells | Does not tell |
+| --- | --- | --- |
+| `check FILE` (ms, no reference) | every static error and warning: syntax, names, units, lengths, modification positions, strand of the hybridised oligo (`W0023`, `W0024`) | anything about the reference: genes, transcript ids and versions (`E0603`, `E0607`-`E0609`), introns (`E0614`), indexes, shared runs (`W0610`) |
+| `explain FILE` | every argument, written or defaulted; static lengths; what `run` will still check | whether the design yields probes |
+| `plan FILE` | order of work, cost class of each measurement, columns, the design-level groups; `--json`: `sha256`, equal to `plan.sha256` of the lock `run` writes | counts, run time |
+| `run` | the probes, `summary.json`, the lock; design-level oligos and their `require`s first (`E0568`); the reference check (`W0610`, `W0611`); `--timings`: seconds per step and of that check | nothing about oligos changed afterwards |
+| `audit PROBES -p FILE` | given oligos against the protocol's measurements and rules: value, bound, margin, line | design-level oligos (`W0032`: only `run` builds and checks them) |
+| `conditions PROBES -p FILE` | a model-based range of temperature, formamide, salt, probe concentration | calibrated answers; design-level oligos (`W0032`); cDNA targets (`target cdna`: it stops, exit 2) |
+| `lock verify DIR` | the tables in `DIR` still have the hashes of their lock | that the inputs are unchanged: `run --locked` |
 
 ### 1. Clarify the request
 
 - organism (and the genome assembly or annotation release, if the user has one);
 - sample and cell type, and whether expression data exist for it;
 - technology, or the experimental goal it must serve (step 2);
-- targets: gene symbols, a named isoform, a region (mRNA, CDS, UTR, intron) or a genomic interval;
+- targets: gene symbols, a named isoform or exon-exon junction, a region (mRNA, CDS, UTR, intron) or a genomic interval;
 - probes per target; hybridization conditions (formamide %, SSC or Na+, temperature, probe
   concentration); the deliverable (step 10).
 
@@ -115,7 +127,8 @@ Read its header (`Limitations`, `Replace`), then set:
   `canonical`, or `["ENST..."]` for an isoform the user names; the source as the technique file says.
   When two isoforms of one gene are separate targets (each with its own probes, table row and
   rules), write each as `transcript NAME = "ENST..." of GENE` instead and leave `transcripts:`
-  out (`references/concepts/targets-and-isoforms.md`, "Isoform-specific designs");
+  out; "must not bind the other isoform" is `subject_bound(probe, on: sibling_targets())`, "on a
+  junction" `junction_distance` / `junction_overhang` (`references/concepts/targets-and-isoforms.md`);
 - `conditions`: the user's conditions (`temperature`, `sodium` with 2x SSC = `390 mM`, `formamide`,
   `probe` per oligo, `magnesium`); keep a second `conditions` and a `method:` of `tm` that reproduce
   a published Tm window under its own conditions and formula;
@@ -139,7 +152,7 @@ Run steps 4-6 one after another, never in parallel.
 ```bash
 uprobe-upl check protocol.upl            # exit 0: no errors; warnings are printed and must be read
 uprobe-upl explain protocol.upl          # every argument, written or defaulted; static lengths
-uprobe-upl plan protocol.upl             # the order of work and the columns of the table
+uprobe-upl plan protocol.upl             # the order of work and the columns of the table (--json: sha256)
 ```
 
 - `check` needs no reference. Each error has a code, the line and often a `fix:`; apply it and
@@ -167,7 +180,8 @@ diagnostic; `summary.json` has `stopped_at`, `error` once the run had started); 
 
 `summary.json`: `status`, `warnings[].code`; per target `final` vs `requested_probes`,
 `top_removal_stage`, `after_stage`, `transcripts` (`chosen_by`, `ids`); `attributes`; `off_targets`;
-with `relax`, `relax.targets.<t>` (`level_reached`, `level_used`, `by_level`, `reached_threshold`). The table
+`reference_check` and `accepted_reference_hits` (readouts, components and design-level oligos against
+the transcriptome), `modifications`, `encoding` when the protocol has them; with `relax`, `relax.targets.<t>` (`level_reached`, `level_used`, `by_level`, `reached_threshold`). The table
 `<name>_probes.tsv` (and `<name>_design_oligos.tsv` when the protocol has design-level oligos: one
 row per reagent and instance) has one row per unit in the order `select` leaves it (`order(...)` sorts the
 whole table across targets: sort by `target`, `start` for the tiling). Columns, `optimizer` and the
@@ -198,15 +212,10 @@ with the technique checklist and `references/upl/workflow.md` (section 8).
 
 After any change to the delivered sequences (trimmed, flank or readout swapped, a probe added by
 hand), or for probes the user brings, run `uprobe-upl audit PROBES -p protocol.upl -g genomes.yaml
--o audit`: the same measurements and rules on the given oligos, with each failure's value, bound,
-margin and protocol line (`references/upl/audit.md`).
-
-To choose hybridisation conditions for a probe set (or to check the protocol's), run
-`uprobe-upl conditions PROBES -p protocol.upl -g genomes.yaml -o cond`: a grid of temperature,
-formamide, salt and probe concentration, on-target binding against off-target and dimer load,
-the conditions with the widest margin and where the declared ones fall (`--sample` weights
-off-targets by the cells' expression; `--sweep wash` varies the wash instead). Model-based,
-thresholds uncalibrated: a range for a pilot experiment (`references/upl/conditions.md`).
+-o audit` (`references/upl/audit.md`). To choose hybridisation conditions for a probe set, or to
+check the protocol's, run `uprobe-upl conditions PROBES -p protocol.upl -g genomes.yaml -o cond`:
+the conditions with the widest margin and where the declared ones fall; thresholds uncalibrated,
+a range for a pilot experiment (`references/upl/conditions.md`). Limits of both: table above.
 
 ### 9. Too few probes: change the selection, not the rules
 
@@ -288,25 +297,27 @@ summary(columns: [odd_tm, even_tm, genes], report: rna)
 
 ### Compact reference
 
-Required: `protocol`, `targets`, `site`, `emit`; `reference` whenever a gene, a region or a
-reference search is used. At most one each of `reference`, `targets`, `site`, `select`, `relax`,
-`emit`, `summary`.
+Required: `protocol`, `targets`, `site`, `emit`; `reference` whenever a gene, a transcript, a region
+or a reference search is used. At most one each of `reference`, `targets`, `site`, `experiment`,
+`select`, `relax`, `emit`, `summary`.
 
 | Declaration | Form |
 | --- | --- |
 | targets | `gene NAME`, `transcript NAME = "ENST00000348035" of GENE` (one annotated transcript as a target of its own: several isoforms of a gene in one protocol; `transcript`, `of` are not reserved), `region "chr1:1000-2000"` (1-based, inclusive, + strand), `sequence NAME = "ACGT..."` (RNA sense); each may add `with TABLE ROW` (one row per table) |
-| table | `table T(col: seq, n: int, x: float, min_tm: C, dye: text, list: seq[4]) { ROW = ["ACGT", 3, 0.5, 47.5, ["A", "C", "G", "T"]] }`; unit columns hold plain numbers |
+| reference | `reference hg38`; `reference hg38(min_intron: 30 nt)` (shortest gap the junction measurements take for an intron, default 20 nt) |
+| table | `table T(col: seq, n: int, x: float, min_tm: C, dye: text, list: seq[4]) { ROW = ["ACGT", 3, 0.5, 47.5, "Cy5", ["A", "C", "G", "T"]] }`; unit columns hold plain numbers; `text` is read only by `modify`; after the columns `shared` (several targets on one row is meant), after `}` `accept reference_hits "reason"` and `from "source"` |
 | conditions | `conditions N(temperature: 37 C, sodium: 390 mM, probe: 2.6 nM, magnesium = 0 mM, dntp = 0 mM, formamide = 0 %)`; several may be declared |
+| experiment | `experiment { target rna \| dna \| cdna  hybridize OLIGO at CONDITIONS  wash at CONDITIONS }` (each line optional): gives the thermodynamic calls their `at:`, `target:`, `wash:`; `target cdna` (padlocks on first-strand cDNA: arms are `site` without `rc`) is never inferred |
 | sample | `sample N(file: "quant.sf", ids: ["Name"], value: "TPM", min_value: 1, level = genes \| transcripts, absent = count \| ignore, min_fraction_of_target?: 0.05)` |
 | site | `site = windows(SOURCE, length: 20 nt \| 18 nt .. 22 nt, step = 1 nt, parts?: [a 20 nt, gap 0 nt .. 2 nt, b 20 nt])`; SOURCE: `mrna(transcripts = all)`, `cds(...)`, `utr(...)` with `transcripts: all \| canonical \| mane \| ["ENST..."]`; `genome(masked = keep \| drop, mask?: "repeats.bed")`; `literal()` |
-| part, oligo | `part NAME = EXPR` (a named piece, a table column), `oligo NAME = EXPR` (synthesised; must be in `emit`, except `oligo NAME per ...`: second table) |
+| part, oligo | `part NAME = EXPR` (a named piece, a table column), `oligo NAME = EXPR` (synthesised; must be in `emit`, except `oligo NAME per design \| per row of TABLE \| per target = EXPR`: built once, second table) |
 | modify | `modify OLIGO(five_prime?: END, three_prime?: END, internal?: [ITEM, ...])`; END: `phosphate \| hydroxyl \| fluorophore(NAME) \| quencher(NAME) \| label(NAME) \| anchor(NAME) \| blocker(NAME)` (3' only); ITEM on a base: `fluorophore \| quencher \| label \| nucleotide (NAME, at: P, of?: PART)`, between bases: `spacer(NAME, after: P, of?: PART)`, `phosphorothioate \| disulfide (after: P, of?: PART)`; NAME: `"Cy5"` or a `text` column `TABLE.dye`; P: `3`, `[3, 7]`, `every(4, start = 1)`, `each("T")` (`at:`), `boundary(A, B)` (`after:`). Chemistry by kind and position only, no vendor codes (`references/upl/language.md`) |
 | measure | `measure NAME = FUNCTION(...)` (catalogue below) |
 | require | `require COND`: `m <= 1`, `m >= 37 C`, `m in 0.40 .. 0.60`, `not m`, joined by `and` / `or`; names of measurements only |
 | select | `select { STEP ... }`, steps run top to bottom |
 | relax | `relax when count < N { level { require m in 0.35 .. 0.65 } level { spacing(1 nt) } }` |
 | emit, summary | `emit a, b`; `summary(columns: [m1, m2], stats = [count, mean, std, min, max], report = none \| rna \| dna)` |
-| import | `import readout, hyb from "lab/common.upl"` (a file starting with `library NAME`; tables, conditions, constant parts, extern blocks) |
+| import | `import readout, hyb from "lab/common.upl"` (a file starting with `library NAME`; tables, conditions, constant parts, templates, extern blocks); `from "std:encoding"`: the built-in readouts and amplifiers |
 | generated readouts | `table extra = orthogonal(count: 8, length: 20 nt, avoid: [merfish_moffitt2016], seed: 1) as readout` after importing the avoided table. Use `readouts: extra` in the codebook. Omit `k` to search. `run` writes `extra.tsv` and records its checksum in the summary and lock. See `examples/encoding/orthogonal.upl`. |
 | codebook | `codebook code(binary(bits: 16, weight: 4, distance: 4) \| pseudocolour(rounds: 4, colours: 16, parity?: true) \| words: TABLE, readouts: TABLE, assign = declaration \| seeded(N) \| balanced(SAMPLE), blanks = all \| N, min_probes = take of select, channels = 1, distance?: N, max_shared = 12 nt) from "..."`; one per protocol; probes read `code.readout(k)` |
 | imaging | `imaging plan(rounds: 8, channels: ["Cy5", "Alexa750"], map: sequential \| TABLE(round: int, channel: int) \| {B1: [1, 1], ...}, max_spots?: 3000)`; tied by `experiment { image code with plan }` or `image AMPLIFIER_TABLE with plan` |
@@ -344,11 +355,20 @@ self_match(s)  spread(m1, m2)   (max - min of measurements of one type)
 mapped_genes(s, method: end_to_end | local, mismatches: 0-3 (end_to_end only), strand: sense | antisense | both,
              exempt?: copies(), binding?: [site.a, site.b], max_gap?: 10 nt, expression?: SAMPLE)  -> int, target included
 mapped_sites(s)  kmer_count(s, k = 35 nt, strand = both, scope?: genome | locus)                -> int
+junction_distance(site.PART, absent_from?: OTHERS)  junction_overhang(site, absent_from?: OTHERS) -> nt
+subject_mismatches(oligo, on: SUBJECTS) -> int   subject_dg(oligo, on:, at:) -> kcal/mol   subject_bound(oligo, on:, at:) -> 0-1
+  SUBJECTS / OTHERS: sibling_targets() | sibling_transcripts() | transcript("ENST...", of: GENE); on: also target(NAME), rna("ACGT") | dna(..) | dsdna(..)
+duplex_dg(s, at:, target:)  hairpin_dg(s, at:)  dimer_dg(s, with?: OLIGO, at:) -> kcal/mol   bound_fraction(s, at:, target:, wash?:) -> 0-1
+offtarget_dg(s)  offtarget_load(s, expression?: SAMPLE)  specificity(s, expression: SAMPLE)   (native index; at:, target:, wash: as above)
 ```
+
+`at:`, `target:` and `wash:` of the last three lines come from `experiment` when left out. A
+junction measurement needs one spliced transcript per target (`transcript` targets, or
+`transcripts: mane | canonical | [ids]`) and a genome reference with introns (`E0614`).
 
 **Select steps:** `spacing(2 nt, prefer?: m)` (`spacing(overlap: 5 nt)`: may share 5 nt), `take_evenly(N)` or `take_evenly(per_target: {GAPDH:
 48, ACTB: 24})`, `take_uniform(N, by: {m: 1.0}, seed: 1)`, `pool_limit(m, max_per_gene: 2, rank?:
-[m ascending])`, `cross_hybridization(oligos: [a, b])`, `avoid_clusters(m, on_target: {...})`,
+[m ascending])`, `cross_hybridization(oligos: [a, b])`, `dimer_limit(oligos: [a, b], at: C)`, `offtarget_pool(m)`, `avoid_clusters(m, on_target: {...})`,
 `take_best(N, by: m ascending)` or `by: [m ascending, n descending]`, `order(m ascending, n
 descending)`, `isoform_coverage()` (last). `take_evenly` picks by position, `take_best` the N best
 per target by a ranking (ties to the 5'-most; it filters, the kept units keep their order). Use
@@ -371,7 +391,12 @@ same form) or `spacing(G nt)`, and may only loosen. Only with the steps `spacing
 `part` repeated on every probe row: `oligo bridge per design = ...`, `oligo readout_probe per
 row of readout = readout.arm`, `oligo primer per target = ...`. Not emitted; written to
 `<protocol>_design_oligos.tsv`; measured with sequence-only functions; a `require` on such a
-measurement stops the run when an instance fails (`E0568`). See `references/upl/language.md`.
+measurement stops the run when an instance fails (`E0568`); `modify` applies
+(`modify readout_probe(three_prime: fluorophore(readout.dye))`). `run` searches them, readouts and
+amplifier components in the transcriptome: a shared run that reaches the threshold is `W0610`
+(14 nt on a small reference, 18 nt for a 20-mer on the human transcriptome); a sequence meant to
+bind there carries `accept reference_hits "reason"` on its oligo or table (`W0611` when it accepts
+nothing). See `references/upl/language.md`.
 
 **Encoding** (`spec/encoding.md`). Readouts and amplifiers come from the standard library,
 `import merfish_moffitt2016, merfish_chen2015, seqfish_takei2025, hcr from "std:encoding"` (no
@@ -415,7 +440,9 @@ fewer probes than `min_probes`. Examples: `examples/merfish.upl`, `seqfish_plus_
 | a table read, a target without `with TABLE ROW` | `E0407` | bind every target |
 | `table.list[index]` | `E0405` | `cycle(table.list, index)` |
 | a measurement of an `index`-dependent oligo in `require` | `E0506` | measure the parts that do not depend on `index` |
-| `"acgu"` | `E0212` | upper-case DNA |
+| `"acgu"`; `"/5Phos/ACGT"`, a dye code in a sequence | `E0212` | upper-case DNA; `modify OLIGO(five_prime: phosphate)` |
+| padlock arms on cDNA written `site` under an RNA target, or `rc(site)` under `target cdna` | `W0023` | state `experiment { target cdna  hybridize padlock at hyb }`; arms without `rc` |
+| `oligo b = a + tail` where `a` has a `modify` | `W0033` | a `modify` belongs to one oligo: give `b` its own |
 | `region` target with `mrna(...)`, `gene` with `genome()` | `E0500` | `genome()` for regions, `mrna`/`cds`/`utr` for genes |
 | `mismatches` with `method: local`; `binding` on something else than `site` | `E0502`; `E0503` | `end_to_end`; first argument `site` |
 | parts that do not sum to `length` | `E0400` | fix the lengths, or leave `length` out when all parts are fixed |
@@ -424,6 +451,7 @@ fewer probes than `min_probes`. Examples: `examples/merfish.upl`, `seqfish_plus_
 | YAML habits: `reference: hg38`, `- GAPDH`, `# comment`, `"key":`, `True`; trailing comma; a non-ASCII character in a comment | `E0041`-`E0045` (the message shows the UPL spelling); `E0016`; `E0004` | no colon after a declaration keyword, `gene GAPDH`, `//`, bare names, `true`; delete; ASCII |
 | `strand: both` on `site`; `order(genes descending)` | `W0008`; `W0005` | `sense`; `ascending` (lower is better) |
 | gene not in the annotation (at `run`) | `E0603`, closest names | the GTF `gene_name`, case-sensitive |
+| `"ENST00000356142.3"` and the annotation has version 4 (at `run`) | `E0609` | check that transcript, then write its version or none |
 | index not built; program missing (at `run`) | `E0751`; `E0750` | the printed `reference build` command, `--build-missing` or `--backend native`; install |
 
 ## Core rules
@@ -491,8 +519,8 @@ fewer probes than `min_probes`. Examples: `examples/merfish.upl`, `seqfish_plus_
 | Oligopaint, DNA FISH, chromosome paints, chromatin tracing, repeats | `references/techniques/oligopaint-dna-fish.md` |
 | Commands, registry, indexes, pre-delivery checks | `references/upl/workflow.md` |
 | Runtimes, probe yields and `check_probes.py` options of each template on real genes | `references/upl/template-qa.md` |
-| Writing `protocol.upl`: every declaration, types, slices, tables, `relax`, `import`, `extern` | `references/upl/language.md` |
-| A measurement or select step: arguments, units, defaults, index it needs, columns it writes | `references/upl/catalogue.md` |
+| Writing `protocol.upl`: every declaration, types, slices, tables, `experiment` (cDNA), `modify`, design-level oligos, templates, `relax`, `import`, `extern` | `references/upl/language.md` |
+| A measurement or select step (junction and subject measurements included): arguments, units, defaults, index it needs, columns it writes | `references/upl/catalogue.md` |
 | A diagnostic code (`E....`, `W....`) | `references/upl/diagnostics.md` |
 | Table columns, `summary.json`, `explain`, `plan`, lock file | `references/upl/results.md` |
 | `check` or `run` fails, too few probes, wrong strand, odd off-target counts | `references/upl/troubleshooting.md` |

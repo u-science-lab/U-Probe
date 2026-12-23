@@ -53,7 +53,12 @@ uprobe-upl reference tx -g genomes.yaml                             # sequences,
   `mrna(transcripts: mane)` / `canonical` use the MANE / canonical columns; `mapped_genes`
   counts genes by the gene-id column, so isoforms of one gene are one gene. Part of one
   transcript: `region "TRANSCRIPT_ID:1-500"` (transcript coordinates) with the site source
-  `genome()` instead of `mrna(...)`.
+  `genome()` instead of `mrna(...)`. One isoform as a target: `transcript NAME = "ID" of GENE`
+  (an id written with a version must be the version of the FASTA and table: `E0609`).
+- What this reference cannot do: it records no exon structure. `junction_distance` and
+  `junction_overhang` stop the run with `E0614` (use a genome FASTA + GTF for junction-spanning or
+  junction-avoiding designs), `segment` does not show which windows cross a junction, and
+  `exempt: copies(...)` exempts nothing (no biotype). `subject_*` against other transcripts works.
 - The warning `bowtie-build (Bowtie 1) is not on PATH, so the entry's align_index has no bowtie`
   concerns the YAML runner's `align_index` key, which a UPL run does not read: UPL finds indexes on
   disk, and the default `--backend native` needs no Bowtie (section 5).

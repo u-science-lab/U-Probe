@@ -80,6 +80,9 @@ SEDAL-read code, "s" the splint code):
   between two known C (G in the amplicon), so a single color error corrupts the final known base
   and the read is rejected (Fig. S3H). Products are stripped with 60% formamide between cycles.
   The 64-gene set's 4 rounds fit the same scheme for a 3-nt code (inferred, not stated).
+  In UPL a reading probe is a design-level oligo (`upl.md` 21; `oligo reading_probe per design = SEQ`,
+  `modify reading_probe(five_prime: phosphate, three_prime: blocker("inverted dT"))`), written to
+  `<protocol>_design_oligos.tsv`; a degenerate `N` in its literal draws `W0022`. The template declares none.
 - The 28-gene 3D set (2018) swapped the code for per-gene orthogonal 11-nt reading sites
   (OR1-OR7) read with 1-base probes, 4 genes per cycle, and 5'-amino primers.
 
@@ -128,7 +131,8 @@ the published sequences.
   on an unstated scale.
 
 **U-Probe departs:** `cds(transcripts: mane)`, the MANE Select (else Ensembl canonical) transcript, instead
-of the shortest isoform; `spacing(0 nt)` forbids overlapping pairs (stricter than published).
+of the shortest isoform (no option picks it; name it yourself with `transcripts: ["ENSMUST..."]` or a
+`transcript NAME = "ENSMUST..." of GENE` target); `spacing(0 nt)` forbids overlapping pairs (stricter than published).
 
 ## 5. Specificity
 
@@ -193,7 +197,9 @@ select {
 What to edit:
 - `reference`, `targets`, and the table `encoding`: one code per gene, the same code feeds the padlock's 5' flap,
   its code position and the primer tail (`encoding.code` twice in `padlock`, `rc(encoding.code)` in `primer`).
-  Order the padlock with a 5'-phosphate (`/5Phos/`) - the template declares none.
+  Order the padlock with a 5'-phosphate (`/5Phos/`) - the template declares none; in UPL it is
+  `modify padlock(five_prime: phosphate)` (adds the column `padlock.modifications`, left out to keep the
+  table of the YAML template).
 - More than 64 genes: switch to the 1,022-gene backbone, e.g. padlock
   `"A" + encoding.s + "TA" + padlock_binding + "AATTATTAC" + encoding.bc + "CATACACTAAAGATA"`, primer
   `primer_binding + "TA" + rc(encoding.s) + "TTATCTT"` with a 5-nt `bc` (6 SEDAL rounds) and a separate 3-nt
@@ -266,8 +272,10 @@ require padlock_tm in 56 C .. 70 C               // primer_tm alike, at 300 mM /
 - No fold or self-complementarity filter is applied; a padlock whose binding part pairs with its
   own backbone or with the primer tail will not hybridize/ligate as intended. Ren 2025 drops strong
   NUPACK secondary structures and BLASTs each probe against the minus strand of the whole pool
-  (heterodimers); U-Probe has `fold` (ViennaRNA MFE as RNA; no published cutoff) and
-  `self_match`, but no probe-vs-pool screen: check the final pool externally.
+  (heterodimers); U-Probe has `fold` (ViennaRNA MFE as RNA), `hairpin_dg`, `dimer_dg` and `self_match`
+  per unit and, as pool screens in `select`, `cross_hybridization(oligos: [padlock, primer])` (blastn
+  against the pool's reverse complements) and `dimer_limit(oligos: [padlock, primer], at: hyb)`. No
+  cutoff is published and the template applies none: add them and say so, or check the pool externally.
 
 ## 8. Verification checklist
 

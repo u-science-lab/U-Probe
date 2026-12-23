@@ -17,9 +17,12 @@ glossary. UPL syntax: `references/upl/language.md`.
 
 The fluorophore of a directly labelled oligo is a synthesis modification (e.g. a 3' amine coupled to a
 dye, Raj et al. 2008), not part of the designed sequence. In UPL it is declared with `modify`, by kind
-and position (an end label, an internal dye on chosen bases, LNA bases, a non-nucleotide spacer, an
-anchoring group, a blocked 3' end; `references/upl/language.md`), and reported in the column
-`<oligo>.modifications`; Tm and dG are still those of the unmodified DNA (`W0026`).
+and position (a 5' phosphate, an end label, an internal dye on chosen bases, LNA bases, a non-nucleotide
+spacer, an anchoring group, a blocked 3' end, phosphorothioate or disulfide bonds; a closed list of
+kinds, the name is free text; `references/upl/language.md`), and reported in the column
+`<oligo>.modifications` and in `summary.json`; every measurement still reads the unmodified DNA
+(`W0026` on a thermodynamic one when the oligo carries a `nucleotide` or a `spacer`). A `modify`
+belongs to the oligo it names: an oligo that concatenates a modified one is written unmodified (`W0033`).
 
 Sources: Raj A et al. 2008 Nat Methods 5:877, doi:10.1038/nmeth.1253 (smFISH, 48 x 20-nt singly
 labelled oligos); Chen KH et al. 2015 Science 348:aaa6090, doi:10.1126/science.aaa6090 and Moffitt JR
@@ -46,7 +49,7 @@ What UPL's `site` is:
 | mRNA / pre-mRNA / ncRNA (smFISH, MERFISH, seqFISH+, HCR, direct-RNA padlocks) | `site` | reverse complement | `rc(site)` (or `rc(site.NAME)`) |
 | cDNA made in situ by reverse transcription (padlock ISS, HybISS) | `rc(site)` | RNA-sense sequence | `site[a .. b]`, with `experiment { target cdna ... }` |
 | Denatured genomic DNA (Oligopaint, DNA FISH) | both strands | either; one strand per probe | `site` (binds the - strand) or `rc(site)` (binds the + strand) |
-| Readout probe R (as ordered, labelled) binding the primary probe | primary carries `rc(R)` | - | `rc(code.R1)` when the table (`code` here) stores the readout probe's own sequence |
+| Readout probe R (as ordered, labelled) binding the primary probe | primary carries `rc(R)` | - | `rc(code.R1)` when the table (`code` here) stores the readout probe's own sequence; R itself is a design-level oligo (below) |
 | PCR primers of an oligo pool | forward primer as is at 5'; reverse primer as its reverse complement at 3' | - | string literals in the `oligo` |
 
 Checks:
@@ -61,7 +64,9 @@ Checks:
 
 For off-target searches the orientation matters too: search `site` with `strand: sense`
 (sites where the window itself occurs in a transcript = RNAs the probe can bind); search a probe's
-binding part with `strand: antisense` (`references/concepts/specificity.md`).
+`rc(...)` binding part with `strand: antisense` (`references/concepts/specificity.md`). On cDNA
+(`target cdna`) the sense arms bind the cDNA of the same transcripts: still `site` with `strand:
+sense`; `strand: sense` on an `rc(...)` sequence is then warned (`W0024`).
 
 ## Multi-part probes
 
@@ -106,10 +111,18 @@ H5|H3 junction.
   (`part padlock_arm_5 = site[16 .. 30]`, `part padlock_arm_3 = site[1 .. 15]` for 2 x 15 nt).
 - Check: joining the 3' arm to the 5' arm (arm_3 + arm_5) gives the reverse complement of the bound
   strand's site; for cDNA padlocks, that is `site` itself.
-- State which it is. A cDNA design writes `target cdna` in its `experiment` block; then `check`
+- State which it is. A cDNA design writes `experiment { target cdna  hybridize padlock at hyb }`
+  (spliced sources only: `E0540` with `genome()` or `literal()`; never inferred); then `check`
   verifies the arms (`W0023`: an `rc` arm on cDNA, or a sense arm on RNA, in the oligo that
   `hybridize` names), thermodynamic measurements score DNA/DNA on the cDNA strand, and a
   transcript named as a subject is read as its cDNA (`references/upl/language.md`, experiment).
+  `uprobe-upl conditions` does not take a cDNA protocol yet.
+- The ligase joins a 5' phosphate to the 3' hydroxyl. For a padlock synthesised phosphorylated,
+  declare it: `modify padlock(five_prime: phosphate)` (column `padlock.modifications`); leave it out
+  when the phosphate is added enzymatically after synthesis.
+- A nick on an exon-exon junction: give the window two parts (`parts: [up 20 nt, down 20 nt]`),
+  `measure to_junction = junction_distance(site.up)` and `require to_junction == 0 nt`
+  (`references/concepts/targets-and-isoforms.md`).
 
 ### Padlock + primer and other two-oligo units
 
@@ -125,6 +138,17 @@ run the off-target search on the whole window.
 A protocol may declare any number of `oligo`s per window (all listed in `emit`), and an expression may read a part of another oligo
 (`rc(circle_probe_part2_barcode2)`), e.g. an amplification oligo that must bind a barcode carried by a
 circle probe. Declarations form a DAG; cycles are rejected.
+
+### Reagents that exist once (design-level oligos)
+
+A readout or imager probe, a bridge, an amplifier, an anchor or a primer is one oligo for the whole
+design, not one per window: `oligo NAME per design = EXPR`, `per row of TABLE` (one per table row,
+e.g. `oligo readout_probe per row of code = code.R1`) or `per target`. No `site` or `index` inside;
+not listed in `emit`; written to `<protocol>_design_oligos.tsv`, not to the probe table. A probe reads
+one by name (`rc(readout_probe)`), it takes a `modify` (the dye of a readout probe:
+`modify readout_probe(three_prime: fluorophore("Cy5"))`), and a `measure` of it (sequence-only
+functions: `tm`, `hairpin_dg`, ...) with a `require` is a check that stops the run when an instance
+fails (`E0568`). `references/upl/language.md`, "Design-level oligos".
 
 ## Glossary
 

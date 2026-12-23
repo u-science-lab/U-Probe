@@ -36,6 +36,18 @@ reference); `target` is also inferred from the source (mrna/cds/utr: `rna`, geno
 | `hairpin_dg(s, at:)` | kcal/mol, <= 0 | most stable DNA hairpin of `s` (0: none); no `target:` (`E0532`) | |
 | `bound_fraction(s, at:, target:, wash?:)` | float 0-1 | fraction of perfect targets bound at the conditions' `probe` concentration, the hairpin of `s` competing; with `wash`, the smaller of the two fractions. `require on >= 50 %` | |
 | `dimer_dg(s, with?: OLIGO, at:)` | kcal/mol, <= 0 | most stable DNA duplex of `s` with itself, or with the oligo or part `with` of the same unit | |
+| `offtarget_dg(s, at:, target:, wash?:, scope?:, exclude = own_gene, min_bound = 1 %, seed = exact, seed_floor = 12 nt)` | kcal/mol, <= 0 | lowest free energy among the off-target sites bound at `min_bound` or more; 0: none. `scope`: `transcriptome` \| `genome`; `exclude`: `own_gene` \| `none`; `seed`: `exact` \| `one_mismatch` (`seed_floor` >= 12 nt then, `E0535`) | native index |
+| `offtarget_load(s, ..., expression?: SAMPLE)` | float >= 0 | summed bound fraction of those sites, weighted by the sample's expression (not with `scope: genome`, `E0533`); same arguments | native index |
+| `specificity(s, ..., expression: SAMPLE)` | float 0-1 | on-target load over on- plus off-target load; no `exclude` | native index |
+
+The three `offtarget_*` / `specificity` measurements are the thermodynamic counterpart of
+`mapped_genes` (`spec/thermo.md` 12): they need the native index of their scope (`reference build --index native`, or
+`native:genome`) and a
+model whose thresholds are not calibrated; the methods' published rule stays `mapped_genes`
+(SKILL.md rules 4-5). They count by gene: for "this molecule" use `subject_*` below.
+
+An oligo with a `modify` is measured as unmodified DNA; with a `nucleotide` or a `spacer` in the
+measured sequence every thermodynamic function of this page and `dimer_limit` warn (`W0026`).
 
 A measurement on a sequence with an `N` or other ambiguity code may be undefined (empty cell); an
 undefined value fails every comparison.
@@ -176,6 +188,7 @@ Steps run top to bottom, each per target unless stated. Stage names are those of
 | `pool_limit(m, ..., max_per_gene: n, rank?: [m ascending, n descending])` | `mapped_genes` measurements | visits the units of each target from best to worst (`rank`, else the current order) and drops a unit when one of its off-target genes is already hit by `max_per_gene` kept units. No effect next to `require m <= 1` (`W0006`) | `Off-target pool limit` |
 | `cross_hybridization(oligos: [a, b], identity = 80 %, coverage = 0 %, min_length = 10 nt, strategy = by_degree, search = seeded, allow = [])` | `oligos`: oligos or parts; `strategy`: `by_degree` \| `by_larger_region`; `search`: `seeded` (blastn-short as in U-Probe 0.7.0, so it runs blastn, every back end) \| `exhaustive` (in process, no blastn, finds more conflicts, so removes more units); `allow`: `[within_unit(a, b), across_pool(a, b)]` | whole set: aligns the listed sequences against each other's reverse complements (blastn) and removes units until no pair meets all three minima, except inside an allowed pair | `Cross-hybridization` |
 | `dimer_limit(oligos?: [a, b], at?:, wash?:, max_bound = 1 %, strategy = by_degree, allow = [])` | `oligos`, `at`, `wash`: from `experiment` when left out; `max_bound`: float above 0, at most 1; `strategy`, `allow` as `cross_hybridization` | whole set: for every pair of listed sequences (each with itself too) the most stable DNA/DNA duplex; a pair whose bound fraction is at least `max_bound` at `at` (and, with `wash`, also at the wash) conflicts; removes units as `cross_hybridization`. Pairs evaluated in parallel (`--threads`); the report gives `pairs_evaluated` and `seconds` | `dimer_limit` |
+| `offtarget_pool(m, max_probes = 2.0, min_value?: x, rank?: [m ascending])` | `m`: an `offtarget_load` or `specificity` measurement; `min_value` needs `expression:` on `m` (`E0534`) | whole set: visits the units as `pool_limit` and drops one that would raise the summed bound fraction of the kept units on one off-target transcript above `max_probes`; report: `optimizer.offtarget_pool` of `summary.json` | |
 | `avoid_clusters(m, on_target: {"chr:s-e": ["chr:s-e"]}, density = 0.0001, upstream = 1_000_000 nt, downstream = 1_000_000 nt, overlap_target = true)` | `m`: a `mapped_sites` measurement or a list of them | removes units whose off-target genome hits cluster with other units' hits; `genome` source only; adds columns `on_target`, `off_target`, `target_ratio` | |
 | `order(m ascending, n descending, ...)` | sort keys | stable sort of the whole table (all targets together) | `Sort` |
 | `isoform_coverage(min_probes = 1)` | int >= 1 | evaluation only, removes nothing: per target, the share of annotated isoforms bound by at least `min_probes` final units; must be last; gene targets | |
@@ -200,6 +213,7 @@ picks evenly spaced ranks of overlapping windows.
 | `fold` | none | RNAfold | in process, same energies |
 | `cross_hybridization` | none | blastn | still blastn (`W0751`); in process only with `search: exhaustive` |
 | `duplex_dg`, `hairpin_dg`, `bound_fraction`, `dimer_dg`, `dimer_limit` | none | none (in process) | same |
+| `offtarget_dg`, `offtarget_load`, `specificity`, `offtarget_pool` | `native` (transcriptome) or `native:genome` (`scope: genome`) | none (in process) | required |
 | `junction_distance`, `junction_overhang` | none (the GTF of a genome reference) | none (in process) | same |
 | `subject_mismatches`, `subject_dg`, `subject_bound` | none (the GTF for `transcript(...)`, `sibling_transcripts()`) | none (in process) | same |
 

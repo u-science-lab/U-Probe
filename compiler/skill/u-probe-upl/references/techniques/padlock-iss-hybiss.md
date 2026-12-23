@@ -76,6 +76,12 @@ RCP = rc(PLP); dye-labelled readout oligos pair with the bridge probe.
 | HybISS anchor oligo | 17-nt 3' end of the anchor, 3'-AF750, stains all RCPs | Supp. Table 1 |
 | Ke 2013 anchor primer + interrogation nonamers | anchor primer's 3' end abuts the barcode; T4 ligase joins p-N(9)-dye nonamers, one queried position per cycle | Ke 2013 Supp. Table 4; protocols.io s8vehw6 |
 
+In UPL these reagents are design-level oligos (`upl.md` 21): built once, written to `<protocol>_design_oligos.tsv`,
+checked against the reference by `run` (`W0610`), the dye stated with `modify`. E.g. the anchor oligo:
+`oligo anchor_oligo per design = "TCTACGAGTTTGCAGTCACG"[4 .. 20]`, `modify anchor_oligo(three_prime: fluorophore("AF750"))`;
+one readout oligo per colour: `oligo readout_oligo per row of readout = readout.arm`,
+`modify readout_oligo(five_prime: fluorophore(readout.dye))` (`dye: text` column). The template declares none.
+
 ## 3. Design parameters
 
 | Parameter | Value | Unit | Source |
@@ -120,7 +126,12 @@ RCP = rc(PLP); dye-labelled readout oligos pair with the bridge probe.
 - With gene-specific RT primers the PLP site must lie 5' of the primer on the mRNA, inside the cDNA it makes
   (Ke 2013 ACTB: primer on nt 207-231, gap-fill site on nt 117-161). Random priming removes this constraint.
 - Isoforms: for gene-level counts put sites in exons shared by all variants; to tell isoforms apart, place
-  the site, ideally the junction, on an isoform-specific exon or exon-exon junction.
+  the site, ideally the junction, on an isoform-specific exon or exon-exon junction. In UPL: one
+  `transcript NAME = "ENST..." of GENE` target per isoform, `mrna()` with `parts: [arm_3_site 15 nt, arm_5_site 15 nt]`,
+  `measure nick = junction_distance(site.arm_3_site, absent_from: sibling_targets())` and `require nick == 0 nt`
+  (ligation junction on an exon-exon junction the other isoform lacks);
+  `subject_bound(padlock_arm_3, on: sibling_targets())` measures an arm on the other isoform's cDNA
+  (`upl.md` 5.1, 9.1, 9.2; ligation itself is not modelled).
 - Direct RNA: site accessibility matters. Moving a PBCV-1 PLP 500 nt changed RCP counts threefold, and Lohman 2014
   reports faster RNA-templated ligation with A/T than with G/C at the donor (Schneider 2017). Test several sites.
 
@@ -191,13 +202,15 @@ select {
 2. Optionally add a `sample` with an expression table (commented block in the template).
 3. `uprobe-upl check protocol.upl`, then `uprobe-upl run protocol.upl -g genomes.yaml -o out/run1 -t 8` (the targets
    are checked against the annotation when `run` binds the reference, error E0603).
-4. Order the PLPs 5'-phosphorylated, or treat them with T4 PNK. U-Probe does not add modifications.
+4. Order the PLPs 5'-phosphorylated, or treat them with T4 PNK. For PLPs synthesised phosphorylated, declare it:
+   `modify padlock(five_prime: phosphate)` (adds the column `padlock.modifications`; the template leaves it
+   out to keep the table of the YAML template).
 
 Variants (each checked with `uprobe-upl check`):
 
 | Variant | Edit |
 | --- | --- |
-| Direct RNA (SplintR) | `part padlock_arm_5 = rc(site[1 .. 15])`, `part padlock_arm_3 = rc(site[16 .. 30])`; set `conditions hyb` to the 37 °C ligation; an RCA primer next to the PLP is needed (see `mip-seq.md` for a padlock + primer layout) |
+| Direct RNA (SplintR) | `part padlock_arm_5 = rc(site[1 .. 15])`, `part padlock_arm_3 = rc(site[16 .. 30])`; `target rna` in `experiment` (else `W0023`); set `conditions hyb` to the 37 °C ligation; an RCA primer next to the PLP is needed (see `mip-seq.md` for a padlock + primer layout) |
 | Ke 2013 barcoded | `length: 36 nt`; `oligo padlock = padlock_arm_5 + "TCCTCTATGATTACTGACTGCGTCTATTTAGTGGAGCC" + encoding.bc + "CTATCTTCTTT" + padlock_arm_3`, `part padlock_arm_5 = site[19 .. 36]`, `part padlock_arm_3 = site[1 .. 18]`, 4-nt `bc` in the table `encoding`; parts `arm_3_end` and `arm_5_end` 8 nt each, so the junction part stays centred (18\|19) |
 | Gap-fill | `length: 44 nt` + `parts: [arm3_site 20 nt, gap 4 nt, arm5_site 20 nt]`; `part padlock_arm_5 = site.arm5_site`, `part padlock_arm_3 = site.arm3_site`; these parts replace the junction one, so drop `junction_mapped_genes` and its `require` (and its name in `order(...)` and `summary(columns:)`) |
 

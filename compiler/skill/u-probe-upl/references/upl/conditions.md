@@ -27,6 +27,8 @@ uprobe-upl conditions probes.tsv -p p.upl -r GRCh38 --sweep wash --formamide 10 
   the command stops with "not yet supported for cDNA targets" (exit 2) instead of sweeping the
   probes as if they bound RNA. Report that; the design's own `duplex_dg` / `bound_fraction` /
   `offtarget_*` measurements do model cDNA.
+- Design-level oligos of the protocol take no part in the sweep: their hairpins and dimers are
+  not swept (`W0032`).
 - Binding region: a table column (`--binding-column`, or the protocol's `rc(site)` part as a
   design table has it); an smFISH oligo is its own; with a protocol and a reference, whole
   oligos are placed as `audit` places them. Otherwise the whole sequence (note `W0844`).

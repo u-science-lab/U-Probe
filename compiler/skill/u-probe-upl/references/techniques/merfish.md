@@ -84,9 +84,25 @@ Published readout probes: Moffitt 2016 Table S1 (16 x 20 nt, RS0015 ... RS0548);
   16 and 22 bits reach it (140, 385).
 - Leave 5-10 % of code words unassigned as blanks (Moffitt & Zhuang 2016, MIE).
 - Readouts: N distinct readout probes, one per bit; channels split bits across 2-3 dyes per round.
-- U-Probe has no codebook generator (`uprobe generate-barcodes` makes DNA sequences, not binary
-  codes). Use a published codebook or build one externally, then map each gene's 4 on-bits to their
-  readout probe sequences.
+- In UPL a `codebook` builds the code and assigns the words: after
+  `import merfish_moffitt2016 from "std:encoding"` (the 16 readouts of Table S1; `merfish_chen2015`:
+  the 16 30-mers), `codebook code(binary(bits: 16, weight: 4, distance: 4), readouts: merfish_moffitt2016) from "..."`
+  is the 140-word MHD4 code, bit k read by row k (22 bits: 385 words; 14 bits, `distance: 2`: 1,001;
+  at most 64 bits, so not Xia's 69: `E0857`). The probe reads `rc(code.readout(index + 1))` and the
+  targets need no `with`. `assign:` is `declaration` (default), `seeded(N)` or `balanced(SAMPLE)`;
+  words no target takes are blanks (`blanks: N` keeps N). A published assignment is a written
+  codebook, `codebook code(words: TABLE, distance: 4, readouts: TABLE)`, one `bits: int[16]` row per
+  gene. More readouts than 16: your own table with a `probe: readout` column and a `from`. `run`
+  writes `PROTOCOL.codebook.merlin.csv`, `.codebook.starfish.json`, `.codebook.tsv` and `.rounds.tsv`
+  (the readout probe of each round). Example: `compiler/examples/merfish.upl`; syntax: SKILL.md
+  (Encoding), `compiler/spec/encoding.md`. The `merfish` template (section 8) keeps the per-gene
+  table of the YAML template instead.
+- The readout probes exist once per bit, not per encoding probe:
+  `oligo readout_probe per row of merfish_moffitt2016 = merfish_moffitt2016.probe` writes them to
+  `PROTOCOL_design_oligos.tsv`, and a `modify readout_probe(...)` states the dye by kind and end
+  (`three_prime: fluorophore("Cy5")` if yours are made so; a dye per bit is a `text` column of your
+  own readout table, `fluorophore(TABLE.dye)`). This file gives neither the labelled end nor where
+  the disulfide linker sits: take them from the paper or your order.
 
 ## 5. Abundance limits and optical crowding
 
@@ -105,7 +121,11 @@ Published readout probes: Moffitt 2016 Table S1 (16 x 20 nt, RS0015 ... RS0548);
 ## 6. Target region and probes per gene
 
 - Whole mRNA incl. UTRs on the most abundant isoform (Chen 2015; Ensembl cDNA in MIE). U-Probe template:
-  MANE Select mRNA. Probes may hit other isoforms; isoform specificity is not modelled by U-Probe.
+  MANE Select mRNA. Its probes may hit other isoforms: the template asks for no isoform specificity.
+  A design per isoform is `transcript` targets with
+  `subject_bound(encoding_probe_binding, on: sibling_targets(), at: CONDITIONS)`, conditions that
+  give `temperature`, `sodium` and `probe` (the template's `hyb` has no `probe`);
+  `references/concepts/targets-and-isoforms.md`.
 - 92 non-overlapping 30-mers need ~2.8 kb ("92 encoding probes for RNAs that are 3 kb or longer").
   With up to 20-nt overlap, RNAs down to ~1.2 kb carry 92 (Wang 2018), ~500 nt carry 48 (Xia 2019
   PNAS). Xia 2019 PNAS kept 48 non-overlapping probes for the 9,050 genes >= 1,440 nt and overlapped
@@ -126,8 +146,12 @@ Published readout probes: Moffitt 2016 Table S1 (16 x 20 nt, RS0015 ... RS0548);
   16 of 20 pairs worked (G-rich secondaries bound cellular RNA, some pairs amplified poorly). Signal
   5.5x / 10.5x / 30.6x (4 x 4 / 5 x 5 / 9 x 9); with 16 probes per RNA, 61 % of the 92-probe counts
   vs 33 % unamplified, so RNAs >= 480 nt fit. U-Probe designs the encoding probes
-  (`take_evenly(16)`), not the amplifiers; `uprobe generate-barcodes --alphabet ACT --length 20`
-  only drafts orthogonal 3-letter 20-mers, without that composition or a transcriptome screen.
+  (`take_evenly(16)`), not the amplifiers: state the published ones as design-level oligos
+  (`oligo primary_amplifier per row of TABLE = TABLE.primary`; written to
+  `PROTOCOL_design_oligos.tsv`, compared with the reference by `run`, `W0610`).
+  `table NAME = orthogonal(count: N, length: 20 nt, alphabet: "ACT") as readout` (Python package:
+  `uprobe generate-barcodes --alphabet ACT --length 20`) only drafts orthogonal 3-letter 20-mers,
+  without that composition or the screen in cells.
 
 ## 7. Specificity
 
@@ -198,7 +222,9 @@ Readout rotation: `index` numbers a gene's final probes 1, 2, 3, ... along the R
 `select` has chosen them; probe k leaves out readout k (counted cyclically over the 4) and carries the
 other three, so the 4 combinations of 3 rotate along the RNA and each readout is on 3 of every 4 probes
 (69 of 92). The final TSV has an `index` column; check the rotation there (the readout sites are nt 22-41,
-73-92 and 93-112 of `encoding_probe`; the table has no column per readout).
+73-92 and 93-112 of `encoding_probe`; the template's table has no column per readout: a named part,
+`part readout_1 = rc(cycle(code.readouts, index + 1))`, would add one, and the template keeps the
+columns of the YAML template).
 
 Template departures:
 - Readouts: rotated deterministically by `index` (3 of 4 per probe, balanced along the RNA)
@@ -214,7 +240,11 @@ Template departures:
 - Strand: `binding` = rc(RNA); readout sites = rc(readout probes). Inserting readout probe sequences
   directly makes the probe complementary to nothing.
 - Readout orthogonality: all readouts of the panel must be screened against each other, the target
-  regions, primers and the transcriptome (<= 11 nt contiguous homology).
+  regions, primers and the transcriptome (<= 11 nt contiguous homology). With a `codebook`, `check`
+  reports two readouts that share or can pair over >= 12 nt (`E0854`), and `run` a readout that
+  shares a run with a transcript of the reference (`W0610`). The run that counts for `W0610` grows
+  with the reference (14 nt on a small one, 18 nt for a 20-mer on the human transcriptome), so it
+  is not the 11-nt rule; the longest run of each readout is in `summary.json` (`reference_check`).
 - Primers: screen against all probe sequences (15-mers) and the T7 promoter; drop primers with
   3'-end homology to other primers.
 - Highly expressed genes or paralog families: they crowd every image and remove probes of their

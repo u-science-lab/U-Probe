@@ -148,6 +148,8 @@ site = windows(
 part smfish_probe_binding = rc(site) from "Raj 2008, Supplementary Methods"
 
 // Order with a 3' amine (or a 3' dye); the modification is not part of the designed sequence.
+// It is declared with `modify smfish_probe(three_prime: fluorophore("NAME"))`, which adds the
+// column smfish_probe.modifications; left out here to keep the same table as the YAML template.
 oligo smfish_probe = smfish_probe_binding
 
 measure target_gc = gc(site)

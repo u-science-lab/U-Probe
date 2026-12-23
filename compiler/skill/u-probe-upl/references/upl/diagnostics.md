@@ -24,7 +24,8 @@ that is silently wrong. Fix the first error of a declaration first; later ones m
 | `E0014` | unclosed `(`, `[` or `{` | count brackets of the declaration above the reported place |
 | `E0016` | trailing comma | delete it |
 | `E0030` | `targets`, `site` or `emit` missing | add it |
-| `E0100` | name declared twice | one flat namespace for tables, conditions, samples, parts, oligos, measurements |
+| `E0100` | name declared twice | one flat namespace for tables, conditions, samples, parts, oligos, measurements, templates |
+| `E0106`, `E0112` | `modify` names a part; a second `modify` of one oligo | `modify` an `oligo`; one per oligo, all its modifications in it |
 | `E0104` | oligo not named by `emit` | emit it, or declare it with `part` |
 | `E0105` | `emit` names a part | declare it with `oligo` |
 | `E0200` | value of the wrong type or form | `order(genes)` -> `order(genes ascending)`; a string where a number is expected |
@@ -59,6 +60,8 @@ that is silently wrong. Fix the first error of a declaration first; later ones m
 | `E0518` | `sample` file not found (looked up by `check`, relative to the protocol file) | correct `file:` or put the table there |
 | `E0519` | `sample` file lacks an `ids`/`value` column, or the value column is not numeric | the header's column names; `.csv` in the name of a comma-separated table |
 | `E0520` - `E0527` | `relax`: empty or more than 8 levels; threshold not a count; entry not a simple bound; nothing or several things to replace (split `a and b` into two `require`); tighter than what is in force; bounds not literal; step other than `spacing`; `select` holds a step `relax` cannot combine with | `references/upl/language.md`, relax |
+| `E0530` - `E0532` | `experiment`: a line twice, or `wash` without `hybridize`; a thermodynamic call with no target type (`literal()` source); `target:` on `hairpin_dg` / `dimer_dg` | one line each; write `target rna` or `target dna`; remove the argument |
+| `E0533` - `E0535` | `expression:` on an off-target measurement with `scope: genome`; `offtarget_pool(min_value:)` on a measurement without `expression:`; `seed: one_mismatch` with `seed_floor` below 12 nt | `references/upl/catalogue.md` |
 | `E0528` | `search: budgeted` with `method: end_to_end` | remove `search`; the end-to-end search is always complete |
 | `E0115`, `E0539` | a transcript targeted twice (also `"ENST1"` beside `"ENST1.4"`); an empty id or one with a space | one target per transcript; the GTF `transcript_id` |
 | `E0540` | `target cdna` (or `target: cdna` in a call) with a `genome()` or `literal()` source: first-strand cDNA exists only of a transcript | source `mrna()` / `cds()` / `utr()`; else `target dna` (genomic DNA) or `target rna` / `target dna` for a literal |
@@ -83,6 +86,12 @@ that is silently wrong. Fix the first error of a declaration first; later ones m
 | `E0571` | `accept reference_hits` on a `part`, a per-candidate oligo or a table without a sequence column | the reference check reads design-level oligos and table sequences only; remove the clause |
 | `E0537` | `transcripts: mane`, `canonical` or a list in a protocol without a `gene` target | remove it: a `transcript` target is tiled over its own transcript |
 | `E0538` | `isoform_coverage` cannot read an emitted oligo, with a `transcript` target | as `W0021`; or remove the step |
+| `E0850` - `E0859` | encoding: codebook words too close (`E0850`); imaging plan conflicts (`E0851` - `E0853`); readouts of used slots share `max_shared` nt (`E0854`); an HCR half or hairpins missing (`E0855`); a standard-library placeholder used (`E0856`, SABER); too few words for the targets (`E0857`); `NAME.readout(k)` without that codebook (`E0858`); a component table without `from` (`E0859`) | the message names the bits, rows or targets; `compiler/spec/encoding.md` 9 |
+| `E0860` - `E0864` | `orthogonal(...)` generation: argument, value, too few sequences found, alphabet, a table that avoids itself | longer sequences or a larger `k`; `compiler/spec/encoding.md` 4.6 |
+| `E0870` - `E0872` | `if`: branches not two sequences or two ints; a condition that is not a comparison of ints or of a measurement with a constant (measurement on the left); a condition on an index-dependent measurement | `if mod(index, 2) == 1 then A else B`; `if tm > 60 C then A else B` |
+| `E0873`, `E0874` | count of `repeat`, modulus of `mod` or bound of `join(for ...)` not a constant int (a table column, `index`); more than 1024 copies | a literal or a loop variable; per-target counts: one branch per value with `if` |
+| `E0875`, `E0876` | a loop variable hides a name; a conditional or `mod` that is not constant as an argument of `windows`, a measurement or a select step | rename; per-target numbers come from an int table column |
+| `E0877` - `E0884` | templates: name of a built-in; parameter with a default, a wrong type or a second declaration; body reads something that is not a parameter (`site`, `index`, a table column: `E0879`); unread parameter; recursion; nesting over 16; body not a sequence or int; template named without a call | pass `site`, `index` and columns as arguments; `references/upl/language.md` |
 | `E0710` - `E0713` | unknown plugin or function; step used as a measurement; plugin needs a reference | paste the block of `uprobe-upl plugin describe NAME` |
 
 ## Warnings of `check` and `plan`
@@ -100,6 +109,7 @@ that is silently wrong. Fix the first error of a declaration first; later ones m
 | `W0013` | two or more targets bind one table row that gives a sequence to an emitted oligo | one row per target (barcodes); or `table t(...) shared { ... }` when meant (common amplifier) |
 | `W0014` | table row that no target binds | bind it (`with TABLE ROW`) or delete it |
 | `W0015` | requirement every value satisfies (`genes >= 0`, `gc <= 60`), or one bound of `in` outside the range | delete it; a percentage is `60 %` or `0.60` |
+| `W0017`, `W0018` | `target` of `experiment` disagrees with the source (`target dna` on `mrna()`: for cDNA write `target cdna`); `duplex_dg`, `bound_fraction` or `offtarget_*` of a sequence with the target's own strand (`site` on RNA; `rc(site)` on cDNA) | state the target meant; measure the probe: `rc(site)` on RNA, `site` on cDNA |
 | `W0016` | inline reference `reference NAME(fasta: ..., gtf: ...)`: runs only where those files are | fine for a one-off run; for a shared protocol `uprobe-upl genome add NAME --fasta ... --gtf ...` and `reference NAME` |
 | `W0019` | `search: budgeted` on `mapped_genes(method: local)` / `mapped_sites`: faster, may miss sites | fine for screening; the default `exhaustive` when every off-target site must count |
 | `W0020` | template that nothing calls | call it or delete it |
@@ -113,6 +123,7 @@ that is silently wrong. Fix the first error of a declaration first; later ones m
 | `W0033` | an emitted or design-level oligo without a `modify` concatenates an oligo that has one: the modifications are not carried over | give the oligo its own `modify` with everything it carries; nothing to do when the copy is meant to be unmodified |
 | `W0610` | at run: a readout, a component or a design-level oligo shares a run with a transcript of the reference that reaches its threshold. The threshold grows with the reference and the sequence: 14 nt on a small reference; on the human transcriptome 18 nt for a 20-mer, 19 nt for a 30-mer, 21 nt for 72 nt, and the whole sequence for 15 to 17 nt. The line states the threshold and why | use another sequence; if it is meant to bind there, `accept reference_hits "reason"` on its table or oligo. A run under the threshold is not warned: read it in `reference_check` of `summary.json` |
 | `W0611` | at run: `accept reference_hits` on a table or oligo none of whose checked sequences has a hit (a run that reaches the threshold of `W0610`; the line gives the longest run that fell short) | remove the clause |
+| `W0850` - `W0853` | encoding: patent notice of HCR / SABER (copied to `summary.json` `notices`); slot load above 1.5 x the mean with `balanced(SAMPLE)`; spots per cell above `max_spots`; at run, an encoded target with fewer probes than `min_probes` | pass the notice on to the user; another assignment or plan; report the target |
 | `W0101` | (plan) requirement that always holds | harmless; often a length requirement on a fixed length |
 | `W0102` | (plan) requirement no candidate can pass | the design will be empty: fix the bound |
 

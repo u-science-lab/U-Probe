@@ -90,7 +90,7 @@ Later protocols changed the probes:
 `rna_dna_dg37` computes Oligostan's dG37 (the script's 16 dinucleotide values summed over the probe read
 5'->3', plus its 0.115 M salt term; it reproduces the dG37 column of the Oligostan tutorial output to
 1e-9). Put it on the probe's binding part, as below; on `site` (the RNA sense sequence) write
-`rna_dna_dg37(rc(site))`, otherwise it gives the other strand's value and `check` warns.
+`rna_dna_dg37(rc(site))`, otherwise it gives the other strand's value (`check` does not warn).
 
 ```upl
 protocol smifish
@@ -104,7 +104,9 @@ table encoding(flap: seq) {
 conditions hyb(temperature: 37 C, sodium: 195 mM, dntp: 0.6 mM, probe: 3.3 nM, formamide: 15 %)   // 1x SSC
 site = windows(cds(transcripts: mane), length: 26 nt .. 32 nt)
 part primary_binding = rc(site)
-oligo primary = primary_binding + rc(encoding.flap)   // FLAP-binding site at the 3' end (Oligostan): CCTCCTAAGTTTCGAGCTGGACTCAGTG
+oligo flap per row of encoding = encoding.flap   // the shared secondary, built once per row; not emitted
+modify flap(five_prime: fluorophore("Cy3"), three_prime: fluorophore("Cy3"))   // a dye at both ends (Tsanov 2016); name yours
+oligo primary = primary_binding + rc(flap)   // FLAP-binding site at the 3' end (Oligostan): CCTCCTAAGTTTCGAGCTGGACTCAGTG
 measure target_gc = gc(site)
 measure dg37 = rna_dna_dg37(primary_binding)   // the probe 5'->3'
 measure binding_tm = tm(primary_binding, at: hyb)   // reported, not filtered
@@ -152,8 +154,10 @@ How it departs from Oligostan (say so to the user):
 - The script's dG table is not cited to Wu 2002 in the code and was not checked against the published
   tables; compare with Oligostan output for critical genes.
 - RepeatMasker masking is not applied; the off-target search removes most repeat windows.
+- `flap` is a design-level oligo: `run` writes it with its two dyes to `<protocol>_design_oligos.tsv`,
+  not to the probe table, and reports a run it shares with the transcriptome (`W0610`).
 - Optional: a `sample` as in `smfish_stellaris`; FLAP at the 5' end:
-  `oligo primary = rc(encoding.flap) + primary_binding`.
+  `oligo primary = rc(flap) + primary_binding`.
 
 ## 7. Pitfalls
 

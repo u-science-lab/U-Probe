@@ -29,10 +29,12 @@ every template, run as `references/upl/workflow.md` describes; your genes will d
 | Bowtie2 genome + transcriptome (`bowtie2`), mouse | 16 min (9 threads) | 3.5 GB + 570 MB |
 
 `uprobe-upl reference build NAME -g genomes.yaml --protocol protocol.upl` (or a run with
-`--build-missing`) builds only the indexes the protocol's measurements search, so the RNA templates
-that use Bowtie2 (`hcr_v3`, `starmap`, `mipseq`, `double_hyb_rca`) build its transcriptome index and
-not the genome index, which only `mapped_sites` (Oligopaint) needs; `uprobe-upl reference build NAME
--g genomes.yaml` without `--protocol` builds both. The Oligopaint template counts its 18-mers with
+`--build-missing`) builds only the indexes the protocol's measurements search: the RNA templates need
+a transcriptome index (the native one by default; with `--backend external` Bowtie 1, and Bowtie 2
+for `double_hyb_rca`, the one template with `method: local`) and not the genome index, which only
+`mapped_sites` (Oligopaint) needs; `uprobe-upl reference build NAME -g genomes.yaml` without
+`--protocol` builds both. The table above is of the Bowtie indexes; the native ones:
+`references/upl/references-setup.md`, section 5. The Oligopaint template counts its 18-mers with
 `scope: locus`: no genome-wide Jellyfish table, one pass over the genome FASTA per run (37-47 s for
 human with 8 threads; Jellyfish 2.3.0).
 

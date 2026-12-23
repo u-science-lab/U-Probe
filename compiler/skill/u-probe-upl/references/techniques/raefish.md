@@ -160,12 +160,20 @@ summary(columns: [padlock_tm, priming_tm, target_mapped_genes], report: rna)
   `probe` or `formamide` change) and the homopolymer filter reproduce the published sets, not a
   stated rule; both specificity filters.
 
+- Modifications are declared by kind and position: `modify padlock(five_prime: phosphate)` when
+  the padlock is synthesised phosphorylated (in a pool the RT primer adds the 5'-P; section 2);
+  column `padlock.modifications`. Common oligos (splint, toehold, adapters, dye and blocking
+  oligos, pool primers; sequences from Table S1) are design-level oligos, not emitted, written to
+  `<protocol>_design_oligos.tsv`: `oligo splint per design = "GAGAGTGGGTATATC"` with `modify
+  splint(three_prime: blocker("inverted dT"), internal: [phosphorothioate(after: [13, 14])])`; LNA
+  is `nucleotide("LNA", at: [...])`.
+
 U-Probe cannot do:
-- codes: no 94-bit weight-4 MHD4 codebook generator; use published codes or build one outside
-  (`merfish.md`) and keep unassigned codes as blanks;
+- codes: `binary(bits:, weight:, distance:)` builds constant-weight codes of at most 64 bits
+  (`E0857` for 94); use the published codes, or build one outside (`merfish.md`), and keep
+  unassigned codes as blanks;
 - panel choice and exclusion of crowding genes;
-- common oligos (splint, toehold, adapters, dye and blocking oligos, pool primers): copy Table S1;
-- modifications (5'-P, phosphorothioate, LNA, inverted dT) and pool amplification;
+- design the common oligos, or pool amplification;
 - a direct check of encoding probes against the panel's amplicons (`padlock_site_genes` stands in).
   Sense negative controls: a second run with `site.padlock_site` in place of `rc(site.padlock_site)` (no rc).
 

@@ -60,7 +60,10 @@ RCA initiator primer, 25 nt in the template (published: 25 in 247 of 432, 26 in 
   5'-dye-NNNNN[b]-3' are ligated to the anchors' 5' phosphate, so the query's 3' base reads the
   barcode base next to the anchor (B1 and B2 base 3). Anchors shifted by N / NN (N-TGCGTCTATT,
   NN-TGCGTCTAT, N-TAGTGGAGCC, NN-TAGTGGAGC) read bases 2 and 1. Dyes: A Alexa488, G Alexa546,
-  C Alexa594, T Alexa647 (Supplementary Table, sheet "In Situ Sequencing probe").
+  C Alexa594, T Alexa647 (Supplementary Table, sheet "In Situ Sequencing probe"). In UPL the anchors
+  are design-level oligos (`upl.md` 21): `oligo anchor_L per design = "TGCGTCTATTT"`,
+  `modify anchor_L(five_prime: phosphate)`, written to `<protocol>_design_oligos.tsv`; the template
+  declares none.
 - Backbones are modular: the published GAPDH/MTOR sets also use hybridization-readout backbones
   (e.g. ...ACTAGCTCGATTCAA-GT-ACTAGCTCGATTCAA... with a Cy3 detection oligo) and primers whose
   tail pairs that backbone instead of TAGTGGAGCCT.
@@ -123,8 +126,10 @@ discriminate a SNV; validate with wild-type/mutant controls.
   (`references/concepts/targets-and-isoforms.md`, "Reference transcript with ~0 TPM").
 - SNV / allele designs: put the variant at the ligation junction, i.e. under the 3'-terminal base
   of arm_3 (pairs nt 14) or the 5'-terminal base of arm_5 (pairs nt 13); Wu 2024 tested "a single
-  unmatched base adjacent to the ligation point". U-Probe has no variant-aware option; build such
-  probes by hand or from a direct-sequence target with a fixed window.
+  unmatched base adjacent to the ligation point". U-Probe has no variant-aware window placement: give
+  each allele as a `sequence` target (source `literal()`, `target rna` in `experiment`) and fix the
+  window with `require` on `start(site)`. `subject_mismatches(padlock_arm_3, on: [target(wt), target(mut)])`
+  then counts the arm's mismatches to the other allele (`upl.md` 9.1); ligase discrimination is not modelled.
 
 ## 5. Specificity
 
@@ -220,7 +225,9 @@ of 28 C on both arms and the primer site comes from the published units, not fro
   B1=CAG/B2=GAT give the same colours ({C,G},{A},{G,T}); check uniqueness of the per-position sets.
   B1 = B2 gives a single colour every round (12 published genes); avoid codes that look like a
   missing barcode in your decoder.
-- Order the padlock 5'-phosphorylated (or phosphorylate with T4 PNK); SplintR needs it.
+- Order the padlock 5'-phosphorylated (or phosphorylate with T4 PNK); SplintR needs it. For a padlock
+  synthesised phosphorylated, declare it with `modify padlock(five_prime: phosphate)` (column
+  `padlock.modifications`; the template leaves it out to keep the table of the YAML template).
 - SplintR ligation fidelity is limited (section 3); T4 DNA ligase ligates poorly on RNA splints
   (Lohman 2014), and the authors chose SplintR after comparing ligases (SI Fig. 1).
 - SplintR is "strongly inhibited" above 100 mM NaCl and slower when the 5'-phosphorylated base

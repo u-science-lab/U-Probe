@@ -49,7 +49,8 @@ uprobe-upl run -p protocol.yaml -g genomes.yaml -o results
 - `--continue-invalid`, `-t/--threads`, `--json` as in `uprobe run`; `--raw` writes
   `results/<name>_raw.xlsx`, the candidates before post-processing. Exit codes: 0 probes designed, 1 error, 2 usage, 3 no probes.
 - The run log ends every step with its wall-clock seconds (and the parts of an alignment
-  measurement); `--timings` also writes them to `results/timings.json` (`spec/summary.md` 4c).
+  measurement, and the reference check of auxiliary sequences and design-level oligos);
+  `--timings` also writes them to `results/timings.json` (`spec/summary.md` 4c).
   A large synthetic reference for timing: `tools/gen_perf_ref.py` (writes `.perf/`).
 - A YAML run builds a missing index as `uprobe run` does (a UPL run with `--build-missing`);
   to build ahead: `uprobe-upl reference build NAME -g genomes.yaml --protocol protocol.yaml`.
@@ -110,6 +111,9 @@ uprobe-upl explain protocol.yaml            # every default, resolved
 uprobe-upl plan protocol.yaml               # the design plan
 ```
 
+`plan --json` carries `sha256`, the hash of the plan that the lock file of a run records
+(`plan.sha256`; `spec/plan.md`).
+
 What is supported and what differs from Python: `spec/yaml.md`.
 
 ## Running a UPL protocol
@@ -128,8 +132,20 @@ followed by every other UPL column under its UPL name (`spec/yaml.md` 3a).
 
 Language features beyond a 0.7.0 protocol (`spec/upl.md`): per-target parameters from tables,
 plugins (`extern`, section 15), stepwise relaxation for targets with too few probes (`relax`,
-section 16; example `examples/relax/relax_panel.upl`; the table gets a column `relaxed`) and
-`import` of shared tables and conditions (`spec/import.md`), and design-level oligos: an
+section 16; example `examples/relax/relax_panel.upl`; the table gets a column `relaxed`),
+`import` of shared tables, conditions and templates from a library (`spec/import.md`),
+conditionals and compile-time repetition in sequence expressions (`if ... then ... else`,
+`mod`, `repeat`, `join(for ...)`, section 19) and templates (`template NAME(...) = ...`,
+section 20; example `examples/template_demo.upl`), one annotated transcript as a target
+(`transcript NAME = "ENST..." of GENE`, section 5.1; a written version the annotation does not
+have is `E0609`), measurements against named sequences or transcripts (`subject_mismatches`,
+`subject_dg`, `subject_bound`, section 9.1) and of the position relative to exon-exon
+junctions (`junction_distance`, `junction_overhang`, section 9.2; `min_intron` on the
+reference, `W0607`; not on a reference registered from a transcriptome FASTA, `E0614`;
+examples `examples/isoform_specific.upl`, `isoform_padlock.upl`), modifications by chemical
+kind and position (`modify`, section 7.1: column `OLIGO.modifications`; `W0026`, `W0033`;
+example `examples/modified_probes.upl`), codebooks, imaging plans and a standard library of
+published readouts and amplifiers (`spec/encoding.md`), and design-level oligos: an
 amplifier, bridge or readout probe that exists once per design, per target or per table row
 (`oligo NAME per design | per target | per row of TABLE`, `spec/upl.md` 21; example
 `examples/design_oligos.upl`), written to `<protocol>_design_oligos.tsv` beside the probe
@@ -187,8 +203,8 @@ classes (exit 0/1) and one more: when the two runs used equivalent back ends (Bo
 Jellyfish against the in-process index, `--backend`) and recorded the same table, the
 `backends` differences are notes `W0762` ("same result expected") and do not count for the
 exit code; with differing tables they are errors. `run --locked` stays strict about the back
-end. `uprobe-upl lock verify DIR` hashes the table in `DIR` again against its
-lock.
+end. `uprobe-upl lock verify DIR` hashes the table in `DIR` (and its table of design-level
+oligos) again against its lock.
 
 ## Auditing existing probes
 
@@ -208,6 +224,7 @@ line of the protocol; select steps report conflicts (overlapping probes, cross-h
 pairs) instead of dropping probes. Output: a report by probe and by issue, `--format json|tsv`,
 and with `-o` all three plus the measured probe table. Exit 1 when there is an error (with
 `--strict`, a warning). A design audited against its own protocol passes with the same table.
+Design-level oligos of the protocol are not built or checked (`W0032`).
 Details: `spec/audit.md`.
 
 ## Recommending hybridisation conditions
@@ -225,14 +242,18 @@ and where the protocol's own conditions fall; `-o` writes the grid as TSV and JS
 curves as HTML. The TSV `fails` column lists `on` (on-target), `off` (off-target) and
 `dimer` (set-wide) failures, separated by commas.
 Model-based, thresholds uncalibrated: it narrows the range for a pilot
-experiment. Exit 1 when no point is feasible. Details: `spec/conditions.md`.
+experiment. Exit 1 when no point is feasible. Not yet supported for a protocol that states
+`target cdna` (exit 2); design-level oligos take no part in the sweep (`W0032`).
+Details: `spec/conditions.md`.
 
 ## Thermodynamic measurements
 
 Opt-in nearest-neighbour energies (`upl-thermo`, in process, every parameter with its source):
 `duplex_dg`, `hairpin_dg`, `bound_fraction` (fraction of targets bound at the probe
 concentration) and `dimer_dg`, and the select step `dimer_limit`, the energy-based successor of
-`cross_hybridization`. An `experiment { target rna  hybridize probe at hyb  wash at hyb_wash }`
+`cross_hybridization`; against the indexed reference `offtarget_dg`, `offtarget_load`,
+`specificity` and the select step `offtarget_pool` (`spec/thermo.md` 12). A modified oligo is
+measured as unmodified DNA (`W0026` for a `nucleotide` or a `spacer`). An `experiment { target rna  hybridize probe at hyb  wash at hyb_wash }`
 block gives them their conditions; with a wash, a site counts as bound only if it is still bound
 after the wash. `target cdna` states that the probes bind reverse-transcribed first-strand cDNA
 (padlock ISS, HybISS): the binding part is the sense sequence, scored DNA/DNA, and `check`

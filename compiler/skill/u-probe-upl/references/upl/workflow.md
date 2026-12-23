@@ -123,7 +123,8 @@ The technology-specific choices are in `references/techniques/`.
 ## 3. Edit the protocol
 
 Always change: `reference` (a key of `genomes.yaml`), `targets` (`gene NAME`: GTF `gene_name`,
-case-sensitive; or `region "chrom:start-end"`, 1-based inclusive as in a genome browser, with
+case-sensitive; or `transcript NAME = "ENST..." of GENE`, one annotated isoform as a target of its
+own; or `region "chrom:start-end"`, 1-based inclusive as in a genome browser, with
 `genome(...)`; or `sequence NAME = "ACGT..."`), the table rows and their `with` bindings (one row
 per target for per-gene barcodes and readouts), placeholder `N` sequences (primers, readouts).
 
@@ -131,7 +132,13 @@ Then decide, with the concept files:
 - target region and transcripts (`references/concepts/targets-and-isoforms.md`);
 - window length, Tm window under the real hybridization conditions (`references/concepts/hybridization-and-tm.md`);
 - off-target measurement, threshold, expression table, copies, pool rule (`references/concepts/specificity.md`);
-- probes per target (`take_evenly` or, on request, `take_uniform`), spacing (`spacing`).
+- probes per target (`take_evenly` or, on request, `take_uniform`), spacing (`spacing`);
+- what the method's oligos carry and share: end and internal modifications (`modify`), reagents
+  that exist once (`oligo NAME per design | per row of TABLE | per target`: readout probes,
+  bridges, primers), a first-strand cDNA target (`experiment { target cdna ... }`); all in
+  `references/upl/language.md`. The templates state the cDNA target where the method has one
+  (`padlock_iss`) but declare no `modify` and no design-level oligo (each designs the table of
+  the YAML template of the same name): add what the user's experiment needs.
 
 A UPL protocol has no generated defaults: it measures, requires and selects exactly what is
 written, and `explain` shows every default of an argument. An RNA design without a `mapped_genes`
@@ -150,14 +157,20 @@ uprobe-upl plan protocol.upl
 - `check`: exit 0 no errors (warnings may remain), 1 errors, 2 unreadable file. It checks syntax,
   names, types and units, bounds of literals, table rows, static lengths of every part and oligo
   (slices, part sums, modification positions), target kind against source, conditions against the
-  Tm method, `relax` levels. It needs no reference and takes milliseconds: run it after every edit.
+  Tm method, `relax` levels, design-level oligos, codebooks and imaging plans. It needs no
+  reference and takes milliseconds: run it after every edit.
 - Fix every error. Read every warning: `W0007` (`method: local` below 22 nt), `W0008` (strand),
-  `W0005` (sort direction), `W0009` (concentration unit), `W0004` (a sample nothing names) change
-  results silently.
-- `check` does not know the reference: gene names, transcript tags, region bounds, indexes,
-  programs and the expression table are checked when `run` binds the protocol, before any search
-  (`E0600`-`E0606`, `E0750`-`E0754`), within seconds on a cached annotation.
-- `explain` and `plan`: `references/upl/results.md`. `uprobe-upl fmt --write protocol.upl` puts the
+  `W0005` (sort direction), `W0009` (concentration unit), `W0004` (a sample nothing names),
+  `W0023` / `W0024` (the hybridised oligo or the search has the wrong strand for an RNA or cDNA
+  target), `W0033` (a modification not carried over) change results silently; `W0022` (an
+  ambiguity code in an oligo) and `W0026` (a thermodynamic value of a modified oligo) go into
+  the report.
+- `check` does not know the reference: gene names, transcript ids and their versions, transcript
+  tags, introns (junction measurements), region bounds, indexes, programs and the expression
+  table are checked when `run` binds the protocol, before any search (`E0600`-`E0614`,
+  `E0750`-`E0754`), within seconds on a cached annotation.
+- `explain` and `plan`: `references/upl/results.md`; `plan --json` has the `sha256` that the
+  lock of a run records as `plan.sha256`. `uprobe-upl fmt --write protocol.upl` puts the
   file in canonical form.
 
 ## 5. Run
@@ -167,10 +180,13 @@ uprobe-upl run protocol.upl -g genomes.yaml -o out/run1 -t 8 --json > out/run1.j
 echo $?
 ```
 
-- Order of work: bind the reference and the back ends -> validate targets -> extract windows ->
+- Order of work: bind the reference and the back ends -> validate targets -> design-level
+  oligos built, measured and checked (a failing `require` stops here, `E0568`) -> extract windows ->
   measurements and requirements interleaved, cheapest first (`plan` shows the order) -> `select`
   steps top to bottom -> `relax` levels for short targets -> numbering (`index`), index-dependent
-  parts -> table, `summary.json`, lock file.
+  parts -> tables -> the reference check of readouts, components and design-level oligos (`W0610`,
+  `W0611`; it reads every transcript: about 7 s on the human transcriptome) -> `summary.json`,
+  lock file. `--timings` writes `timings.json`: seconds per step and of the reference check.
 - A target missing from the annotation stops the run before anything is designed (`E0603`, status
   `error`, `stopped_at: validate_targets`, exit 1). `--continue-invalid` skips such targets and
   lists them (`inputs.invalid_targets`, warning `invalid_targets`; status `partial`, or
@@ -230,8 +246,11 @@ Do these on the final TSV and `summary.json`; report any failure instead of hidi
 | Sequences | oligo columns | only ACGT (no `N` placeholders left), the lengths `explain` showed |
 | Barcodes | table rows per target | the intended readout/initiator per gene; no two genes bind the same row unless intended (`check` warns with `W0013` unless the table is declared `shared`) |
 | Relaxation | column `relaxed`, `summary.json` -> `relax` | 0 everywhere, or every level reported per target |
+| Shared reagents | `<name>_design_oligos.tsv`; `summary.json` -> `reference_check`, `accepted_reference_hits`; `W0610` / `W0611` in the log | every instance present with its modifications; no unread `W0610`; every accepted hit reported with its reason; `audit` and `conditions` do not look at these oligos (`W0032`) |
+| Modifications | columns `<oligo>.modifications`, `summary.json` -> `modifications` | what the method needs (a 5' phosphate for ligation, a dye) is declared with `modify`, or named in the report as not declared |
 
-Deliver: the TSV (or a derived order sheet), `protocol.upl` (and imported libraries),
+Deliver: the TSV (or a derived order sheet), `<name>_design_oligos.tsv` and the codebook files
+when the run wrote them, `protocol.upl` (and imported libraries),
 `summary.json`, `<name>.lock.json`, the compiler version (`generator`), the reference (`reference`:
 files and hashes; the release you fetched), and a short note of every non-default choice.
 
@@ -240,4 +259,8 @@ files and hashes; the release you fetched), and a short note of every non-defaul
 `uprobe-upl migrate protocol.yaml -o protocol.upl` translates a U-Probe YAML protocol
 (`references/upl/from-yaml.md`); `uprobe-upl run protocol.yaml` runs one directly. `uprobe-upl plugin
 add|list|describe|check|remove` manages plugins, `uprobe-upl cache stats|clear` their result cache.
-Barcode generation has no `uprobe-upl` command (`uprobe generate-barcodes` of the Python package).
+`uprobe-upl audit` checks given probes (`references/upl/audit.md`), `uprobe-upl conditions` sweeps
+hybridisation conditions (`references/upl/conditions.md`), `uprobe-upl lock verify|diff` re-hashes
+and compares runs (`references/upl/results.md`). Orthogonal readout or barcode sequences:
+`uprobe-upl generate-readouts` for a standalone table, or `table NAME = orthogonal(...) as readout`
+in the protocol (SKILL.md, compact reference); it replaces `uprobe generate-barcodes`.

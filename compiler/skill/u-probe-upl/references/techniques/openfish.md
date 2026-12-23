@@ -132,7 +132,13 @@ summary(columns: [a_gc, b_gc, a_tm, b_tm, a_mapped_genes, b_mapped_genes], repor
 - `take_evenly(2)` keeps the 5'-most and 3'-most passing pairs; the authors sort by a score
   and pick by hand. To choose by quality, request more and pick rows (never edit sequences).
 
-U-Probe cannot do: RO and bridge library design, padlock assembly and its NUPACK checks, panel
+- The padlock exists once per bridge, not per pair: with its RO sites and 2-nt linker as columns
+  next to `bridge`, `oligo padlock per row of encoding = rc(encoding.bridge[1 .. 7]) +
+  encoding.ro_x + encoding.link + encoding.ro_y + rc(encoding.bridge[8 .. 30])` and
+  `modify padlock(five_prime: phosphate)`. It is not emitted; `run`
+  writes it to `<protocol>_design_oligos.tsv`. RO probes likewise (`per row of` a table of ROs).
+
+U-Probe cannot do: RO and bridge library design, the NUPACK checks of a padlock, panel
 selection and round/colour assignment (scGIST, MAGIC, genetic algorithm), placeholder ratios,
 decoding; nor the authors' Tm formula, entropy filter, BLAST Tm > 37 C rule, blacklist, padlock
 cross-check and NUPACK binding-efficiency score.

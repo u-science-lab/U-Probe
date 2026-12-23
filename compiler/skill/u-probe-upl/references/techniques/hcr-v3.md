@@ -78,7 +78,12 @@ Community tools disagree on filters Choi 2018 never set; none is canonical:
 
 - Whole mRNA, UTRs included: Choi 2018 designed on NCBI mRNAs; 9 of the 10 human ACTB pairs lie in
   the 5' or 3' UTR (likely to avoid the other actin isoforms), GAPDH/PGK1/BRAF sets reach the 3' UTR.
-- Use the reference transcript (`transcripts: mane`); list transcript ids for an isoform-specific set.
+- Use the reference transcript (`transcripts: mane`). Isoform-specific set: make the isoforms
+  `transcript` targets (`transcript RAC1_b = "ENST00000356142" of RAC1 with amplifier B1`; source
+  `mrna()`: `transcripts:` is for `gene` targets, `E0537`) and keep
+  pairs on what the others lack: `junction_overhang(site, absent_from: sibling_targets()) >= 10 nt`,
+  or a low `subject_bound(probe_odd_binding, on: sibling_targets(), at: hyb)` for one half
+  (`references/concepts/targets-and-isoforms.md`).
 - Short RNAs: a 20-pair set needs >= 20 x 54 = ~1,080 nt of usable sequence; 5-10 pairs still work
   but with lower S/B.
 - Introns / nascent RNA: same pair design on `genome()` intervals (not covered by the template).
@@ -129,7 +134,11 @@ select {
 
 What to edit:
 - `targets` and the `amplifier` table (`with amplifier ROW`): one amplifier per target imaged together; copy halves and spacers from
-  the table in section 2 (the template ships B1 and B2 only).
+  the table in section 2 (the template ships B1 and B2 only). Or `import hcr from "std:encoding"`:
+  rows B1-B5 with columns `odd`, `spacer_odd`, `spacer_even`, `even` and the hairpins `h1`, `h2`
+  (72 nt, Choi 2014 SI S6, dyes omitted); then `gene X with hcr B3`, `hcr.odd + hcr.spacer_odd +
+  probe_odd_binding`, and `experiment { hybridize probes at hyb  amplify hcr }` (without `amplify
+  hcr`: `E0855`; `check` prints the patent notice `W0850`).
 - `take_evenly(N)`: 20 for qHCR; 25-30+ for dHCR (all passing pairs if fewer).
 - Add a `sample` and `expression: NAME` on `target_mapped_genes` so only expressed off-target genes remove pairs.
 - Off-target search: the reference needs its Bowtie 1 transcriptome index (`uprobe-upl reference
@@ -157,7 +166,7 @@ Template departures:
 - Amplifier names beyond B5 (B7, B9-B17 from Wang et al. 2018 bioRxiv; B6-B10 from Molecular
   Technologies) may not denote the same sequences; get sequences from the supplier's documentation.
 - Molecular Instruments' current "HCR Gold" amplifiers (X1-X10) are proprietary; custom pairs need
-  matching public initiators (B1-B5) and hairpins.
+  matching public initiators (B1-B5) and hairpins (both in `std:encoding`, section 6).
 - Ordering: tool caps (33/36 pairs) follow IDT oPool price tiers, not biology.
 - Repeats in 3' UTRs (Alu, poly(A)-rich stretches) give windows with many hits; they are filtered,
   which can leave short UTR-rich genes with few pairs.

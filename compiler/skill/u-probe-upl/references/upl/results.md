@@ -33,8 +33,12 @@ One line per node, in the order of execution: `extract`, `measure` (with `cheap`
 after the measurement it waits for, cheapest first), `build`, the `select` steps, `finalize`
 (`index`), `emit` with the columns of the table. Use it to see the cost: the `align` measurements
 dominate the run time, and the filters listed before them reduce the number of candidates they see.
-A measurement nothing reads does not appear (and gets no column). Warnings `W0101`/`W0102`:
-`references/upl/diagnostics.md`.
+A measurement nothing reads does not appear (and gets no column). A protocol with design-level
+oligos has a last block, `design-level oligos (built and checked once, before any window is cut)`,
+with their builds, measurements and `require`s per level. Warnings `W0101`/`W0102`:
+`references/upl/diagnostics.md`. `plan --json` (schema `compiler/spec/plan.md`) carries `sha256`:
+the hash of the plan as the lock file records it (`plan.sha256` of the lock that `run` writes for
+the same protocol and passes).
 
 ## Files of a run
 
@@ -48,6 +52,9 @@ A measurement nothing reads does not appear (and gets no column). Warnings `W010
   These oligos are ordered once each; they are not in the probe table;
 - `summary.json` (also on standard output with `--json`; the log goes to standard error);
 - `<protocol>.lock.json`;
+- with a `codebook`: `<protocol>.codebook.tsv`, `.codebook.merlin.csv`, `.codebook.starfish.json`,
+  `.rounds.tsv`; with a generated table (`table T = orthogonal(...)`): `T.tsv`
+  (`compiler/spec/encoding.md` 8);
 - with `--timings`, `timings.json` (wall-clock seconds per step, and of the reference check of
   auxiliary sequences and design-level oligos, `reference_check`).
 
@@ -163,6 +170,9 @@ Keys to read first:
   sequence with a run of 16 or 17 nt is not an error, but say it when the user asks how
   specific a readout or an amplifier is: the run is exact, and whether it binds was not
   computed. The run log has the same in one line (`note: reference check of the ...`).
+- `modifications` (an emitted oligo has a `modify`), `design_oligos` (file, rows, the oligos
+  with their instances), `encoding` (with a codebook: construction, size, loads per slot, spots
+  per round), `notices` (the HCR / SABER patent notice: pass it on), `output_files`.
 - `reference`: name, registry, and for `fasta` and `gtf` path, size and `sha256`; `generator`:
   the compiler version. The conditions of each Tm are in the protocol (`explain`), not in the
   summary.
@@ -177,7 +187,7 @@ table (`output.sha256`, `rows`), and for a protocol with design-level oligos the
 
 ```bash
 uprobe-upl run protocol.upl -g genomes.yaml -o out/run1 --locked   # same inputs? then same table, else exit 1
-uprobe-upl lock verify out/run1                                    # the table still matches its lock
+uprobe-upl lock verify out/run1                                    # the table (and the design-oligo table) still matches its lock
 uprobe-upl lock diff out/run1/NAME.lock.json out/run2/NAME.lock.json
 ```
 

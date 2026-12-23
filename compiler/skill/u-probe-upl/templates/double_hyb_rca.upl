@@ -114,6 +114,10 @@ part circle_probe_part3 = rc(site[14 .. 26])
 part amp_probe_part2 = rc(site[-13 .. -1])
 
 // PLACEHOLDER "N": a 1-nt spacer between the two barcodes, replace with a defined base.
+// Modifications: ligation needs a 5' phosphate on the circle probe. For a probe synthesised
+// phosphorylated, declare it with `modify circle_probe(five_prime: phosphate)`; it is left
+// out here because it adds the column circle_probe.modifications, which the YAML template's
+// table lacks.
 oligo circle_probe = circle_probe_part1
   + encoding.barcode1
   + "N"

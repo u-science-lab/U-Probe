@@ -2,7 +2,7 @@
 
 > Read this when: a user asks for TDDN-FISH (tetrahedral DNA dendritic nanostructure-enhanced FISH)
 > probes, or for a few 35-nt primary probes that each carry one 30-nt readout for an enzyme-free DNA
-> nanostructure amplifier. U-Probe designs the primary probes only. Related: `smifish.md` (one
+> nanostructure amplifier. U-Probe designs the primary probes; TDDN strands are only stated (section 6). Related: `smifish.md` (one
 > readout tail), `merfish.md` (source of the readouts), `hcr-v3.md`, `smfish.md` (template).
 
 SD1 = Supplementary Data 1 of Wang 2025 (all probe and TDDN sequences). "Computed here" = parsed
@@ -81,12 +81,13 @@ dye oligo:       5'-Cy5/Cy3/FAM-CTCATCCATCGGTC-3'   one sequence for all colours
 
 ## 6. U-Probe: adapt `smfish_stellaris`
 
-Copy `templates/smfish_stellaris.upl` to `protocol.upl`, keep `reference`, then replace every other
+Copy `templates/smfish_stellaris.upl` to `protocol.upl`, set `reference`, then replace every other
 declaration with these (two genes, 2-round codes as SD1's TNF "12" and IL6 "23"; passes
 `uprobe-upl check`):
 
 ```upl
 protocol tddn_fish
+reference hg38                   // yours
 targets {
   gene TNF with encoding TNF
   gene IL6 with encoding IL6
@@ -138,9 +139,18 @@ targets, 1.8 %); `probe: 16.7 nM` reads "50 nM for each RNA" as the 3-probe set;
 OligoArray's Tm tests; no structure filter (`fold` can rank); non-overlapping, evenly spaced
 probes, not the overlapping tissue windows.
 
-U-Probe cannot do: TDDN monomer, sticky-end or dye-oligo sequences, the -SS- modification of T0a,
-assembly; the colour/round codebook or cell-type codes; OligoArray's cross-hybridization and
-structure Tm tests; readout design and orthogonality; mature vs precursor miRNA discrimination.
+Stated, not designed (design-level oligos, sequences from SD1; not emitted, written to
+`<protocol>_design_oligos.tsv`): `oligo dye_oligo per design = "CTCATCCATCGGTC"` with
+`modify dye_oligo(five_prime: fluorophore("Cy5"))`; a T0a strand with
+`modify t0a(internal: [disulfide(after: 30)])`. All F^N codes: `codebook code(pseudocolour(rounds:
+2, colours: 3), readouts: TABLE)` (a `probe: readout` table with a `from`, one row per round and
+colour, round-major) with `rc(code.readout(index))` in place of `rc(cycle(...))`
+(`spec/encoding.md` 4.2; words go to targets in declaration order). New readouts: `table NAME =
+orthogonal(count: 6, length: 30 nt) as readout` (4.6); readouts sharing 12 nt are `E0854`, runs
+shared with the transcriptome `W0610` at `run`.
+
+U-Probe cannot do: design or assemble TDDN strands; cell-type codes (several genes, one code);
+OligoArray's cross-hybridization and structure Tm tests; mature vs precursor miRNA discrimination.
 
 ## 7. Pitfalls
 
