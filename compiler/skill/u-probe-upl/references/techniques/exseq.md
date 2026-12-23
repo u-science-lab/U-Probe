@@ -99,6 +99,10 @@ table encoding(SOLiD: seq, Illumina: seq) {
 }                                 // and: gene AKT1 with encoding AKT1
 conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 100 nM, formamide: 20 %)
 conditions hyb_arm_tm(sodium: 300 mM, probe: 100 nM)   // replaces hyb_target_tm
+experiment {
+  target rna                      // replaces `target cdna`: ligated on the RNA
+  hybridize padlock at hyb
+}
 site = windows(
   mrna(transcripts: mane),
   length: 32 nt,
@@ -113,6 +117,7 @@ oligo padlock = padlock_arm_5
   + encoding.Illumina
   + "AAA"
   + padlock_arm_3
+modify padlock(five_prime: phosphate)   // synthesised phosphorylated; column `padlock.modifications`
 // measure: replace all but target_mapped_genes, junction_mapped_genes
 measure arm_5_gc = gc(padlock_arm_5)
 measure arm_3_gc = gc(padlock_arm_3)
@@ -153,16 +158,25 @@ substitutions), not BLAST on RefSeq; add `exempt: copies(...)` to tolerate own p
 `take_evenly` spreads sites; the repo takes the first 16 from the 5' end, the brain panels random
 ones. No hairpin/dimer screen, no all-four-bases test.
 
-**U-Probe cannot:** generate or assign codes (checksum, DNABarcodes, colour balance); convert
-codes to SOLiD dibase barcodes; apply ExSeq's per-gene Tm floor (55 C, 52 C for genes with < 6 probes; section 3) in one protocol (run those genes in a second protocol);
-add the 5' phosphate (order /5Phos/); anything of expansion (LabelX, gels, passivation), sequencing
+**Stated, not designed:** the 5' phosphate is the `modify` line above (order /5Phos/). The RCA
+primer and the QC oligo exist once: `oligo rca_primer per design = "TCTTCAGCGTTCCCGAGA"` with
+`modify rca_primer(internal: [phosphorothioate(after: [16, 17])])`, `oligo qc_oligo per design =
+"TCTCGGGAACGCTGAAGA"` with `modify qc_oligo(five_prime: fluorophore("Cy3"))`; they are not emitted
+and go to `<protocol>_design_oligos.tsv`. ExSeq's per-gene Tm floor (section 3): `require arm_5_tm
+>= 55 C` (and `arm_3_tm`) with `relax when count < 6 { level { require arm_5_tm >= 52 C  require
+arm_3_tm >= 52 C } }`, or a `min_tm: C` column of `encoding` read as `require arm_5_tm >=
+encoding.min_tm` (a column bound cannot be relaxed, `E0525`).
+
+**U-Probe cannot:** generate or assign these codes (base-4 with checksum, DNABarcodes, colour
+balance; `codebook` builds binary and pseudocolour readout codes, not barcode bases); convert
+codes to SOLiD dibase barcodes; anything of expansion (LabelX, gels, passivation), sequencing
 or decoding (ExSeqProcessing).
 
 ## 7. Pitfalls
 
 - Sense arms (HybISS cDNA layout) bind nothing on RNA; arm_5 is rc of the upstream half. Targeted
-  ExSeq padlocks are ligated on the RNA (SplintR): the template is an RNA design and must not say
-  `target cdna` (that word is for `padlock_iss`).
+  ExSeq padlocks are ligated on the RNA (SplintR): an RNA design. `padlock_iss` says `target cdna`
+  in its `experiment` block; left in, `check` warns (`W0023`): write `target rna` (section 6).
 - No 5' phosphate, no circle. Missing RCA primer, no amplicon.
 - Codes: low-complexity codes look like artefacts (2222); 4-round codes need the checksum or the
   58-code subset (distance 2); the SOLiD BC must match the specification the sequencing uses.

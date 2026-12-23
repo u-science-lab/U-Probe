@@ -20,6 +20,9 @@ uprobe-upl audit probes.fa -r GRCh38 --show-protocol   # print the default check
 - Probes from a paper: write a protocol from the method's technique file with the paper's
   published values (length, GC, Tm conditions), so the audit uses the method's rules. The
   default checks are generic.
+- Not covered: design-level oligos (`oligo NAME per ...`: readout probes, bridges, primers). The
+  audit works on the probes; it does not build, measure or check those oligos and says so
+  (`W0032`). Their requirements and their reference check (`W0610`) are checked by `run`.
 - `--build-missing` builds an index the checks need; `--backend native` (default) needs no
   external program.
 

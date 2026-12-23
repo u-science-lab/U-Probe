@@ -16,7 +16,8 @@ Start every diagnosis from the exit code, the diagnostic on standard error and `
 | 1, no summary, `E0600`-`E0602` | the diagnostic; the `note: reference registry` line | no registry found (`-g`, `$UPL_GENOMES`, `./genomes.yaml`, `~/.config/uprobe/genomes.yaml`; the message lists them), reference name not in that registry, FASTA/GTF path missing or gzip |
 | 1, no summary, `E0750`, `E0751` | the diagnostic | program not installed; index not built |
 | 1, no summary, `E0720`-`E0723` | the diagnostic | plugin not registered or changed |
-| 1 `error`, `stopped_at: validate_targets` | `error`, `inputs.invalid_targets` | a target is not a GTF `gene_name` (`E0603`), a region is outside its sequence (`E0604`), `transcripts:` does not fit (`E0605`) |
+| 1 `error`, `stopped_at: validate_targets` | `error`, `inputs.invalid_targets` | a target is not a GTF `gene_name` (`E0603`), a region is outside its sequence (`E0604`), `transcripts:` does not fit (`E0605`), the id, gene or written version of a `transcript` target does not (`E0607`-`E0609`), a junction measurement on a reference without introns (`E0614`) |
+| 1 `error`, `E0568`, before any window | the diagnostic: the instance and its value | a design-level oligo fails its own `require`: change the sequence or the requirement (nothing is filtered) |
 | 1 `error`, later | `error` | a back-end program failed (`E0753`), the expression table (`E0754`), a plugin (`E0745`) |
 | 3 `no_valid_targets` | `inputs.invalid_targets` | no target is in the annotation (with `--continue-invalid`) |
 | 3 `no_target_sequences` | `warnings: no_candidate_windows`, log | no window fits any target's segments (below) |
@@ -115,6 +116,19 @@ Start every diagnosis from the exit code, the diagnostic on standard error and `
 - **Symptom:** `E0605 no transcript of X is tagged ...`. **Cause:** non-Ensembl GTF (RefSeq,
   custom), or an old release without tags. **Fix:** list transcript ids, or `transcripts: all`;
   MANE exists only for human (`W0602` reports the fallback to canonical).
+- **Symptom:** `E0609` on a transcript id written with a version (`"ENST00000356142.3"`).
+  **Cause:** the annotation has that transcript in another version (or records none); another
+  version may have other exons, so it is never matched silently. **Fix:** look at the transcript
+  of the version the message names; write that version, or none to take the annotation's.
+- **Symptom:** `E0614`, or `E0546` / `E0547` from `check`, on `junction_distance` /
+  `junction_overhang`. **Cause:** no exon structure to measure: a reference registered from a
+  transcriptome FASTA (`E0614`), a `utr` / `genome` / `literal` source or a `sequence` / `region`
+  target (`E0546`), `gene` targets with `transcripts: all` (`E0547`). **Fix:** a genome FASTA with
+  its GTF; `mrna` or `cds`; `transcript` targets or `transcripts: mane | canonical | [ids]`.
+- **Symptom:** every candidate of a target fails a `require` on `junction_distance`, with `W0606`.
+  **Cause:** the target has no junction that counts (one exon, or `absent_from:` leaves none).
+  `W0607` lists gaps between exons shorter than `min_intron` (20 nt), which are not junctions.
+  **Fix:** `references/upl/catalogue.md`, "Exon-exon junctions"; report the target.
 - **Symptom:** a target has `candidate_windows: 0` (warning `no_candidate_windows`). **Cause:**
   with `cds`/`utr`/`mrna` and `transcripts: all`, windows do not cross junctions and every segment
   is shorter than the window. **Fix:** a single transcript (`mane`/`canonical`/ids: spliced tiling;
@@ -319,12 +333,34 @@ lengths of the same start only; it does not move starts (see "Overlapping or clu
 - A transcript table quantified on another annotation release misses new transcript ids (counted
   under `absent: count`); quantify on the reference's GTF, or accept `absent: ignore` knowingly.
 
+## Readouts, amplifiers and design-level oligos
+
+- **Symptom:** `warning[W0610]` at the end of a run. **Cause:** a readout, an amplifier component
+  or a design-level oligo shares an exact run with a transcript that reaches its threshold (not a
+  fixed length: 14 nt on a small reference, 18 nt for a 20-mer and 19 nt for a 30-mer on the
+  human transcriptome; the line states it). **Fix:** another sequence; only when the sequence is
+  meant to bind there (a poly(T) anchor, a published amplifier the user insists on), `accept
+  reference_hits "reason"` on its oligo or table, and report the accepted hits
+  (`summary.json` -> `accepted_reference_hits`). Never add the clause to silence the warning.
+- **Symptom:** `warning[W0611]`. **Cause:** an `accept reference_hits` clause accepted nothing on
+  this reference. **Fix:** remove the clause.
+- **Symptom:** a readout probe, bridge or primer is missing from `*_probes.tsv`. **Cause:** it is
+  a design-level oligo (`oligo NAME per ...`): one row per instance in
+  `<name>_design_oligos.tsv`. `audit` and `conditions` do not check it (`W0032`).
+- **Symptom:** `warning[W0033]`, or an oligo's `.modifications` column is missing. **Cause:** a
+  `modify` belongs to the oligo it names; an oligo that concatenates a modified oligo is written
+  unmodified. **Fix:** a `modify` of its own.
+- **Symptom:** `warning[W0026]` on a Tm or dG. **Cause:** the measured sequence carries a
+  `nucleotide` (LNA, 2'-O-methyl) or a `spacer`; the value is that of unmodified DNA. **Fix:**
+  none in U-Probe; report the value as such.
+
 ## Output files
 
 - A run that ends without probes writes `summary.json` but no table, and removes a table left by
   an earlier run in the same directory.
-- One table per output directory (no time stamps): a second run into the same `-o` overwrites the
-  first. Trust `summary.json` -> `output_files`.
+- One probe table per output directory (no time stamps): a second run into the same `-o`
+  overwrites the first. Trust `summary.json` -> `output_files`. A protocol with design-level
+  oligos also writes `<name>_design_oligos.tsv`; `lock verify` re-hashes both.
 - `run --locked` fails with `E0761`: an input changed since the lock was written (the list says
   which); run without `--locked` to write a new lock.
 - `lock diff` between a Bowtie/Jellyfish run and a `--backend native` run: `note[W0762]` lines

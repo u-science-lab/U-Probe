@@ -16,7 +16,10 @@ codes in `references/upl/diagnostics.md`. Every snippet here passes `uprobe-upl 
   `390 mM`, `2.6 nM`, `-33 kcal/mol`, `10 %` (= `0.10`). Units: `nt`, `C`, `M`, `mM`, `uM`, `nM`,
   `kcal/mol`, `%`. Comparing a quantity with a bare number, or two dimensions, is an error.
 - Strings: `"..."` on one line; escapes `\"` and `\\`. A string where a sequence is expected holds
-  upper-case IUPAC DNA letters only (`ACGTRYSWKMBDHVN`): no `U`, no lower case, no `/5Phos/`.
+  upper-case IUPAC DNA letters only (`ACGTRYSWKMBDHVN`): no `U`, no lower case, no `/5Phos/`
+  (`E0212`; chemistry goes to `modify`). A letter outside `ACGT` in a literal of an emitted or
+  design-level oligo is warned (`W0022`: it is synthesised as a mix of bases, and thermodynamic
+  measurements are undefined for it); a literal of `N` only, the placeholder convention, is not.
 - Positional arguments come before named ones; no trailing comma; a named argument is `name: value`.
 - Everything is 1-based and ranges include both ends: slices, list elements, `index`, `positions:`,
   `start`/`end`, regions.
@@ -158,7 +161,7 @@ select { spacing(2 nt)  dimer_limit()  take_evenly(30) }   // dimer_limit(oligos
 
 At most one block, each line at most once (`E0530`). It only fills the `at:`, `target:`,
 `wash:` and `oligos:` that thermodynamic calls (`duplex_dg`, `hairpin_dg`, `bound_fraction`,
-`dimer_dg`, `dimer_limit`) leave out; written arguments win, and a call with its own `at:` gets
+`dimer_dg`, `dimer_limit`, the `offtarget_*` and `subject_*` measurements) leave out; written arguments win, and a call with its own `at:` gets
 no wash. Wash rule: bound only if bound at the hybridisation and still bound at the wash (the
 smaller bound fraction; a dimer pair conflicts only if over `max_bound` under both). With a
 `literal()` source write `target` (`E0531`); `target` against the source warns (`W0017`);
@@ -418,10 +421,14 @@ emit probe
 
 ### import
 
-`import NAME, NAME from "lab/common.upl"` brings in tables, conditions, constant parts and `extern`
-blocks declared in a file that starts with `library NAME` instead of `protocol NAME` (path relative
-to the importing file). An imported name behaves as if declared in place; there are no wildcards
-or aliases.
+`import NAME, NAME from "lab/common.upl"` brings in tables, conditions, constant parts, templates
+and `extern` blocks declared in a file that starts with `library NAME` instead of `protocol NAME`
+(path relative to the importing file). An imported name behaves as if declared in place; there are
+no wildcards or aliases. A library holds nothing that reads a protocol (`measure`, `require`,
+`select`, `oligo`, `site`, `targets`: `E0809`); a layout to share is a `template`, whose body calls
+the templates of its own library. `import merfish_moffitt2016, hcr from "std:encoding"` reads the
+built-in library of published readouts and amplifiers (no file; `compiler/spec/encoding.md` 3).
+Examples: `compiler/examples/import_demo.upl`, `template_demo.upl`, `lab/`.
 
 ### extern
 
@@ -473,16 +480,24 @@ emit probe
 | `tm` | `method` | `primer3` |
 | `max_homopolymer` | `bases` | `"ACGT"` |
 | `copies` | `kmer`, `shared` | `30 nt`, `0.5` |
+| `reference` | `min_intron` | `20 nt` |
+| `every` (in `modify`) | `start` | `1` |
+| `mapped_genes`, `mapped_sites` | `search` | `exhaustive` |
 | `kmer_count` | `k`, `strand` | `35 nt`, `both` |
 | `avoid_clusters` | `density`, `upstream`, `downstream`, `overlap_target` | `0.0001`, `1_000_000 nt`, `1_000_000 nt`, `true` |
-| `cross_hybridization` | `identity`, `coverage`, `min_length`, `strategy`, `allow` | `80 %`, `0 %`, `10 nt`, `by_degree`, `[]` |
+| `cross_hybridization` | `identity`, `coverage`, `min_length`, `strategy`, `search`, `allow` | `80 %`, `0 %`, `10 nt`, `by_degree`, `seeded`, `[]` |
 | `dimer_limit` | `max_bound`, `strategy`, `allow` | `1 %`, `by_degree`, `[]` |
+| `offtarget_dg`, `offtarget_load` | `exclude` | `own_gene` |
+| `offtarget_dg`, `offtarget_load`, `specificity` | `min_bound`, `seed`, `seed_floor` | `1 %`, `exact`, `12 nt` |
+| `offtarget_pool` | `max_probes` | `2.0` |
 | `take_uniform` | `normalize`, `iterations` | `minmax`, `1000` |
 | `isoform_coverage` | `min_probes` | `1` |
 | `summary` | `columns`, `stats`, `report`, `embed_raw` | every numeric measurement, `[count, mean, std, min, max]`, `none`, `false` |
 
 Deliberately without a default: `conditions` `temperature`, `sodium`, `probe`; `mapped_genes`
 `method`, `strand` and (with `end_to_end`) `mismatches`; the gap of `spacing`; `sample` `ids`,
-`value`, `min_value`; `cross_hybridization` `oligos`; `take_uniform` `seed`; `take_best` `by`. A default never
+`value`, `min_value`; `cross_hybridization` `oligos`; `take_uniform` `seed`; `take_best` `by`; `on:` of
+the `subject_*` measurements. The `at:`, `target:`, `wash:` and `oligos:` that a thermodynamic call
+leaves out come from the `experiment` block (or the source), not from this table. A default never
 depends on the machine, the reference or another argument; `uprobe-upl fmt --explicit` writes them
 all into the file.

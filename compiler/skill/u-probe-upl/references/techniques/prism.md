@@ -105,6 +105,10 @@ table encoding(G: seq, R: seq, B: seq, Y: seq) {
 }     // and: gene Slc17a7 with encoding Slc17a7
 conditions hyb(temperature: 45 C, sodium: 75 mM, magnesium: 10 mM, probe: 200 nM, formamide: 20 %)
 conditions hyb_target_tm(sodium: 75 mM, magnesium: 10 mM, probe: 100 nM, formamide: 20 %)
+experiment {
+  target rna                      // replaces `target cdna`: ligated on the RNA
+  hybridize padlock at hyb
+}
 site = windows(mrna(transcripts: mane), length: 40 nt, step: 1 nt)   // parts removed
 part padlock_arm_5 = rc(site[1 .. 20])
 part padlock_arm_3 = rc(site[21 .. 40])
@@ -116,6 +120,7 @@ oligo padlock = padlock_arm_5
   + encoding.B
   + encoding.Y
   + padlock_arm_3
+modify padlock(five_prime: phosphate)   // the padlock's 5' phosphate (section 2); column `padlock.modifications`
 // measure: target_gc, arm_*_tm, target_mapped_genes kept; junction_mapped_genes removed
 measure target_tm = tm(site, at: hyb_target_tm, method: multi_padlock_design)
 measure g_run = matches(site, "G{5}")
@@ -142,7 +147,8 @@ Pseudogene-rich genes (Gapdh): add `exempt: copies()` to `target_mapped_genes`.
 - G run checked on the window only (3 published windows hold GGGGG; 4 hold CCCCC, a G run in
   the arm).
 - No structure filter: `fold` uses RNA parameters (24 windows have -MFE > 10); with DNA
-  parameters (ViennaRNA 2.7, Mathews 2004, 37 C) all 184 have dG >= -10.
+  parameters (ViennaRNA 2.7, Mathews 2004, 37 C) all 184 have dG >= -10. `hairpin_dg(padlock,
+  at: hyb)` is the most stable DNA hairpin (not compared with the published windows).
 - One reference transcript, not "all variants"; sites spread by `take_evenly`; Bowtie 1 on Ensembl
   instead of BLAST on NCBI. The template's junction search would remove 9 more published windows
   (e.g. Krt5 vs Krt4/6a/6b/7, Cdh1 vs Cdh3). For paralog-rich panels keep it with `parts:`
@@ -151,14 +157,25 @@ Pseudogene-rich genes (Gapdh): add `exempt: copies()` to `target_mapped_genes`.
 U-Probe cannot do:
 - choose intensity levels, codewords (radius-vector filtering) or the gene-to-barcode assignment;
 - design imaging-probe mixes (labelled:unlabelled ratios) or tune them to a microscope;
-- design new orthogonal 20-nt segments, the RCA primers or the imaging probes (fixed ST2 sets);
+- design new segments screened for PRISM (fixed ST2 sets; `table NAME = orthogonal(...) as readout`
+  only generates sequences sharing no k-mer, `spec/encoding.md` 4.6);
 - selective amplification: irreplicable padlocks and dilution ratios (construction not given);
-- add the 5' phosphate, phosphorothioates or dyes; fold with DNA parameters; decode spots.
+- decode spots.
+
+Stated, not designed: the 5' phosphate is the `modify` line above. Primers and imaging probes
+exist once per segment sequence, not per padlock: with the R segments in a table of their own,
+`table r_segment(s: seq) { R4 = ["CGCAGCAGATAAATGAGCCA"] }`,
+`oligo rca_primer per row of r_segment = rc(r_segment.s)` with
+`modify rca_primer(internal: [phosphorothioate(after: [18, 19])])`, and
+`oligo imaging_r per row of r_segment = r_segment.s` with
+`modify imaging_r(three_prime: fluorophore("Cy5"))` (Y, B likewise; G: `five_prime:`). They are not
+emitted and go to `<protocol>_design_oligos.tsv`.
 
 ## 7. Pitfalls
 
 - Swapped arms or sense arms (cDNA style) bind nothing; no 5' phosphate, no ligation. PRISM padlocks
-  are ligated on the RNA: an RNA design, never `target cdna`.
+  are ligated on the RNA: an RNA design, never `target cdna` (the `padlock_iss` template says it in
+  `experiment`; left in, `check` warns `W0023`).
 - Codeword digits (Y, B, R, G) are not the segment order (G, R, B, Y). The 64-panel workbook writes
   Cy3 levels 0/2/5 where Extended Data Fig. 7 says 0/1/2.
 - Use the empirical pooling, not the theoretical one (3R: 9.6:2.4 uL vs 3:1, ST2); ratios "can be

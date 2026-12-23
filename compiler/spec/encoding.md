@@ -622,7 +622,7 @@ imaging three_colour(rounds: 1, channels: ["488", "546", "647"],
 experiment {
   hybridize probes at hyb
   wash at hyb_wash
-  amplify hcr                      // adds H1, H2 of B1, B2, B3: E0856 until transcribed
+  amplify hcr                      // adds H1, H2 of B1, B2, B3 (section 3.1)
   image hcr with three_colour      // E0851 if two amplifiers share round and channel
 }
 oligo probe_odd = hcr.odd + hcr.spacer_odd + rc(site.left)

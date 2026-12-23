@@ -51,7 +51,10 @@
 //   - `targets`: your gene names (GAPDH, ACTB here)
 //   - the `amplifier` table and each target's `with amplifier ROW`: per gene, the halves and
 //     spacers of its HCR amplifier; targets imaged together need different amplifiers (B1 and
-//     B2 here)
+//     B2 here). B1-B5 with their H1/H2 hairpins are also in the standard library
+//     (`import hcr from "std:encoding"`, columns odd, spacer_odd, spacer_even, even, h1, h2;
+//     the experiment then says `amplify hcr`); this template writes the table out, as the YAML
+//     template does.
 
 protocol hcr_v3 "HCR v3.0 split-initiator probe pairs, 2 x 25 nt with a 2-nt gap (Choi et al. 2018)"
 

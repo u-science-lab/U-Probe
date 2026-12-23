@@ -140,7 +140,11 @@ part oligopaint_oligo_homology = site
 // PLACEHOLDERS: replace both N runs before ordering (see Replace). The first is your forward
 // PCR primer, 5'->3' as ordered (20-22 nt); the last is the reverse complement of your reverse
 // PCR primer (20-22 nt).
-// Modifications: the dye and the nicking site go on the ordered primers, not on this oligo.
+// Modifications: the dye and the nicking site go on the ordered primers, not on this oligo. A
+// primer can be declared as a reagent of its own, written to oligopaint_design_oligos.tsv:
+// `oligo forward_primer per design = "..."`, and for the dye-labelled primer of Beliveau 2012
+// `modify forward_primer(five_prime: fluorophore("NAME"))`. Not declared here: the primers
+// are placeholders.
 oligo oligopaint_oligo = "NNNNNNNNNNNNNNNNNNNNN"
   + oligopaint_oligo_homology
   + "NNNNNNNNNNNNNNNNNNNNN"

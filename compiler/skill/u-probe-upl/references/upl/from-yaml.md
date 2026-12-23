@@ -40,6 +40,7 @@ uprobe-upl check protocol.upl
 | `probe_index` (0, 1, ...) | `index` (1, 2, ...) |
 | `encoding[target]['k'][(probe_index + c) % n]` | `cycle(TABLE.k, index + c)`; a constant element `['k'][2]` is `TABLE.k[3]` |
 | `modifications` | `modify OLIGO(five_prime: phosphate, ...)` |
+| `barcode_generation` | `table NAME = orthogonal(count: 8, length: 20 nt, ...) as readout` (written by `migrate`; a standalone block becomes a `library`) |
 | `hybridization: {temperature_c, na_mM, mg_mM, dntp_mM, probe_nM, formamide_pct}` | `conditions hyb(temperature: 37 C, sodium: 390 mM, magnesium: 0 mM, dntp: 0 mM, probe: 2.6 nM, formamide: 10 %)` |
 | an attribute's own `hybridization:` override | a second `conditions`, named in `at:` |
 | `gene_expression` (`table`, `gene_column` / `transcript_column`, `value_column`, `level: gene\|transcript`) | `sample cells(file: ..., ids: ["col"], value: "col", level: genes \| transcripts, min_value: ..., min_fraction_of_target: ..., absent: ...)` and `expression: cells` on each `mapped_genes` |
@@ -90,7 +91,9 @@ replaces it.
   `probe_index` (from 0), detail columns `<m>.off_targets` instead of `<m>_off_targets`, and no
   `probe_id`, `tm_diff`; `oligo_sites` is `sites` (`references/upl/results.md`).
   `scripts/check_probes.py` reads both tables.
-- **Files.** `<name>_probes.tsv` without a time stamp, `summary.json`, `<name>.lock.json`; a
+- **Files.** `<name>_probes.tsv` without a time stamp, `summary.json`, `<name>.lock.json`
+  (`<name>_design_oligos.tsv` when the protocol declares design-level oligos, `timings.json` with
+  `--timings`); a
   YAML run also writes `<name>.xlsx`, the HTML report and with `--raw` `<name>_raw.xlsx`, as
   `uprobe run`. The UPL profile writes no raw table (`execution.steps` of `summary.json` says
   which requirement removed how many) and the workbook and report only with `--report`.
@@ -100,7 +103,11 @@ replaces it.
   static error with a code. Targets are checked against the annotation at the start of `run`
   (was `validate --check-targets`).
 - A negative `location_interval: -N` (overlapping probes) is `spacing(overlap: N nt)`.
-- **Not expressible in UPL:** `%` outside a cyclic list index,
-  `barcode_generation`, per-attribute summary statistics. `migrate` reports these.
-- **Only in UPL:** per-target parameters from table columns, `relax`, `import`, `extern`
+- **Not translated by `migrate`:** `%` with a modulus other than the list length (`M0025`; by hand
+  with `mod`: `l[probe_index % 2]` is `cycle(TABLE.l, mod(index + 1, 2) + 1)`); per-attribute
+  summary statistics (UPL has one `stats` list; `migrate` warns when the lists differ).
+- **Only in UPL:** per-target parameters from table columns, `relax`, `import`, `extern`;
+  conditionals, `mod`, `repeat`, `join`, templates and libraries; `transcript` targets and the
+  `junction_*` and `subject_*` measurements; design-level oligos (`oligo NAME per design | per
+  row of TABLE | per target`) and `accept reference_hits`; `target cdna`; codebooks and `imaging`
   (`references/upl/language.md`).

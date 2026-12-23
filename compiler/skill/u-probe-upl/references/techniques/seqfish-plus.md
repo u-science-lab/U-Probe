@@ -35,7 +35,11 @@ Oligo-pool oligo as ordered (before amplification; Lohoff 2022 Supplementary Tab
    removed: RT primer carries a uracil, cut by USER enzyme
 ```
 
-Readout probe: 15 nt, 5' amine coupled to NHS-ester dye (Alexa 647, Cy3B, Alexa 488).
+Readout probe: 15 nt, 5' amine coupled to NHS-ester dye (Alexa 647, Cy3B, Alexa 488). In UPL the
+readout probes are design-level oligos, one per row of a readout table, written to
+`PROTOCOL_design_oligos.tsv`: `oligo readout_probe per row of TABLE = TABLE.probe` with
+`modify readout_probe(five_prime: fluorophore("Alexa 647"))` (a dye per readout: a `text` column,
+`fluorophore(TABLE.dye)`).
 
 - Order I-II-target-III-IV is drawn in Eng 2019 Fig. 1a; 5'/3' ends are not marked there. Lohoff 2022
   (135-nt pool oligos) confirms 5'-primer-R-T-R-T-target-T-R-T-R-rcT7-3' and rotates which round
@@ -84,6 +88,8 @@ Published seqFISH-family designs disagree; do not mix their numbers:
   spliced isoforms"). U-Probe has no shared-region option; the reference transcript's CDS contains
   the constitutive CDS but may include isoform-specific exons. For strict isoform-agnostic counting,
   drop probes whose `transcripts` column does not cover all isoforms (run with `transcripts: all` to see).
+  `subject_bound(primary_probe_binding, on: sibling_transcripts(), at: hyb)` is not that filter: it
+  is the strongest binding among the gene's other transcripts, not whether all of them carry the site.
 - Genes short of 24 CDS probes: Eng 2019 added UTR exons. The source of `windows(...)` is global, so run
   those genes in a second protocol with `mrna(...)` in place of `cds(...)`.
 - Introns (nascent transcription, intron seqFISH, Shah 2018): 35-nt probes on constitutive introns
@@ -145,7 +151,8 @@ select {
 What to edit:
 - The `encoding` table and each target's `with encoding ROW`: per gene, `readouts`: the readout PROBE
   sequences of rounds I-IV, in round order, from your codebook (the template inserts their reverse
-  complements). Placeholders `N` must be replaced.
+  complements). Placeholders `N` must be replaced. A `codebook` (section 7) replaces the table and
+  the `with`.
 - Forward primer (the first literal of `primary_probe`): the template uses the seqFISH+ forward primer
   of Lohoff 2022; use your library's. Keep the rc(T7) tail (the last literal) if you amplify by T7
   transcription (else replace it with your reverse primer site). The template reproduces the first two
@@ -166,7 +173,7 @@ Template departures from Eng 2019 (from the template's `Limitations` comment and
 - Spacers, primer, tail and slot rotation follow Lohoff 2022, which reuses the seqFISH+ readouts and
   primer; the Eng 2019 library sequences are not public. The rotation follows the RNA, Lohoff's the
   row order of its table. Binding regions are 28 nt (Eng 2019), not Lohoff's 30.
-- CDS only, no automatic UTR fallback; spacing 0 nt.
+- CDS only, no automatic UTR fallback; spacing 2 nt (RNA SPOTs; Eng 2019 states none).
 - `binding_tm` is reported only (no published Tm window).
 
 ## 7. Pitfalls
@@ -179,7 +186,18 @@ Template departures from Eng 2019 (from the template's `Limitations` comment and
 - Paralogs with high expression lose most probes under the off-target filter; check `summary.json`
   `final` per gene and drop genes with < 24 probes (Eng 2019) rather than accepting thin sets.
 - Codebook: Eng 2019 round 4 = (R1 + R2 - R3) mod 20 (0 written as 20), minimum Hamming distance 2,
-  decoded when >= 3 of 4 rounds agree. U-Probe has no codebook generator; build it externally.
+  decoded when >= 3 of 4 rounds agree. In UPL,
+  `codebook code(pseudocolour(rounds: 3, colours: 20, parity: true), channels: 3, readouts: TABLE) from "..."`
+  has that shape: 8,000 words per channel, targets dealt to the channels in declaration order,
+  3 x 80 readouts listed channel by channel and round by round; the probe reads
+  `rc(code.readout(index))` and the targets need no `with`. Its parity round is the sum of the
+  other rounds modulo 20, not Eng's R1 + R2 - R3, so the words differ from Eng 2019's (minimum
+  distance 2 either way): decode with the codebook `run` writes (`PROTOCOL.codebook.tsv`,
+  `.codebook.starfish.json`, `.rounds.tsv`). `std:encoding` ships the 64 15-nt readouts of Takei
+  2025 (`seqfish_takei2025`; `compiler/examples/seqfish_plus_codebook.upl`, 4 rounds x 16
+  pseudocolours), not Eng 2019's (`seqfish_eng2019` is a placeholder, `E0856`): give yours in a
+  table with a `probe: readout` column and a `from`. Syntax: SKILL.md (Encoding),
+  `compiler/spec/encoding.md`.
 - Detection efficiency is ~49 % of smFISH (Eng 2019); do not cut probes per gene below 24.
 
 ## 8. Checklist

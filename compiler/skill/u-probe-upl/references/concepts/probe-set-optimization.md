@@ -14,8 +14,9 @@ defaults see `references/upl/catalogue.md`. Defaults are not biological cutoffs.
   do not add units. Screening just one part still removes the whole unit on rejection.
 - Write only the steps needed. Cross-hybridization prunes the pool before per-target selection.
   Choose `take_evenly` for positional spread or `take_uniform` for property spread, never both.
-  Both pool pruning and `take_uniform` require fixed sequences. They cannot run on the rotating
-  `index` readouts (`cycle(...)`) in the MERFISH and seqFISH+ templates.
+  Both pool pruning and `take_uniform` require fixed sequences: an oligo or measurement that
+  depends on `index` (the rotating `cycle(...)` readouts of the MERFISH and seqFISH+ templates)
+  cannot be read before selection (`E0506`); name the fixed parts instead.
   The tie-break in core rule 2 is a design preference. The `isoform_coverage` step only
   evaluates the final set and never ranks, filters or breaks ties.
 
@@ -42,7 +43,10 @@ following screen:
   prioritizes targets with more remaining units, then degree. Both drop the later input unit
   on a tie. Check per-target losses. Neither strategy guarantees a quota or maximum yield.
   Zero residual conflicts means none detected under the chosen rules. BLASTN needs a four-base
-  seed and can miss duplexes. The screen does not predict duplex Tm.
+  seed and can miss duplexes. The screen does not predict duplex Tm; the thermodynamic screen is
+  `dimer_limit(oligos: [...], at:, max_bound = 1 %)`, which removes units whose DNA/DNA duplex is
+  bound at the stated conditions (and still at the wash). Both steps read emitted oligos and parts,
+  not design-level oligos: measure a probe against a reagent with `dimer_dg(probe, with: REAGENT)`.
 
 ## Property homogeneity
 
@@ -69,12 +73,16 @@ also describes selection by property homogeneity. U-Probe uses the following obj
 
 For annotated RNA targets, check how broadly a final set binds even when designed on one
 reference transcript. [Eng et al. 2017](https://doi.org/10.1038/nmeth.4500) identified regions
-shared across spliced isoforms **before** design. U-Probe's evaluation cannot enforce that choice.
+shared across spliced isoforms **before** design. U-Probe's evaluation cannot enforce that choice;
+a `require` on `subject_bound` or `subject_mismatches` against a named transcript can (one
+measurement per transcript: over a list the strongest binding counts;
+`references/concepts/targets-and-isoforms.md`).
 
 - For `cds`, `mrna` or `utr` designs, evaluate the full spliced sequences of all
   annotated transcripts of the target from the reference FASTA and GTF. Each distinct unit
   counts once per matching transcript. Each oligo must have an identifiable binding segment
-  from `rc(site)` or `rc(site.NAME)`. Match the whole window or all required
+  from `rc(site)` or `rc(site.NAME)` (sense arms on cDNA have none: `W0021`, `E0538` with a
+  `transcript` target; use `subject_*` there). Match the whole window or all required
   arms exactly in target order. Internal unbound spacers fix distance only. Unbound terminal
   bases do not constrain a match.
 - For counts c over N transcripts, coverage is `count(c >= 1) / N` and effective coverage is

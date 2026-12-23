@@ -38,7 +38,8 @@ stability, how U-Probe computes Tm, and how to place a Tm window relative to the
   **always declare the real conditions**.
 - RNA targets: the value is a DNA/DNA proxy for a DNA:RNA hybrid. Use it to rank windows and to
   reproduce windows that papers computed the same way; do not read it as the true hybrid Tm (at high
-  formamide the true hybrid is likely more stable, Casey & Davidson 1977).
+  formamide the true hybrid is likely more stable, Casey & Davidson 1977). `duplex_dg` and
+  `bound_fraction` with `target: rna` use RNA/DNA parameters (below).
 - Strand concentration: Primer3 assumes equal concentrations of both strands (the C_T/4 term of
   SantaLucia 1998). In FISH the probe is in large excess over its target, where the term is about the
   probe concentration; by the same equations this raises Tm by about 1.4-2 °C (computed with U-Probe's Primer3 call: +2.0 °C for 20-mers at 50 nM,
@@ -168,6 +169,28 @@ GC fraction is a coarse proxy for stability; the Tm window does the real work. U
 reproduce a protocol (MERFISH 43-63%, Moffitt et al. 2016; seqFISH+ 45-65%, Eng et al. 2019; OligoMiner
 20-80%) or to drop extremes. Raj et al. 2008 aimed for GC "as close to 45% as possible" (Supplement).
 
+## Free energies and bound fractions (nearest-neighbour model)
+
+Besides `tm`, an in-process nearest-neighbour model (`references/upl/catalogue.md`; `spec/thermo.md`)
+measures at a `conditions` (`at:`, or the `hybridize ... at` line of an `experiment` block, which also
+gives `target:` and `wash:`):
+- `duplex_dg(s, at:, target:)`: dG of the probe `s` with its perfect target, formamide included;
+  `target: rna` RNA/DNA parameters, `dna` and `cdna` (first-strand cDNA, probe side = sense) DNA/DNA.
+- `bound_fraction(s, at:, target:, wash?:)`: fraction of perfect targets bound at the `probe`
+  concentration, the probe's hairpin competing; with a wash, the smaller of the two fractions.
+- `hairpin_dg(s, at:)`, `dimer_dg(s, with?:, at:)`: most stable DNA hairpin, and DNA duplex of `s`
+  with itself or another oligo of the unit (<= 0 kcal/mol; no `target:`); `dimer_limit` is the
+  select step over the pool.
+- The same duplex model off target: `offtarget_dg`, `offtarget_load`, `specificity` (over the
+  reference), `subject_mismatches`, `subject_dg`, `subject_bound` (against a named sequence or
+  transcript); `references/concepts/specificity.md`.
+- Modified oligos (`modify`): every measurement, `tm` and `fold` included, is computed for the
+  unmodified DNA sequence. No correction exists; for an oligo with a `nucleotide` (LNA) or
+  a `spacer`, `check` says so (`W0026`): measure a part the modification does not touch, or report
+  the value as that of the unmodified oligo.
+- These are model values, not the published rule of any method here: a method's Tm window, GC range
+  or dG rule stays the requirement (SKILL.md rule 10).
+
 ## Secondary structure (`fold`, `self_match`)
 
 - Target structure competes with probe binding; probe hairpins and self-dimers reduce the free probe
@@ -175,7 +198,8 @@ reproduce a protocol (MERFISH 43-63%, Moffitt et al. 2016; seqFISH+ 45-65%, Eng 
   many-probe sets tolerate a few poorly binding probes (the spot is the sum of many).
 - `fold` on `site` folds the window alone: it sees local hairpins, not long-range
   structure of the whole RNA or proteins bound to it.
-- `fold` = −MFE (kcal/mol, >= 0) of the sequence folded alone by ViennaRNA (Lorenz R et al. 2011
+- `fold` = −MFE (kcal/mol, >= 0) of the sequence folded alone under ViennaRNA's model (computed in
+  process by default, by `RNAfold` with `--backend external`, same energies; Lorenz R et al. 2011
   Algorithms Mol Biol 6:26, doi:10.1186/1748-7188-6-26) with RNA parameters (Turner 2004; Mathews DH
   et al. 2004 PNAS 101:7287, doi:10.1073/pnas.0401799101) at the `temperature` of its conditions; formamide and salt are not
   modelled. **Higher = more structured, so lower is better.** With `measure fold_score = fold(...)`, write
@@ -187,7 +211,7 @@ reproduce a protocol (MERFISH 43-63%, Moffitt et al. 2016; seqFISH+ 45-65%, Eng 
   5-10% of `fold`), and only when the target has candidates to spare.
 - `self_match` counts 4-mer complementarities within the sequence; lower is better. Constant flanks
   (readouts, initiators, backbones) are fixed: check that they do not pair with the binding region of
-  each probe (fold the whole probe: `fold` on the `oligo`, not only on the binding part).
+  each probe (fold the whole probe: `fold` or `hairpin_dg` on the `oligo`, not only on the binding part).
 
 ## Homopolymers and low-complexity sequence
 

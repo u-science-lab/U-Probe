@@ -99,7 +99,10 @@ part rca_primer_binding = rc(site.primer_site)
 //   Source: 217-gene set, e.g. Th-1-PLP-1
 //   GGTGGATTTTGGC CC GAG TGCGTCTATTT GT CAT TAGTGGAGCCT CGGGTCTCTAAGT
 //   Quote: "each padlock probe contains two barcodes (B1 and B2)"
-// 5' modification: the padlock's 5' phosphate is added with T4 PNK; it is not declared here.
+// 5' modification: the padlock's 5' phosphate is added with T4 PNK. For a padlock synthesised
+//   phosphorylated, declare it with `modify padlock(five_prime: phosphate)`; it is left out
+//   here because it adds the column padlock.modifications, which the YAML template's table
+//   lacks.
 oligo padlock = padlock_arm_5
   + "CC"
   + encoding.B1

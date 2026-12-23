@@ -75,6 +75,15 @@ targets {
 
 // The readout probes of the gene's 4 on-bits (Moffitt 2016 Table S1); example assignment:
 // RS0015, RS0083, RS0095, RS0109, in this order.
+// A codebook can replace this table and the `with code ROW` of the targets:
+// `import merfish_moffitt2016 from "std:encoding"` and
+// `codebook code(binary(bits: 16, weight: 4, distance: 4), readouts: merfish_moffitt2016)`
+// build the 16-bit MHD4 code (140 words) and give each gene a word; the oligo then reads
+// `rc(code.readout(index + 1))`. The template keeps the table of the YAML template.
+// The dye-labelled readout probes are not declared here (this table has a row per gene, not
+// per readout). With a readout table they are `oligo readout_probe per row of TABLE =
+// TABLE.probe` and a `modify readout_probe(...)` that states the dye and its end; they are
+// written to NAME_design_oligos.tsv, not to the probe table.
 table code(readouts: seq[4]) {
   GAPDH = [
     ["ATCCTCCTTCAATACATCCC", "ACACTACCACCATTTCCTAT", "ACTCCACTACTACTCACTCT", "ACCCTCTAACTTCCATCACA"]

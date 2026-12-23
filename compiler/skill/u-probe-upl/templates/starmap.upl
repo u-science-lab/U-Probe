@@ -136,6 +136,8 @@ conditions hyb_padlock_tm(sodium: 300 mM, probe: 5 nM)
 // it.
 //   Source: Wang 2018, Supplementary Materials. U-Probe has no shortest-isoform option; one
 //   reference transcript's CDS is the closest choice, and never adds exons of other isoforms.
+//   To design on the shortest isoform, name it: `cds(transcripts: ["ENSMUST..."])`, or a
+//   target `transcript NAME = "ENSMUST..." of GENE` with `cds()`.
 //   Quote: "only the shortest isoforms were considered and the coding regions were used"
 site = windows(
   cds(transcripts: mane) from "Wang 2018, Supplementary Materials",
@@ -157,7 +159,8 @@ part primer_binding = rc(site.primer_site)
 //   ACCCTTGTCAACCTTGATGCTATTTTTATCTT; positions on the RNA (padlock upstream, primer
 //   downstream) checked against RefSeq mRNAs.
 // Modifications: the published padlocks carry a 5' phosphate (/5Phos/); the YAML template
-// declares none.
+// declares none. In UPL it is `modify padlock(five_prime: phosphate)`, left out here because
+// it adds the column padlock.modifications, which the YAML template's table lacks.
 oligo padlock = "A"
   + encoding.code
   + "TA"

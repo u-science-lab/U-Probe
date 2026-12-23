@@ -144,7 +144,9 @@ part padlock_arm_3 = site[1 .. 15]
 //   probe[0:armlength]
 //   Quote: "two 15 nt arms, and a backbone with a 20 nt ID sequence and a 20 nt anchor sequence,
 //   resulting in a final 70 nt long PLP"
-// Modifications: the 5' phosphate is added with T4 PNK; the YAML template declares none.
+// Modifications: the 5' phosphate is added with T4 PNK. For padlocks synthesised
+// phosphorylated, declare it with `modify padlock(five_prime: phosphate)`; it is left out here
+// because it adds the column padlock.modifications, which the YAML template's table lacks.
 oligo padlock = padlock_arm_5 + encoding.ID + "TCTACGAGTTTGCAGTCACG" + padlock_arm_3
   from "Gyllborg 2020, Methods and Supplementary Table 1"
 

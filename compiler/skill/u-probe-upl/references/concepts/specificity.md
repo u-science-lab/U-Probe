@@ -3,6 +3,10 @@
 Read this when you choose or tune the off-target measurement (`mapped_genes`, `mapped_sites`,
 `kmer_count`), its threshold, an expression table, `exempt: copies(...)` or `pool_limit`, or when
 specificity requirements leave too few probes. Each rule below rests on a cited result or a stated mechanism.
+Other measurements of the same question, in `references/upl/catalogue.md`: the thermodynamic
+`offtarget_dg`, `offtarget_load` and `specificity` (model values, thresholds not calibrated: the
+published rule stays `mapped_genes`), and `subject_mismatches`, `subject_dg`, `subject_bound` against
+a sequence or transcript the protocol names (another isoform, a family member, a vector).
 
 ## Why search near-matches exhaustively
 
@@ -24,6 +28,10 @@ So every transcript site within a few substitutions must be found, not just the 
   default local minimum score 20 + 8 ln(L) exceeds the perfect-match score 2L for L < 22, so **reads
   shorter than 22 nt never align** and count 0 off-targets (verified for this skill: 21-mers 0/5 aligned,
   22-mers aligned).
+- `--backend native` (the default) answers both in process: `end_to_end` with the same hits as
+  Bowtie 1, `local` as an exhaustive local alignment under Bowtie 2's scoring (every site Bowtie 2
+  reports plus those its heuristics miss; the 22-nt minimum and the cap of 100 hits are the same).
+  The Bowtie2 miss rates on this page are those of Bowtie 2 itself (`--backend external`).
 
 U-Probe README measurements (Ensembl 113 human transcriptome):
 - All 15,295 18-22-mers of the ACTB and GAPDH MANE mRNAs: Bowtie 1 (`mismatches: 2`) reported
@@ -72,6 +80,10 @@ default: write the strand out) also counts transcripts antisense to the window, 
 For DNA targets both strands are present; `kmer_count` counts canonical k-mers (both strands) by
 default. `strand: sense` counts the k-mers as written on the FASTA's forward strand, as OligoMiner's and
 PaintSHOP's dictionaries do; the oligopaint template uses it to keep OligoMiner's threshold.
+cDNA targets (`experiment { target cdna ... }`, padlock ISS/HybISS): the probe is the sense sequence
+and binds the cDNA of exactly the transcripts that contain the window, so the search is unchanged,
+`site` with `strand: sense`. `strand: sense` on an `rc(...)` sequence then counts transcripts whose
+cDNA the probe cannot bind (`W0024`; fix: `antisense`, or search the sense sequence).
 
 ## Expression-aware off-target counting
 
@@ -107,8 +119,10 @@ U-Probe (`sample NAME(...)` declaration; name it in `expression:` of every `mapp
   0.05): the transcript table counted 61% fewer off-target genes for six housekeeping genes and
   10-11% fewer for random genes; mouse Gapdh went from 26 to 48 probes (its windows hit two lncRNA genes
   mostly on isoforms the cells hardly express); most other genes changed little.
-- Isoforms of the target gene are never off-targets at either level (see
-  `references/concepts/targets-and-isoforms.md`).
+- Isoforms of the target gene are never off-targets at either level, also for a `transcript`
+  target (`offtarget_*` and `specificity` leave out the own gene too): whether a probe binds the
+  other isoform is asked with `subject_bound(probe, on: sibling_targets(), at: hyb)`
+  (`references/concepts/targets-and-isoforms.md`).
 - The table must come from the same species, a matching annotation and the sample's cell types. Bulk
   tables under-represent rare cell types: an off-target expressed only in a minority population can
   be "below threshold" in bulk; prefer the maximum over cell-type pseudobulks when the tissue is mixed.
@@ -216,6 +230,25 @@ ES et al. 2001 Nature 409:860, doi:10.1038/35057062), and repeats also occur in 
   equivalent requirement is `<= 4`. Clone-based probes needed preannealing with competitor genomic DNA to
   suppress repeats (Lichter P et al. 1988 Hum Genet 80:224, doi:10.1007/BF01790090); oligo libraries
   avoid repeats by design.
+
+## Auxiliary sequences against the reference
+
+Readouts, initiators, backbones and the reagents that exist once (readout probes, bridges, primers)
+must not bind cellular RNA either. With a reference, `run` searches the auxiliary sequences it knows
+as such (the readouts of used codebook slots, the cells of typed component columns such as
+`readout` or `rca_backbone` on bound rows, every design-level oligo; not a plain `seq` column or a
+literal) for an exact run shared with a transcript, in either orientation, and warns `W0610` when
+the run reaches the threshold of that sequence.
+- The threshold is not a fixed length: it is the shortest run (14 nt at least) that a random sequence
+  of that length is expected to share with a reference of that size at most 0.05 times. 14 nt on a
+  small reference; on the human transcriptome 18 nt for a 20-mer, 19 for a 30-mer. The warning states
+  it; `summary.json -> reference_check` has the longest run of every checked sequence, also below
+  the threshold (a 16-nt run with an abundant transcript is not warned on a large reference).
+- A sequence meant to share runs with the transcriptome (a poly(T) anchor, a published amplifier used
+  as published) says so where it is declared: `accept reference_hits "reason"` after a design-level
+  oligo's expression or a table's `}`. The search still runs; the hits are counted and recorded
+  (`accepted_reference_hits`) instead of warned. A clause that accepts nothing is `W0611`: remove it.
+- Exact runs only: no mismatches, no expression weighting, no thermodynamics.
 
 ## Recipe by method
 

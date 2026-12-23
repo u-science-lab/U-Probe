@@ -2,8 +2,9 @@
 
 Read this when you decide *where* on a gene the probes go: mature mRNA vs CDS vs UTR vs intron,
 which transcript (MANE Select, Ensembl canonical, a listed isoform), isoform-specific designs, exon
-junction windows, and short targets. UPL options: the source of `site = windows(...)` and its `transcripts:`
-(`references/upl/language.md`).
+junction windows, and short targets. UPL options: the source of `site = windows(...)` and its `transcripts:`,
+`transcript` targets, and the `junction_*` and `subject_*` measurements (`references/upl/language.md`,
+`references/upl/catalogue.md`).
 
 ## Region choices
 
@@ -50,7 +51,7 @@ set decides which windows exist.
 | --- | --- | --- |
 | `mane` | MANE Select (human); Ensembl canonical where there is none (other species, most ncRNAs) | default for human mRNA counting |
 | `canonical` | GTF tag `Ensembl_canonical` (one per gene, all species in Ensembl) | non-human, or to match Ensembl's display |
-| `["ENST..."]` | the listed transcripts (one per target needs to be listed) | a specific isoform, or a transcript the user names |
+| `["ENST..."]` | the listed transcripts (one per target needs to be listed) | a transcript the user names for a `gene` target (an isoform as a target of its own: `transcript NAME = "ENST..." of GENE`, below) |
 | `all` (default) | union of every annotated transcript's exons | the most windows; input for the isoform analysis below (not a "shared by all isoforms" filter) |
 
 - MANE Select: "a representative transcript for each human protein-coding gene", matched end to end
@@ -116,24 +117,29 @@ an isoform-unique exon (or exon part), or an exon-exon junction only that isofor
   `compiler/examples/isoform_padlock_cdna.upl`.) A transcript target tiles the whole isoform, shared
   exons included: put the probes on the unique part with the junction measurements (below), with
   `subject_*` against the other isoform, or by position (`start`, `end` against a per-target
-  number). Leave `transcripts:` out.
+  number). `transcripts:` chooses for `gene` targets only: leave it out when every target is a
+  transcript (`E0537`). An id written with its version (`"ENST00000356142.3"`) is held to it: an
+  annotation with another version stops the run (`E0609`); without a version the annotation's is
+  taken and recorded in the lock file. A transcript of another gene than `of GENE` is `E0608`.
 - Isoform specificity is measured against the other isoform by name, not by the gene-level
   measurements: `mapped_genes` counts genes, so other isoforms of the target gene are always "the
   target", and `offtarget_*` and `specificity` leave them out as the own gene. Write
   ```upl
-  measure leak = subject_bound(probe, on: sibling_targets())   // the other transcript targets of the gene
+  measure leak = subject_bound(probe, on: sibling_targets(), at: hyb)   // the other transcript targets of the gene
   require leak <= 5 %
   ```
   (`sibling_transcripts()`: every other annotated transcript of the gene; `transcript("ENST...",
   of: GENE)`: one that is not a target; catalogue, `subject_*`; `compiler/examples/
-  isoform_specific.upl`). `s` is the oligo. The number is one oligo on its strongest site of the
+  isoform_specific.upl`; `at:` may be left out with an `experiment` block). `s` is the oligo, never the
+  site (`E0550`). The number is one oligo on its strongest site of the
   other isoform: measure each arm of a padlock; ligation is not modelled. For transcript targets,
   `isoform_coverage()` (last select step) reports per target how many of its final units occur
   exactly in each transcript of the gene (`summary.json -> optimizer.isoform_coverage.<target>
   .isoform_probe_counts`): a count above 0 on the other isoform means those units are not
   specific. It is an exact-match count, not a binding model: a probe that binds the other isoform
-  with a mismatch or with one arm is not seen. Say so when you report. With gene targets, find
-  unique sites yourself:
+  with a mismatch or with one arm is not seen. Say so when you report. It reads `rc(site...)`
+  operands only: with a transcript target and other oligos (sense arms on cDNA) it is `E0538`; use
+  `subject_*` there. With `gene` targets and `transcripts: all`, find unique sites from the table:
   1. Run with `transcripts: all`, the off-target requirement, and `spacing` (it merges the transcript
      lists of identical sites into the `transcripts` column).
   2. Keep rows whose `transcripts` contain only the wanted isoform(s). Check against the GTF that
@@ -161,7 +167,8 @@ window at several positions, and one oligo binds every copy. U-Probe treats it a
 
 ## Exon-exon junction windows
 
-When `transcripts:` selects exactly one transcript per target, `mrna`/`cds` tile its spliced
+When a target has exactly one transcript (a `transcript` target, or a `gene` target for which
+`transcripts:` selects one), `mrna`/`cds` tile its spliced
 sequence, so windows also cross junctions (`segment` lists the joined exons, `;`-separated). Such
 windows bind only the spliced RNA, not pre-mRNA or genomic DNA. README: ACTB's MANE mRNA gives 1,793
 20-nt windows instead of 1,698 within exons (19 more per junction).
@@ -178,9 +185,14 @@ windows bind only the spliced RNA, not pre-mRNA or genomic DNA. README: ACTB's M
   note `W0606`), `transcript("ENST...", of: GENE)` a named one. The same junction means the same
   donor and acceptor in the genome; a junction that shares one side counts as different. That is a
   statement about the annotation: check binding to the other isoform with `subject_bound`.
-- They need one transcript per target (`E0547` with `gene` targets and `transcripts: all`) and a
+- They need one transcript per target (`E0547` with `gene` targets and `transcripts: all`), the
+  source `mrna` or `cds` (`E0546`: not `utr`, `genome`, a `sequence` or `region` target) and a
   genome reference: a reference registered from a transcriptome FASTA has no exon structure, and the
   run stops with `E0614` (the TSV filter on `segment` does not work there either).
+- A gap between two exons shorter than `min_intron` (20 nt by default; `reference hg38(min_intron:
+  30 nt)` sets it) is not a junction, since such annotated gaps are frameshifts or sequence
+  corrections, not introns; the windows across it are cut as before, and the run lists the gaps
+  (`W0607`).
 - Off-target checks: `mapped_genes` searches spliced transcripts and handles junction windows;
   `mapped_sites` and `kmer_count` search the genome and do not (`references/upl/troubleshooting.md`).
 - With `transcripts: all` or several transcripts per target, windows stay inside single exons.
@@ -192,8 +204,8 @@ windows bind only the spliced RNA, not pre-mRNA or genomic DNA. README: ACTB's M
   `rc(site)`, so the probe is `site`. Getting this wrong labels nothing.
   Alternative: supply the intron as a literal `sequence` target in RNA sense and use `rc(site)`.
 - `mapped_genes` searches only mature transcripts (`transcript.fa`); off-targets in other introns are
-  invisible to it. Use genome-based checks for intronic windows: `mapped_sites` (Bowtie2, windows >= 22
-  nt) and `kmer_count` (Jellyfish), plus repeat filtering; introns are repeat-rich (`references/concepts/specificity.md`).
+  invisible to it. Use genome-based checks for intronic windows: `mapped_sites` (local alignment, windows >= 22
+  nt) and `kmer_count` (genome k-mer counts), plus repeat filtering; introns are repeat-rich (`references/concepts/specificity.md`).
 - Nascent signal is a few molecules at one site: use many probes over the 5' part of long introns, or
   amplification.
 
