@@ -458,6 +458,15 @@ pub enum SeqExpr {
         list: ParamId,
         k: IntExpr,
     },
+    /// `distinct(list, index)` (`upl.md` 21.9): element `index` of a `seq` list parameter,
+    /// never wrapping; past the end of the list the run stops (`E0579`). `design_wide`:
+    /// the list is one for the whole design (the same value for every target) and the
+    /// element is that of the unit's number counted through the targets in plan order.
+    /// Reads `index`: only inside `Finalize`.
+    Distinct {
+        list: ParamId,
+        design_wide: bool,
+    },
     Concat(Vec<SeqExpr>),
     /// Reverse complement (IUPAC-aware).
     Rc(Box<SeqExpr>),
@@ -566,6 +575,7 @@ impl SeqExpr {
     pub fn reads_index(&self) -> bool {
         match self {
             SeqExpr::Cycle { k, .. } => k.reads_index(),
+            SeqExpr::Distinct { .. } => true,
             SeqExpr::Concat(items) => items.iter().any(SeqExpr::reads_index),
             SeqExpr::Rc(a) | SeqExpr::Reverse(a) => a.reads_index(),
             SeqExpr::Slice { base, from, to } => {
@@ -629,7 +639,9 @@ impl SeqExpr {
     }
     pub fn params(&self, out: &mut Vec<ParamId>) {
         match self {
-            SeqExpr::Param(p) | SeqExpr::Element { list: p, .. } => out.push(*p),
+            SeqExpr::Param(p)
+            | SeqExpr::Element { list: p, .. }
+            | SeqExpr::Distinct { list: p, .. } => out.push(*p),
             SeqExpr::Cycle { list, k } => {
                 out.push(*list);
                 k.params(out);
@@ -1598,11 +1610,15 @@ pub struct DesignOligo {
 /// numbered within the group, and row `i` of its table is `instances[i]`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct DesignGroup {
-    /// `design`, `target` or `row`.
+    /// `design`, `target`, `row` or `element`.
     pub level: &'static str,
-    /// The table of a `row` group.
+    /// The table of a `row` or `element` group.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub table: Option<String>,
+    /// The column of an `element` group: one instance per sequence of it, named by its row
+    /// (`ROW` for a `seq` column, `ROW[k]` for the k-th element of a `seq[n]` column).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub column: Option<String>,
     pub instances: Vec<DesignInstance>,
     pub params: Vec<Param>,
     pub columns: Vec<Column>,
@@ -1616,11 +1632,12 @@ pub struct DesignGroup {
 }
 
 impl DesignGroup {
-    /// `per design`, `per target`, `per row of TABLE`.
+    /// `per design`, `per target`, `per row of TABLE`, `per element of TABLE.COLUMN`.
     pub fn per(&self) -> String {
-        match &self.table {
-            Some(table) => format!("per row of {table}"),
-            None => format!("per {}", self.level),
+        match (&self.table, &self.column) {
+            (Some(table), Some(column)) => format!("per element of {table}.{column}"),
+            (Some(table), None) => format!("per row of {table}"),
+            _ => format!("per {}", self.level),
         }
     }
 

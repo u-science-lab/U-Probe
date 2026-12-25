@@ -403,6 +403,9 @@ fn a_missing_rc_in_a_bundled_protocol_is_reported() {
         "examples/import_demo.upl",
         "examples/modified_probes.upl",
         "examples/soft_score.upl",
+        // Two oligos, one removal each.
+        "examples/stem_pairs.upl",
+        "examples/stem_pairs.upl",
         "examples/template_demo.upl",
     ];
     // One arm of an oligo with two pieces of the site: the oligo then holds both
@@ -466,5 +469,5 @@ fn a_missing_rc_in_a_bundled_protocol_is_reported() {
     expected.sort();
     missed.sort();
     assert_eq!(missed, expected);
-    assert_eq!((removals, reported), (42, 26));
+    assert_eq!((removals, reported), (44, 26));
 }

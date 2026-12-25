@@ -38,6 +38,8 @@ reference); `target` is also inferred from the source (mrna/cds/utr: `rna`, geno
 | `hairpin_dg(s, at:)` | kcal/mol, <= 0 | most stable DNA hairpin of `s` (0: none); no `target:` (`E0532`) | |
 | `bound_fraction(s, at:, target:, wash?:)` | float 0-1 | fraction of perfect targets bound at the conditions' `probe` concentration, the hairpin of `s` competing; with `wash`, the smaller of the two fractions. `require on >= 50 %` | |
 | `dimer_dg(s, with?: OLIGO, at:)` | kcal/mol, <= 0 | most stable DNA duplex of `s` with itself, or with the oligo or part `with` of the same unit | |
+| `cross_dg(s, with: SEQ, at:)` | kcal/mol, <= 0 | design-level oligos only (`E0574`): for each instance, the most stable DNA duplex of its `s` with the `with` of every other instance of the level; column `NAME.partner`: which one. Undefined on a level with one instance (`W0034`) | |
+| `cross_bound(s, with: SEQ, at:)` | float 0-1 | the fraction bound in that same duplex at the conditions' `probe` concentration | |
 | `offtarget_dg(s, at:, target:, wash?:, scope?:, exclude = own_gene, min_bound = 1 %, seed = exact, seed_floor = 12 nt)` | kcal/mol, <= 0 | lowest free energy among the off-target sites bound at `min_bound` or more; 0: none. `scope`: `transcriptome` \| `genome`; `exclude`: `own_gene` \| `none`; `seed`: `exact` \| `one_mismatch` (`seed_floor` >= 12 nt then, `E0535`) | native index |
 | `offtarget_load(s, ..., expression?: SAMPLE)` | float >= 0 | summed bound fraction of those sites, weighted by the sample's expression (not with `scope: genome`, `E0533`); same arguments | native index |
 | `specificity(s, ..., expression: SAMPLE)` | float 0-1 | on-target load over on- plus off-target load; no `exclude` | native index |

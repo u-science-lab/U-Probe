@@ -428,3 +428,96 @@ fn parameters_lengths_and_batches_are_checked() {
     plan.batches[0].measures.clear();
     assert!(rules(&plan).contains(&"batch"));
 }
+
+/// `distinct` (`upl.md` 21.9): only inside `Finalize`, over a `seq` list parameter, and a
+/// design-wide list is one value for every target.
+#[test]
+fn distinct_stands_in_finalize_over_one_list() {
+    let src = "protocol t\ntargets {\n  sequence a = \"ACGTTGCAAGGCTTAACGGATCGATTTGCAGGCATCGGATT\"\n  \
+        sequence b = \"TTGACCGGATTACGCATGCAAGGCTTAACGGATCGATTTGC\"\n}\n\
+        table pool(s: seq) {\n  P1 = [\"ACGTAC\"]\n  P2 = [\"GGTTCA\"]\n  P3 = [\"CATGGA\"]\n  P4 = [\"TTAGCC\"]\n}\n\
+        site = windows(literal(), length: 20 nt)\noligo probe = rc(site) + distinct(pool.s, index)\n\
+        measure g = gc(site)\nrequire g <= 0.9\nselect {\n  spacing(2 nt)\n  take_evenly(2)\n}\nemit probe\n";
+    for passes in [None, Some(&[][..])] {
+        let good = planned(src, passes);
+        assert_eq!(rules(&good), [] as [&str; 0]);
+        let finalize = good.finalize().unwrap();
+        assert!(finalize.builds.iter().any(|b| matches!(
+            &b.expr,
+            SeqExpr::Concat(items) if items.iter().any(|i| matches!(
+                i,
+                SeqExpr::Distinct { design_wide: true, .. }
+            ))
+        )));
+        // The whole column, the rows in order, the same list for every target.
+        assert_eq!(good.params.len(), 1);
+        assert_eq!(good.params[0].count, Some(4));
+        assert_eq!(good.targets[0].values, good.targets[1].values);
+        assert!(good
+            .to_text()
+            .contains("distinct(pool.s, index of the design)"));
+
+        // Built before the units are numbered.
+        let mut plan = good.clone();
+        let Op::Finalize(f) = &mut plan
+            .nodes
+            .iter_mut()
+            .find(|n| n.stage == Stage::Finalize)
+            .unwrap()
+            .op
+        else {
+            unreachable!()
+        };
+        let at = f.builds.iter().position(|b| b.expr.reads_index()).unwrap();
+        let build = f.builds.remove(at);
+        plan.nodes.insert(
+            1,
+            Node {
+                id: 0,
+                stage: Stage::Candidates,
+                op: Op::Build(build),
+            },
+        );
+        plan.renumber();
+        let found = rules(&plan);
+        assert!(
+            found.contains(&"distinct") && found.contains(&"index"),
+            "{found:?}"
+        );
+
+        // A design-wide list that is not the same for every target.
+        let mut plan = good.clone();
+        if let ParamValue::List(items) = &mut plan.targets[1].values[0] {
+            items.reverse();
+        }
+        assert_eq!(rules(&plan), ["distinct"]);
+
+        // A list that is no list.
+        let mut plan = good.clone();
+        plan.params[0].count = None;
+        assert!(rules(&plan).contains(&"param"));
+    }
+}
+
+/// On a list column of a table the targets bind, `distinct` reads the row of the target:
+/// the parameter `cycle` reads, not a design-wide one.
+#[test]
+fn distinct_within_a_target_reads_the_parameter_of_cycle() {
+    let src = |call: &str| {
+        format!(
+            "protocol t\ntargets {{\n  sequence a = \"ACGTTGCAAGGCTTAACGGATCGATTTGCAGGCATCGGATT\" with code x\n}}\n\
+             table code(tags: seq[2]) {{\n  x = [[\"ACGTAC\", \"GGTTCA\"]]\n}}\n\
+             site = windows(literal(), length: 20 nt)\noligo probe = rc(site) + {call}\n\
+             select {{\n  spacing(2 nt)\n  take_evenly(2)\n}}\nemit probe\n"
+        )
+    };
+    let distinct = planned(&src("distinct(code.tags, index)"), None);
+    let cycle = planned(&src("cycle(code.tags, index)"), None);
+    assert_eq!(rules(&distinct), [] as [&str; 0]);
+    assert_eq!(distinct.params, cycle.params);
+    assert_eq!(distinct.targets, cycle.targets);
+    assert!(distinct.to_text().contains("distinct(code.tags, index)"));
+    // Nothing but the build differs: the passes treat it as they treat `cycle`.
+    assert_eq!(distinct.nodes.len(), cycle.nodes.len());
+    assert_eq!(distinct.passes, cycle.passes);
+}

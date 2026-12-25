@@ -2777,6 +2777,7 @@ impl<'a> Checker<'a> {
         };
         order.push(Item::Summary);
         self.design_uses(&mut requires, select.as_deref(), &summary);
+        self.distinct_rules(select.as_deref());
 
         // Unused declarations.
         self.templates_unused();

@@ -47,8 +47,9 @@ the same protocol and passes).
 - `<protocol>_probes.tsv`: the final table (not written when there is no probe);
 - `<protocol>_design_oligos.tsv`, only when the protocol declares design-level oligos
   (`oligo NAME per ...`): one row per oligo and instance, columns `oligo`, `level`
-  (`design` / `target` / `row`), `table`, `row`, `targets`, `sequence`, `length`,
-  `modifications` (when one is modified: the same JSON cell as `OLIGO.modifications`) and one column per measurement of such an oligo.
+  (`design` / `target` / `row` / `element`), `table`, `row` (`ROW[k]` for element `k` of a list), `targets`, `sequence`, `length`,
+  `modifications` (when one is modified: the same JSON cell as `OLIGO.modifications`) and one column per measurement of such an oligo
+  (a `cross_dg` / `cross_bound` measurement is followed by `NAME.partner`: the instance its value is against).
   These oligos are ordered once each; they are not in the probe table;
 - `summary.json` (also on standard output with `--json`; the log goes to standard error);
 - `<protocol>.lock.json`;

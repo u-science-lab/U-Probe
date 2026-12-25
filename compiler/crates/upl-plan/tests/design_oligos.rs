@@ -280,3 +280,66 @@ fn accepted_reference_hits_do_not_change_the_plan() {
         assert_eq!(a.to_text(), b.to_text());
     }
 }
+
+/// `per element of TABLE.COLUMN` (`upl.md` 21.9): a group of its own after the rows of its
+/// table, one instance per sequence of the column, the element a `seq` parameter.
+#[test]
+fn an_element_group_has_one_instance_per_sequence_of_the_column() {
+    let src = "protocol stems
+targets {
+  sequence a = \"ATGGCGTTCAGGCTAAGCTTGGACTCAGGATCCGATTACG\" with stems A
+}
+table stems(jfs: seq[2], limit: kcal/mol) {
+  A = [[\"TTCCCGCTTG\", \"CGCGCGGATC\"], -8]
+  B = [[\"CACGTCGATC\", \"AGAGGGATGT\"], -9]
+}
+conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 5 nM)
+site = windows(literal(), length: 25 nt)
+oligo stem per element of stems.jfs = stems.jfs
+oligo row_tag per row of stems = stems.jfs[1]
+measure stem_cross = cross_dg(stem, with: rc(stem), at: hyb)
+require stem_cross >= stems.limit
+oligo probe = rc(site) + cycle(stems.jfs, index)
+emit probe
+";
+    for passes in [None, Some(&[][..])] {
+        let p = plan(src, passes);
+        let levels: Vec<String> = p.design.iter().map(|g| g.per()).collect();
+        assert_eq!(levels, ["per row of stems", "per element of stems.jfs"]);
+        let g = &p.design[1];
+        assert_eq!(
+            (g.level, g.table.as_deref(), g.column.as_deref()),
+            ("element", Some("stems"), Some("jfs"))
+        );
+        let names: Vec<&str> = g.instances.iter().map(|i| i.name.as_str()).collect();
+        assert_eq!(names, ["A[1]", "A[2]", "B[1]", "B[2]"]);
+        // The targets that bind the row of the element.
+        assert_eq!(g.instances[0].targets, ["a"]);
+        assert!(g.instances[2].targets.is_empty());
+        // The element is a plain sequence; the other columns are those of its row.
+        let jfs = g.params.iter().find(|p| p.column == "jfs").unwrap();
+        assert_eq!((jfs.ty, jfs.count), (upl_plan::Type::Seq, None));
+        assert_eq!(
+            g.instances[3].values[jfs.id],
+            upl_plan::ParamValue::Seq("AGAGGGATGT".into())
+        );
+        let limit = g.params.iter().find(|p| p.column == "limit").unwrap();
+        assert_eq!(g.instances[1].values[limit.id].number(), Some(-8.0));
+        assert_eq!(g.instances[2].values[limit.id].number(), Some(-9.0));
+        // The candidates still read the list of the row their target binds.
+        let list = p.params.iter().find(|p| p.column == "jfs").unwrap();
+        assert_eq!(list.count, Some(2));
+        let text = p.to_text();
+        assert!(
+            text.contains("  per element of stems.jfs (4 instance(s): A[1], A[2], B[1], B[2])"),
+            "{text}"
+        );
+        assert!(
+            text.contains("cross_dg(stem, with: rc(stem), at: hyb)  [fold; thermo/nn; every instance against the others]"),
+            "{text}"
+        );
+        let json = serde_json::to_value(&p).unwrap();
+        assert_eq!(json["design"][1]["column"], "jfs");
+        assert!(json["design"][0].get("column").is_none());
+    }
+}

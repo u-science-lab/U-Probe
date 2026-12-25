@@ -32,7 +32,8 @@ One JSON object, keys sorted, two-space indent. `uprobe-upl run --locked` reads 
 | `design_oligos` | only for a protocol with design-level oligos (`upl.md` 21); absent otherwise. The second table as written: `table` (`<protocol>_design_oligos.tsv`), `sha256` (of the file's bytes), `rows` (data rows). The back ends of the measurements of these oligos are entries of `backends` with their own `measures` |
 | `platform` | `os` and `arch` of the machine that ran (`macos`, `linux`; `aarch64`, `x86_64`): a note for the reader, never an error (section 3) |
 
-The thermodynamic measurements (`duplex_dg`, `hairpin_dg`, `bound_fraction`, `dimer_dg`) and
+The thermodynamic measurements (`duplex_dg`, `hairpin_dg`, `bound_fraction`, `dimer_dg`,
+and `cross_dg` / `cross_bound` of design-level oligos, `upl.md` 21.9) and
 the step `dimer_limit` (`upl.md` 18, `thermo.md` 11) share one `backends` entry with
 `backend: "thermo"`, `measures` and `steps` (the names using it), `program: "upl-thermo"`, its
 `version`, `index: null`, `parameters` (the DNA/DNA and RNA/DNA parameter sets by provenance

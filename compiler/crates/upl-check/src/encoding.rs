@@ -2422,6 +2422,7 @@ fn synthesize_table(lw: &mut Lowering<'_>, out: &mut ast::File, cb: &Codebook) {
     let table = ast::Table {
         accept: None,
         orthogonal: None,
+        orthogonal_seq: false,
         name: ident(&cb.name),
         columns: vec![ast::Column {
             span,

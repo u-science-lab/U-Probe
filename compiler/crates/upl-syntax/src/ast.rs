@@ -523,6 +523,10 @@ pub struct Table {
     /// Generated readout table, expanded before ordinary table checking.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub orthogonal: Option<Args>,
+    /// `as seq` instead of `as readout` on a generated table: one plain `seq` column named
+    /// `seq`, no component type (`upl.md` 21.9).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub orthogonal_seq: bool,
     pub name: Ident,
     pub columns: Vec<Column>,
     /// `shared` after the column list: several targets may bind one row (`W0013` is not
@@ -668,8 +672,9 @@ pub struct Site {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct SeqDef {
     pub name: Ident,
-    /// `per design`, `per target`, `per row of TABLE` between the name and `=`: a
-    /// design-level oligo (`upl.md` 21). The words are contextual.
+    /// `per design`, `per target`, `per row of TABLE`, `per element of TABLE.COLUMN`
+    /// between the name and `=`: a design-level oligo (`upl.md` 21). The words are
+    /// contextual.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub per: Option<Per>,
     pub expr: Expr,
@@ -696,6 +701,8 @@ pub enum PerLevel {
     Target,
     /// Once per row of the named table.
     Row(Ident),
+    /// Once per element of a `seq` or `seq[n]` column of the named table (`upl.md` 21.9).
+    Element { table: Ident, column: Ident },
 }
 
 impl Per {
@@ -705,6 +712,9 @@ impl Per {
             PerLevel::Design => "per design".into(),
             PerLevel::Target => "per target".into(),
             PerLevel::Row(table) => format!("per row of {}", table.name),
+            PerLevel::Element { table, column } => {
+                format!("per element of {}.{}", table.name, column.name)
+            }
         }
     }
 }

@@ -446,6 +446,8 @@ const NATIVE_MEASURES: &[&str] = &[
     "hairpin_dg",
     "bound_fraction",
     "dimer_dg",
+    "cross_dg",
+    "cross_bound",
     "subject_mismatches",
     "subject_dg",
     "subject_bound",
@@ -1057,6 +1059,7 @@ impl Run<'_> {
                 }
                 Action::AssignIndex(column) => {
                     self.doing = "number the units".into();
+                    self.table.provisional_index = self.options.raw;
                     let index = if self.options.raw {
                         self.table.candidate.iter().map(|c| Some(*c)).collect()
                     } else {

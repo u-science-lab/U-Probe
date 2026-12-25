@@ -229,12 +229,19 @@ fn build(t: &mut ast::Table, job: Job, avoid: Vec<Vec<u8>>) -> Result<Generated,
     let tsv = orthogonal::tsv(&seqs);
     let sha256 = format!("{:x}", Sha256::digest(tsv.as_bytes()));
     let ident = |name: String| ast::Ident { span, name };
+    // `as seq`: a plain sequence column named `seq`, read by `per element of`, `per row
+    // of` and `distinct` (`upl.md` 21.9); `as readout`: the component of an encoding.
+    let (column, base) = if t.orthogonal_seq {
+        ("seq", BaseType::Seq)
+    } else {
+        ("probe", BaseType::Component(Component::Readout))
+    };
     t.columns.push(ast::Column {
         span,
-        name: ident("probe".into()),
+        name: ident(column.into()),
         ty: ast::ColumnType {
             span,
-            base: BaseType::Component(Component::Readout),
+            base,
             count: None,
         },
     });

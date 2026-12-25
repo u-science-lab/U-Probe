@@ -183,6 +183,9 @@ pub struct Table {
     /// The junctions of the targets, per `absent_from` setting (`bind::Bound::junctions`):
     /// what `junction_distance` and `junction_overhang` compare a row's position with.
     pub junctions: std::sync::Arc<Vec<crate::bind::JunctionSet>>,
+    /// The raw pass (`Options::raw`): `index` holds the number of every candidate, not of
+    /// the units kept. `distinct` wraps there like `cycle` instead of stopping the run.
+    pub provisional_index: bool,
 }
 
 impl Table {

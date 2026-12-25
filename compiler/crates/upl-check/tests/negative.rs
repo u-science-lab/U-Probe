@@ -912,6 +912,99 @@ const CASES: &[Case] = &[
         "per row of amp",
         "per design",
     ),
+    // The element level, `cross_dg` / `cross_bound` and `distinct` (`upl.md` 21.9).
+    c(
+        "E0572",
+        &[("", "oligo each per element of amp.n = \"ACGTACGT\"")],
+        "n",
+    ),
+    c(
+        "E0572",
+        &[("", "oligo each per element of hyb.temperature = \"ACGTACGT\"")],
+        "hyb",
+    ),
+    c(
+        "E0573",
+        &[(
+            "",
+            "oligo each per element of amp.readouts = amp.readouts\npart x = each + \"A\"",
+        )],
+        "each",
+    ),
+    c(
+        "E0573",
+        &[(
+            "",
+            "part first = amp.readouts[1]\noligo each per element of amp.readouts = amp.readouts + first",
+        )],
+        "first",
+    ),
+    c(
+        "E0573",
+        &[(
+            "",
+            "oligo each per element of amp.readouts = amp.readouts\nmeasure x = gc(each + amp.readouts[1])",
+        )],
+        "amp.readouts",
+    ),
+    c(
+        "E0574",
+        &[("", "measure x = cross_dg(left_binding, with: right_binding, at: hyb)")],
+        "cross_dg",
+    ),
+    c(
+        "E0574",
+        &[("", "measure x = cross_bound(amp.init, with: rc(amp.init), at: hyb)")],
+        "cross_bound",
+    ),
+    c(
+        "E0575",
+        &[("", "part x = distinct(amp.readouts, index + 1)")],
+        "index + 1",
+    ),
+    c(
+        "E0575",
+        &[("", "part x = distinct(amp.init, index)")],
+        "amp.init",
+    ),
+    c(
+        "E0576",
+        &[
+            ("  take_evenly(20)\n", ""),
+            ("", "part x = distinct(amp.readouts, index)"),
+        ],
+        "amp.readouts",
+    ),
+    c(
+        "E0577",
+        &[("", "part x = distinct(amp.readouts, index)")],
+        "amp.readouts",
+    ),
+    c(
+        "E0577",
+        &[(
+            "",
+            "table pool(s: seq) {\n  P1 = [\"ACGTACGT\"]\n  P2 = [\"CCGTACGT\"]\n}\npart x = distinct(pool.s, index)",
+        )],
+        "pool.s",
+    ),
+    c(
+        "E0578",
+        &[
+            (r#"["ACGT", "CCGT"]"#, r#"["ACGT", "ACGT"]"#),
+            ("take_evenly(20)", "take_evenly(2)"),
+            ("", "part x = distinct(amp.readouts, index)"),
+        ],
+        "amp.readouts",
+    ),
+    c(
+        "W0034",
+        &[(
+            "",
+            "oligo uni per design = \"ACGTACGT\"\nmeasure x = cross_dg(uni, with: rc(uni), at: hyb)",
+        )],
+        "cross_dg",
+    ),
     f(
         "E0300",
         &[("", "oligo uni per row of amps = \"ACGTACGT\"")],
@@ -1210,7 +1303,9 @@ const FILE_ONLY: &[&str] = &["E0518", "E0519", "E0538", "W0021"];
 /// Codes of the design-level oligos that are not the checker's to report: `E0568` is a
 /// requirement an instance fails (`upl-exec`, `tests/design.rs` there), `W0032` the note of
 /// `uprobe-upl audit` and `conditions` (`uprobe-cli/tests/design_oligos.rs`).
-const RUN_ONLY: &[&str] = &["E0568", "W0032"];
+/// `E0579` is `distinct` past the end of its list in a run (`upl-exec`, `tests/distinct.rs`
+/// there): the checker reports the same rule from the counts of `select` (`E0576`, `E0577`).
+const RUN_ONLY: &[&str] = &["E0568", "W0032", "E0579"];
 
 #[test]
 fn every_code_has_a_case() {

@@ -109,6 +109,15 @@ impl Plan {
             SeqExpr::Cycle { list, k } => {
                 format!("cycle({}, {})", self.par(*list), self.int_text(k))
             }
+            SeqExpr::Distinct { list, design_wide } => format!(
+                "distinct({}, {})",
+                self.par(*list),
+                if *design_wide {
+                    "index of the design"
+                } else {
+                    "index"
+                }
+            ),
             SeqExpr::Concat(items) => {
                 let items: Vec<String> = items
                     .iter()
@@ -331,7 +340,9 @@ impl Plan {
         if m.needs_reference {
             notes.push("reference".into());
         }
-        if !m.dedup_key.is_empty() {
+        if m.external.is_none() && matches!(m.function.as_str(), "cross_dg" | "cross_bound") {
+            notes.push("every instance against the others".into());
+        } else if !m.dedup_key.is_empty() {
             let key: Vec<&str> = m.dedup_key.iter().map(|c| self.col(*c)).collect();
             notes.push(format!("once per distinct ({})", key.join(", ")));
         }
