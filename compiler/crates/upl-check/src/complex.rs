@@ -343,6 +343,43 @@ impl<'a> Checker<'a> {
                     );
                     continue;
                 };
+                // `NAME * n`: n copies of the strand on n identical sites (section 23.5).
+                let (e, copies) = match &e.kind {
+                    ast::ExprKind::Binary {
+                        op: ast::BinOp::Mul,
+                        lhs,
+                        rhs,
+                    } => {
+                        let n = match (&lhs.kind, &rhs.kind) {
+                            (ast::ExprKind::Name(_), ast::ExprKind::Number(n)) if !n.float => {
+                                n.text.replace('_', "").parse::<usize>().ok()
+                            }
+                            _ => None,
+                        };
+                        match n {
+                            Some(n) if n >= 2 => (&**lhs, n),
+                            Some(_) => {
+                                self.error(
+                                    codes::COMPLEX_COPIES,
+                                    item.span,
+                                    "`NAME * n` is n copies of a strand, with n at least 2; \
+                                     one copy is the name alone",
+                                );
+                                continue;
+                            }
+                            None => {
+                                self.error(
+                                    codes::COMPLEX_COPIES,
+                                    item.span,
+                                    "copies of a strand are written `NAME * n`: the name of \
+                                     an oligo and a whole number, e.g. `secondary * 4`",
+                                );
+                                continue;
+                            }
+                        }
+                    }
+                    _ => (e, 1),
+                };
                 let strand_name = match &e.kind {
                     ast::ExprKind::Name(n) => n.clone(),
                     ast::ExprKind::Site => {
@@ -369,9 +406,9 @@ impl<'a> Checker<'a> {
                         codes::COMPLEX_STRANDS,
                         item.span,
                         format!(
-                            "strand `{strand_name}` is listed twice; one strand is one \
-                             molecule of the complex (several copies of a strand are not \
-                             modelled in this version)"
+                            "strand `{strand_name}` is listed twice; one entry is one \
+                             molecule of the complex. Copies of a strand that bind identical \
+                             sites of another are written `{strand_name} * n` (`upl.md` 23.5)"
                         ),
                     );
                     self.label(strand_spans[first], "first listed here");
@@ -379,6 +416,15 @@ impl<'a> Checker<'a> {
                 }
                 // `target` is the target strand unless the protocol declares that name.
                 if strand_name == TARGET && !self.names.contains_key(TARGET) {
+                    if copies > 1 {
+                        self.error(
+                            codes::COMPLEX_COPIES,
+                            item.span,
+                            "`target` takes no copies: the target is the strand the sites \
+                             are on, not a strand of a known concentration that binds them",
+                        );
+                        continue;
+                    }
                     if k != 0 {
                         self.error(
                             codes::COMPLEX_STRANDS,
@@ -397,6 +443,7 @@ impl<'a> Checker<'a> {
                         name: TARGET.into(),
                         oligo: None,
                         expr,
+                        copies: 1,
                     });
                     strand_spans.push(item.span);
                     continue;
@@ -407,10 +454,24 @@ impl<'a> Checker<'a> {
                         if expr.ty != Type::Seq {
                             continue;
                         }
+                        if copies > 1 && strands.is_empty() {
+                            self.error(
+                                codes::COMPLEX_COPIES,
+                                item.span,
+                                format!(
+                                    "the first strand is the one the fractions are fractions \
+                                     of and takes no copies: list the strand that carries \
+                                     the {copies} sites first and `{strand_name} * {copies}` \
+                                     after it"
+                                ),
+                            );
+                            continue;
+                        }
                         strands.push(hir::Strand {
                             name: strand_name,
                             oligo: Some(i),
                             expr,
+                            copies,
                         });
                         strand_spans.push(item.span);
                     }
@@ -552,6 +613,36 @@ impl<'a> Checker<'a> {
                 );
             }
         }
+        // Copies are n identical independent sites: one helix between two oligos, n times.
+        let copies = strands.iter().map(|s| s.copies).max().unwrap_or(1);
+        if self.diags.len() == before
+            && copies > 1
+            && (strands.len() != 2 || helices_ast.len() != 1 || has_target)
+        {
+            let copied = strands
+                .iter()
+                .find(|s| s.copies > 1)
+                .map_or("", |s| &s.name);
+            self.error(
+                codes::COMPLEX_NOT_SITES,
+                r.name.span,
+                format!(
+                    "complex `{name}` has `{copied} * {copies}` and {} strands, {} helices{}: \
+                     copies are modelled as identical independent sites, which is one helix \
+                     between two oligos, repeated ({copies} sites on one strand, one \
+                     `{copied}` on each). What copies mean next to other helices or a \
+                     junction is not defined in this version; declare the copies as a \
+                     complex of their own",
+                    strands.len(),
+                    helices_ast.len(),
+                    if has_target {
+                        ", the target among them"
+                    } else {
+                        ""
+                    }
+                ),
+            );
+        }
         let checked: Vec<(Expr, Expr)> = helices_ast
             .iter()
             .map(|(_, a, b)| (self.expr(a, true), self.expr(b, true)))
@@ -596,6 +687,7 @@ impl<'a> Checker<'a> {
                 .join("; ")
         };
         let mut helices: Vec<hir::Helix> = Vec::new();
+        let mut sites: Vec<(usize, usize)> = Vec::new();
         for ((call, ea, eb), (xa, xb)) in helices_ast.iter().zip(checked) {
             let mut sides: Vec<(usize, (usize, usize), Vec<Piece>)> = Vec::new();
             let mut ok = true;
@@ -611,6 +703,37 @@ impl<'a> Checker<'a> {
                             }
                         }
                     }
+                }
+                // With `NAME * n` the part occurs once on the copied strand and once per
+                // copy on the other, without overlap.
+                let on_carrier = copies > 1 && !found.is_empty() && found.iter().all(|f| f.0 == 0);
+                if on_carrier {
+                    let apart = found.windows(2).all(|w| w[0].1 + want.len() <= w[1].1);
+                    if found.len() == copies && apart {
+                        sites = found.iter().map(|(_, p)| (*p, p + want.len())).collect();
+                        sides.push((0, sites[0], want));
+                    } else {
+                        ok = false;
+                        let copied = &strands[1];
+                        self.error(
+                            codes::COMPLEX_SITES,
+                            e.span,
+                            format!(
+                                "`{}` occurs {} time{} on `{}`{}, and `{}` says {copies} \
+                                 copies: every copy binds a site of its own, so the paired \
+                                 part stands exactly {copies} times on the other strand. The \
+                                 strands: {}",
+                                x.text(),
+                                found.len(),
+                                if found.len() == 1 { "" } else { "s" },
+                                strands[0].name,
+                                if apart { "" } else { " (overlapping)" },
+                                copied.text(),
+                                describe_strands()
+                            ),
+                        );
+                    }
+                    continue;
                 }
                 match found[..] {
                     [(si, p)] => sides.push((si, (p, p + want.len()), want)),
@@ -753,6 +876,38 @@ impl<'a> Checker<'a> {
             return None;
         }
         let (junction, junction_text) = junction?;
+        if copies > 1 && sites.len() != copies {
+            // Both parts are on one strand, or neither on the first: reported above.
+            self.error(
+                codes::COMPLEX_SITES,
+                r.name.span,
+                format!(
+                    "the helix of `{name}` does not place its {copies} sites on `{}`: one \
+                     operand of the `pair` is the part of `{}` that binds, the other the \
+                     part that stands {copies} times on `{}`",
+                    strands[0].name,
+                    strands[1].text(),
+                    strands[0].name
+                ),
+            );
+            return None;
+        }
+        if sites.windows(2).any(|w| w[0].1 == w[1].0) && junction != 0.0 {
+            self.error(
+                codes::COMPLEX_NOT_SITES,
+                junction_arg.map_or(r.name.span, |a| a.value.span),
+                format!(
+                    "the sites of `{name}` stand next to each other on `{}` with no base \
+                     between them, so two bound copies stack across a nick, and `junction: \
+                     {junction_text}` would make a site depend on its neighbour. Independent \
+                     sites are all this version models: write `junction: 0 kcal/mol` (the \
+                     sites are then taken as independent, which is an assumption), or put a \
+                     spacer between the sites",
+                    strands[0].name
+                ),
+            );
+            return None;
+        }
         Some(hir::Complex {
             span: decl.span,
             name: name.to_string(),
@@ -766,6 +921,7 @@ impl<'a> Checker<'a> {
             index_dependent: false,
             reads: Vec::new(),
             from: froms(&r.from),
+            sites,
         })
     }
 
@@ -870,6 +1026,9 @@ impl<'a> Checker<'a> {
                 return;
             }
         }
+        let Some(sites) = self.complex_sites(call, c, &complex, span) else {
+            return;
+        };
         // What the complex reads, this measurement reads.
         if let Some(d) = self.deps.last_mut() {
             for r in &complex.reads {
@@ -915,6 +1074,23 @@ impl<'a> Checker<'a> {
                 from: Vec::new(),
             });
         }
+        if sites {
+            call.args.push(hir::Arg {
+                name: hir::COMPLEX_MODEL,
+                positional: false,
+                value: hir::Value {
+                    span: c.span,
+                    ty: Type::Enum,
+                    kind: hir::ValueKind::Expr(crate::expr::plain(
+                        c.span,
+                        Type::Enum,
+                        ExprKind::Word(hir::COMPLEX_MODEL_SITES.to_string()),
+                    )),
+                },
+                defaulted: true,
+                from: Vec::new(),
+            });
+        }
         self.diags.push(Diagnostic::warning(
             codes::COMPLEX_UNCALIBRATED,
             c.name.span,
@@ -927,6 +1103,228 @@ impl<'a> Checker<'a> {
                 complex.junction_text
             ),
         ));
+        if sites {
+            let n = complex.copies();
+            let then = if call.arg("then").is_some() {
+                " Each `then:` step is the equilibrium at the totals divided by `dilution:`, \
+                 and the value is the lowest of the steps: with the free strand washed away \
+                 the equilibrium is the complex fallen apart, and whether it survives a wash \
+                 is a matter of how slowly it does, which is not modelled."
+            } else {
+                ""
+            };
+            self.diags.push(Diagnostic::warning(
+                codes::COMPLEX_SITES_EQUILIBRIUM,
+                c.name.span,
+                format!(
+                    "`{function}` of `{name}` is the equilibrium of {n} identical independent \
+                     site{} with both strands at their stated totals.{then} Kinetic stability \
+                     (rates, lifetimes), modified nucleotides (a strand is scored as DNA) and \
+                     a strand that bridges two sites or two carriers are not modelled",
+                    if n == 1 { "" } else { "s" }
+                ),
+            ));
+        }
+    }
+
+    /// The rules of a complex measurement that is evaluated as identical independent sites
+    /// with both strands finite (`upl.md` 23.5): whether this one is, and if so that the
+    /// complex has the form, that its steps and dilution can be used, and that every strand
+    /// has a concentration. `None` after an error.
+    fn complex_sites(
+        &mut self,
+        call: &hir::Call,
+        c: &ast::Call,
+        complex: &hir::Complex,
+        span: Span,
+    ) -> Option<bool> {
+        let function = call.name;
+        let name = complex.name.as_str();
+        let conditions_of = |v: &hir::Value| match v.expr().map(|e| &e.kind) {
+            Some(ExprKind::Ref {
+                decl: DeclRef::Conditions(ci),
+                name,
+            }) => Some((*ci, name.clone())),
+            _ => None,
+        };
+        let at = call.arg("at").and_then(|a| conditions_of(&a.value));
+        // The strands the conditions of `at:` give a concentration of their own.
+        let listed: Vec<String> = at
+            .as_ref()
+            .and_then(|(ci, _)| self.conditions[*ci].call.arg("strands"))
+            .map_or(Vec::new(), |a| match &a.value.kind {
+                hir::ValueKind::Map(entries) => entries.iter().map(|(k, _)| k.clone()).collect(),
+                _ => Vec::new(),
+            });
+        let has_map = at
+            .as_ref()
+            .is_some_and(|(ci, _)| self.conditions[*ci].call.arg("strands").is_some());
+        let has_probe = at
+            .as_ref()
+            .is_some_and(|(ci, _)| self.conditions[*ci].call.arg("probe").is_some());
+        let named: Vec<&str> = complex
+            .strands
+            .iter()
+            .filter(|s| listed.contains(&s.name))
+            .map(|s| s.name.as_str())
+            .collect();
+        let then = call.arg("then");
+        let dilution = call.arg("dilution");
+        let copies = complex.copies();
+        if function == "complex_dg" {
+            if copies > 1 {
+                let copied = complex.strands.iter().find(|s| s.copies > 1)?;
+                self.error(
+                    codes::COMPLEX_COPIES,
+                    span,
+                    format!(
+                        "`complex_dg` is not defined for `{name}`, which has `{}`: the \
+                         complex is {copies} independent sites and has no single free \
+                         energy. One site is `duplex_dg` of the paired part; how full the \
+                         sites are is `complex_occupancy({name}, at: CONDITIONS)`",
+                        copied.text()
+                    ),
+                );
+                return None;
+            }
+            return Some(false);
+        }
+        let why = if function == "complex_occupancy" {
+            Some("`complex_occupancy` is the occupancy of one site".to_string())
+        } else if copies > 1 {
+            None // The declaration was checked to have the form.
+        } else if then.is_some() || dilution.is_some() {
+            Some("`then:` and `dilution:` follow a complex of identical sites".to_string())
+        } else if !named.is_empty() {
+            let (_, cname) = at.as_ref()?;
+            Some(format!(
+                "conditions `{cname}` give `{}` a concentration of its own (`strands:`), and \
+                 a complex with one is evaluated with both strands finite",
+                named.join("`, `")
+            ))
+        } else {
+            // The evaluation of section 23.2: one concentration, the anchor scarce.
+            if has_map && !has_probe {
+                let (ci, cname) = at.as_ref()?;
+                self.error(
+                    codes::CONDITIONS_FIELD,
+                    call.arg("at").map_or(span, |a| a.value.span),
+                    format!(
+                        "`{function}` reads `probe`, which conditions `{cname}` do not \
+                         declare: their `strands:` names no strand of `{name}`"
+                    ),
+                );
+                let decl_span = self.conditions[*ci].span;
+                self.label(decl_span, format!("`{cname}` has no `probe`"));
+                return None;
+            }
+            return Some(false);
+        };
+        let before = self.diags.len();
+        if !complex.is_sites() {
+            let why = why.unwrap_or_default();
+            let has_target = complex.has_target();
+            self.error(
+                codes::COMPLEX_NOT_SITES,
+                span,
+                format!(
+                    "{why}, and that is defined for one helix between two oligos (identical \
+                     independent sites); `{name}` has {} strands and {} helices{}. For a \
+                     complex of more strands every strand but the first is at the one \
+                     `probe` concentration and nothing is followed through later steps \
+                     (`upl.md` 23.2): measure it at conditions whose `strands:` names none \
+                     of its strands, without `then:`",
+                    complex.strands.len(),
+                    complex.helices.len(),
+                    if has_target {
+                        ", and the target, which has no concentration in this model, is one \
+                         of them"
+                    } else {
+                        ""
+                    }
+                ),
+            );
+            return None;
+        }
+        // Later steps and the dilution before them.
+        match (then, dilution) {
+            (None, Some(d)) => self.error(
+                codes::COMPLEX_THEN,
+                d.value.span,
+                "`dilution:` is the dilution before the steps of `then:`, and there is no \
+                 `then:`. A complex diluted at the conditions it was assembled at is `then: \
+                 [THE_SAME_CONDITIONS], dilution: d`",
+            ),
+            (Some(t), _) if t.value.list().is_empty() => self.error(
+                codes::COMPLEX_THEN,
+                t.value.span,
+                "`then:` lists the later steps, each the name of a `conditions` \
+                 declaration; an empty list is no step",
+            ),
+            _ => {}
+        }
+        if let Some(d) = dilution {
+            let constant = d.value.expr().and_then(|e| e.constant());
+            if constant.is_none() && d.value.ty != Type::Error {
+                self.error(
+                    codes::COMPLEX_THEN,
+                    d.value.span,
+                    "`dilution:` is one constant factor of at least 1, e.g. `dilution: 20`",
+                );
+            }
+        }
+        // Each step declares what the helix model reads; the concentrations are those of
+        // `at:`, so a step needs no `probe`.
+        for step in then.map_or(&[][..], |t| t.value.list()) {
+            let Some((ci, cname)) = conditions_of(step) else {
+                continue;
+            };
+            for read in ["temperature", "sodium"] {
+                if self.conditions[ci].call.arg(read).is_none() {
+                    self.error(
+                        codes::CONDITIONS_FIELD,
+                        step.span,
+                        format!(
+                            "`{function}` reads `{read}` of every step of `then:`, which \
+                             conditions `{cname}` do not declare"
+                        ),
+                    );
+                    let decl_span = self.conditions[ci].span;
+                    self.label(
+                        decl_span,
+                        format!("`{cname}` has no `{read}` and it has no default"),
+                    );
+                }
+            }
+        }
+        // A concentration for each strand: its own, or `probe`.
+        if !has_probe {
+            if let Some((ci, cname)) = &at {
+                let missing: Vec<&str> = complex
+                    .strands
+                    .iter()
+                    .filter(|s| !listed.contains(&s.name))
+                    .map(|s| s.name.as_str())
+                    .collect();
+                if !missing.is_empty() {
+                    let arg = call.arg("at");
+                    self.error(
+                        codes::CONDITIONS_FIELD,
+                        arg.filter(|a| !a.defaulted)
+                            .map_or(c.name.span, |a| a.value.span),
+                        format!(
+                            "`{function}` needs a concentration for `{}`: conditions \
+                             `{cname}` have no entry for it in `strands:` and no `probe`, \
+                             which is what a strand without an entry is at",
+                            missing.join("`, `")
+                        ),
+                    );
+                    let decl_span = self.conditions[*ci].span;
+                    self.label(decl_span, format!("`{cname}` is declared here"));
+                }
+            }
+        }
+        (self.diags.len() == before).then_some(true)
     }
 
     /// After the measurements: the complexes nothing measures, and the checked complexes.

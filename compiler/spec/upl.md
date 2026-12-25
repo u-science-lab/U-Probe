@@ -244,7 +244,7 @@ counts (mismatches, probes, iterations) are `int`; fractions and percentages are
   `measure gc = gc(site)` is legal. Templates (section 20) are in the protocol namespace, not
   in this one: `template gc(...)` is an error (`E0877`), and so is a template called like a
   part. Keywords cannot be used as names, argument names or
-  enumeration words (hence `file:` and `genes`, not `table:` and `gene`). Enumeration words are looked up only where a parameter of
+  enumeration words (hence `file:` and `genes`, not `table:` and `gene`); the two exceptions are the argument names `with:` and `then:` (D140). Enumeration words are looked up only where a parameter of
   that enumeration type is expected. Argument names belong to the function called.
 - Plugins (`extern NAME`) are a namespace of their own, used only before the `.` of a call:
   `NAME.function(...)`. A plugin may share its name with a protocol name or a built-in. The
@@ -641,6 +641,11 @@ sample hela(file: "quant.sf", level: transcripts, ids: ["Name"], value: "TPM",
 `temperature`, `sodium` and `probe` have **no default**: a measurement that reads one of them
 from conditions that do not declare it is an error (the fields each method reads are listed in
 section 9). A protocol may declare several conditions.
+
+`strands: {OLIGO: concentration, ...}` gives named oligos a concentration of their own
+(each > 0; a key that is no declared oligo is `E0590`). Only the complex measurements read
+it (section 23.5); a strand without an entry is at `probe`, and every other measurement
+reads `probe` as before. `uprobe-upl conditions` ignores it and says so (`W0039`).
 
 `sample` fields: `file` (path; TSV, CSV, GCT, may be `.gz`), `ids` (list of id column names;
 exactly one for `transcripts`), `value` (column name), `min_value` (`float`): required; `level`
@@ -1505,7 +1510,7 @@ Design-level oligos (section 21)
     measurement of that oligo (the first one its arguments read). Its function is one of
     `gc base_fraction length max_homopolymer max_window_count tm fold rna_dna_dg37
     self_match matches hairpin_dg dimer_dg duplex_dg bound_fraction cross_dg cross_bound
-    complex_fraction complex_dg`
+    complex_fraction complex_dg complex_occupancy`
     (`E0566` for any
     other and for an external function; section 21.4), and it reads what that oligo's
     level may read (`E0564`).
@@ -1585,6 +1590,23 @@ Complexes (section 23)
     measurement draws `W0035`; a complex no measurement reads draws `W0036`. A complex
     that reads an index-dependent part makes its measurements index-dependent (check 23:
     `E0506` in a `require` or a step).
+73. A strand written `NAME * n` (section 23.5) is an oligo with a whole number `n` >= 2,
+    not the first strand and not `target` (`E0587`). The complex then has exactly two
+    strands, both oligos, and one helix (`E0589`); the operand of its `pair` that is on the
+    first strand occurs there exactly `n` times, without overlap, and the other operand
+    once on the copied strand (`E0588`, `E0581`). Where two of the `n` sites touch,
+    `junction:` is `0 kcal/mol` (`E0589`).
+74. `strands:` of `conditions` is a map whose keys are declared oligos, each once, with
+    concentrations above 0 (`E0590`, `E0110`, `E0207`, `E0204`).
+75. A complex measurement is evaluated as identical sites (section 23.5) when it is
+    `complex_occupancy`, when the complex has copies, when `then:` is given, or when the
+    conditions of `at:` name one of its strands in `strands:`. The complex is then one
+    helix between two oligos (`E0589`); `then:` is a non-empty list of `conditions` names
+    that declare `temperature` and `sodium`, and `dilution:` a constant >= 1 given only
+    with `then:` (`E0591`, `E0207`, `E0501`); each strand has an entry in `strands:` of
+    the conditions of `at:`, or those conditions declare `probe` (`E0501`). `complex_dg`
+    of a complex with copies is `E0587`. Each such measurement draws `W0038` besides
+    `W0035`.
 
 ### Known only after binding to a reference
 
@@ -1770,6 +1792,14 @@ Where the strawman (DESIGN.md 3.2-3.4) was ambiguous or could not express 0.7.0:
 | D131 | Complex measurements take no `target:` argument: the target type is the protocol's (`experiment`, or the source). | A complex with `target` as a strand has one target; an argument could contradict the declaration. |
 | D132 | Every complex measurement draws `W0035`, and `uprobe-upl conditions` leaves complexes out of its sweep and says so (`W0037`). | The model is not calibrated against any measured complex. The value ranks candidates and compares `without:` with the whole; it is not a yield. A recommendation of conditions from it would claim more. |
 | D133 | A complex has at most 8 strands. | The states are enumerated: 2^7 subsets per row at most. Assemblies of more strands (an HCR polymer) are not complexes of this kind. |
+| D134 | `NAME * n` in `strands:` says that `n` copies of the strand bind `n` identical sites of the first strand. The checker counts the sites: the paired part stands exactly `n` times on the first strand, without overlap (`E0588`). | Stoichiometry is declared like the rest of a complex and checked like it: statically, on the expressions, for every candidate at once. A ratio that the layout cannot hold is an error, not a number. |
+| D135 | Copies are modelled as identical independent sites, and only where that has a meaning: one helix between two oligos, the strand that carries the sites first and without copies. `* n` next to other helices, a junction or the target is `E0589`. Sites that touch need `junction: 0 kcal/mol`. | What `secondary * 4` means inside a three-way junction (which copy closes the junction, what the states are, how neighbours couple) is not defined by "independent sites", and a partition function over such states would need cooperativity terms nobody has supplied. The restriction is stated; a model is not invented. A non-zero junction energy between touching sites would be exactly such a coupling. |
+| D136 | `strands: {OLIGO: c, ...}` on `conditions` gives a strand a concentration of its own; `probe` is what a strand without an entry is at. Only the complex measurements read it. | The existing field keeps its meaning for every existing measurement and file. A map by oligo name needs no new kind of declaration, and a mixing ratio (1 uM : 4 uM) is written as what is pipetted. |
+| D137 | A complex measurement is evaluated as identical sites with both strands finite when it is `complex_occupancy`, when the complex has copies, when `then:` is given, or when the conditions of `at:` name one of its strands in `strands:`; otherwise it is the evaluation of 23.2, to the last digit. Any of the four on a complex that is not one helix between two oligos is `E0589`. | No existing protocol contains any of the four, so no existing value moves. A concentration per strand in the states model of 23.2 would need a mass balance over every state; it is not done, and it is refused rather than silently read as `probe`. |
+| D138 | The constant of one site is the constant of `bound_fraction`: the helix as `duplex_dg` scores it (DNA/DNA), the strand that binds set against its own hairpin, the strand that carries the sites not. The occupancy is the physical root of the mass balance over `n` x [first strand] sites and the total of the other strand; `complex_fraction` is the occupancy to the power `n`. `complex_dg` of a complex with copies is `E0587`. | No new parameter. With the binding strand in excess the expression is `K c / (1 + K c)`, the value of 23.2 (tested). `n` independent sites have no single free energy of formation; one site is `duplex_dg` of the part. |
+| D139 | `then: [CONDITIONS, ...]` with `dilution: d` evaluates the same complex at each later step (its temperature, salt and formamide) with the totals of `at:` divided by `d`, and returns the lowest of all steps, the assembly included. `d` is one factor, applied once, default 1; the `probe` and `strands:` of a later step are not read. | The rule of `wash:` ("bound at hybridisation and not at the wash is not bound"), reused. It is an equilibrium at every step, the long-time limit: with the free strand washed away the true equilibrium is full dissociation, and survival through a wash is kinetic. No rate constant and no lifetime is in the compiler's parameters, so none is modelled, and the spec, the warning and the lock say so. |
+| D140 | `then` before `:` is an argument name, as `with` is; elsewhere it is the keyword of `if`. | The word says what the argument is, and `if c then x` never has a colon after `then`. |
+| D141 | Every measurement evaluated as identical sites draws `W0038` besides `W0035`, and the lock carries the flags `complex_independent_sites`, `complex_bridging_not_modelled` and, with `then:`, `complex_equilibrium_steps`, and the model under `parameters.complex_sites`. `uprobe-upl conditions` ignores `strands:` (`W0039`). | The value is an equilibrium of independent sites; kinetic stability, modified nucleotides and a strand that bridges two sites or two carriers are outside it, and whoever reads the number has to be told at the point of use. |
 
 ## 15. External measurements and selection steps
 
@@ -2504,12 +2534,12 @@ sequences and conditions:
 
 `gc base_fraction length max_homopolymer max_window_count tm fold rna_dna_dg37 self_match
 matches hairpin_dg dimer_dg duplex_dg bound_fraction cross_dg cross_bound complex_fraction
-complex_dg`
+complex_dg complex_occupancy`
 
 (`dimer_dg(a, with: b)` between two design-level oligos included; `cross_dg` and
 `cross_bound` exist only here and compare the instances of one level with each other,
-section 21.9; `complex_fraction` and `complex_dg` of a complex whose strands are all
-design-level oligos, section 23). Of the thermodynamic
+section 21.9; `complex_fraction`, `complex_dg` and `complex_occupancy` of a complex whose
+strands are all design-level oligos, section 23). Of the thermodynamic
 measurements these are exactly the ones that read a sequence and conditions and nothing
 else: `tm`, `fold`, `rna_dna_dg37`, `hairpin_dg`, `dimer_dg`, `duplex_dg`, `bound_fraction`
 (the last two with `target:` and `at:` as for a part). Not available: `subject_mismatches`,
@@ -2932,7 +2962,7 @@ complex NAME(strands: [STRAND, ...], helices: [pair(SEQ, SEQ), ...], junction: E
 `(` follow, and is an ordinary name everywhere else. The canonical place is after the
 oligos and before the measurements (`format.md`).
 
-- **`strands`**: 2 to 8 names, each once. A strand is a declared `oligo` (of any level,
+- **`strands`**: 2 to 8 names, each once (`NAME * n` for copies: section 23.5). A strand is a declared `oligo` (of any level,
   section 21), or `target`: the target strand under the window, read 5' to 3'. On an RNA
   or DNA target that is `site`; on first-strand cDNA (`experiment target cdna`) it is
   `rc(site)`. `target`, when listed, stands first. A protocol that declares something
@@ -3018,13 +3048,115 @@ lower by the hairpin of the whole strand.
   `parameters.complex` (`lock.md`).
 - `uprobe-upl audit` computes the complex measurements of candidates as a run does.
   `uprobe-upl conditions` does not sweep them (`W0037`): its recommendation is from the
-  two-strand quantities alone.
+  two-strand quantities alone. It ignores `strands:` of a `conditions` declaration and
+  says so (`W0039`).
 
 ### 23.4 Not in this version
 
-A concentration per strand and stoichiometry; dilution and washes (no `wash:`); kinetics;
+For a complex of more than one helix: a concentration per strand and stoichiometry,
+dilution and washes (section 23.5 has them for one helix between two oligos, and `E0589`
+says so elsewhere). For every complex: kinetics (rates, lifetimes, what survives a wash);
 partly formed helices, helices that were not declared, and any pairing the declaration
 does not name; dangling ends and coaxial stacking as separate terms; a junction energy
 per junction; modified nucleotides (a strand is scored as DNA; `W0026` where a carrier
-is measured); more than 8 strands; the structure of the target. `conditions` does not
-vary a complex.
+is measured); more than 8 strands; the structure of the target; a strand that bridges two
+sites or two carriers. `conditions` does not vary a complex.
+
+### 23.5 Copies of a strand, a concentration per strand, later steps
+
+An amplifier is assembled before use: a primary strand with four arms, four secondary
+strands, mixed at 1 : 4, then diluted into the amplification step and washed.
+
+```upl
+conditions assembly(temperature: 22 C, sodium: 975 mM,
+                    strands: {primary: 1 uM, secondary: 4 uM})
+
+oligo primary per design = landing + "TT" + arm + "TT" + arm + "TT" + arm + "TT" + arm
+oligo secondary per design = rc(arm) + "TT" + readout
+
+complex amplifier(
+  strands: [primary, secondary * 4],
+  helices: [pair(arm, rc(arm))],
+  junction: 0 kcal/mol from "no junction: the four sites are taken as independent"
+)
+
+measure amp_occupancy = complex_occupancy(amplifier, at: assembly,
+                                          then: [amp_step, probe_wash], dilution: 20)
+measure amp_intact = complex_fraction(amplifier, at: assembly,
+                                      then: [amp_step, probe_wash], dilution: 20)
+```
+
+**`NAME * n` in `strands:`.** `n` copies of the strand bind `n` identical sites of the
+first strand. `n` is a whole number, at least 2; the first strand and `target` take no
+copies (`E0587`). The helix is declared once, and the checker counts the sites: of the
+two operands of the `pair`, one is the part of the copied strand that binds, found once
+on it, and the other stands exactly `n` times on the first strand, without overlap
+(`E0588`). `explain` shows where the sites are.
+
+A complex with copies is **one helix between two oligos** (`E0589` otherwise: three
+strands, a second helix, the target as a strand). What copies would mean next to other
+helices or a junction is not defined in this version; that part of an assembly is
+declared as a complex of its own. Where two sites touch on the first strand (no base
+between them), two bound copies would stack across a nick: `junction:` is then
+`0 kcal/mol` (`E0589` for another value), and the sites are taken as independent, which
+is an assumption the declaration states. Where the sites are apart the junction energy is
+not used.
+
+**`strands:` on `conditions`.** A map from oligo names to concentrations (`E0590` for a
+key that is no declared oligo). A strand without an entry is at `probe`; conditions that
+list every strand of the complex need no `probe`, and a strand with neither is `E0501`.
+
+**`then:` and `dilution:`.** `then:` lists the later steps, each the name of a
+`conditions` declaration that declares `temperature` and `sodium`. `dilution: d` (a
+constant >= 1, default 1, only with `then:`: `E0591`) is the factor by which the mixture
+is diluted after the assembly, once. Each later step is evaluated at its own temperature,
+salt and formamide with **the totals of `at:` divided by `d`**; the `probe` and
+`strands:` of a later step are not read. The value is the lowest over all steps, the
+assembly included: the rule of `wash:` (section 9), reused.
+
+**Measurements.**
+
+| Function | Value |
+|---|---|
+| `complex_occupancy(c, at:, then?:, dilution?:)` | 0 .. 1: the fraction of the sites that are occupied |
+| `complex_fraction(c, at:, then?:, dilution?:)` | 0 .. 1: the fraction of the first strand with all `n` sites occupied: the occupancy to the power `n` |
+
+`complex_dg` is not defined for a complex with copies (`E0587`): `n` independent sites
+have no single free energy; one site is `duplex_dg` of the paired part. `without:` has
+nothing to remove in a complex of two strands (`E0584`).
+
+**Which evaluation.** A complex measurement is evaluated as identical sites, both strands
+finite (`thermo.md` 17), when any of these holds:
+
+- the function is `complex_occupancy`;
+- the complex has copies;
+- `then:` is given;
+- the conditions of `at:` name one of its strands in `strands:`.
+
+The complex must then be one helix between two oligos (`E0589`); without copies it is one
+site. Otherwise the measurement is the one of section 23.2, to the last digit: a protocol
+that uses none of the four has the plan and the values it had. A `conditions` declaration
+whose `strands:` names no strand of a complex changes nothing for that complex.
+
+**What the value is.** Each site binds with the two-state constant of its helix, the one
+`bound_fraction` uses; the sites do not see each other; both strands are finite, so the
+secondary is used up as the sites fill. With the binding strand in excess the occupancy
+is `K c / (1 + K c)`, the value of section 23.2.
+
+**What it is not.** It is an equilibrium at every step, that is, the state after
+unlimited time. Dilute far enough, or wash the free strand away, and that equilibrium is
+the complex fallen apart: `then:` with a large `dilution:` returns a value near 0, and
+that is the model working as stated, not a prediction of what a wash does. Whether a
+pre-assembled complex survives a wash is a question of how slowly it dissociates. **No
+rate constant and no lifetime is modelled**, so "stable through washes" is not something
+this measurement can assert or deny: it says how much holds at equilibrium when
+everything, bound and free, is diluted together and stays in the volume. Also
+not modelled: modified nucleotides (a strand with LNA is scored as DNA), a secondary that
+bridges two primaries or two sites, cooperativity between neighbouring sites, and
+everything section 23.4 lists.
+
+Every such measurement draws `W0038` besides `W0035`. The lock records
+`complex_independent_sites`, `complex_bridging_not_modelled` and, with `then:`,
+`complex_equilibrium_steps`, and states the model under `parameters.complex_sites`
+(`lock.md`). The plan marks the measurement `model: sites` and holds the copies with the
+complex (`plan.md` 12). Example: `examples/amplifier_complex.upl`.

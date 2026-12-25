@@ -12,7 +12,7 @@
 //! | `param` | every parameter reference exists and has the right type; every target has a value of that type |
 //! | `length` | sequence columns carry one static length per target, equal to the length of their expression |
 //! | `distinct` | `distinct` stands only inside `Finalize` (it reads `index`), over a `seq` list parameter; a design-wide list is the same for every target |
-//! | `complex` | a complex measurement names a complex of the plan, with one sequence column per strand and per helix and, in `without`, one of its strands; a complex has 2 to 8 strands, helices between two different strands of it, junctions over its helices and a finite junction energy |
+//! | `complex` | a complex measurement names a complex of the plan, with one sequence column per strand and per helix and, in `without`, one of its strands; a complex has 2 to 8 strands, helices between two different strands of it, junctions over its helices and a finite junction energy; copies, `then`, `dilution` and `complex_occupancy` go with `model: sites` on one helix between two oligos, the first strand without copies |
 //! | `batch` | batch members share a back end, have no row-removing node between them, and need nothing computed after the first member |
 
 use crate::ir::*;
@@ -520,7 +520,11 @@ impl<'a> Verifier<'a> {
                 );
             }
         }
-        if m.external.is_none() && matches!(m.function.as_str(), "complex_fraction" | "complex_dg")
+        if m.external.is_none()
+            && matches!(
+                m.function.as_str(),
+                "complex_fraction" | "complex_dg" | "complex_occupancy"
+            )
         {
             self.complex(m, &by);
         }
@@ -593,6 +597,56 @@ impl<'a> Verifier<'a> {
             .all(|j| j.helices.len() >= 2 && j.helices.iter().all(|h| *h < c.helices.len()));
         if !(2..=8).contains(&n) || !helices_ok || !junctions_ok || !c.junction.is_finite() {
             self.err("complex", format!("the complex `{name}` is malformed"));
+        }
+        // Copies and the independent-sites evaluation (`upl.md` 23.5).
+        let two_oligos = n == 2 && c.helices.len() == 1 && c.target.is_none();
+        let copies_ok = c.copies.is_empty()
+            || (c.copies.len() == n && c.copies[0] == 1 && c.copies.iter().all(|k| *k >= 1));
+        if !copies_ok || (c.sites() > 1 && !two_oligos) {
+            self.err(
+                "complex",
+                format!("the copies of the complex `{name}` are malformed"),
+            );
+        }
+        let sites = match arg("model") {
+            None => false,
+            Some(Value::Word(w)) if w == "sites" => true,
+            Some(_) => {
+                self.err("complex", format!("{by}: `model` is not `sites`"));
+                false
+            }
+        };
+        let steps =
+            match arg("then") {
+                None => true,
+                Some(Value::List(items)) => !items.is_empty()
+                    && items.iter().all(
+                        |i| matches!(i, Value::Record { function, .. } if function == "conditions"),
+                    ),
+                Some(_) => false,
+            };
+        let dilution = match arg("dilution") {
+            None => true,
+            Some(v) => arg("then").is_some() && v.number().is_some_and(|d| d >= 1.0),
+        };
+        if !steps || !dilution {
+            self.err(
+                "complex",
+                format!("{by}: `then` is not a list of conditions, or `dilution` is not a factor of at least 1 before them"),
+            );
+        }
+        let needs_sites = m.function == "complex_occupancy"
+            || c.sites() > 1
+            || arg("then").is_some()
+            || arg("dilution").is_some();
+        if (needs_sites && !sites)
+            || (sites && (!two_oligos || arg("without").is_some()))
+            || (m.function == "complex_dg" && (sites || c.sites() > 1))
+        {
+            self.err(
+                "complex",
+                format!("{by} is not an evaluation of identical sites of one helix between two oligos, or misses `model: sites`"),
+            );
         }
     }
 

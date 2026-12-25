@@ -1283,7 +1283,11 @@ pub(crate) fn complex_note(plan: &upl_plan::Plan) {
         .measures()
         .into_iter()
         .filter(|m| {
-            m.external.is_none() && matches!(m.function.as_str(), "complex_fraction" | "complex_dg")
+            m.external.is_none()
+                && matches!(
+                    m.function.as_str(),
+                    "complex_fraction" | "complex_dg" | "complex_occupancy"
+                )
         })
         .map(|m| plan.columns[m.out].name.as_str())
         .collect();
@@ -1294,6 +1298,26 @@ pub(crate) fn complex_note(plan: &upl_plan::Plan) {
              fraction, off-target load, dimers) and recommends from those alone; a complex is \
              evaluated by `uprobe-upl run` and `audit` at the conditions its measurement names",
             upl_check::codes::COMPLEX_NOT_SWEPT,
+            names.join(", ")
+        );
+    }
+}
+
+/// `W0039`: `strands:` of a `conditions` declaration (`upl.md` 23.5) is read by the complex
+/// measurements alone, which `conditions` does not sweep; the sweep varies `probe`.
+pub(crate) fn strands_note(protocol: &upl_check::hir::Protocol) {
+    let names: Vec<&str> = protocol
+        .conditions
+        .iter()
+        .filter(|c| c.call.arg("strands").is_some())
+        .map(|c| c.name.as_str())
+        .collect();
+    if !names.is_empty() {
+        eprintln!(
+            "warning[{}]: `conditions` ignores `strands:` of the conditions {}: a concentration \
+             per strand is read only by the complex measurements, which are not swept; the \
+             sweep and its recommendation use `probe`",
+            upl_check::codes::CONDITIONS_STRANDS_IGNORED,
             names.join(", ")
         );
     }

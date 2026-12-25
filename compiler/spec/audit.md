@@ -22,9 +22,10 @@ candidates. It does not build, measure or check the design-level oligos and says
 standard error (`W0032`); a design-level oligo that a probe reads is part of that probe's
 construction as in `run`.
 
-Complex measurements (`complex_fraction`, `complex_dg`; `upl.md` 23) of the candidates are
-computed as in `run`, by the same code, and are columns of the audit table; they carry the
-same `W0035`.
+Complex measurements (`complex_fraction`, `complex_dg`, `complex_occupancy`; `upl.md` 23)
+of the candidates are computed as in `run`, by the same code, and are columns of the
+audit table; they carry the same `W0035`, and `W0038` where they are evaluated as
+identical sites (`upl.md` 23.5).
 
 ## 1. Input
 

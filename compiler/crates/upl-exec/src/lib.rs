@@ -450,6 +450,7 @@ const NATIVE_MEASURES: &[&str] = &[
     "cross_bound",
     "complex_fraction",
     "complex_dg",
+    "complex_occupancy",
     "subject_mismatches",
     "subject_dg",
     "subject_bound",

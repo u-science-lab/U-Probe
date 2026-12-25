@@ -1062,6 +1062,55 @@ const CASES: &[Case] = &[
         )],
         "complex_dg",
     ),
+    // Copies, a concentration per strand and later steps (`upl.md` 23.5).
+    c(
+        "E0587",
+        &[(
+            "",
+            "oligo anti = rc(amp.init)\ncomplex cx(strands: [probe_a, anti * 1], helices: [pair(amp.init, rc(amp.init))], junction: 0 kcal/mol from \"assumed\")\nmeasure x = complex_occupancy(cx, at: hyb)",
+        )],
+        "anti * 1",
+    ),
+    c(
+        "E0588",
+        &[(
+            "",
+            "oligo anti = rc(amp.init)\ncomplex cx(strands: [probe_a, anti * 2], helices: [pair(amp.init, rc(amp.init))], junction: 0 kcal/mol from \"assumed\")\nmeasure x = complex_occupancy(cx, at: hyb)",
+        )],
+        "amp.init",
+    ),
+    c(
+        "E0589",
+        &[(
+            "",
+            "oligo far = \"CC\"\noligo anti = rc(amp.init)\ncomplex cx(strands: [probe_a, anti * 2, far], helices: [pair(amp.init, rc(amp.init))], junction: 0 kcal/mol from \"assumed\")\nmeasure x = complex_fraction(cx, at: hyb)",
+        )],
+        "cx",
+    ),
+    c(
+        "E0590",
+        &[(
+            "probe: 2 nM, formamide: 10 %)",
+            "probe: 2 nM, formamide: 10 %, strands: {left_binding: 1 uM})",
+        )],
+        "left_binding",
+    ),
+    c(
+        "E0591",
+        &[(
+            "",
+            "oligo anti = rc(amp.init)\ncomplex cx(strands: [probe_a, anti], helices: [pair(amp.init, rc(amp.init))], junction: 0 kcal/mol from \"assumed\")\nmeasure x = complex_occupancy(cx, at: hyb, dilution: 20)",
+        )],
+        "20",
+    ),
+    c(
+        "W0038",
+        &[(
+            "",
+            "oligo anti = rc(amp.init)\ncomplex cx(strands: [probe_a, anti], helices: [pair(amp.init, rc(amp.init))], junction: 0 kcal/mol from \"assumed\")\nmeasure x = complex_occupancy(cx, at: hyb)",
+        )],
+        "complex_occupancy",
+    ),
     c(
         "W0036",
         &[(
@@ -1379,8 +1428,9 @@ const FILE_ONLY: &[&str] = &["E0518", "E0519", "E0538", "W0021"];
 /// `E0579` is `distinct` past the end of its list in a run (`upl-exec`, `tests/distinct.rs`
 /// there): the checker reports the same rule from the counts of `select` (`E0576`, `E0577`).
 /// `W0037` is the note of `uprobe-upl conditions` on a protocol with complex measurements
-/// (`uprobe-cli/tests/complex.rs`).
-const RUN_ONLY: &[&str] = &["E0568", "W0032", "E0579", "W0037"];
+/// (`uprobe-cli/tests/complex.rs`), `W0039` its note on conditions with `strands:`
+/// (`uprobe-cli/tests/complex_sites.rs`).
+const RUN_ONLY: &[&str] = &["E0568", "W0032", "E0579", "W0037", "W0039"];
 
 #[test]
 fn every_code_has_a_case() {

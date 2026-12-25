@@ -40,10 +40,35 @@ fn value_json(v: &Value) -> Json {
 /// and helices) are shown with the complex, not with every measurement of it.
 fn added(call: &hir::Call, a: &hir::Arg) -> bool {
     hir::COMPLEX_MEASURES.contains(&call.name)
-        && [hir::COMPLEX_STRANDS, hir::COMPLEX_HELICES].contains(&a.name)
+        && [
+            hir::COMPLEX_STRANDS,
+            hir::COMPLEX_HELICES,
+            hir::COMPLEX_MODEL,
+        ]
+        .contains(&a.name)
 }
 
 fn complex_json(c: &hir::Complex) -> Json {
+    let mut out = complex_json_base(c);
+    // Only a complex with copies has these keys: the others are shown as they were.
+    if c.copies() > 1 {
+        out["copies"] = c
+            .strands
+            .iter()
+            .map(|s| json!({ "strand": s.name, "copies": s.copies }))
+            .collect();
+        out["sites"] = json!({
+            "count": c.copies(),
+            "on": c.strands[0].name,
+            "pieces": c.sites.iter().map(|(a, b)| json!([a, b])).collect::<Vec<_>>(),
+            "adjacent": c.sites_abut(),
+            "model": "identical independent sites",
+        });
+    }
+    out
+}
+
+fn complex_json_base(c: &hir::Complex) -> Json {
     json!({
         "name": c.name,
         "strands": c.strands.iter().map(|s| s.name.clone()).collect::<Vec<_>>(),
@@ -85,13 +110,29 @@ fn complex_text(c: &hir::Complex, out: &mut String) {
         notes.push("index-dependent: its measurements are computed after selection".into());
     }
     out.push_str(&format!("complex {}    [{}]\n", c.name, notes.join("; ")));
-    let names: Vec<&str> = c.strands.iter().map(|s| s.name.as_str()).collect();
+    let names: Vec<String> = c.strands.iter().map(hir::Strand::text).collect();
     let target = c.target.map_or(String::new(), |t| format!("; target {t}"));
     out.push_str(&format!(
         "    strands: {}    [written; anchor {}{target}]\n",
         names.join(", "),
-        names.first().copied().unwrap_or("")
+        c.strands.first().map_or("", |s| s.name.as_str())
     ));
+    if c.copies() > 1 {
+        let places: Vec<String> = c.sites.iter().map(|(a, _)| (a + 1).to_string()).collect();
+        out.push_str(&format!(
+            "    sites: {} on {}    [derived: the paired part stands at pieces {} of the \
+             strand; identical and independent, one {} on each{}]\n",
+            c.copies(),
+            c.strands[0].name,
+            places.join(", "),
+            c.strands[1].name,
+            if c.sites_abut() {
+                "; adjacent sites touch, and no stacking between bound neighbours is counted"
+            } else {
+                ""
+            }
+        ));
+    }
     for (i, h) in c.helices.iter().enumerate() {
         out.push_str(&format!(
             "    helix h{i}: {}    [written; {} - {}; {}; reverse complements by construction]\n",
@@ -109,7 +150,9 @@ fn complex_text(c: &hir::Complex, out: &mut String) {
             j.describe()
         ));
     }
-    if c.junctions.is_empty() {
+    if c.junctions.is_empty() && c.copies() > 1 {
+        out.push_str("    junction: none    [derived: the sites are independent; the junction energy is not used]\n");
+    } else if c.junctions.is_empty() {
         out.push_str("    junction: none    [derived: no two helix ends meet; the junction energy is not used]\n");
     }
     out.push_str(&format!(

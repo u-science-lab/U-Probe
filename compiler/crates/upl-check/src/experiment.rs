@@ -471,6 +471,14 @@ impl Checker<'_> {
                 arg.value.span
             };
             for read in builtins::thermo_reads(name) {
+                // A complex measurement at conditions with `strands:` takes a strand's
+                // concentration from there; what is still missing is said by `complex.rs`.
+                if *read == "probe"
+                    && hir::COMPLEX_MEASURES.contains(&name)
+                    && self.conditions[*ci].call.arg("strands").is_some()
+                {
+                    continue;
+                }
                 let declared = self.conditions[*ci].call.arg(read).is_some();
                 if builtins::NO_DEFAULT_FIELDS.contains(read) && !declared {
                     let from = if arg.defaulted {

@@ -46,8 +46,17 @@ impl Flags {
     /// A complex fraction: the anchor strand limiting, every other strand in excess at the
     /// one `probe` concentration of the conditions.
     pub const COMPLEX_ONE_CONCENTRATION: Flags = Flags(1 << 14);
+    /// A complex of identical sites: every site binds with the two-state constant of its
+    /// helix, independently of the others, and both strands are finite (mass balance).
+    pub const COMPLEX_INDEPENDENT_SITES: Flags = Flags(1 << 15);
+    /// A complex followed through later steps (`then:`): each step is the equilibrium at
+    /// the diluted totals and the value is the lowest; no rate, no lifetime.
+    pub const COMPLEX_EQUILIBRIUM_STEPS: Flags = Flags(1 << 16);
+    /// A complex of identical sites: one partner strand holds one site; a strand that
+    /// bridges two carriers, or two sites of one, is not a state.
+    pub const COMPLEX_BRIDGING_NOT_MODELLED: Flags = Flags(1 << 17);
 
-    const NAMES: [&'static str; 15] = [
+    const NAMES: [&'static str; 18] = [
         "hybrid_mismatch_standin",
         "hybrid_loop_standin",
         "hybrid_salt_standin",
@@ -63,6 +72,9 @@ impl Flags {
         "complex_initiation_single",
         "complex_helix_ends_blunt",
         "complex_one_concentration",
+        "complex_independent_sites",
+        "complex_equilibrium_steps",
+        "complex_bridging_not_modelled",
     ];
 
     pub fn contains(self, other: Flags) -> bool {

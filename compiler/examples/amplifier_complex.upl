@@ -1,0 +1,98 @@
+// A pre-assembled amplifier: one primary strand that carries four copies of an arm, and
+// four secondary strands, one on each arm. The two are mixed at 1 : 4, the complex is
+// diluted into the amplification step and then washed, and the question is how much of it
+// is still whole.
+//
+// `secondary * 4` in the strand list says that four copies of `secondary` bind four
+// identical sites of `primary`; the checker verifies that the paired part stands exactly
+// four times on `primary`. `strands:` on the conditions gives each strand its own
+// concentration. `then:` follows the complex through later steps after a dilution
+// (compiler/spec/upl.md 23.5).
+//
+// What is computed (compiler/spec/thermo.md 17): four independent sites, each with the
+// two-state equilibrium constant of its helix, and both strands finite, so that the 4 uM of
+// secondary is used up as the sites fill. `complex_occupancy` is the occupancy of one site,
+// `complex_fraction` the fraction of primary strands with all four sites occupied
+// (occupancy to the fourth power). With `then:` the same is evaluated at each later step
+// with every total divided by `dilution:`, and the lowest step is returned.
+//
+// What it is not: a lifetime. Every number here is an equilibrium. Dilute far enough, or
+// wash the free secondary away, and the equilibrium is the complex fallen apart; whether a
+// pre-assembled amplifier survives a wash is a question of how slowly it dissociates, and
+// no rate is modelled. `washed_out` below shows the limit: the same complex at a dilution
+// no protocol uses, where the equilibrium says nothing is left. Modified nucleotides (LNA)
+// are scored as DNA, and a secondary that bridges two primaries is not a state. Every
+// measurement draws W0035 and W0038 for these reasons: compare designs with the values, do
+// not read them as yields.
+//
+// The sequences of the amplifier are placeholders written for this example.
+protocol amplifier_complex "A pre-assembled amplifier, primary : secondary = 1 : 4, followed through dilution and wash"
+
+targets {
+  sequence reporter_a = "CTTGTCGCGGCTGATGAATTTGAAGCAGTGGCCGGGAGTGTGTGCTCAGGAGTTCGTCCCATGACACGATAGAGAGAGAACATCCTGTTGGGCTTAATGATATAGAATTCCCTCGCTTGGATGAGCCATATAGACCGCCTCTCGTCGTGTTGATCTACCT"
+  sequence reporter_b = "AGGTACGCCCGACCATTATACAGGTAGCCATCTGCGTCTGACATCGCATTTGAAACCCAGTAGGTACTGCCTTAGTTGCACTCCTAACTCATGTTAACGGACTTACGGGCACTAGCTTCTTACTGCCCTCTCTGTTTCTCTTAAGGGACGTCGAGACGCC"
+}
+
+conditions probe_hyb(temperature: 37 C, sodium: 975 mM, probe: 50 nM, formamide: 20 %)
+// The assembly: no `probe`, a concentration for each strand of the complex.
+conditions assembly(temperature: 22 C, sodium: 975 mM, strands: {primary: 1 uM, secondary: 4 uM})
+conditions amp_step(temperature: 22 C, sodium: 975 mM, probe: 50 nM, formamide: 20 %)
+conditions probe_wash(temperature: 37 C, sodium: 300 mM, probe: 50 nM, formamide: 20 %)
+
+experiment {
+  target rna
+  hybridize probes at probe_hyb
+}
+
+site = windows(literal(), length: 30 nt)
+
+part landing = "GGTCAGTCATTGACCTGA"
+part arm = "CTCAACCTTCAACCTACA"
+
+oligo probe = rc(site) + "TT" + rc(landing)
+// The primary lands on the probe and carries four arms, two bases apart.
+oligo primary per design = landing + "TT" + arm + "TT" + arm + "TT" + arm + "TT" + arm
+oligo secondary per design = rc(arm) + "TT" + "CCTAATCGCATTGGACTT"
+
+complex amplifier(
+  strands: [primary, secondary * 4],
+  helices: [pair(arm, rc(arm))],
+  junction: 0 kcal/mol from "no junction: the four sites are taken as independent"
+)
+
+measure site_gc = gc(site)
+measure on_target = bound_fraction(rc(site))
+// As mixed, before anything else happens.
+measure amp_made = complex_fraction(amplifier, at: assembly)
+// Diluted 20-fold into the amplification step, then washed: one site, and all four.
+measure amp_occupancy = complex_occupancy(
+  amplifier,
+  at: assembly,
+  then: [amp_step, probe_wash],
+  dilution: 20
+)
+measure amp_intact = complex_fraction(
+  amplifier,
+  at: assembly,
+  then: [amp_step, probe_wash],
+  dilution: 20
+)
+// The equilibrium limit of a wash that removes nearly everything: not a prediction of what
+// a wash does, which is kinetic.
+measure washed_out = complex_fraction(
+  amplifier,
+  at: assembly,
+  then: [probe_wash],
+  dilution: 1000000
+)
+
+require site_gc in 35 % .. 65 %
+require on_target >= 90 %
+require amp_intact >= 50 %
+
+select {
+  spacing(5 nt)
+  take_evenly(3)
+}
+
+emit probe

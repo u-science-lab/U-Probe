@@ -18,7 +18,7 @@ fn error_value(span: Span) -> Value {
     }
 }
 
-fn plain(span: Span, ty: Type, kind: ExprKind) -> Expr {
+pub(crate) fn plain(span: Span, ty: Type, kind: ExprKind) -> Expr {
     Expr {
         span,
         ty,
@@ -549,6 +549,45 @@ impl Checker<'_> {
                         MapKey::Measure => {
                             self.measure_ref(k, k_span, MeasureOf::Numeric);
                         }
+                        MapKey::Oligo => match self.names.get(k).copied() {
+                            Some((DeclRef::Sequence(i), _)) if self.is_oligo(i) => {}
+                            Some((d, declared)) => {
+                                let found = self.describe(d);
+                                self.error(
+                                    codes::CONDITIONS_STRANDS,
+                                    k_span,
+                                    format!(
+                                        "a key of `{what}` is the name of an oligo (a strand \
+                                         that has a concentration), but `{k}` is {found}"
+                                    ),
+                                );
+                                self.label(declared, "declared here");
+                            }
+                            None => {
+                                let names = self.decl_names(
+                                    |d| matches!(d, DeclRef::Sequence(i) if self.is_oligo(i)),
+                                );
+                                if k == crate::complex::TARGET {
+                                    self.error(
+                                        codes::CONDITIONS_STRANDS,
+                                        k_span,
+                                        format!(
+                                            "a key of `{what}` is the name of an oligo; the \
+                                             target has no concentration in this model"
+                                        ),
+                                    );
+                                } else {
+                                    self.unknown(
+                                        codes::CONDITIONS_STRANDS,
+                                        k_span,
+                                        "oligo",
+                                        k,
+                                        &names,
+                                        false,
+                                    );
+                                }
+                            }
+                        },
                         MapKey::Seq => {
                             if k.is_empty() || !k.bytes().all(|b| b"ACGT".contains(&b)) {
                                 self.error(

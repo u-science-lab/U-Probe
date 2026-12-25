@@ -169,6 +169,13 @@ codes! {
     COMPLEX_DISCONNECTED = "E0584", "declared helices do not connect the strands of the complex";
     COMPLEX_JUNCTION = "E0585", "`complex` without a junction energy or without its source";
     COMPLEX_WITHOUT = "E0586", "`without:` does not name a strand of the complex";
+    // E0587-E0591, W0038, W0039: copies of a strand, a concentration per strand and later
+    // steps (`upl.md` 23.5).
+    COMPLEX_COPIES = "E0587", "`NAME * n` in the strands of a `complex` that cannot be used";
+    COMPLEX_SITES = "E0588", "the paired part does not occur once per copy on the partner strand";
+    COMPLEX_NOT_SITES = "E0589", "copies, a concentration per strand or later steps on a complex that is not one helix between two oligos";
+    CONDITIONS_STRANDS = "E0590", "`strands:` of `conditions` names something that is no oligo";
+    COMPLEX_THEN = "E0591", "`then:` or `dilution:` that cannot be used";
 
     // E0870-E0889: conditionals and compile-time repetition (`upl.md` section 19).
     IF_BRANCHES = "E0870", "branches of a conditional are not two sequences or two ints";
@@ -240,6 +247,8 @@ codes! {
     COMPLEX_UNCALIBRATED = "W0035", "complex measurement: declared helices and a user-supplied junction energy, uncalibrated";
     UNUSED_COMPLEX = "W0036", "complex that no measurement reads";
     COMPLEX_NOT_SWEPT = "W0037", "complex measurements are not swept by `conditions`";
+    COMPLEX_SITES_EQUILIBRIUM = "W0038", "complex measurement: equilibrium of independent sites; kinetics, modified nucleotides and bridging not modelled";
+    CONDITIONS_STRANDS_IGNORED = "W0039", "`strands:` of the conditions is ignored by `conditions`";
 }
 
 /// Binding an `extern` block to an installed plugin (`uprobe-upl plugin check`, later `run`).

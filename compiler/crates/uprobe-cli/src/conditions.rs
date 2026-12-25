@@ -436,6 +436,7 @@ pub fn run(args: &ConditionsArgs) -> Result<ExitCode, ExitCode> {
             upl_plan::compile(protocol, Some(&["cse", "finalize", "batch"])).map_err(usage)?;
         crate::design_note(&plan, "conditions");
         crate::complex_note(&plan);
+        crate::strands_note(protocol);
         if let Some(r) = &args.reference {
             plan.reference = Some(r.clone());
             plan.reference_files = None;

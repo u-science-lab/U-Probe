@@ -26,10 +26,41 @@ pub const MEASURES: &[&str] = &[
     "cross_bound",
     "complex_fraction",
     "complex_dg",
+    "complex_occupancy",
 ];
 
 /// The measurements of a declared complex (`upl.md` 23).
-pub const COMPLEX: &[&str] = &["complex_fraction", "complex_dg"];
+pub const COMPLEX: &[&str] = &["complex_fraction", "complex_dg", "complex_occupancy"];
+
+/// A complex measurement that the checker marked `model: sites` (`upl.md` 23.5): identical
+/// independent sites, both strands finite.
+fn sites_model(args: &[(String, Value)]) -> bool {
+    matches!(arg(args, "model"), Some(Value::Word(w)) if w == "sites")
+}
+
+/// The rule of a value that is followed through steps: the lowest step decides. A probe
+/// that is bound at hybridisation and not at the wash is not bound (`wash:`), and a
+/// complex that holds where it was assembled and not after dilution does not hold
+/// (`then:`).
+fn worst_step(first: f64, later: f64) -> f64 {
+    first.min(later)
+}
+
+/// The total concentration of a strand at the conditions, mol/L: its entry in `strands:`,
+/// else `probe`.
+fn strand_total(record: Option<&Value>, strand: &str) -> Option<f64> {
+    let Some(Value::Record { fields, .. }) = record else {
+        return None;
+    };
+    let own = match arg(fields, "strands") {
+        Some(Value::Map(entries)) => entries
+            .iter()
+            .find(|(k, _)| matches!(k, upl_plan::Key::Strand(s) if s == strand))
+            .and_then(|(_, v)| v.number()),
+        _ => None,
+    };
+    own.or_else(|| arg(fields, "probe").and_then(Value::number))
+}
 
 /// The detail column of `cross_dg` and `cross_bound`: the instance the value is against.
 pub const CROSS_PARTNER: &str = "partner";
@@ -144,6 +175,8 @@ pub struct Thermo {
     steps: Vec<String>,
     /// The plan has a complex measurement: the lock states its model.
     complex_used: bool,
+    /// The plan has a complex measurement evaluated as identical independent sites.
+    sites_used: bool,
 }
 
 /// Conditions of a `conditions` record, in the units of `upl-thermo` (mol/L, C, % v/v).
@@ -256,10 +289,17 @@ impl Thermo {
             used: BTreeMap::new(),
             measures,
             steps,
-            complex_used: plan
-                .measures()
-                .into_iter()
-                .any(|m| m.external.is_none() && COMPLEX.contains(&m.function.as_str())),
+            // The states model: every complex measurement but those of identical sites.
+            complex_used: plan.measures().into_iter().any(|m| {
+                m.external.is_none()
+                    && COMPLEX.contains(&m.function.as_str())
+                    && !sites_model(&m.args)
+            }),
+            sites_used: plan.measures().into_iter().any(|m| {
+                m.external.is_none()
+                    && COMPLEX.contains(&m.function.as_str())
+                    && sites_model(&m.args)
+            }),
         }
     }
 
@@ -418,6 +458,91 @@ impl Thermo {
             _ => None,
         };
         let at = conditions(arg(&m.args, "at"), function)?;
+        if sites_model(&m.args) {
+            // Identical independent sites, both strands finite (`thermo.md` 17).
+            use upl_thermo::complex::{all_sites, site_kd, site_occupancy};
+            if def.strands.len() != 2
+                || def.helices.len() != 1
+                || def.target.is_some()
+                || without.is_some()
+                || function == "complex_dg"
+            {
+                return Err(runtime(format!(
+                    "`{name}`: `{complex}` is not one helix between two oligos"
+                )));
+            }
+            let copies = def.sites();
+            let total = |strand: &str| {
+                strand_total(arg(&m.args, "at"), strand).ok_or_else(|| {
+                    runtime(format!(
+                        "`{name}`: the conditions give `{strand}` no concentration"
+                    ))
+                })
+            };
+            let sites_m = copies as f64 * total(&def.strands[0])?;
+            let partner_m = total(&def.strands[1])?;
+            let dilution = arg(&m.args, "dilution")
+                .and_then(Value::number)
+                .unwrap_or(1.0);
+            let mut steps = vec![(at, 1.0)];
+            if let Some(Value::List(items)) = arg(&m.args, "then") {
+                for step in items {
+                    steps.push((conditions(Some(step), function)?, dilution));
+                }
+            }
+            let mut flags = Flags::COMPLEX_DECLARED_HELICES
+                | Flags::COMPLEX_HELIX_ENDS_BLUNT
+                | Flags::COMPLEX_INDEPENDENT_SITES
+                | Flags::COMPLEX_BRIDGING_NOT_MODELLED;
+            if steps.len() > 1 {
+                flags |= Flags::COMPLEX_EQUILIBRIUM_STEPS;
+            }
+            let (helix_keys, helix_of) = distinct(helices[0]);
+            let (fold_keys, fold_of) = distinct(strands[1]);
+            let mut theta: Vec<f64> = Vec::new();
+            for (cond, diluted) in &steps {
+                let eng = self
+                    .dna
+                    .at(*cond)
+                    .map_err(|e| runtime(format!("`{name}`: {e}")))?;
+                let dg: Vec<Scored> = par_map(&helix_keys, self.threads, |s| {
+                    duplex(&eng, s).unwrap_or((f64::NAN, Flags::NONE))
+                });
+                // The strand that binds a site is set against its own hairpin, as the
+                // probe of `bound_fraction` is; the strand that carries the sites is not.
+                let fold: Vec<Scored> = par_map(&fold_keys, self.threads, |s| {
+                    hairpin(&eng, s).unwrap_or((f64::NAN, Flags::NONE))
+                });
+                dg.iter().chain(&fold).for_each(|(_, f)| flags |= *f);
+                let at_step: Vec<f64> = (0..helix_of.len())
+                    .map(|r| {
+                        let kd = site_kd(dg[helix_of[r]].0, fold[fold_of[r]].0, cond.temperature_c);
+                        site_occupancy(sites_m / diluted, partner_m / diluted, kd)
+                    })
+                    .collect();
+                theta = if theta.is_empty() {
+                    at_step
+                } else {
+                    theta
+                        .iter()
+                        .zip(&at_step)
+                        .map(|(first, later)| {
+                            if first.is_nan() || later.is_nan() {
+                                f64::NAN
+                            } else {
+                                worst_step(*first, *later)
+                            }
+                        })
+                        .collect()
+                };
+            }
+            if function == "complex_fraction" {
+                theta.iter_mut().for_each(|t| *t = all_sites(*t, copies));
+            }
+            self.note(&name, function, "dna", flags);
+            table.cols[m.out] = Some(Cells::Num(theta));
+            return Ok(());
+        }
         let hybrid = def.target.as_deref() == Some("rna");
         let has_target = def.target.is_some();
         let dna_at = self
@@ -581,7 +706,7 @@ impl Thermo {
                     match (&washed, first) {
                         (Some((eng_w, dna_w, w)), Some((theta, flags))) => {
                             occupancy(eng_w, dna_w, s, w)
-                                .map(|(t2, f2)| (theta.min(t2), flags | f2))
+                                .map(|(t2, f2)| (worst_step(theta, t2), flags | f2))
                         }
                         (_, first) => first,
                     }
@@ -744,6 +869,20 @@ impl Thermo {
                  user-declared junction energy per complete junction; every strand but the \
                  anchor at `probe` and set against its own DNA hairpin; no dangling ends, no \
                  coaxial stacking, no other pairing; uncalibrated"
+            );
+        }
+        if self.sites_used {
+            entry["parameters"]["complex_sites"] = json!(
+                "identical independent sites, both strands finite: each site binds with the \
+                 two-state constant of its helix, Kd = exp((duplex_dg - min(hairpin_dg of the \
+                 binding strand, 0)) / RT), DNA/DNA; occupancy = the physical root of the \
+                 mass balance with sites = copies x [first strand] and the total of the \
+                 binding strand (from `strands:` of the conditions, else `probe`); \
+                 complex_fraction = occupancy^copies; then: the same at each later step with \
+                 every total divided by `dilution`, the lowest step returned; equilibrium \
+                 only (no rates, no lifetimes: with the free strand removed the equilibrium \
+                 is full dissociation), no modified nucleotides, no strand bridging two \
+                 sites or two carriers; uncalibrated"
             );
         }
         entry

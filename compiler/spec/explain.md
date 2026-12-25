@@ -38,6 +38,15 @@ and the junction energy with `user-supplied ... not a parameter of the compiler`
 `from`. The measurement shows the complex by name; the sequence lists the checker adds
 for the executor (`plan.md` 12) are not shown.
 
+A complex with copies (`NAME * n`, `upl.md` 23.5) has two more keys, absent otherwise:
+`copies`, an array of `{"strand", "copies"}` in the order of the strands, and `sites`,
+`{"count", "on", "pieces", "adjacent", "model"}`: the number of sites, the strand that
+carries them, where they are (piece ranges of that strand, half-open), whether two of
+them touch, and `identical independent sites`. In the text form the strands are printed
+as written (`primary, secondary * 4`), followed by a line `sites: n on STRAND    [derived:
+...]`. `strands:` of a `conditions` record, and `then:` and `dilution:` of a measurement,
+are shown like any other argument.
+
 PLUGIN: `{"name", "functions"}`; `functions` is an array of `{"kind": "measure" | "step", "name",
 "signature", "used"}` with the signature in the one-line canonical form (the text compared with
 the installed plugin at binding) and `used` telling whether the protocol calls the function.

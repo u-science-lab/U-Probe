@@ -107,7 +107,9 @@ re-sorted), and rule 5.
 `complex NAME(strands: [...], helices: [...], junction: E from "...")` is printed like a
 `conditions` record: on one line when it fits, otherwise one argument per line, a list of
 helices one `pair(a, b)` per line when the list alone is too long. The `from` of
-`junction:` stays with its argument.
+`junction:` stays with its argument. A strand with copies is printed `NAME * n`, the map
+of `strands:` on `conditions` as `{a: 1 uM, b: 4 uM}`, and `then: [a, b]` like any list
+argument.
 
 `template NAME(p: type, ...) = BODY` is one line when it fits. Otherwise the line ends after
 `=` and the body starts on the next line, one level deeper, broken as any expression; the
