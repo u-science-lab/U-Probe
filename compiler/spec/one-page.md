@@ -104,6 +104,18 @@ Rules that are easy to get wrong:
   and, with no oligo named, when every emitted oligo is one sense copy of the window on rna. A site is bound only if bound at
   the hybridisation and still at the wash.
 - Measurement functions are called only in `measure`; `require` and `select` use the names.
+- A measurement may be a formula over other measurements (`upl.md` 22):
+  `measure score = weight / (1 + flags)`. Operators `+ - * /`, unary `-`, parentheses;
+  operands are names of numeric measurements, numbers and quantities, nothing else (no
+  calls, no table columns: `E0890`). Units are checked (`E0891`): same dimension under
+  `+`/`-` (`tm_gap + 2 C`, not `+ 2`), a quantity times or over a plain number keeps its
+  unit, a quantity over its own dimension is a float; no ratio of temperatures. int/int
+  is a float. A zero divisor or an undefined operand gives an undefined value (fails every
+  comparison, ranks last); a constant zero divisor is `E0892`. `count` followed by a
+  parenthesised list of conditions, written as in `require` and separated by commas, is
+  the number of them that hold (an int; a bool is not a number). Flags are soft when they
+  are counted and not required: rank with `take_best(n, by: score descending)`.
+  Arithmetic stands only in `measure` (`E0894`).
 - All `require`s apply first; `select` steps then run top to bottom.
 - Every `oligo` must be listed in `emit`. Use `part` for named pieces.
 - `uprobe-upl check FILE` reports every static error with a code, a span and often a fix;
@@ -201,6 +213,7 @@ mapped_genes(s, method: end_to_end | local, mismatches: 0-3 (end_to_end only), s
 mapped_sites(s, search = exhaustive)  kmer_count(s, k = 35 nt, strand = both)  -> int  strand: both | sense | antisense
                  optional scope: genome | locus (locus: count only the candidates' k-mers, no index)
 spread(m1, m2, ...)                                          -> max - min, type of m1
+lookup(s, {"AT": 1.0, "GC": 0.1}, otherwise: 0.5)            -> float (keys: ACGT, one length = length of s; E0895)
 matches(s, "PATTERN")                                        -> bool
   PATTERN: bases and IUPAC codes (S = G/C, N = any of ACGT), x{n} x{n,} x{n,m}, ( ), |, ^ and $ at the
   ends; not a regex: "A{5}|T{5}|C{5}|G{5}", "^S{2}", "^N{1,}$" (no ambiguous base)

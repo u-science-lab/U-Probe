@@ -25,7 +25,7 @@ fn examples() -> Vec<(String, String)> {
             .all(|l| l.ends_with("from \"std:encoding\""))
     });
     out.sort();
-    assert_eq!(out.len(), 18);
+    assert_eq!(out.len(), 19);
     out
 }
 

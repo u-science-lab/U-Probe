@@ -709,12 +709,30 @@ impl Per {
     }
 }
 
-/// `"measure" IDENT "=" Call [ From ]`.
+/// `"measure" IDENT "=" ( Call | Arith ) [ From ]`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Measure {
     pub name: Ident,
-    pub call: Call,
+    /// A call of a measurement function ([`ExprKind::Call`]), or arithmetic over
+    /// measurements (`upl.md` section 22): everything else.
+    pub body: Expr,
     pub from: Vec<From>,
+}
+
+impl Measure {
+    /// The call of a measurement function; `None` for an arithmetic expression.
+    pub fn call(&self) -> Option<&Call> {
+        match &self.body.kind {
+            ExprKind::Call(c) => Some(c),
+            _ => None,
+        }
+    }
+    pub fn call_mut(&mut self) -> Option<&mut Call> {
+        match &mut self.body.kind {
+            ExprKind::Call(c) => Some(c),
+            _ => None,
+        }
+    }
 }
 
 /// `"require" Cond [ From ]`.
@@ -926,6 +944,16 @@ pub enum ExprKind {
         lhs: Box<Expr>,
         rhs: Box<Expr>,
     },
+    /// `lhs - rhs`, `lhs * rhs`, `lhs / rhs`, left-associative: arithmetic of a `measure`
+    /// expression (`upl.md` section 22).
+    Binary {
+        op: BinOp,
+        lhs: Box<Expr>,
+        rhs: Box<Expr>,
+    },
+    /// `count(cond, cond, ...)`: how many of the conditions hold. Parsed only as an operand
+    /// of a `measure` expression.
+    Count(Vec<Cond>),
     /// `base.name`.
     Field {
         base: Box<Expr>,
@@ -955,6 +983,24 @@ pub enum ExprKind {
         high: Box<Expr>,
         body: Box<Expr>,
     },
+}
+
+/// The binary operators besides `+`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum BinOp {
+    Sub,
+    Mul,
+    Div,
+}
+
+impl BinOp {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            BinOp::Sub => "-",
+            BinOp::Mul => "*",
+            BinOp::Div => "/",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

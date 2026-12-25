@@ -149,7 +149,10 @@ published readouts and amplifiers (`spec/encoding.md`), and design-level oligos:
 amplifier, bridge or readout probe that exists once per design, per target or per table row
 (`oligo NAME per design | per target | per row of TABLE`, `spec/upl.md` 21; example
 `examples/design_oligos.upl`), written to `<protocol>_design_oligos.tsv` beside the probe
-table.
+table, and measure expressions: a score computed from other measurements with `+ - * /`,
+`count(...)` of soft flags and `lookup` of a small sequence table
+(`measure score = weight / (1 + flags)`, `spec/upl.md` 22; example
+`examples/soft_score.upl`).
 
 **Accepted reference hits.** With a reference, `run` reports a readout, an amplifier
 component or a design-level oligo that shares more with a transcript than a random sequence

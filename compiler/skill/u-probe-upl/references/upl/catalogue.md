@@ -22,6 +22,8 @@ part, an oligo, `rc(site)`).
 | `rna_dna_dg37(s)` | kcal/mol | RNA/DNA duplex energy at 37 C with `s` read as the DNA probe 5'->3'; for a sense sequence pass `rc(...)` | |
 | `self_match(s)` | float | 4-mer pairs between `s` and its reverse complement; lower is better | |
 | `spread(m1, m2, ...)` | type of `m1` | max - min of two or more measurements of one type (two Tm: their difference) | |
+| `lookup(s, values, otherwise:)` | float | the number the map `values` gives for the sequence `s` (`{"AT": 1.0, "GC": 0.1}`), `otherwise` for any other; keys are `ACGT` sequences of one length, the exact static length of `s` (`E0895`); `otherwise` is required | |
+| `NAME = EXPR` (no function) | by the units | arithmetic over measurement names: `+ - * /`, unary `-`, parentheses, numbers, quantities, `count(COND, ...)` (int: how many conditions hold); language reference, "measure expressions" | |
 | `mapped_genes(s, method:, mismatches:, strand:, exempt?:, binding?:, max_gap?:, expression?:, search = exhaustive)` | int | below | transcriptome index |
 | `mapped_sites(s, search = exhaustive)` | int 0-100 | genome sites of `s`, local alignment, both strands, at most 100; `search: budgeted` as for `mapped_genes` | Bowtie 2 genome index |
 | `kmer_count(s, k = 35 nt, strand = both, scope?:)` | int | highest genome count among the `k`-mers of `s` (0 if shorter than `k`); `strand`: `both` \| `sense` \| `antisense`; `scope: locus` counts only the candidates' k-mers in one pass over the FASTA (no index; same counts), `genome` (default) uses the genome-wide table | Jellyfish table of that `k`, or none |

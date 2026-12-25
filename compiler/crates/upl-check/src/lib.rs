@@ -16,6 +16,7 @@
 //! assert!(p.site.call.arg("step").unwrap().defaulted);
 //! ```
 
+mod arith;
 pub mod builtins;
 mod check;
 pub mod codes;

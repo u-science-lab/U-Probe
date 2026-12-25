@@ -90,10 +90,8 @@ fn malformed_imports_are_syntax_errors() {
         codes("protocol p import table from \"a.upl\""),
         ["E0013", "E0013"]
     );
-    assert_eq!(
-        codes("protocol p import * from \"a.upl\""),
-        ["E0001", "E0013"]
-    );
+    // `*` is a token since measure expressions (`upl.md` section 22): no name, as above.
+    assert_eq!(codes("protocol p import * from \"a.upl\""), ["E0010"]);
     assert_eq!(codes("protocol p\nlibrary q"), ["E0012"]);
     assert_eq!(codes("library"), ["E0010"]);
     // Recovery: the declaration after a broken import is still parsed.

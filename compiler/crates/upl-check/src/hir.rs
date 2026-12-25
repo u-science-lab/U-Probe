@@ -343,8 +343,123 @@ pub enum ValueKind {
         descending: bool,
     },
     List(Vec<Value>),
-    /// Keys are target or measurement names.
+    /// Keys are target or measurement names, or the sequences of `lookup`.
     Map(Vec<(String, Value)>),
+    /// The expression of a derived measurement (`upl.md` section 22).
+    Arith(Arith),
+}
+
+/// The function name of the call that stands for a `measure` expression: one positional
+/// argument `value`, a [`ValueKind::Arith`]. No source text can call it.
+pub const ARITH: &str = "arith";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArithOp {
+    Add,
+    Sub,
+    Mul,
+    Div,
+}
+
+impl ArithOp {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ArithOp::Add => "+",
+            ArithOp::Sub => "-",
+            ArithOp::Mul => "*",
+            ArithOp::Div => "/",
+        }
+    }
+    fn level(self) -> u8 {
+        match self {
+            ArithOp::Add | ArithOp::Sub => 1,
+            ArithOp::Mul | ArithOp::Div => 2,
+        }
+    }
+}
+
+/// Arithmetic over measurements and constants (`upl.md` section 22). Parentheses are not
+/// kept: [`Arith::text`] writes the ones the tree needs.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Arith {
+    /// The name of a numeric measurement, or a number or quantity literal.
+    Operand(Expr),
+    Neg(Box<Arith>),
+    Binary(ArithOp, Box<Arith>, Box<Arith>),
+    /// `count(c1, c2, ...)`: how many of the conditions hold.
+    Count(Vec<Cond>),
+}
+
+impl Arith {
+    /// Calls `f` on every operand and on every expression of the counted conditions.
+    pub fn each_expr<'a>(&'a self, f: &mut dyn FnMut(&'a Expr)) {
+        match self {
+            Arith::Operand(e) => f(e),
+            Arith::Neg(a) => a.each_expr(f),
+            Arith::Binary(_, a, b) => {
+                a.each_expr(f);
+                b.each_expr(f);
+            }
+            Arith::Count(conds) => conds.iter().for_each(|c| c.each_expr(f)),
+        }
+    }
+
+    /// The value of an expression without a measurement, quantities in base units.
+    pub fn constant(&self) -> Option<f64> {
+        match self {
+            Arith::Operand(e) => e.constant(),
+            Arith::Neg(a) => a.constant().map(|v| -v),
+            Arith::Binary(op, a, b) => {
+                let (a, b) = (a.constant()?, b.constant()?);
+                Some(match op {
+                    ArithOp::Add => a + b,
+                    ArithOp::Sub => a - b,
+                    ArithOp::Mul => a * b,
+                    ArithOp::Div => a / b,
+                })
+            }
+            Arith::Count(_) => None,
+        }
+    }
+
+    fn level(&self) -> u8 {
+        match self {
+            Arith::Binary(op, ..) => op.level(),
+            // A negative literal is an operand like any other.
+            Arith::Operand(e) if matches!(e.kind, ExprKind::Neg(_)) => 3,
+            Arith::Neg(_) => 3,
+            Arith::Operand(_) | Arith::Count(_) => 4,
+        }
+    }
+
+    /// Canonical text: one space around binary operators, parentheses only where the
+    /// tree needs them.
+    pub fn text(&self) -> String {
+        let wrap = |a: &Arith, min: u8| {
+            if a.level() < min {
+                format!("({})", a.text())
+            } else {
+                a.text()
+            }
+        };
+        match self {
+            Arith::Operand(e) => e.text(),
+            Arith::Neg(a) => format!("-{}", wrap(a, 4)),
+            // Left-associative: the right operand of `-` and `/` needs its parentheses
+            // at equal precedence, and they are kept for `+` and `*` too, so that the
+            // text names the tree that is evaluated.
+            Arith::Binary(op, a, b) => format!(
+                "{} {} {}",
+                wrap(a, op.level()),
+                op.as_str(),
+                wrap(b, op.level() + 1)
+            ),
+            Arith::Count(conds) => {
+                let conds: Vec<String> = conds.iter().map(Cond::text).collect();
+                format!("count({})", conds.join(", "))
+            }
+        }
+    }
 }
 
 impl Value {
@@ -403,6 +518,14 @@ impl Value {
                     .collect();
                 format!("{{{}}}", entries.join(", "))
             }
+            ValueKind::Arith(a) => a.text(),
+        }
+    }
+    /// The expression of a derived measurement.
+    pub fn arith(&self) -> Option<&Arith> {
+        match &self.kind {
+            ValueKind::Arith(a) => Some(a),
+            _ => None,
         }
     }
 }
@@ -523,7 +646,17 @@ impl Call {
     pub fn word(&self, name: &str) -> Option<&str> {
         self.arg(name)?.value.word()
     }
+    /// The expression of a derived measurement (`measure x = a / (1 + b)`).
+    pub fn arith(&self) -> Option<&Arith> {
+        if self.name != ARITH {
+            return None;
+        }
+        self.args.first()?.value.arith()
+    }
     pub fn text(&self) -> String {
+        if let Some(a) = self.arith() {
+            return a.text();
+        }
         let args: Vec<String> = self
             .args
             .iter()

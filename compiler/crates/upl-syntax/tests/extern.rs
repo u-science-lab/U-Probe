@@ -134,7 +134,7 @@ fn tree_of_a_block() {
         .decls
         .iter()
         .find_map(|d| match &d.kind {
-            DeclKind::Measure(m) => Some(&m.call),
+            DeclKind::Measure(m) => m.call(),
             _ => None,
         })
         .unwrap();

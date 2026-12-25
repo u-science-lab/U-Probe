@@ -352,6 +352,9 @@ max_homopolymer(s)  max_window_count(s, bases: "GC", window: 8 nt)  matches(s, "
 tm(s, at: CONDITIONS, method = primer3 | multi_padlock_design | merfish_design | oligominer)   -> C
 fold(s, at: CONDITIONS)  rna_dna_dg37(s)                                                       -> kcal/mol
 self_match(s)  spread(m1, m2)   (max - min of measurements of one type)
+lookup(s, {"AT": 1.0, "GC": 0.1}, otherwise: 0.5)   -> float (keys ACGT, all the length of s)
+measure NAME = m1 / (1 + m2)    + - * / ( ) over measurement names, numbers, quantities; units checked
+measure NAME = count(COND, COND, ...)             -> int, how many of the conditions hold (soft flags)
 mapped_genes(s, method: end_to_end | local, mismatches: 0-3 (end_to_end only), strand: sense | antisense | both,
              exempt?: copies(), binding?: [site.a, site.b], max_gap?: 10 nt, expression?: SAMPLE)  -> int, target included
 mapped_sites(s)  kmer_count(s, k = 35 nt, strand = both, scope?: genome | locus)                -> int

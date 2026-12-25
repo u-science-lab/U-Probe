@@ -422,7 +422,43 @@ impl<'a> Checker<'a> {
             let saved = std::mem::take(&mut self.ctx);
             self.deps.push(Deps::default());
             let outer = self.enter_declaration();
-            let c = &m.call;
+            let (call, ty) = match m.call() {
+                Some(c) => self.measure_call(c),
+                None => self.measure_arith(&m.body),
+            };
+            self.leave_declaration(outer);
+            let deps = self.deps.pop().unwrap_or_default();
+            self.ctx = saved;
+            self.stack.pop();
+            self.measures[i] = Slot::Done(hir::Measure {
+                span: decl.span,
+                name: m.name.name.clone(),
+                call,
+                ty,
+                index_dependent: deps.index,
+                reads: deps.reads,
+                from: froms(&m.from),
+                of: None,
+            });
+            self.order.push(Item::Decl(DeclRef::Measure(i)));
+        }
+        match &self.measures[i] {
+            Slot::Done(_) => {}
+            _ => {
+                let name = self.a_measures[i].1.name.name.as_str();
+                self.cycle(DeclRef::Measure(i), name, at);
+                return None;
+            }
+        }
+        match &self.measures[i] {
+            Slot::Done(m) => Some(m),
+            _ => None,
+        }
+    }
+
+    /// `measure NAME = fn(...)`: the call of a measurement function, built-in or external.
+    fn measure_call(&mut self, c: &ast::Call) -> (hir::Call, Type) {
+        {
             let external = c
                 .plugin
                 .as_ref()
@@ -431,7 +467,7 @@ impl<'a> Checker<'a> {
                 Some(found) => found.unzip(),
                 None => (self.measurement_sig(c), None),
             };
-            let (call, ty) = match sig {
+            match sig {
                 Some(sig) => {
                     let stripped = self.strip_target(sig, &c.args);
                     let mut call = self.call(
@@ -475,34 +511,7 @@ impl<'a> Checker<'a> {
                     },
                     Type::Error,
                 ),
-            };
-            self.leave_declaration(outer);
-            let deps = self.deps.pop().unwrap_or_default();
-            self.ctx = saved;
-            self.stack.pop();
-            self.measures[i] = Slot::Done(hir::Measure {
-                span: decl.span,
-                name: m.name.name.clone(),
-                call,
-                ty,
-                index_dependent: deps.index,
-                reads: deps.reads,
-                from: froms(&m.from),
-                of: None,
-            });
-            self.order.push(Item::Decl(DeclRef::Measure(i)));
-        }
-        match &self.measures[i] {
-            Slot::Done(_) => {}
-            _ => {
-                let name = self.a_measures[i].1.name.name.as_str();
-                self.cycle(DeclRef::Measure(i), name, at);
-                return None;
             }
-        }
-        match &self.measures[i] {
-            Slot::Done(m) => Some(m),
-            _ => None,
         }
     }
 
@@ -747,6 +756,72 @@ impl<'a> Checker<'a> {
                                 ),
                             );
                         }
+                    }
+                }
+            }
+            "lookup" => {
+                let keys: Vec<(&str, Span)> = call
+                    .arg("values")
+                    .map(|a| match &a.value.kind {
+                        hir::ValueKind::Map(entries) => {
+                            entries.iter().map(|(k, v)| (k.as_str(), v.span)).collect()
+                        }
+                        _ => Vec::new(),
+                    })
+                    .unwrap_or_default();
+                let at = call.arg("values").map_or(name_span, |a| a.value.span);
+                let Some(&(first, _)) = keys.first() else {
+                    if call
+                        .arg("values")
+                        .is_some_and(|a| a.value.ty != Type::Error)
+                    {
+                        self.error(
+                            codes::LOOKUP_KEYS,
+                            at,
+                            "the table of `lookup` is empty: it needs at least one key",
+                        );
+                    }
+                    return;
+                };
+                // A key that is no sequence is reported where the table is read.
+                if keys
+                    .iter()
+                    .any(|(k, _)| k.is_empty() || !k.bytes().all(|b| b"ACGT".contains(&b)))
+                {
+                    return;
+                }
+                if let Some((other, _)) = keys.iter().find(|(k, _)| k.len() != first.len()) {
+                    self.error(
+                        codes::LOOKUP_KEYS,
+                        at,
+                        format!(
+                            "the keys of `lookup` have one length, the length of the looked-up \
+                             sequence: `{first}` has {} nt, `{other}` {}",
+                            first.len(),
+                            other.len()
+                        ),
+                    );
+                    return;
+                }
+                if let Some((s, len)) = s.and_then(|s| Some((s, s.len?))) {
+                    let n = first.len() as u64;
+                    if len.min != n || len.max != n {
+                        let has = if len.min == len.max {
+                            format!("{} nt", len.min)
+                        } else {
+                            format!("{} .. {} nt", len.min, len.max)
+                        };
+                        self.error(
+                            codes::LOOKUP_KEYS,
+                            s.span,
+                            format!(
+                                "`lookup` compares the whole sequence with the keys: `{}` has \
+                                 {has}, the keys {n} nt; take the bases with a slice, e.g. \
+                                 `{}[1 .. {n}]`",
+                                s.text(),
+                                s.text()
+                            ),
+                        );
                     }
                 }
             }

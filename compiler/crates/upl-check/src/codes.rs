@@ -169,6 +169,13 @@ codes! {
     TEMPLATE_DEPTH = "E0882", "template calls nested too deep";
     TEMPLATE_RESULT = "E0883", "template body is not a sequence or an int";
     TEMPLATE_NOT_CALLED = "E0884", "template named without a call";
+    // E0890-E0899: measure expressions (`upl.md` section 22).
+    ARITH_OPERAND = "E0890", "operand of a measure expression is not a numeric measurement or a number";
+    ARITH_UNITS = "E0891", "units of an arithmetic operation do not combine";
+    ARITH_DIVISION_BY_ZERO = "E0892", "division by a constant zero";
+    ARITH_CONSTANT = "E0893", "measure expression that reads no measurement";
+    ARITH_PLACE = "E0894", "arithmetic outside a `measure` expression";
+    LOOKUP_KEYS = "E0895", "invalid key of a `lookup` table";
 
     // E0700-E0719: extern declarations and external calls (E0720-E0739: binding, below).
     DUPLICATE_PLUGIN = "E0700", "plugin declared twice";

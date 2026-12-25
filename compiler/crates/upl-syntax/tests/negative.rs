@@ -79,10 +79,19 @@ fn unexpected_character() {
 fn block_comment_is_not_a_comment() {
     let src = "protocol p\n/ reference hg38\n";
     let diagnostics = parse(src).diagnostics;
+    // `/` is the division of a `measure` expression (`upl.md` section 22), so a lone one
+    // is a misplaced token; the message still names the comment syntax.
     assert_eq!(
         (diagnostics[0].code, diagnostics[0].span),
-        ("E0001", nth_span(src, "/", 0))
+        ("E0012", nth_span(src, "/", 0))
     );
+    assert!(diagnostics[0].message.contains("comments start with `//`"));
+    let src = "protocol p
+/* reference hg38 */
+";
+    let diagnostics = parse(src).diagnostics;
+    assert_eq!(diagnostics[0].code, "E0012");
+    assert!(diagnostics[0].message.contains("comments start with `//`"));
 }
 
 #[test]

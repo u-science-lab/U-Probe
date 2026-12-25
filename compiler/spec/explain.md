@@ -53,7 +53,7 @@ Order: tables, conditions and samples in source order; the site; then every `par
 | `conditions`, `sample` | `name`, `args` (array of ARG), `from` |
 | `site` | `function` (`windows`), `source` (`genome`, `mrna`, `cds`, `utr`, `literal`), `args`, `length` (LENGTH of the window), `parts`: array of `{"name", "declared", "length"}`, `from` |
 | `part`, `oligo` | `name`, `expr` (canonical text), `type` (`seq`), `length` (LENGTH), `index_dependent`, `reads` (names of the declarations the expression reads), `from`; an `oligo` also has `emitted` (always `true` in a valid protocol) |
-| `measure` | `name`, `function` (`plugin.name` for an external one), `type` (scalar type of the column), `args`, `index_dependent`, `reads`, `from`; an external measurement also has `external` (below) |
+| `measure` | `name`, `function` (`plugin.name` for an external one), `type` (scalar type of the column), `args`, `index_dependent`, `reads`, `from`; an external measurement also has `external` (below). A measure expression (`upl.md` 22) has `function`: `arith`, `expr` (the canonical text of the expression, `junction_weight / (1 + flags)`) and one ARG `value` with the same text; the text form prints `measure score = junction_weight / (1 + flags)    [float; derived]` |
 | `modify` | `name` (the oligo), `args`, `from` |
 | `require` | `condition` (canonical text), `reads`, `from` |
 | `select` | `steps`: array of `{"step", "args", "from"}`, in execution order; an external step also has `external`. Absent when the protocol has no `select`. |

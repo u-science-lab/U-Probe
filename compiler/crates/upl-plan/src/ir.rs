@@ -661,6 +661,8 @@ impl SeqExpr {
 pub enum Key {
     Target(String),
     Column(ColumnId),
+    /// A sequence of `lookup` (`upl.md` 22.3).
+    Seq(String),
 }
 
 /// A resolved argument of a measurement, a select step, a source or a record.
@@ -703,6 +705,8 @@ pub enum Value {
         column: ColumnId,
         descending: bool,
     },
+    /// The expression of a derived measurement (`upl.md` section 22).
+    Arith(Arith),
 }
 
 impl Value {
@@ -743,6 +747,7 @@ impl Value {
                 }
             }
             Value::Record { fields, .. } => fields.iter().for_each(|(_, v)| v.columns(out)),
+            Value::Arith(a) => a.columns(out),
             _ => {}
         }
     }
@@ -763,6 +768,7 @@ impl Value {
                 }
             }
             Value::Record { fields, .. } => fields.iter_mut().for_each(|(_, v)| v.map_columns(f)),
+            Value::Arith(a) => a.map_columns(f),
             _ => {}
         }
     }
@@ -776,6 +782,7 @@ impl Value {
             Value::List(items) => items.iter().for_each(|i| i.params(out)),
             Value::Map(entries) => entries.iter().for_each(|(_, v)| v.params(out)),
             Value::Record { fields, .. } => fields.iter().for_each(|(_, v)| v.params(out)),
+            Value::Arith(a) => a.params(out),
             _ => {}
         }
     }
@@ -918,6 +925,16 @@ impl Measure {
     pub fn drops(&self) -> bool {
         self.on_error == Some(OnError::Drop)
     }
+    /// The expression of a derived measurement (`measure x = a / (1 + b)`, `upl.md`
+    /// section 22): the one argument of the function `arith`.
+    pub fn arith(&self) -> Option<&Arith> {
+        match self.args.as_slice() {
+            [(_, Value::Arith(a))] if self.function == "arith" && self.external.is_none() => {
+                Some(a)
+            }
+            _ => None,
+        }
+    }
     pub fn reads(&self) -> Vec<ColumnId> {
         let mut out = Vec::new();
         self.args.iter().for_each(|(_, v)| v.columns(&mut out));
@@ -1051,6 +1068,119 @@ impl Cond {
             Cond::Test(c) => *c = f(*c),
             Cond::Const(_) => {}
         }
+    }
+}
+
+impl Cond {
+    pub fn params(&self, out: &mut Vec<ParamId>) {
+        for o in self.operands() {
+            if let Operand::Param(p) = o {
+                out.push(*p);
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ArithOp {
+    Add,
+    Sub,
+    Mul,
+    Div,
+}
+
+impl ArithOp {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ArithOp::Add => "+",
+            ArithOp::Sub => "-",
+            ArithOp::Mul => "*",
+            ArithOp::Div => "/",
+        }
+    }
+    /// IEEE 754 double arithmetic; the caller turns a result that is not finite into
+    /// "undefined".
+    pub fn apply(self, a: f64, b: f64) -> f64 {
+        match self {
+            ArithOp::Add => a + b,
+            ArithOp::Sub => a - b,
+            ArithOp::Mul => a * b,
+            ArithOp::Div => a / b,
+        }
+    }
+}
+
+/// Arithmetic over measurement columns and constants: the value of a derived measurement
+/// (`upl.md` section 22). Row-wise and pure, like every measurement.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Arith {
+    /// A measurement column or a constant (base units).
+    Operand(Operand),
+    Neg(Box<Arith>),
+    Binary {
+        op: ArithOp,
+        lhs: Box<Arith>,
+        rhs: Box<Arith>,
+    },
+    /// How many of the conditions hold; a comparison on an undefined value does not.
+    Count(Vec<Cond>),
+}
+
+impl Arith {
+    fn walk<'a>(&'a self, operand: &mut dyn FnMut(&'a Operand), cond: &mut dyn FnMut(&'a Cond)) {
+        match self {
+            Arith::Operand(o) => operand(o),
+            Arith::Neg(a) => a.walk(operand, cond),
+            Arith::Binary { lhs, rhs, .. } => {
+                lhs.walk(operand, cond);
+                rhs.walk(operand, cond);
+            }
+            Arith::Count(conds) => conds.iter().for_each(cond),
+        }
+    }
+    pub fn columns(&self, out: &mut Vec<ColumnId>) {
+        let mut found = Vec::new();
+        self.walk(
+            &mut |o| {
+                if let Operand::Column(c) = o {
+                    found.push(*c);
+                }
+            },
+            &mut |_| {},
+        );
+        self.walk(&mut |_| {}, &mut |c| found.extend(c.columns()));
+        for c in found {
+            if !out.contains(&c) {
+                out.push(c);
+            }
+        }
+    }
+    pub fn map_columns(&mut self, f: &dyn Fn(ColumnId) -> ColumnId) {
+        match self {
+            Arith::Operand(Operand::Column(c)) => *c = f(*c),
+            Arith::Operand(_) => {}
+            Arith::Neg(a) => a.map_columns(f),
+            Arith::Binary { lhs, rhs, .. } => {
+                lhs.map_columns(f);
+                rhs.map_columns(f);
+            }
+            Arith::Count(conds) => conds.iter_mut().for_each(|c| c.map_columns(f)),
+        }
+    }
+    pub fn params(&self, out: &mut Vec<ParamId>) {
+        let mut found = Vec::new();
+        self.walk(
+            &mut |o| {
+                if let Operand::Param(p) = o {
+                    found.push(*p);
+                }
+            },
+            &mut |_| {},
+        );
+        self.walk(&mut |_| {}, &mut |c| c.params(&mut found));
+        out.extend(found);
     }
 }
 

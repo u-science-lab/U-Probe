@@ -1,0 +1,73 @@
+// Derived measurements (`upl.md` section 22) under every pass; used only by the plan tests.
+protocol arith
+
+extern lab {
+  measure score(s: seq) -> float
+  measure slow(s: seq) -> float heavy
+}
+
+reference hg38
+
+targets {
+  gene GAPDH with panel a
+  gene ACTB with panel b
+}
+
+table panel(count: int, min_tm: C, tags: seq[2]) {
+  a = [5, 50, ["AC", "GGT"]]
+  b = [7, 46.5, ["TTTT", "C"]]
+}
+
+conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 2.6 nM)
+
+site = windows(mrna(), length: 22 nt, parts: [left 10 nt, right 12 nt])
+
+part body = rc(site)
+part pair = site[10 .. 11]
+
+oligo probe = body + cycle(panel.tags, index)
+
+measure g = gc(body)
+measure t = tm(body, at: hyb)
+measure t2 = tm(rc(site.right), at: hyb)
+measure f = fold(body, at: hyb)
+measure genes = mapped_genes(site, method: end_to_end, mismatches: 1, strand: sense)
+measure has = matches(site, "GG")
+measure sc = lab.score(body, on_error: fail)
+measure sl = lab.slow(site.left, on_error: drop)
+measure weight = lookup(pair, {"AT": 1.0, "TA": 0.8, "GC": 0.2}, otherwise: 0.5)
+
+// Cheap inputs only.
+measure flags = count(g > 60 %, has, t < panel.min_tm or not t2 >= 40 C)
+// The same expression twice: one column after `cse`.
+measure flags_again = count(g > 60 %, has, t < panel.min_tm or not t2 >= 40 C)
+measure score = weight / (1 + flags)
+// A derived measurement of a derived measurement, with a fold and an alignment below it.
+measure penalty = (genes - 1) * 2 + count(f > 3 kcal/mol)
+measure final = score / (1 + penalty) - sc * 0.1
+// Division by a value that is zero for some candidates.
+measure ratio = g / (genes - 1)
+measure gap = t - t2
+measure mean_tm = (t + t2) / 2
+measure slow_score = -sl * 2 + flags_again
+// Nothing reads it and it is not reported: gone after `dead`.
+measure unread = flags * 3
+// Index-dependent: measured on the numbered oligo, derived in `finalize`.
+measure probe_gc = gc(probe)
+measure probe_bias = probe_gc - 0.5
+
+require flags <= 2
+require final >= -5 or ratio > 1
+require gap in -20 C .. 20 C
+require mean_tm <= panel.min_tm
+require slow_score <= 100
+
+select {
+  spacing(2 nt, prefer: penalty)
+  take_best(panel.count, by: [score descending, final descending])
+  order(score descending, genes ascending)
+}
+
+emit probe
+
+summary(columns: [score, flags, flags_again, final, ratio, gap, probe_bias])

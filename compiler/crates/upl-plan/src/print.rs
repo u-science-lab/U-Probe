@@ -165,6 +165,7 @@ impl Plan {
                         let k = match k {
                             Key::Target(t) => t.clone(),
                             Key::Column(c) => self.col(*c).to_string(),
+                            Key::Seq(s) => quote(s),
                         };
                         format!("{k}: {}", self.value_text(v))
                     })
@@ -186,6 +187,42 @@ impl Plan {
                     "ascending"
                 }
             ),
+            Value::Arith(a) => self.arith_text(a),
+        }
+    }
+
+    /// A derived measurement as written: parentheses only where the tree needs them.
+    pub fn arith_text(&self, a: &Arith) -> String {
+        fn level(a: &Arith) -> u8 {
+            match a {
+                Arith::Binary {
+                    op: ArithOp::Add | ArithOp::Sub,
+                    ..
+                } => 1,
+                Arith::Binary { .. } => 2,
+                Arith::Neg(_) => 3,
+                Arith::Operand(Operand::Number { value, .. }) if *value < 0.0 => 3,
+                Arith::Operand(_) | Arith::Count(_) => 4,
+            }
+        }
+        let wrap = |a: &Arith, min: u8| {
+            if level(a) < min {
+                format!("({})", self.arith_text(a))
+            } else {
+                self.arith_text(a)
+            }
+        };
+        match a {
+            Arith::Operand(o) => self.operand_text(o),
+            Arith::Neg(inner) => format!("-{}", wrap(inner, 4)),
+            Arith::Binary { op, lhs, rhs } => {
+                let l = level(a);
+                format!("{} {} {}", wrap(lhs, l), op.as_str(), wrap(rhs, l + 1))
+            }
+            Arith::Count(conds) => {
+                let conds: Vec<String> = conds.iter().map(|c| self.cond_text(c)).collect();
+                format!("count({})", conds.join(", "))
+            }
         }
     }
 
@@ -310,6 +347,16 @@ impl Plan {
         if !m.details.is_empty() {
             let d: Vec<&str> = m.details.iter().map(|c| self.col(*c)).collect();
             notes.push(format!("details {}", d.join(", ")));
+        }
+        if let Some(a) = m.arith() {
+            return format!(
+                "{}: {} = {}  [{}]{}",
+                col.name,
+                col.ty.name(),
+                self.arith_text(a),
+                notes.join("; "),
+                self.aliases(m.out)
+            );
         }
         format!(
             "{}: {} = {}({})  [{}]{}",

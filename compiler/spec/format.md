@@ -11,7 +11,7 @@ and every `from` clause. A file with a syntax error is not formatted.
   stays quoted), comment text, parentheses in expressions and conditions.
 - Strings are printed with `\"` and `\\` as the only escapes.
 - A quantity is the number, one space, the unit: `37 C`, `10 %`, `-33 kcal/mol`.
-- One space around `+`, `..`, `=`, comparison operators, `and`, `or`, `in`, and after `not`,
+- One space around `+`, `-`, `*`, `/` (measure expressions, `upl.md` 22), `..`, `=`, comparison operators, `and`, `or`, `in`, and after `not`,
   `,` and `:`. No space after unary `-`, around `.`, or inside `( )`, `[ ]`, `{ }` of calls,
   lists, maps, slices and column types (`seq[4]`, `site[1 .. 13]`, `{GAPDH: 3}`).
 
@@ -49,7 +49,9 @@ split, so a line holding one may be longer.
   There is no trailing comma (the grammar has none). Brackets are decided from the outside in,
   so an inner list stays on one line when it fits on its own line.
 - A `+` chain, and an `or` / `and` chain, that does not fit is broken before every operator,
-  with the continuation lines one level deeper.
+  with the continuation lines one level deeper. In a measure expression the chain is that
+  of `+` and `-`; a product or quotient is not broken. `count(...)` is laid out as a call:
+  one line, or one condition per line.
 - `from` clauses follow their item on its last line if they fit. If not, they move to a
   continuation line one level deeper, before the item itself is broken; if they do not fit on
   one continuation line either, each clause gets its own. After a `part`, `oligo` or `require`

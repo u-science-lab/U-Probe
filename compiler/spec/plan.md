@@ -75,8 +75,9 @@ appear at all, the checker having expanded them into `concat`, and neither do te
 
 **Arguments** of measurements, steps, sources and records are values: `column`, `param`,
 `int`, `float`, `quantity {value, dim}` (base units), `bool`, `word`, `str`, `range [a, b]`,
-`list`, `map [[key, value]]` (key `target` or `column`), `sort_key {column, descending}`, and
-`record {function, name, fields}`. A `conditions` or `sample` argument is a record with every
+`list`, `map [[key, value]]` (key `target`, `column` or, in `lookup`, `seq`: a sequence),
+`sort_key {column, descending}`, `record {function, name, fields}`, and `arith`, the tree
+of a measure expression (below). A `conditions` or `sample` argument is a record with every
 field, defaults included, in base units (`sodium: 390 mM` is `0.39`, `formamide: 10 %` is
 `0.1`); a helper call such as `copies(...)` is a record without a name. A sequence argument
 that is not a name (`gc(rc(site))`) is lowered to an unnamed `build`, so that measurements and
@@ -89,7 +90,21 @@ from the base unit; the result unit and its factor to the base unit), `on_error`
 `fail`, external only), `details` (the detail columns known statically; `dynamic_details` for a
 plugin, whose details are named at run time), `dedup_key` (the sequence arguments: rows that
 agree on them have the same result, so one evaluation per distinct tuple suffices; empty for a
-measurement derived from other measurements, i.e. `spread`), `backend` and `batch`.
+measurement derived from other measurements, i.e. `spread` and `arith`), `backend` and
+`batch`.
+
+A **measure expression** (`upl.md` section 22) is a measurement with function `arith`,
+backend `derived`, cost `cheap` and one argument `value`, an `arith` tree: `{"operand": X}`
+(`X` an operand as in a condition: a column, a parameter or a constant in base units),
+`{"neg": T}`, `{"binary": {"op": "add" | "sub" | "mul" | "div", "lhs": T, "rhs": T}}` or
+`{"count": [COND, ...]}` with the conditions of a `filter`. It reads the columns of its
+operands and conditions; the text form prints it as `score: float = weight / (1 + flags)`.
+Row by row it is IEEE double arithmetic; an undefined operand, a zero divisor or a result
+that is not finite gives an undefined value. The passes treat it as `spread`: `dead` and
+`cse` by its inputs and its tree, `filters` by the cost class of its most expensive input
+(section 5), and `fold` leaves the tree as written (a constant divisor of zero and a
+constant expression are errors of the checker). Measurements that are calls serialise as
+before: the plan and `sha256` of a protocol without a measure expression are unchanged.
 
 Cost classes come from the checked protocol: arithmetic on the sequence is `cheap`; `fold` and
 a plugin measurement without `heavy` are `fold`; `mapped_genes`, `mapped_sites` and

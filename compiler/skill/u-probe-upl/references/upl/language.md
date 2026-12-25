@@ -365,6 +365,39 @@ reference hits). Specification: `compiler/spec/upl.md` 21.
 - `measure NAME = fn(args)`. Measurement functions are called only here (`E0309` elsewhere);
   `require`, steps and `summary` use the name. A measurement nothing reads and `summary(columns:)`
   does not list is `W0001`.
+- Measure expressions: `measure NAME = EXPR` computes a column from other measurements
+  (`spec/upl.md` 22; example `compiler/examples/soft_score.upl`).
+
+  ```upl
+  measure junction_weight = lookup(junction, {"AT": 1.0, "TA": 1.0, "GC": 0.1}, otherwise: 0.5)
+  measure flags = count(target_gc < 40 % or target_gc > 60 %, longest_run >= 4, arm_tm_gap > 5 C)
+  measure score = junction_weight / (1 + flags)
+  select { take_best(4, by: score descending) }
+  ```
+
+  - Operators `+ - * /`, unary `-`, parentheses. Operands: names of numeric measurements,
+    numbers, quantities, `count(...)`. Not operands (`E0890`): a call (`gc(site) / 2`:
+    give it a `measure` of its own), a table column, a `bool` measurement, a conditional.
+  - Units are checked (`E0891`): `+`/`-` need one dimension (`tm_a - tm_b`, `tm_gap + 2 C`;
+    `tm + 2` and `tm + gc` are errors); a quantity times or divided by a plain number keeps
+    its unit (`(tm_a + tm_b) / 2`); a quantity divided by one of its dimension is a float
+    (`len / 30 nt`), except two temperatures; two quantities are never multiplied.
+    int with int is an int, except `/`, which always gives a float.
+  - `count(c1, c2, ...)`: how many of the conditions hold, an int 0 .. n. Conditions as in
+    `require` (thresholds from a table column allowed). This is how a "flag" stays soft:
+    counted, not required. A comparison or a bool is never a number by itself.
+  - `lookup(s, {KEY: number, ...}, otherwise: number)`: a small table from sequence to
+    weight. Keys are `ACGT` strings of one length, the exact length of `s` (slice the
+    bases you mean: `binding[15 .. 16]`); `otherwise` is required (`E0895`, `E0201`).
+  - Undefined values: a divisor that is zero for a candidate, or an undefined operand,
+    gives an undefined score for that candidate: it fails every `require` on it and ranks
+    last. A constant zero divisor is `E0892`; an expression without a measurement `E0893`.
+  - Arithmetic stands only in `measure` (`E0894`): `require a - b <= 2 C` is written
+    `measure gap = a - b` and `require gap <= 2 C`.
+  - Select by it with the usual steps: `take_best(n, by: score descending)`,
+    `spacing(L, prefer: penalty)` (lowest wins), `order(score descending)`.
+  - Do not invent weights or thresholds: a score needs its published table and limits,
+    each with `from`.
 - `require COND` keeps a candidate only if `COND` holds; all requirements apply, as one
   conjunction, before `select`. `COND`: comparisons `<`, `<=`, `>`, `>=`, `==` between a
   measurement and a value of the same type, `m in a .. b`, a `bool` measurement, combined with

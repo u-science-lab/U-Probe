@@ -7,8 +7,8 @@ use crate::{RunError, RUNTIME};
 use std::collections::HashMap;
 use std::rc::Rc;
 use upl_plan::{
-    BoolExpr, Build, Cmp, Cond, Extract, Filter, IntExpr, Measure, Operand, Plan, SeqExpr, Type,
-    Value,
+    Arith, BoolExpr, Build, Cmp, Cond, Extract, Filter, IntExpr, Measure, Operand, Plan, SeqExpr,
+    Type, Value,
 };
 use upl_seq::{Bases, Pattern, Positions, TmMethod};
 
@@ -682,6 +682,48 @@ pub fn measure(plan: &Plan, table: &mut Table, m: &Measure) -> Result<(), RunErr
                 )
             }
         }
+        // `upl.md` 22.3: the value of the key that equals the sequence.
+        "lookup" => {
+            let Some(Value::Map(entries)) = arg(&m.args, "values") else {
+                return Err(err("`lookup` has no table"));
+            };
+            let table_of: HashMap<&[u8], f64> = entries
+                .iter()
+                .filter_map(|(k, v)| match k {
+                    upl_plan::Key::Seq(k) => Some((k.as_bytes(), v.number()?)),
+                    _ => None,
+                })
+                .collect();
+            let otherwise = arg(&m.args, "otherwise")
+                .and_then(Value::number)
+                .ok_or_else(|| err("`lookup` has no `otherwise`"))?;
+            Cells::Num(per_distinct(seq_col(plan, table, s)?, |q| {
+                table_of
+                    .get(q.to_ascii_uppercase().as_slice())
+                    .copied()
+                    .unwrap_or(otherwise)
+            }))
+        }
+        // `upl.md` section 22: arithmetic over measurement columns, row by row.
+        "arith" => {
+            let Some(a) = m.arith() else {
+                return Err(err("a derived measurement has no expression"));
+            };
+            for c in m.reads() {
+                if table.col(c).is_none() {
+                    return Err(err(format!(
+                        "`{}` is read before it is measured",
+                        plan.columns[c].name
+                    )));
+                }
+            }
+            let values = (0..table.rows()).map(|row| arith(plan, table, a, row));
+            if plan.columns[m.out].ty == Type::Int {
+                Cells::Int(values.map(|v| v.is_finite().then_some(v as i64)).collect())
+            } else {
+                Cells::Num(values.collect())
+            }
+        }
         "start" | "end" => {
             let last = m.function == "end";
             Cells::Int(
@@ -743,6 +785,28 @@ pub(crate) fn operand(plan: &Plan, table: &Table, o: &Operand, row: usize) -> f6
             .number()
             .unwrap_or(f64::NAN),
         Operand::Number { value, .. } => *value,
+    }
+}
+
+/// The value of a derived measurement for one row (`upl.md` section 22): undefined (NaN)
+/// when an operand is undefined, when a divisor is zero, and whenever the result is not a
+/// finite number.
+pub fn arith(plan: &Plan, table: &Table, a: &Arith, row: usize) -> f64 {
+    let v = match a {
+        Arith::Operand(o) => operand(plan, table, o, row),
+        Arith::Neg(inner) => -arith(plan, table, inner, row),
+        Arith::Binary { op, lhs, rhs } => {
+            op.apply(arith(plan, table, lhs, row), arith(plan, table, rhs, row))
+        }
+        Arith::Count(conds) => conds.iter().filter(|c| holds(plan, table, c, row)).count() as f64,
+    };
+    if v == 0.0 {
+        // No negative zero in a table.
+        0.0
+    } else if v.is_finite() {
+        v
+    } else {
+        f64::NAN
     }
 }
 

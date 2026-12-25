@@ -549,6 +549,18 @@ impl Checker<'_> {
                         MapKey::Measure => {
                             self.measure_ref(k, k_span, MeasureOf::Numeric);
                         }
+                        MapKey::Seq => {
+                            if k.is_empty() || !k.bytes().all(|b| b"ACGT".contains(&b)) {
+                                self.error(
+                                    codes::LOOKUP_KEYS,
+                                    k_span,
+                                    format!(
+                                        "a key of `{what}` is a sequence of the bases `ACGT` \
+                                         in quotes, found `{k}`"
+                                    ),
+                                );
+                            }
+                        }
                     }
                     out.push((k.to_string(), self.value(&entry.value, t, what)));
                 }
@@ -1109,7 +1121,7 @@ impl Checker<'_> {
     }
 
     /// A name that must be a measurement of the given kind.
-    fn measure_ref(&mut self, name: &str, span: Span, of: MeasureOf) -> Expr {
+    pub(crate) fn measure_ref(&mut self, name: &str, span: Span, of: MeasureOf) -> Expr {
         let i = match self.lookup(name, span) {
             Some(DeclRef::Measure(i)) => i,
             Some(decl) => {
@@ -1340,6 +1352,29 @@ impl Checker<'_> {
                     sense: false,
                     kind: ExprKind::Add(Box::new(l), Box::new(r)),
                 }
+            }
+            ast::ExprKind::Binary { op, lhs, rhs } => {
+                // Checked for their own errors; the operation itself has no meaning here.
+                self.expr(lhs, false);
+                self.expr(rhs, false);
+                self.error(
+                    codes::ARITH_PLACE,
+                    span,
+                    format!(
+                        "`{}` is arithmetic on measurements and is written only in a \
+                         `measure` expression: `measure NAME = a {0} b`",
+                        op.as_str()
+                    ),
+                );
+                Expr::error(span)
+            }
+            ast::ExprKind::Count(_) => {
+                self.error(
+                    codes::ARITH_PLACE,
+                    span,
+                    "`count(...)` is an operand of a `measure` expression",
+                );
+                Expr::error(span)
             }
             ast::ExprKind::Field { base, name } => self.field(base, name, span),
             ast::ExprKind::Index { base, index } => {
