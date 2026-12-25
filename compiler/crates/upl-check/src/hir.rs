@@ -661,7 +661,9 @@ impl Call {
         let args: Vec<String> = self
             .args
             .iter()
-            .filter(|a| !(complex && [COMPLEX_STRANDS, COMPLEX_HELICES].contains(&a.name)))
+            .filter(|a| {
+                !(complex && [COMPLEX_STRANDS, COMPLEX_HELICES, COMPLEX_MODEL].contains(&a.name))
+            })
             .map(|a| {
                 if a.positional {
                     a.value.text()
@@ -1188,6 +1190,20 @@ pub struct Strand {
     pub oligo: Option<usize>,
     /// The sequence: the oligo by name, `site` for the target.
     pub expr: Expr,
+    /// `NAME * n` (`upl.md` 23.5): this many molecules of the strand, each on one of `n`
+    /// identical sites of the other strand. 1 for a strand written by its name alone.
+    pub copies: usize,
+}
+
+impl Strand {
+    /// The strand as written in `strands:`.
+    pub fn text(&self) -> String {
+        if self.copies == 1 {
+            self.name.clone()
+        } else {
+            format!("{} * {}", self.name, self.copies)
+        }
+    }
 }
 
 /// `complex NAME(strands: [...], helices: [pair(a, b), ...], junction: E from "...")`
@@ -1211,15 +1227,33 @@ pub struct Complex {
     pub index_dependent: bool,
     pub reads: Vec<DeclRef>,
     pub from: Vec<String>,
+    /// With `NAME * n`: where the `n` sites are on the other strand, as piece ranges
+    /// (half-open) in the order of the strand. Empty for a complex without copies.
+    pub sites: Vec<(usize, usize)>,
 }
 
 impl Complex {
+    /// The number of identical sites of a `NAME * n` complex; 1 without copies.
+    pub fn copies(&self) -> usize {
+        self.strands.iter().map(|s| s.copies).max().unwrap_or(1)
+    }
+    /// One helix between two oligos: the form the independent-sites evaluation is defined
+    /// for (`upl.md` 23.5).
+    pub fn is_sites(&self) -> bool {
+        self.strands.len() == 2
+            && self.helices.len() == 1
+            && self.strands.iter().all(|s| s.oligo.is_some())
+    }
+    /// Two sites with no base between them on the strand that carries them.
+    pub fn sites_abut(&self) -> bool {
+        self.sites.windows(2).any(|w| w[0].1 == w[1].0)
+    }
     pub fn has_target(&self) -> bool {
         self.strands.first().is_some_and(|s| s.oligo.is_none())
     }
     /// The declaration in canonical form.
     pub fn text(&self) -> String {
-        let strands: Vec<&str> = self.strands.iter().map(|s| s.name.as_str()).collect();
+        let strands: Vec<String> = self.strands.iter().map(Strand::text).collect();
         let helices: Vec<String> = self.helices.iter().map(Helix::text).collect();
         let from: String = self
             .junction_from
@@ -1239,9 +1273,14 @@ impl Complex {
 /// The functions that measure a complex, and the names of the arguments the checker adds to
 /// their calls: the sequences of the strands and of the helices (one per helix, the side
 /// that is scored), which no source text writes.
-pub const COMPLEX_MEASURES: &[&str] = &["complex_fraction", "complex_dg"];
+pub const COMPLEX_MEASURES: &[&str] = &["complex_fraction", "complex_dg", "complex_occupancy"];
 pub const COMPLEX_STRANDS: &str = "strands";
 pub const COMPLEX_HELICES: &str = "helices";
+/// The argument the checker adds to a complex measurement that is evaluated as identical
+/// independent sites with both strands finite (`upl.md` 23.5): the word `sites`. Absent
+/// from every other complex measurement.
+pub const COMPLEX_MODEL: &str = "model";
+pub const COMPLEX_MODEL_SITES: &str = "sites";
 
 /// `accept reference_hits "reason"` on a table or a design-level oligo (`upl.md` 21.8): the
 /// reference check `W0610` searches its sequences all the same and reports their hits as

@@ -25,7 +25,7 @@ fn examples() -> Vec<(String, String)> {
             .all(|l| l.ends_with("from \"std:encoding\""))
     });
     out.sort();
-    assert_eq!(out.len(), 21);
+    assert_eq!(out.len(), 22);
     out
 }
 
@@ -43,6 +43,8 @@ fn explain(name: &str, src: &str) -> Value {
         })
         // Every complex measurement says that its model is uncalibrated (`upl.md` 23).
         .filter(|d| !(name.starts_with("three_way_junction") && d.code == "W0035"))
+        // And one evaluated as identical sites says what an equilibrium leaves out (23.5).
+        .filter(|d| !(name.starts_with("amplifier_complex") && matches!(d.code, "W0035" | "W0038")))
         // The patent notice of HCR is expected where HCR components are emitted.
         .filter(|d| !(name.starts_with("hcr_multiplex") && d.code == "W0850"))
         .cloned()

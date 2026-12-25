@@ -56,6 +56,10 @@ the same protocol and passes).
   approximations under `flags_used` (`complex_declared_helices`, `complex_junction_declared`,
   `complex_helix_ends_blunt`, ...) and the model under `parameters.complex`; the junction
   energy and its source are in the plan. The values are uncalibrated: a ranking, not a yield;
+  one evaluated as identical sites (copies, `complex_occupancy`, `then:`) has
+  `complex_independent_sites`, `complex_bridging_not_modelled` and, with `then:`,
+  `complex_equilibrium_steps`, and its model under `parameters.complex_sites`: an
+  equilibrium, which says nothing about survival through a wash;
 - `summary.json` (also on standard output with `--json`; the log goes to standard error);
 - `<protocol>.lock.json`;
 - with a `codebook`: `<protocol>.codebook.tsv`, `.codebook.merlin.csv`, `.codebook.starfish.json`,

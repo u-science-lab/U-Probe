@@ -398,6 +398,9 @@ fn a_missing_rc_in_a_bundled_protocol_is_reported() {
     // A `literal()` source: the window is a given sequence, not known to be the sense of
     // an RNA, so nothing is judged.
     const LITERAL: &[&str] = &[
+        // The probe, and the measurement of its binding part.
+        "examples/amplifier_complex.upl",
+        "examples/amplifier_complex.upl",
         "examples/design_oligos.upl",
         "examples/encoding/orthogonal.upl",
         "examples/import_demo.upl",
@@ -472,5 +475,5 @@ fn a_missing_rc_in_a_bundled_protocol_is_reported() {
     expected.sort();
     missed.sort();
     assert_eq!(missed, expected);
-    assert_eq!((removals, reported), (46, 26));
+    assert_eq!((removals, reported), (48, 26));
 }

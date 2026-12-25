@@ -32,6 +32,9 @@ Design-level oligos of the protocol (`upl.md` 21) take no part in the sweep: the
 and hairpins are not swept, and the command says so (`W0032`). The complex measurements of
 the protocol (`complex_fraction`, `complex_dg`; `upl.md` 23) are not swept either, and the
 command says so (`W0037`): the recommendation is from the two-strand quantities alone.
+`strands:` of a `conditions` declaration (a concentration per strand, `upl.md` 23.5) is
+read by the complex measurements only: the command ignores it and says so (`W0039`), and
+the sweep varies `probe`.
 
 ## 1. Input
 

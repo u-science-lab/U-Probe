@@ -8,6 +8,10 @@
 //! It reads no parameter table: the helix energies, the one initiation value and the strand
 //! folds are computed by the caller with the duplex and hairpin models of this crate, and
 //! the junction energy is the caller's number.
+//!
+//! A second, narrower model stands beside it (`thermo.md` 17): one helix between two
+//! strands, one of which carries several identical independent sites, with both strands
+//! finite ([`site_kd`], [`site_occupancy`], [`all_sites`]).
 
 use crate::{KELVIN, R};
 
@@ -179,9 +183,167 @@ impl Topology {
     }
 }
 
+/// The dissociation constant of one site, mol/L: `exp((dG - min(fold, 0)) / RT)` with `dG`
+/// the free energy of the helix as a duplex of its own and `fold` the structure of the
+/// strand that binds the site. It is the constant of [`crate::bound_fraction`]: that
+/// function is `c / (c + Kd)`.
+pub fn site_kd(helix_dg: f64, strand_fold: f64, temperature_c: f64) -> f64 {
+    let rt = R * (temperature_c + KELVIN);
+    ((helix_dg - strand_fold.min(0.0)) / rt).exp()
+}
+
+/// The occupancy of identical independent sites when neither strand is in excess
+/// (`compiler/spec/thermo.md` 17): `sites_m` mol/L of sites in total (copies per carrier
+/// strand times the carrier strand), `partner_m` mol/L of the strand that binds one site,
+/// each site with the two-state dissociation constant `kd_m`.
+///
+/// With `B` the bound sites, `Kd = (S - B)(L - B) / B`: the physical root of
+/// `B^2 - (S + L + Kd) B + S L = 0` is the smaller one, and the occupancy is `B / S`. It is
+/// written `2 L / (b + sqrt(b^2 - 4 S L))` with `b = S + L + Kd`, which loses no digits
+/// where `Kd` is far from the concentrations, and the discriminant as
+/// `(S - L)^2 + Kd (2 (S + L) + Kd)`, a sum of non-negative terms. For `S -> 0` (the
+/// partner in excess) the value is `L / (L + Kd)`: [`crate::bound_fraction`].
+pub fn site_occupancy(sites_m: f64, partner_m: f64, kd_m: f64) -> f64 {
+    let (s, l) = (sites_m, partner_m);
+    if !kd_m.is_finite() {
+        // No binding at all (or an undefined energy, which stays undefined).
+        return if kd_m.is_nan() { f64::NAN } else { 0.0 };
+    }
+    let b = s + l + kd_m;
+    let disc = (s - l) * (s - l) + kd_m * (2.0 * (s + l) + kd_m);
+    2.0 * l / (b + disc.sqrt())
+}
+
+/// The fraction of carrier strands with all `copies` sites occupied, the sites being
+/// independent at occupancy `theta`: `theta^copies`.
+pub fn all_sites(theta: f64, copies: usize) -> f64 {
+    theta.powi(copies as i32)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The bound sites by bisection on the mass-balance residual, sharing nothing with the
+    /// closed form.
+    fn bound_by_bisection(s: f64, l: f64, kd: f64) -> f64 {
+        let f = |b: f64| (s - b) * (l - b) - kd * b;
+        let (mut lo, mut hi) = (0.0, s.min(l));
+        for _ in 0..200 {
+            let mid = 0.5 * (lo + hi);
+            if f(mid) > 0.0 {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        0.5 * (lo + hi)
+    }
+
+    const SITE_CASES: [(f64, f64, f64); 9] = [
+        (4e-6, 4e-6, 1e-9),
+        (4e-6, 4e-6, 1e-6),
+        (4e-6, 1e-6, 1e-7),
+        (1e-6, 4e-6, 1e-7),
+        (2e-7, 2e-7, 5e-5),
+        (2e-7, 5e-8, 1e-12),
+        (5e-8, 2e-7, 1e-12),
+        (1e-9, 1e-3, 1e-6),
+        (1e-3, 1e-9, 1e-6),
+    ];
+
+    #[test]
+    fn site_occupancy_is_the_root_a_numeric_solve_finds() {
+        for (s, l, kd) in SITE_CASES {
+            let theta = site_occupancy(s, l, kd);
+            let numeric = bound_by_bisection(s, l, kd) / s;
+            assert!(
+                (theta - numeric).abs() <= 1e-9 * numeric.max(1e-300),
+                "S {s} L {l} Kd {kd}: closed form {theta}, bisection {numeric}"
+            );
+        }
+    }
+
+    #[test]
+    fn site_occupancy_conserves_mass() {
+        for (s, l, kd) in SITE_CASES {
+            let theta = site_occupancy(s, l, kd);
+            let bound = theta * s;
+            // No more bound than there is of either strand, and what is free satisfies the
+            // equilibrium it was computed from.
+            assert!((0.0..=1.0).contains(&theta));
+            assert!(bound <= s.min(l) * (1.0 + 1e-12));
+            let (free_sites, free_partner) = (s - bound, l - bound);
+            assert!(free_sites >= 0.0 && free_partner >= -1e-12 * l);
+            let residual = free_sites * free_partner - kd * bound;
+            assert!(
+                residual.abs() <= 1e-9 * (kd * bound).max(free_sites * free_partner),
+                "S {s} L {l} Kd {kd}: residual {residual}"
+            );
+        }
+    }
+
+    #[test]
+    fn site_occupancy_in_partner_excess_is_the_bound_fraction() {
+        for (dg, fold, temp, c) in [
+            (-18.3, -1.2, 37.0, 2.6e-9),
+            (-7.01, 0.0, 22.0, 5e-8),
+            (-12.4, -0.3, 22.0, 4e-6),
+            (-9.9, 0.0, 47.0, 1e-6),
+        ] {
+            let kd = site_kd(dg, fold, temp);
+            let excess = crate::bound_fraction(dg, fold, temp, c);
+            // No sites to deplete the partner: the limit itself.
+            let limit = site_occupancy(0.0, c, kd);
+            assert!((limit - excess).abs() <= 1e-12 * excess, "{limit} {excess}");
+            // Approaching it: the difference shrinks with the sites.
+            let mut last = f64::INFINITY;
+            for ratio in [1e-1, 1e-3, 1e-5, 1e-7] {
+                let theta = site_occupancy(c * ratio, c, kd);
+                let gap = (excess - theta).abs();
+                assert!(theta <= excess * (1.0 + 1e-12));
+                assert!(gap <= last);
+                last = gap;
+            }
+            assert!(last <= 1e-6 * excess);
+        }
+    }
+
+    #[test]
+    fn site_occupancy_falls_with_dilution_and_rises_with_the_partner() {
+        let kd = site_kd(-11.0, 0.0, 22.0);
+        let (s, l) = (4e-6, 4e-6);
+        let mut last = site_occupancy(s, l, kd);
+        for d in [2.0, 5.0, 20.0, 100.0, 1e4, 1e8] {
+            let theta = site_occupancy(s / d, l / d, kd);
+            assert!(theta < last, "dilution {d}: {theta} is not below {last}");
+            last = theta;
+        }
+        // Every strand washed out: nothing stays bound at equilibrium.
+        assert!(site_occupancy(s / 1e30, l / 1e30, kd) < 1e-12);
+        let mut last = 0.0;
+        for l in [1e-8, 1e-7, 1e-6, 4e-6, 1e-5, 1e-3] {
+            let theta = site_occupancy(s, l, kd);
+            assert!(theta > last);
+            last = theta;
+        }
+        // More sites for the same partner: each is less occupied.
+        assert!(site_occupancy(2.0 * s, l, kd) < site_occupancy(s, l, kd));
+        // A more stable helix binds more.
+        assert!(site_occupancy(s, l, site_kd(-13.0, 0.0, 22.0)) > site_occupancy(s, l, kd));
+    }
+
+    #[test]
+    fn site_occupancy_at_the_edges() {
+        // Infinitely stable: the scarcer strand is used up.
+        assert_eq!(site_occupancy(4e-6, 1e-6, 0.0), 0.25);
+        assert_eq!(site_occupancy(1e-6, 4e-6, 0.0), 1.0);
+        // No binding, and an undefined energy stays undefined.
+        assert_eq!(site_occupancy(1e-6, 1e-6, f64::INFINITY), 0.0);
+        assert!(site_occupancy(1e-6, 1e-6, f64::NAN).is_nan());
+        assert_eq!(all_sites(0.5, 4), 0.0625);
+        assert_eq!(all_sites(0.9, 1), 0.9);
+    }
 
     fn three_way() -> Topology {
         // target 0, two probes 1 and 2: each on the target, and a stem between them.

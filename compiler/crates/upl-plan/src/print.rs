@@ -175,6 +175,7 @@ impl Plan {
                             Key::Target(t) => t.clone(),
                             Key::Column(c) => self.col(*c).to_string(),
                             Key::Seq(s) => quote(s),
+                            Key::Strand(s) => s.clone(),
                         };
                         format!("{k}: {}", self.value_text(v))
                     })

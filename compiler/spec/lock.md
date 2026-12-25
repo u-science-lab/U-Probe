@@ -52,6 +52,16 @@ those of `thermo.md` 16.5. The complexes themselves, with the junction energy an
 source, are in the plan (`plan.md` 12) and so under `plan.sha256`: another junction energy
 is another plan.
 
+A complex measurement evaluated as identical sites (`upl.md` 23.5) has its own key,
+`complex_sites`: a line that states that model (independent sites with the two-state
+constant of the helix, the mass balance of both strands, `occupancy^copies`, the lowest
+of the `then:` steps at the diluted totals, equilibrium only, no modified nucleotides, no
+bridging, uncalibrated; `thermo.md` 17). `complex` is then present only if the plan also
+has a measurement of the states model. Its flags are those of `thermo.md` 17.6:
+`complex_independent_sites`, `complex_bridging_not_modelled`, and
+`complex_equilibrium_steps` when `then:` is given. The copies, the steps, the dilution and
+the concentrations of `strands:` are in the plan: another one of them is another plan.
+
 The off-target measurements share one entry `thermo/recall` (`thermo.md` 13). When a
 measurement of the plan searches first-strand cDNA (`target: cdna` on the transcriptome) its
 `parameters` have one more key, `cdna`, a line that says so (the reverse strands of the

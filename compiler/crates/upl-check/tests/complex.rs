@@ -69,7 +69,7 @@ fn only(body: &str, code: &str) -> String {
     let errors: Vec<_> = a
         .diagnostics
         .iter()
-        .filter(|d| !matches!(d.code, "W0035" | "W0036"))
+        .filter(|d| !matches!(d.code, "W0035" | "W0036" | "W0038"))
         .collect();
     let all: Vec<String> = errors
         .iter()
@@ -765,4 +765,472 @@ fn explain_shows_the_complex_with_its_derived_junctions() {
     assert!(upl_check::explain::to_json(&plain)
         .get("complexes")
         .is_none());
+}
+
+// Copies of a strand, a concentration per strand and later steps (`upl.md` 23.5).
+
+/// A primary with three arms two bases apart, the secondary that binds one, and conditions
+/// that give each a concentration.
+const AMP: &str = "part arm = \"CTCAACCTTCAACCTACA\"
+oligo primary per design = \"GG\" + arm + \"TT\" + arm + \"TT\" + arm
+oligo secondary per design = rc(arm) + \"AA\"
+conditions mix(temperature: 22 C, sodium: 975 mM, strands: {primary: 1 uM, secondary: 3 uM})
+conditions later(temperature: 37 C, sodium: 300 mM)
+";
+
+const AMP3: &str = "complex ampx(strands: [primary, secondary * 3], helices: [pair(arm, rc(arm))],
+  junction: 0 kcal/mol from \"independent sites\")
+";
+
+fn sites_model(p: &Protocol, measure: &str) -> bool {
+    let m = p.measures.iter().find(|m| m.name == measure).unwrap();
+    m.call.word(upl_check::hir::COMPLEX_MODEL) == Some(upl_check::hir::COMPLEX_MODEL_SITES)
+}
+
+#[test]
+fn copies_of_a_strand_are_identical_sites_of_the_other() {
+    let body = format!(
+        "{AMP}{AMP3}measure occ = complex_occupancy(ampx, at: mix)
+measure whole = complex_fraction(ampx, at: mix, then: [amp, later], dilution: 20)
+"
+    );
+    let p = protocol(&body);
+    let c = &p.complexes[0];
+    assert_eq!(c.copies(), 3);
+    assert_eq!(c.strands[0].copies, 1);
+    assert_eq!(c.strands[1].copies, 3);
+    assert!(c.is_sites());
+    // `primary` is "GG" + arm + "TT" + arm + "TT" + arm: the arm is pieces 2, 4 and 6.
+    assert_eq!(c.sites, [(1, 2), (3, 4), (5, 6)]);
+    assert!(!c.sites_abut());
+    assert!(c.junctions.is_empty());
+    assert_eq!(c.helices.len(), 1);
+    assert_eq!(
+        c.text(),
+        "complex ampx(strands: [primary, secondary * 3], helices: [pair(arm, rc(arm))], \
+         junction: 0 kcal/mol from \"independent sites\")"
+    );
+    assert!(sites_model(&p, "occ") && sites_model(&p, "whole"));
+    // The added argument is not part of the call as written.
+    let whole = p.measures.iter().find(|m| m.name == "whole").unwrap();
+    assert_eq!(
+        whole.call.text(),
+        "complex_fraction(ampx, at: mix, then: [amp, later], dilution: 20)"
+    );
+    // Each measurement: uncalibrated (W0035), and an equilibrium of independent sites.
+    let warned = codes(&body);
+    assert_eq!(warned.iter().filter(|c| **c == "W0035").count(), 2);
+    assert_eq!(warned.iter().filter(|c| **c == "W0038").count(), 2);
+    let said = messages(&body, "W0038");
+    assert!(
+        said[0].starts_with(
+            "`complex_occupancy` of `ampx` is the equilibrium of 3 identical independent \
+             sites with both strands at their stated totals. Kinetic stability"
+        ),
+        "{}",
+        said[0]
+    );
+    assert!(
+        said[1].contains(
+            "Each `then:` step is the equilibrium at the totals divided by `dilution:`, and \
+             the value is the lowest of the steps: with the free strand washed away the \
+             equilibrium is the complex fallen apart"
+        ),
+        "{}",
+        said[1]
+    );
+    for m in &said {
+        assert!(
+            m.ends_with(
+                "Kinetic stability (rates, lifetimes), modified nucleotides (a strand is \
+                 scored as DNA) and a strand that bridges two sites or two carriers are not \
+                 modelled"
+            ),
+            "{m}"
+        );
+    }
+    let explained = upl_check::explain::to_text(&p);
+    assert!(
+        explained.contains("    strands: primary, secondary * 3    [written; anchor primary]"),
+        "{explained}"
+    );
+    assert!(
+        explained.contains("    sites: 3 on primary    [derived: the paired part stands at pieces 2, 4, 6 of the strand"),
+        "{explained}"
+    );
+}
+
+#[test]
+fn one_helix_between_two_oligos_is_one_site_when_a_strand_has_its_own_concentration() {
+    const ONE: &str = "oligo carrier per design = \"GG\" + stem
+oligo binder per design = rc(stem) + \"AA\"
+oligo other per design = \"ACGTTGCA\"
+conditions own(temperature: 22 C, sodium: 975 mM, probe: 50 nM, strands: {binder: 1 uM})
+conditions elsewhere(temperature: 22 C, sodium: 975 mM, probe: 50 nM, strands: {other: 1 uM})
+complex one(strands: [carrier, binder], helices: [pair(stem, rc(stem))],
+  junction: 0 kcal/mol from \"none\")
+";
+    // At conditions whose `strands:` names one of its strands, and with `then:`, the
+    // evaluation is that of identical sites; at conditions that name none, and at plain
+    // conditions, it is what it was.
+    let body = format!(
+        "{ONE}measure own_c = complex_fraction(one, at: own)
+measure other_c = complex_fraction(one, at: elsewhere)
+measure plain_c = complex_fraction(one, at: amp)
+measure then_c = complex_fraction(one, at: amp, then: [hyb])
+measure occ_c = complex_occupancy(one, at: amp)
+measure dg_c = complex_dg(one, at: own)
+"
+    );
+    let p = protocol(&body);
+    assert_eq!(p.complexes[0].copies(), 1);
+    assert!(p.complexes[0].sites.is_empty());
+    assert!(sites_model(&p, "own_c"));
+    assert!(!sites_model(&p, "other_c"));
+    assert!(!sites_model(&p, "plain_c"));
+    assert!(sites_model(&p, "then_c"));
+    assert!(sites_model(&p, "occ_c"));
+    assert!(!sites_model(&p, "dg_c"));
+    let warned = codes(&body);
+    assert_eq!(warned.iter().filter(|c| **c == "W0035").count(), 6);
+    assert_eq!(warned.iter().filter(|c| **c == "W0038").count(), 3);
+    assert!(messages(&body, "W0038")[0].contains("1 identical independent site with"));
+}
+
+#[test]
+fn e0587_copies_that_cannot_be_used() {
+    for (strands, said) in [
+        (
+            "[primary, secondary * 1]",
+            "`NAME * n` is n copies of a strand, with n at least 2; one copy is the name alone",
+        ),
+        (
+            "[primary, secondary * 2.5]",
+            "copies of a strand are written `NAME * n`: the name of an oligo and a whole \
+             number, e.g. `secondary * 4`",
+        ),
+        (
+            "[primary, 3 * secondary]",
+            "copies of a strand are written `NAME * n`",
+        ),
+        (
+            "[primary * 3, secondary]",
+            "the first strand is the one the fractions are fractions of and takes no copies: \
+             list the strand that carries the 3 sites first and `primary * 3` after it",
+        ),
+    ] {
+        let m = only(
+            &format!(
+                "{AMP}{}measure x = complex_occupancy(ampx, at: mix)\n",
+                AMP3.replace("[primary, secondary * 3]", strands)
+            ),
+            "E0587",
+        );
+        assert!(m.starts_with(said), "{strands}: {m}");
+    }
+    let m = only(
+        "complex cx(strands: [target * 2, probe_5], helices: [pair(arm_5, site.up)],
+  junction: 0 kcal/mol from \"x\")
+measure x = complex_fraction(cx)
+",
+        "E0587",
+    );
+    assert!(m.starts_with("`target` takes no copies"), "{m}");
+    // No single free energy of n independent sites.
+    let m = only(
+        &format!("{AMP}{AMP3}measure x = complex_dg(ampx, at: amp)\n"),
+        "E0587",
+    );
+    assert!(
+        m.starts_with(
+            "`complex_dg` is not defined for `ampx`, which has `secondary * 3`: the complex \
+             is 3 independent sites and has no single free energy. One site is `duplex_dg` \
+             of the paired part"
+        ),
+        "{m}"
+    );
+}
+
+#[test]
+fn e0588_the_paired_part_once_per_copy() {
+    // Three arms on the primary, four copies said.
+    let m = only(
+        &format!(
+            "{AMP}{}measure x = complex_occupancy(ampx, at: mix)\n",
+            AMP3.replace("secondary * 3", "secondary * 4")
+        ),
+        "E0588",
+    );
+    assert!(
+        m.starts_with(
+            "`arm` occurs 3 times on `primary`, and `secondary * 4` says 4 copies: every \
+             copy binds a site of its own, so the paired part stands exactly 4 times on the \
+             other strand. The strands: `primary` = \"GG\" + \"CTCAACCTTCAACCTACA\" + \"TT\" + "
+        ),
+        "{m}"
+    );
+    // One arm, two copies.
+    let m = only(
+        "part arm = \"CTCAACCTTCAACCTACA\"
+oligo primary per design = \"GG\" + arm
+oligo secondary per design = rc(arm) + \"AA\"
+complex ampx(strands: [primary, secondary * 2], helices: [pair(arm, rc(arm))],
+  junction: 0 kcal/mol from \"x\")
+measure x = complex_occupancy(ampx, at: amp)
+",
+        "E0588",
+    );
+    assert!(m.starts_with("`arm` occurs 1 time on `primary`"), "{m}");
+    // The copied strand holds the part twice: which one binds is not said (the rule that
+    // was there).
+    let m = only(
+        &format!(
+            "{}{AMP3}measure x = complex_occupancy(ampx, at: mix)\n",
+            AMP.replace("rc(arm) + \"AA\"", "rc(arm) + \"AA\" + rc(arm)")
+        ),
+        "E0581",
+    );
+    assert!(m.contains("occurs 2 times in the strands of `ampx`"), "{m}");
+}
+
+#[test]
+fn e0589_only_one_helix_between_two_oligos_is_identical_sites() {
+    // Copies next to other helices.
+    let m = only(
+        "oligo third per design = rc(dock_5)
+complex cx(strands: [probe_5, probe_3 * 2, third],
+  helices: [pair(rc(stem), stem), pair(dock_5, rc(dock_5))],
+  junction: 0 kcal/mol from \"x\")
+measure x = complex_fraction(cx, at: amp)
+",
+        "E0589",
+    );
+    assert!(
+        m.starts_with(
+            "complex `cx` has `probe_3 * 2` and 3 strands, 2 helices: copies are modelled as \
+             identical independent sites, which is one helix between two oligos, repeated"
+        ),
+        "{m}"
+    );
+    // The occupancy of a site, later steps, and a strand with its own concentration, on a
+    // complex of more strands.
+    for (measure, said) in [
+        (
+            "measure x = complex_occupancy(twj, at: amp)",
+            "`complex_occupancy` is the occupancy of one site, and that is defined for one \
+             helix between two oligos (identical independent sites); `twj` has 4 strands and \
+             5 helices, and the target, which has no concentration in this model, is one of \
+             them.",
+        ),
+        (
+            "measure x = complex_fraction(twj, at: amp, then: [hyb], dilution: 10)",
+            "`then:` and `dilution:` follow a complex of identical sites, and that is defined \
+             for one helix between two oligos",
+        ),
+        (
+            "conditions own(temperature: 22 C, sodium: 975 mM, probe: 50 nM, strands: {amplifier: 1 uM})
+measure x = complex_fraction(twj, at: own)",
+            "conditions `own` give `amplifier` a concentration of its own (`strands:`), and a \
+             complex with one is evaluated with both strands finite, and that is defined for \
+             one helix between two oligos",
+        ),
+    ] {
+        let m = only(&format!("{TWJ}{measure}\n"), "E0589");
+        assert!(m.starts_with(said), "{measure}: {m}");
+        assert!(
+            m.ends_with(
+                "measure it at conditions whose `strands:` names none of its strands, without \
+                 `then:`"
+            ),
+            "{m}"
+        );
+    }
+    // The target and one probe: one helix, but the target has no concentration.
+    let m = only(
+        "complex cx(strands: [target, probe_5], helices: [pair(arm_5, site.up)],
+  junction: 0 kcal/mol from \"x\")
+measure x = complex_occupancy(cx, at: amp)
+",
+        "E0589",
+    );
+    assert!(
+        m.contains("`cx` has 2 strands and 1 helices, and the target"),
+        "{m}"
+    );
+
+    // Sites that touch: with a junction energy a site would depend on its neighbour.
+    let touching = AMP.replace(
+        "\"GG\" + arm + \"TT\" + arm + \"TT\" + arm",
+        "\"GG\" + arm + arm + arm",
+    );
+    let m = only(
+        &format!(
+            "{touching}{}measure x = complex_occupancy(ampx, at: mix)\n",
+            AMP3.replace("0 kcal/mol", "-1 kcal/mol")
+        ),
+        "E0589",
+    );
+    assert!(
+        m.starts_with(
+            "the sites of `ampx` stand next to each other on `primary` with no base between \
+             them, so two bound copies stack across a nick, and `junction: -1 kcal/mol` \
+             would make a site depend on its neighbour"
+        ),
+        "{m}"
+    );
+    // With 0 kcal/mol they are taken as independent, and `explain` says that they touch.
+    let p = protocol(&format!(
+        "{touching}{AMP3}measure x = complex_occupancy(ampx, at: mix)\n"
+    ));
+    assert!(p.complexes[0].sites_abut());
+    assert!(upl_check::explain::to_text(&p)
+        .contains("adjacent sites touch, and no stacking between bound neighbours is counted"));
+    // Sites apart: the junction energy is not used, whatever it is.
+    let p = protocol(&format!(
+        "{AMP}{}measure x = complex_occupancy(ampx, at: mix)\n",
+        AMP3.replace("0 kcal/mol", "-1 kcal/mol")
+    ));
+    assert!(p.complexes[0].junctions.is_empty());
+}
+
+#[test]
+fn e0590_strands_of_conditions_are_oligos() {
+    for (entry, said) in [
+        (
+            "arm: 1 uM",
+            "a key of `strands` is the name of an oligo (a strand that has a concentration), \
+             but `arm` is a part",
+        ),
+        ("nothing: 1 uM", "unknown oligo `nothing`"),
+        (
+            "target: 1 uM",
+            "a key of `strands` is the name of an oligo; the target has no concentration in \
+             this model",
+        ),
+        (
+            "hyb: 1 uM",
+            "a key of `strands` is the name of an oligo (a strand that has a concentration), \
+             but `hyb` is",
+        ),
+    ] {
+        let m = only(
+            &format!(
+                "{}{AMP3}measure x = complex_occupancy(ampx, at: mix)\n",
+                AMP.replace("secondary: 3 uM", &format!("secondary: 3 uM, {entry}"))
+            ),
+            "E0590",
+        );
+        assert!(m.starts_with(said), "{entry}: {m}");
+    }
+    // The rules of every map and of every concentration hold.
+    let with = |entry: &str| {
+        codes(&format!(
+            "{}{AMP3}measure x = complex_occupancy(ampx, at: mix)\n",
+            AMP.replace("secondary: 3 uM", entry)
+        ))
+    };
+    assert!(
+        with("primary: 2 uM").contains(&"E0110"),
+        "{:?}",
+        with("primary: 2 uM")
+    );
+    assert!(
+        with("secondary: 0 uM").contains(&"E0207"),
+        "{:?}",
+        with("secondary: 0 uM")
+    );
+    assert!(
+        with("secondary: 3 nt").contains(&"E0204"),
+        "{:?}",
+        with("secondary: 3 nt")
+    );
+}
+
+#[test]
+fn e0591_later_steps_and_the_dilution_before_them() {
+    let with = |measure: &str| format!("{AMP}{AMP3}measure x = {measure}\n");
+    let m = only(
+        &with("complex_occupancy(ampx, at: mix, dilution: 20)"),
+        "E0591",
+    );
+    assert!(
+        m.starts_with(
+            "`dilution:` is the dilution before the steps of `then:`, and there is no `then:`"
+        ),
+        "{m}"
+    );
+    let m = only(&with("complex_occupancy(ampx, at: mix, then: [])"), "E0591");
+    assert!(m.starts_with("`then:` lists the later steps"), "{m}");
+    // A dilution is a factor of at least 1, and a step is a `conditions` declaration.
+    let below = codes(&with(
+        "complex_occupancy(ampx, at: mix, then: [later], dilution: 0.5)",
+    ));
+    assert!(below.contains(&"E0207"), "{below:?}");
+    let not_conditions = codes(&with("complex_occupancy(ampx, at: mix, then: [primary])"));
+    assert!(
+        not_conditions.iter().any(|c| c.starts_with('E')),
+        "{not_conditions:?}"
+    );
+}
+
+#[test]
+fn every_strand_has_a_concentration_and_every_step_its_conditions() {
+    // No entry for `secondary` and no `probe` to stand in for it.
+    let m = only(
+        &format!(
+            "{}{AMP3}measure x = complex_occupancy(ampx, at: mix)\n",
+            AMP.replace(", secondary: 3 uM", "")
+        ),
+        "E0501",
+    );
+    assert!(
+        m.starts_with(
+            "`complex_occupancy` needs a concentration for `secondary`: conditions `mix` \
+             have no entry for it in `strands:` and no `probe`"
+        ),
+        "{m}"
+    );
+    // With `probe`, the strand without an entry is at `probe`.
+    let p = protocol(&format!(
+        "{}{AMP3}measure x = complex_occupancy(ampx, at: mix)\n",
+        AMP.replace(", secondary: 3 uM})", "}, probe: 3 uM)")
+    ));
+    assert!(sites_model(&p, "x"));
+    // A step declares temperature and salt; it needs no `probe`.
+    let m = only(
+        &format!(
+            "{}{AMP3}measure x = complex_occupancy(ampx, at: mix, then: [later])\n",
+            AMP.replace(
+                "later(temperature: 37 C, sodium: 300 mM)",
+                "later(temperature: 37 C)"
+            )
+        ),
+        "E0501",
+    );
+    assert!(
+        m.starts_with(
+            "`complex_occupancy` reads `sodium` of every step of `then:`, which conditions \
+             `later` do not declare"
+        ),
+        "{m}"
+    );
+    // The evaluation of one concentration at conditions whose `strands:` names no strand
+    // of the complex still reads `probe`.
+    let m = only(
+        &format!(
+            "{AMP}oligo anti per design = rc(stem)
+oligo sense per design = stem + \"AA\"
+complex cx(strands: [sense, anti], helices: [pair(stem, rc(stem))], junction: 0 kcal/mol from \"x\")
+measure x = complex_fraction(cx, at: mix)
+"
+        ),
+        "E0501",
+    );
+    assert!(
+        m.starts_with(
+            "`complex_fraction` reads `probe`, which conditions `mix` do not declare: their \
+             `strands:` names no strand of `cx`"
+        ),
+        "{m}"
+    );
 }

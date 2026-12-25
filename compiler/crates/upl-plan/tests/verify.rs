@@ -573,3 +573,99 @@ fn a_complex_measurement_matches_its_complex() {
         assert!(rules(&plan).contains(&"complex"));
     }
 }
+
+/// Copies, later steps and the occupancy of a site (`upl.md` 23.5) go with `model: sites`
+/// on one helix between two oligos.
+#[test]
+fn a_complex_of_identical_sites_is_one_helix_between_two_oligos() {
+    let src =
+        "protocol t\ntargets {\n  sequence a = \"ACGTTGCAAGGCTTAACGGATCGATTTGCAGGCATCGGATT\"\n}\n\
+        conditions hyb(temperature: 37 C, sodium: 300 mM, probe: 50 nM)\n\
+        conditions mix(temperature: 22 C, sodium: 300 mM, strands: {probe: 1 uM, reader: 2 uM})\n\
+        experiment {\n  target rna\n}\n\
+        site = windows(literal(), length: 20 nt)\npart tag = \"TTCCCGCTTG\"\n\
+        oligo probe = tag + \"A\" + rc(site) + \"A\" + tag\noligo reader = rc(tag)\n\
+        complex read(strands: [probe, reader * 2], helices: [pair(tag, rc(tag))], \
+        junction: 0 kcal/mol from \"assumed\")\n\
+        measure lit = complex_occupancy(read, at: mix, then: [hyb], dilution: 5)\n\
+        select {\n  spacing(2 nt)\n}\nemit probe, reader\n";
+    for passes in [None, Some(&[][..])] {
+        let good = planned(src, passes);
+        assert_eq!(rules(&good), [] as [&str; 0]);
+        let c = &good.complexes[0];
+        assert_eq!(c.copies, [1, 2]);
+        assert_eq!(c.sites(), 2);
+        let text = good.to_text();
+        assert!(
+            text.contains("strands  probe, reader * 2 (anchor probe)"),
+            "{text}"
+        );
+        assert!(
+            text.contains("sites    2 identical, independent, on probe"),
+            "{text}"
+        );
+        assert!(text.contains("model: sites"), "{text}");
+        // The key of a concentration is a strand, not a target.
+        let json = serde_json::to_string(&good).unwrap();
+        assert!(json.contains(r#"{"strand":"reader"}"#), "{json}");
+
+        type Args = Vec<(String, Value)>;
+        let edit = |change: &dyn Fn(&mut Args)| {
+            let mut plan = good.clone();
+            for node in &mut plan.nodes {
+                if let Op::Measure(m) = &mut node.op {
+                    if m.function == "complex_occupancy" {
+                        change(&mut m.args);
+                    }
+                }
+            }
+            rules(&plan)
+        };
+        // Without the mark of the evaluation, with another one, or without the steps the
+        // dilution is before.
+        assert!(edit(&|a| a.retain(|(n, _)| n != "model")).contains(&"complex"));
+        assert!(edit(&|a| {
+            for (n, v) in a.iter_mut() {
+                if n == "model" {
+                    *v = Value::Word("states".into());
+                }
+            }
+        })
+        .contains(&"complex"));
+        assert!(edit(&|a| a.retain(|(n, _)| n != "then")).contains(&"complex"));
+        assert!(edit(&|a| {
+            for (n, v) in a.iter_mut() {
+                if n == "dilution" {
+                    *v = Value::Float {
+                        value: 0.5,
+                        exact: None,
+                    };
+                }
+            }
+        })
+        .contains(&"complex"));
+        assert!(edit(&|a| {
+            for (n, v) in a.iter_mut() {
+                if n == "then" {
+                    *v = Value::List(Vec::new());
+                }
+            }
+        })
+        .contains(&"complex"));
+        assert!(
+            edit(&|a| a.push(("without".into(), Value::Word("reader".into()))))
+                .contains(&"complex")
+        );
+        // Copies on the first strand, or for a strand that is not there.
+        let mut plan = good.clone();
+        plan.complexes[0].copies = vec![2, 1];
+        assert!(rules(&plan).contains(&"complex"));
+        let mut plan = good.clone();
+        plan.complexes[0].copies = vec![1, 2, 2];
+        assert!(rules(&plan).contains(&"complex"));
+        // Copies next to another strand.
+        let mut plan = good.clone();
+        plan.complexes[0].target = Some("rna".into());
+        assert!(rules(&plan).contains(&"complex"));
+    }
+}

@@ -333,7 +333,7 @@ require readout_tm >= 30 C                                  // a design-level ch
 - A `measure` that reads a design-level oligo and nothing of a window is a measurement of that
   oligo: one value per instance, in the second table. Functions: `gc base_fraction length
   max_homopolymer max_window_count tm fold rna_dna_dg37 self_match matches hairpin_dg dimer_dg
-  duplex_dg bound_fraction cross_dg cross_bound complex_fraction complex_dg` (`E0566` for the others, `subject_*` included). `dimer_dg(probe, with: bridge, at: hyb)` reads a window
+  duplex_dg bound_fraction cross_dg cross_bound complex_fraction complex_dg complex_occupancy` (`E0566` for the others, `subject_*` included). `dimer_dg(probe, with: bridge, at: hyb)` reads a window
   too, so it is an ordinary measurement of the probe.
 - A `require` on such measurements filters nothing: an instance that fails stops `run` with
   `E0568` before any window is cut. Keep it in a `require` of its own (`E0567`); it cannot be
@@ -453,6 +453,55 @@ require closed >= 90 %
 
 Example: `compiler/examples/three_way_junction.upl`. Specification: `compiler/spec/upl.md` 23,
 model and limits `compiler/spec/thermo.md` 16.
+
+### A pre-assembled complex: copies, a concentration per strand, later steps
+
+An amplifier mixed at primary : secondary = 1 : 4, diluted into the amplification step,
+then washed.
+
+```upl
+conditions assembly(temperature: 22 C, sodium: 975 mM, strands: {primary: 1 uM, secondary: 4 uM})
+oligo primary per design = landing + "TT" + arm + "TT" + arm + "TT" + arm + "TT" + arm
+oligo secondary per design = rc(arm) + "TT" + readout
+complex amplifier(
+  strands: [primary, secondary * 4],
+  helices: [pair(arm, rc(arm))],
+  junction: 0 kcal/mol from "no junction: the four sites are taken as independent"
+)
+measure made = complex_fraction(amplifier, at: assembly)
+measure occ = complex_occupancy(amplifier, at: assembly, then: [amp_step, probe_wash], dilution: 20)
+measure intact = complex_fraction(amplifier, at: assembly, then: [amp_step, probe_wash], dilution: 20)
+```
+
+- `NAME * n` (n >= 2, not the first strand, not `target`: `E0587`): n copies on n
+  identical sites of the first strand. The helix is written once; the paired part must
+  stand exactly n times on the first strand (`E0588`).
+- Only **one helix between two oligos** (`E0589` for a third strand, a second helix, the
+  target). Copies inside a junction have no defined meaning here: declare that part as a
+  complex of its own. Sites that touch need `junction: 0 kcal/mol`.
+- `strands: {OLIGO: c}` on `conditions`: a concentration per strand (`E0590` for a key
+  that is no oligo); a strand without an entry is at `probe`. Other measurements ignore it.
+- `complex_occupancy`: the fraction of sites occupied. `complex_fraction`: all n sites of
+  a carrier occupied, the occupancy to the power n. No `complex_dg` with copies (`E0587`).
+- `then: [STEP, ...]`, `dilution: d` (only with `then:`, `E0591`): each later step at its
+  own temperature, salt and formamide with the totals of `at:` divided by `d`, once; the
+  lowest step is returned, as with `wash:`.
+- A complex of one helix between two oligos without `* n` is one site, and is evaluated
+  this way when measured with `complex_occupancy`, with `then:`, or at conditions whose
+  `strands:` names one of its strands. Everything else is as before, unchanged.
+- **What to tell the user.** These values draw `W0038` as well as `W0035`. They are
+  equilibria of independent sites: each site binds as a two-state duplex, both strands
+  are finite, neighbours do not interact. They are **not** lifetimes. With the free
+  strand washed away the equilibrium is the complex fallen apart, and whether a
+  pre-assembled amplifier survives a wash depends on how slowly it dissociates, which is
+  not modelled: never report `intact` as "survives the wash" or as a yield. LNA and other
+  modified nucleotides are scored as DNA (so a real LNA arm is tighter than the number),
+  and a secondary that bridges two primaries is not modelled. Use the values to compare
+  designs (arm length, ratio, dilution) and say what they leave out.
+- `uprobe-upl conditions` ignores `strands:` (`W0039`).
+
+Example: `compiler/examples/amplifier_complex.upl`. Specification: `compiler/spec/upl.md`
+23.5, model and limits `compiler/spec/thermo.md` 17.
 
 ### measure, require, select, summary
 

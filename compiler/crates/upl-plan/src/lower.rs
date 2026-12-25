@@ -313,6 +313,11 @@ fn complexes(p: &Protocol) -> Vec<crate::ir::Complex> {
             junction_text: c.junction_text.clone(),
             junction_from: c.junction_from.clone(),
             target: c.target.map(str::to_string),
+            copies: if c.copies() > 1 {
+                c.strands.iter().map(|s| s.copies).collect()
+            } else {
+                Vec::new()
+            },
         })
         .collect()
 }
@@ -1341,6 +1346,22 @@ impl Lowerer<'_> {
             let seq_keys = sig
                 .and_then(|s| s.param(a.name))
                 .is_some_and(|p| matches!(p.ty, Ty::Map(MapKey::Seq, _)));
+            // The keys of `strands:` are oligos.
+            let strand_keys = sig
+                .and_then(|s| s.param(a.name))
+                .is_some_and(|p| matches!(p.ty, Ty::Map(MapKey::Oligo, _)));
+            let value = match value {
+                Value::Map(entries) if strand_keys => Value::Map(
+                    entries
+                        .into_iter()
+                        .map(|(k, v)| match k {
+                            Key::Target(k) => (Key::Strand(k), v),
+                            other => (other, v),
+                        })
+                        .collect(),
+                ),
+                other => other,
+            };
             let value = match value {
                 Value::Map(entries) if seq_keys => Value::Map(
                     entries
@@ -1477,7 +1498,9 @@ impl Lowerer<'_> {
                 "duplex_dg" | "hairpin_dg" | "bound_fraction" | "dimer_dg" | "cross_dg"
                 | "cross_bound",
             ) => "thermo/nn".into(),
-            (None, "complex_fraction" | "complex_dg") => "thermo/complex".into(),
+            (None, "complex_fraction" | "complex_dg" | "complex_occupancy") => {
+                "thermo/complex".into()
+            }
             (None, "offtarget_dg" | "offtarget_load" | "specificity") => {
                 format!("thermo/recall/{}", word("scope"))
             }

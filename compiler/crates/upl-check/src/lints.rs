@@ -405,12 +405,11 @@ fn range_of(p: &Protocol, call: &hir::Call, depth: usize) -> Option<Range> {
             "a free energy of 0 kcal/mol or less",
         ),
         "offtarget_load" => range(0.0, f64::INFINITY, true, "a load of 0 or more"),
-        "bound_fraction" | "cross_bound" | "complex_fraction" | "specificity" | "subject_bound" => {
-            Range {
-                fraction: true,
-                ..range(0.0, 1.0, true, "a fraction between 0 and 1")
-            }
-        }
+        "bound_fraction" | "cross_bound" | "complex_fraction" | "complex_occupancy"
+        | "specificity" | "subject_bound" => Range {
+            fraction: true,
+            ..range(0.0, 1.0, true, "a fraction between 0 and 1")
+        },
         "tm" => range(
             -100.0,
             200.0,

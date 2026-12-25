@@ -269,7 +269,7 @@ pass in debug builds and in all tests.
 | `distinct` | `distinct` stands only inside `finalize`, over a `seq` list parameter; the list of a design-wide `distinct` is the same value for every target |
 | `length` | a sequence column has one static length per target, equal to that of its expression |
 | `batch` | batch members share a back end, have no row-removing node between them, and need nothing computed after the first member |
-| `complex` | a complex measurement names a complex of the plan and carries one sequence column per strand and per helix of it; `without` is one of its strands; a complex has 2 to 8 strands, helices between two different strands, junctions over its helices and a finite junction energy |
+| `complex` | a complex measurement names a complex of the plan and carries one sequence column per strand and per helix of it; `without` is one of its strands; a complex has 2 to 8 strands, helices between two different strands, junctions over its helices and a finite junction energy; copies, `then`, `dilution` and `complex_occupancy` go with `model: sites` on one helix between two oligos, the first strand without copies |
 
 ## 6. Schedule
 
@@ -437,12 +437,21 @@ measurement reads, in declaration order.
 | `junctions` | `{"helices", "closed"}`: the derived junctions, as helix indices; `closed` for an n-way junction, open for a stacked nick or chain |
 | `junction`, `junction_text`, `junction_from` | the declared energy in kcal/mol, as written, and its sources |
 | `target` | `rna`, `dna` or `cdna` when `target` is a strand; `null` otherwise |
+| `copies` | only for a complex with `NAME * n` (`upl.md` 23.5), absent otherwise: the copies of each strand in the order of `strands`, e.g. `[1, 4]` |
 
-A complex measurement is a `measure` node with `function` `complex_fraction` or
-`complex_dg`, back end `thermo/complex`, cost class `fold`. Its `args` are `complex` (the
+A complex measurement is a `measure` node with `function` `complex_fraction`,
+`complex_dg` or `complex_occupancy`, back end `thermo/complex`, cost class `fold`. Its `args` are `complex` (the
 name), `without` (a strand name, when written), `at`, and two lists the checker adds:
 `strands`, one sequence column per strand, and `helices`, one per helix (the side that is
 scored: the probe side of a helix on the target). They make the measurement an ordinary
 reader of columns: dependencies, the dedup key, CSE, `finalize` placement for an
 index-dependent complex and batching need no rule of their own. The text form prints the
 section `complexes` with the helices, the derived junctions and the junction energy.
+
+A measurement that is evaluated as identical sites (`upl.md` 23.5, `thermo.md` 17) has
+three more arguments, each absent from every other complex measurement: `then`, a list of
+`conditions` records (the later steps, each with all its fields); `dilution`, a number;
+and `model`, the word `sites`, which the checker adds and which says which evaluation the
+executor uses. The `strands` field of a `conditions` record is a map whose keys are
+`{"strand": NAME}`. A `conditions` record without `strands:` and a complex without copies
+serialise as they did: no plan that uses none of this changes.

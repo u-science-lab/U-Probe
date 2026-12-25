@@ -1313,10 +1313,13 @@ Plainly, so that no value is read for more than it is:
   of the sample.
 - **Concentrations and stoichiometry.** One concentration for every strand but the
   anchor; no depletion; the anchor is taken to be scarce. A probe pair and an amplifier
-  are in practice at different concentrations.
+  are in practice at different concentrations. (One helix between two oligos has a
+  concentration per strand, copies and depletion: section 17. A complex of more helices
+  does not.)
 - **Steps of a protocol.** No dilution or wash (`wash:` is not accepted), no order of
   addition: `without: target` describes strands mixed at `[probe]`, not what survives a
-  wash after the probes were hybridised.
+  wash after the probes were hybridised. (Section 17 follows one helix between two
+  oligos through later steps, at equilibrium.)
 - **Kinetics.** Equilibrium only.
 - **Modified nucleotides.** A strand is scored as DNA (`W0026` on a carrier).
 - **Palindromes.** A self-complementary helix sequence gets the symmetry term of
@@ -1346,4 +1349,168 @@ it.
 
 together with the flags of the helix and hairpin evaluations (salt, `formamide_linear`,
 stand-ins). The `thermo` entry of the lock gains `parameters.complex`, one line that
-states the model, when the plan has a complex measurement (`lock.md`).
+states the model, when the plan has a complex measurement of this section (`lock.md`).
+A measurement evaluated as identical sites (section 17) has the flags of 17.6 instead of
+`complex_one_concentration`, `complex_junction_declared` and
+`complex_initiation_single`.
+
+## 17. Identical independent sites: copies, a concentration per strand, later steps
+
+`complex_occupancy`, and `complex_fraction` of a complex with copies, with `then:`, or at
+conditions that give one of its strands a concentration of its own (`upl.md` 23.5), are
+not the partition function of section 16. They answer a narrower question with a
+narrower model, for **one helix between two oligos**: a strand `A` that carries `n`
+copies of a part, and a strand `B` that binds one copy. An assembled amplifier (a primary
+with four arms, four secondaries) is the case it was written for.
+
+No parameter value was added. Every number is one the two-strand model already uses
+(sections 3, 5) or a concentration the protocol states.
+
+**This model is not calibrated either**, and it is an equilibrium. Section 17.5 says what
+that leaves out; the short form is that it cannot say whether a complex survives a wash.
+
+### 17.1 One site
+
+A site is the part of `A` that pairs with `B`. It binds with the two-state constant that
+`bound_fraction` uses (sections 1 and 11):
+
+```
+Kd = exp((dG_duplex(helix) - min(dG_hairpin(B), 0)) / RT)        [mol/L]
+```
+
+`dG_duplex(helix)` is what `duplex_dg` returns for the sequence of the helix at the
+conditions, with the DNA/DNA set, blunt (section 16.2); `dG_hairpin(B)` is the most
+stable hairpin of the whole strand `B`, as for the probe of `bound_fraction`. The strand
+that carries the sites gets no such term, as the anchor of section 16.3 gets none.
+`bound_fraction` is `c / (c + Kd)` with this `Kd`.
+
+### 17.2 n sites, both strands finite
+
+The `n` sites of one `A` are **identical** (the same part, by the check of `upl.md`
+23.5) and **independent**: whether a site is occupied does not change the constant of
+another. Then the sites are one pool:
+
+```
+S = n * [A]_total          the sites, mol/L
+L = [B]_total              the strand that binds them
+B = bound sites:           Kd = (S - B)(L - B) / B
+```
+
+which is the quadratic `B^2 - (S + L + Kd) B + S L = 0`. Its two roots are positive and
+their product is `S L`; the larger exceeds `min(S, L)`, so the physical root is the
+smaller one:
+
+```
+theta = B / S = 2 L / (b + sqrt(b^2 - 4 S L)),      b = S + L + Kd
+```
+
+The discriminant is evaluated as `(S - L)^2 + Kd (2 (S + L) + Kd)`, a sum of
+non-negative terms, and the root in the form above, which subtracts nothing
+(`upl-thermo/src/complex.rs`, `site_occupancy`).
+
+- `complex_occupancy` is `theta`: the fraction of all sites that are occupied.
+- `complex_fraction` is `theta^n`: the fraction of `A` strands with all `n` sites
+  occupied, the sites being independent (the binomial term for `n` of `n`). For a complex
+  without copies `n = 1` and the two are equal.
+
+`[A]_total` and `[B]_total` are the entries of the two strands in `strands:` of the
+conditions of `at:`; a strand without an entry is at `probe`.
+
+**Limits.** `S -> 0` (the binding strand in excess): `theta = L / (L + Kd) = K L /
+(1 + K L)`, the value of section 16 for two strands and of `bound_fraction`. `Kd -> 0`:
+`theta = min(1, L / S)`, the scarcer strand is used up. `L` < `S`: `theta` <= `L / S`,
+whatever the helix; four sites and two secondaries per primary are never more than half
+full.
+
+### 17.3 Later steps and dilution
+
+With `then: [c1, c2, ...]` and `dilution: d`, the same expression is evaluated at each
+later step: `Kd` at the temperature, salt and formamide of that step, the totals those of
+the assembly divided by `d`:
+
+```
+theta_0 = theta(S,     L,     Kd(at))
+theta_i = theta(S / d, L / d, Kd(c_i))             i = 1, 2, ...
+value   = min(theta_0, theta_1, ...)               (complex_fraction: that minimum to the power n)
+```
+
+`d` is one factor, applied once; it is not compounded from step to step. The `probe` and
+`strands:` of a later step are not read. The minimum is the wash rule of section 11
+(`theta = min(theta_hyb, theta_wash)`: bound at the hybridisation and still bound after
+the wash), and one function of the executor serves both (`upl-exec/src/thermo.rs`,
+`worst_step`).
+
+`theta` falls monotonically with `d`: for any finite `Kd`, `theta(S / d, L / d) -> 0` as
+`d` grows.
+
+### 17.4 Evidence
+
+All of it is internal consistency; none of it is a comparison with a measurement.
+
+- The closed form against a bisection on the mass-balance residual that shares no code
+  with it, over totals from 1e-9 to 1e-3 M and constants from 1e-12 to 5e-5 M
+  (`upl-thermo/src/complex.rs`); again end to end, where the test computes `Kd` from the
+  `duplex_dg` and `hairpin_dg` columns of the same run and solves the balance itself
+  (`uprobe-cli/tests/complex_sites.rs`).
+- Mass conservation: the bound sites never exceed either total, and the free
+  concentrations satisfy the equilibrium they were computed from.
+- The excess limit: with no sites to deplete the partner the value is `bound_fraction`;
+  the gap closes monotonically as the sites become scarce; end to end, a complex at
+  1e-15 M of sites against 50 nM equals the same complex evaluated by section 16 at
+  `probe: 50 nM` to 1e-6.
+- Monotonic: falling with dilution, rising with the binding strand, falling with more
+  sites for the same binding strand, rising with a more stable helix.
+- `then:` equals the minimum of the steps evaluated one by one at conditions that write
+  the diluted concentrations out.
+- The complex example that existed before (`examples/three_way_junction.upl`) has the
+  plan hash and every value it had, digit for digit, and the plan of every other bundled
+  protocol is unchanged.
+
+### 17.5 What the model does not capture
+
+- **Kinetics. This is the important one.** Every value is an equilibrium, the state after
+  unlimited time with everything, bound and free, still in the volume. A wash removes the
+  free strand; the equilibrium with no free strand is complete dissociation. A
+  pre-assembled complex is used because it dissociates slowly, and "stable through
+  dilution and washes" is a statement about an off-rate. No rate constant and no lifetime
+  is among the compiler's parameters, none is estimated, and none is implied by these
+  numbers. A high value says the complex is favoured at the diluted concentrations; a low
+  value says equilibrium is against it there, not that it will have fallen apart by the
+  end of a 15-minute wash. `then:` with a large `dilution:` tends to 0 for every complex.
+- **Calibration.** None. No measured occupancy, yield or stoichiometry of an amplifier
+  was used or compared.
+- **Independence.** Neighbouring sites do not help or hinder each other: no stacking
+  between two bound copies (touching sites are accepted only with `junction: 0
+  kcal/mol`), no steric or electrostatic crowding, no change of the constant with the
+  number of copies already bound. Real multi-arm amplifiers show both kinds of coupling.
+- **Bridging.** One `B` holds one site. A `B` with two binding parts that joins two `A`
+  strands, or two sites of one, and the networks that follow from it, are not states.
+- **Modified nucleotides.** Strands are scored as DNA. An LNA-containing arm, which is how
+  such complexes are usually made stable, binds more tightly than the value says; no LNA
+  parameters are in the tables.
+- **The structure of the carrier.** `A` gets no hairpin term, and a site buried in the
+  fold of `A` is scored as free.
+- **Everything section 16.4 lists for a helix**: blunt ends, no dangling ends or coaxial
+  stacking, no partly formed helix, no other pairing, the palindrome caveat.
+- **More than one helix.** Copies next to other helices, a junction, or the target as a
+  strand are refused (`E0589`), not approximated.
+- **Order of steps.** The value is the minimum over the steps, whatever their order, and
+  the dilution is applied once before all of them.
+- **Salt record.** The lock's `salt_by_stage` names the stage `at`; each later step
+  resolves its salt correction by the same policy at its own buffer, and the flags of all
+  steps are merged under the measurement.
+
+### 17.6 Flags and lock
+
+| Flag | Set when |
+|---|---|
+| `complex_declared_helices` | always |
+| `complex_helix_ends_blunt` | always |
+| `complex_independent_sites` | always: identical sites that bind independently, both strands finite |
+| `complex_bridging_not_modelled` | always: one binding strand per site |
+| `complex_equilibrium_steps` | `then:` is given: every step is an equilibrium at the diluted totals, the lowest is returned, nothing kinetic |
+
+together with the flags of the helix and hairpin evaluations of every step. The `thermo`
+entry of the lock gains `parameters.complex_sites`, one line that states this model, when
+the plan has such a measurement, and `parameters.complex` only when it also has one of
+section 16 (`lock.md`).

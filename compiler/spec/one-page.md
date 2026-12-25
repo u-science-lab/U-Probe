@@ -202,6 +202,11 @@ cross_dg(s, with: SEQ, at:)  cross_bound(s, with: SEQ, at:)  -> kcal/mol; float 
 complex_fraction(c, without?: STRAND, at:)  complex_dg(c, without?: STRAND, at:)  -> float 0-1; kcal/mol
   c: a declared `complex NAME(strands: [target, OLIGO, ...], helices: [pair(a, b), ...],
   junction: E from "source")`; states = the declared helices, all or none; uncalibrated: W0035 (23)
+complex_occupancy(c, at:, then?: [CONDITIONS, ...], dilution?: d)  -> float 0-1          (23.5)
+  one helix between two oligos: `strands: [CARRIER, NAME * n]` = n identical independent sites;
+  on `conditions`: `strands: {CARRIER: 1 uM, NAME: 4 uM}`, `probe` for a strand without an entry;
+  occupancy = root of the mass balance, complex_fraction = occupancy^n; then: the lowest step
+  at totals / d; an equilibrium, no kinetics: W0038
   nearest-neighbour model (thermo.md); at, target, wash: from `experiment` when left out
 offtarget_dg(s, at:, target:, wash?:, scope?: transcriptome | genome, exclude = own_gene, min_bound = 1 %)  -> kcal/mol
 offtarget_load(s, at:, target:, wash?:, scope?:, exclude = own_gene, expression?: SAMPLE, min_bound = 1 %) -> float

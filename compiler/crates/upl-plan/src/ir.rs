@@ -675,6 +675,8 @@ pub enum Key {
     Column(ColumnId),
     /// A sequence of `lookup` (`upl.md` 22.3).
     Seq(String),
+    /// An oligo by name: `strands:` of `conditions` (`upl.md` 23.5).
+    Strand(String),
 }
 
 /// A resolved argument of a measurement, a select step, a source or a record.
@@ -1622,16 +1624,41 @@ pub struct Complex {
     pub junction_from: Vec<String>,
     /// `rna`, `dna` or `cdna` when the target is a strand.
     pub target: Option<String>,
+    /// With `NAME * n` (`upl.md` 23.5): the copies of each strand, in the order of
+    /// `strands`. Empty, and absent from the serialised plan, for a complex without copies.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub copies: Vec<usize>,
 }
 
 impl Complex {
+    /// The identical sites of a complex with copies; 1 without.
+    pub fn sites(&self) -> usize {
+        self.copies.iter().copied().max().unwrap_or(1)
+    }
+
     /// One line per fact: for `plan` and `explain`.
     pub fn lines(&self) -> Vec<String> {
+        let written: Vec<String> = self
+            .strands
+            .iter()
+            .enumerate()
+            .map(|(i, s)| match self.copies.get(i) {
+                Some(n) if *n > 1 => format!("{s} * {n}"),
+                _ => s.clone(),
+            })
+            .collect();
         let mut out = vec![format!(
             "strands  {} (anchor {})",
-            self.strands.join(", "),
+            written.join(", "),
             self.strands.first().map_or("", String::as_str)
         )];
+        if self.sites() > 1 {
+            out.push(format!(
+                "sites    {} identical, independent, on {}",
+                self.sites(),
+                self.strands.first().map_or("", String::as_str)
+            ));
+        }
         for (i, h) in self.helices.iter().enumerate() {
             let set = match (&self.target, h.on_target) {
                 (Some(t), true) if t == "rna" => "RNA/DNA",
@@ -1655,7 +1682,9 @@ impl Complex {
                 self.junction_text
             ));
         }
-        if self.junctions.is_empty() {
+        if self.junctions.is_empty() && self.sites() > 1 {
+            out.push("junction none: the sites are independent".into());
+        } else if self.junctions.is_empty() {
             out.push("junction none derived: the declared junction energy is not used".into());
         }
         let from: Vec<String> = self

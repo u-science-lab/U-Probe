@@ -152,6 +152,8 @@ pub enum MapKey {
     Measure,
     /// A sequence of `ACGT`, as a string (`lookup`).
     Seq,
+    /// The name of a declared `oligo` (`strands:` of `conditions`, `upl.md` 23.5).
+    Oligo,
 }
 
 /// The type of a parameter.
@@ -226,6 +228,12 @@ impl Ty {
             }
             Ty::Map(MapKey::Measure, t) => {
                 format!("a map from measurements to {}", plural(&t.describe()))
+            }
+            Ty::Map(MapKey::Oligo, t) => {
+                format!(
+                    "a map from oligos to {} (`{{primary: 1 uM, secondary: 4 uM}}`)",
+                    plural(&t.describe())
+                )
             }
             Ty::Map(MapKey::Seq, t) => {
                 format!(
@@ -643,6 +651,8 @@ pub static BUILTINS: &[Sig] = &[
             def("dntp", CONC, "0 mM").within(0.0, INF),
             opt("probe", CONC).above(0.0, INF),
             def("formamide", Ty::Float, "0 %").within(0.0, 1.0),
+            // Section 23.5: a concentration per strand, read by the complex measurements.
+            opt("strands", Ty::Map(MapKey::Oligo, &CONC)).above(0.0, INF),
         ],
     ),
     sig(
@@ -826,6 +836,20 @@ pub static BUILTINS: &[Sig] = &[
             pos("complex", Ty::Name),
             opt("without", Ty::Name),
             opt("at", Ty::Conditions),
+            opt("then", Ty::List(&Ty::Conditions)),
+            opt("dilution", Ty::Float).within(1.0, INF),
+        ],
+    ),
+    // Section 23.5: the occupancy of one of the identical sites of a complex.
+    sig(
+        "complex_occupancy",
+        Kind::Measurement,
+        Res::Float,
+        &[
+            pos("complex", Ty::Name),
+            opt("at", Ty::Conditions),
+            opt("then", Ty::List(&Ty::Conditions)),
+            opt("dilution", Ty::Float).within(1.0, INF),
         ],
     ),
     sig(
@@ -1158,7 +1182,9 @@ pub const NEEDS_REFERENCE: &[&str] = &[
 pub fn cost(name: &str) -> Cost {
     match name {
         "fold" | "hairpin_dg" | "bound_fraction" | "dimer_dg" | "cross_dg" | "cross_bound"
-        | "complex_fraction" | "complex_dg" | "subject_mismatches" => Cost::Medium,
+        | "complex_fraction" | "complex_occupancy" | "complex_dg" | "subject_mismatches" => {
+            Cost::Medium
+        }
         "subject_dg"
         | "subject_bound"
         | "mapped_genes"
@@ -1280,6 +1306,7 @@ pub const THERMO: &[&str] = &[
     "cross_dg",
     "cross_bound",
     "complex_fraction",
+    "complex_occupancy",
     "complex_dg",
     "dimer_limit",
     "offtarget_dg",
@@ -1306,8 +1333,8 @@ pub const OFFTARGET: &[&str] = &["offtarget_dg", "offtarget_load", "specificity"
 /// dNTP, formamide, temperature) and, for an occupancy, the probe concentration.
 pub fn thermo_reads(function: &str) -> &'static [&'static str] {
     match function {
-        "bound_fraction" | "cross_bound" | "complex_fraction" | "dimer_limit" | "offtarget_dg"
-        | "offtarget_load" | "specificity" | "subject_bound" => &[
+        "bound_fraction" | "cross_bound" | "complex_fraction" | "complex_occupancy"
+        | "dimer_limit" | "offtarget_dg" | "offtarget_load" | "specificity" | "subject_bound" => &[
             "temperature",
             "sodium",
             "magnesium",

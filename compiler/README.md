@@ -155,7 +155,12 @@ as seq`, `spec/upl.md` 21.9; example `examples/stem_pairs.upl`), declared comple
 than two strands (a three-way junction closed by a split probe pair, with or without the
 target: `complex NAME(strands:, helices:, junction:)`, `complex_fraction`, `complex_dg`;
 the junction energy is supplied by the protocol and the model is uncalibrated,
-`spec/upl.md` 23 and `spec/thermo.md` 16; example `examples/three_way_junction.upl`), and measure expressions: a score computed from other measurements with `+ - * /`,
+`spec/upl.md` 23 and `spec/thermo.md` 16; example `examples/three_way_junction.upl`),
+copies of a strand on identical sites with a concentration per strand, followed through
+dilution and later steps at equilibrium (`strands: [primary, secondary * 4]`, `strands:`
+on `conditions`, `complex_occupancy`, `then:` / `dilution:`; independent sites, no
+kinetics, `spec/upl.md` 23.5 and `spec/thermo.md` 17; example
+`examples/amplifier_complex.upl`), and measure expressions: a score computed from other measurements with `+ - * /`,
 `count(...)` of soft flags and `lookup` of a small sequence table
 (`measure score = weight / (1 + flags)`, `spec/upl.md` 22; example
 `examples/soft_score.upl`).

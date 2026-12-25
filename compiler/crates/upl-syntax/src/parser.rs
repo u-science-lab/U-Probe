@@ -1709,6 +1709,17 @@ impl Parser<'_> {
                     });
                     self.bump();
                 }
+                // `complex_fraction(c, at: a, then: [b, c])`: `then` before `:` is an
+                // argument name; the keyword only stands between the condition and the
+                // first branch of `if`.
+                TokenKind::Kw(Kw::Then) => {
+                    let span = self.bump();
+                    name = Some(Ident {
+                        span,
+                        name: "then".to_string(),
+                    });
+                    self.bump();
+                }
                 TokenKind::Kw(kw) => {
                     let kw = *kw;
                     self.keyword_as_name(kw, "an argument name");

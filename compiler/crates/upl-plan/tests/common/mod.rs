@@ -32,7 +32,7 @@ pub fn examples() -> Vec<(String, String)> {
             .all(|l| l.ends_with("from \"std:encoding\""))
     });
     out.sort();
-    assert_eq!(out.len(), 21);
+    assert_eq!(out.len(), 22);
     out
 }
 
@@ -428,7 +428,9 @@ impl Machine<'_> {
                     .iter()
                     .map(|(k, v)| {
                         let k = match (k, row) {
-                            (Key::Target(t), _) | (Key::Seq(t), _) => t.clone(),
+                            (Key::Target(t), _) | (Key::Seq(t), _) | (Key::Strand(t), _) => {
+                                t.clone()
+                            }
                             (Key::Column(c), Some(row)) => row.cells[*c].as_ref().unwrap().repr(),
                             (Key::Column(_), None) => "column".into(),
                         };
