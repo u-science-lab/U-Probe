@@ -150,6 +150,8 @@ pub enum MeasureOf {
 pub enum MapKey {
     Target,
     Measure,
+    /// A sequence of `ACGT`, as a string (`lookup`).
+    Seq,
 }
 
 /// The type of a parameter.
@@ -221,6 +223,12 @@ impl Ty {
             }
             Ty::Map(MapKey::Measure, t) => {
                 format!("a map from measurements to {}", plural(&t.describe()))
+            }
+            Ty::Map(MapKey::Seq, t) => {
+                format!(
+                    "a map from sequences to {} (`{{\"AT\": 1.0, \"GC\": 0.5}}`)",
+                    plural(&t.describe())
+                )
             }
             Ty::AnyList => "a list".into(),
             Ty::Conditions => "the name of a `conditions` declaration".into(),
@@ -751,6 +759,17 @@ pub static BUILTINS: &[Sig] = &[
         Kind::Measurement,
         Res::Bool,
         &[S, pos("pattern", Ty::Pattern)],
+    ),
+    // Section 22.3: the value of the key that equals `s`.
+    sig(
+        "lookup",
+        Kind::Measurement,
+        Res::Float,
+        &[
+            S,
+            pos("values", Ty::Map(MapKey::Seq, &Ty::Float)),
+            named("otherwise", Ty::Float),
+        ],
     ),
     // Section 9, thermodynamic measurements (`spec/thermo.md` 11): `at:` and `target:` may
     // come from the `experiment` block (section 17).

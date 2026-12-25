@@ -136,6 +136,7 @@ fn scan_value(v: &hir::Value, out: &mut Reads) {
         ValueKind::List(items) => items.iter().for_each(|i| scan_value(i, out)),
         ValueKind::Map(entries) => entries.iter().for_each(|(_, i)| scan_value(i, out)),
         ValueKind::PartSpec { .. } => {}
+        ValueKind::Arith(a) => a.each_expr(&mut |e| scan_expr(e, out)),
     }
 }
 
@@ -406,7 +407,10 @@ impl<'a> Checker<'a> {
                 continue;
             };
             let (name, function, external) = (m.name.clone(), m.call.name, m.call.is_external());
-            let function_span = self.a_measures[i].1.call.name.span;
+            let ast_measure = self.a_measures[i].1;
+            let function_span = ast_measure
+                .call()
+                .map_or(ast_measure.body.span, |c| c.name.span);
             let mut direct = Reads::default();
             scan_call(&m.call, &mut direct);
             let c = self.closure_of(&direct);

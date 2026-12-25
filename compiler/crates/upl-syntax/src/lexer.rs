@@ -170,6 +170,9 @@ pub enum TokenKind {
     DotDot,
     Plus,
     Minus,
+    /// `*` and `/`: arithmetic of a `measure` expression (`upl.md` section 22).
+    Star,
+    Slash,
     Lt,
     Le,
     Gt,
@@ -403,6 +406,8 @@ impl Lexer<'_> {
             (b'+', _) => (TokenKind::Plus, 1),
             (b'-', b'>') => (TokenKind::Arrow, 2),
             (b'-', _) => (TokenKind::Minus, 1),
+            (b'*', _) => (TokenKind::Star, 1),
+            (b'/', _) => (TokenKind::Slash, 1),
             (b'|', _) => (TokenKind::Pipe, 1),
             (b'<', b'=') => (TokenKind::Le, 2),
             (b'<', _) => (TokenKind::Lt, 1),
@@ -440,9 +445,8 @@ impl Lexer<'_> {
             self.pos = end;
             let hint = match first {
                 '%' => "; `%` is a unit and must follow a number",
-                '/' => "; comments start with `//`",
                 '\'' => "; strings use double quotes",
-                '*' | '!' | ';' | '&' => "; UPL has no such operator",
+                '!' | ';' | '&' => "; UPL has no such operator",
                 _ => "",
             };
             self.diagnostics.push(Diagnostic::error(

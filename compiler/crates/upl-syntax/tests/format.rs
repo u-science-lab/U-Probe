@@ -48,11 +48,21 @@ measure g = gc(site) // hoisted
         panic!()
     };
     assert_eq!(
-        h.call.args.args[0].trivia.trailing.as_ref().unwrap().text,
+        h.call().unwrap().args.args[0]
+            .trivia
+            .trailing
+            .as_ref()
+            .unwrap()
+            .text,
         "// trails a"
     );
     assert_eq!(
-        h.call.args.args[1].trivia.trailing.as_ref().unwrap().text,
+        h.call().unwrap().args.args[1]
+            .trivia
+            .trailing
+            .as_ref()
+            .unwrap()
+            .text,
         "// trails b"
     );
     assert_eq!(texts(&file.decls[2].trivia.leading), ["// hoisted"]);

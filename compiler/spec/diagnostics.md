@@ -55,6 +55,7 @@ every span carries `start`, `end` and the line and column of both ends (`from`, 
 | `E0840`-`E0849`, `W0840`-`W0849` | condition sweep: invalid grids and criteria, notes of the sweep (`conditions.md` 7; section "Condition sweep" below) | `upl-exec::conditions`, `uprobe-upl conditions` |
 | `E0850`-`E0869`, `W0850`-`W0869`, `W0610`, `W0611` | encoding, amplification, imaging (`encoding.md` 7, 9; section "Encoding" below) | `upl-check` (`encoding`), `upl-front` (`W0851`, `W0852`), `uprobe-upl run` (`W0853`, `W0610`, `W0611`) |
 | `E0870`-`E0889`, `W0020` | conditionals and compile-time repetition (`upl.md` 19, checks 36-41), templates (`upl.md` 20, checks 42-47; section "Conditionals, repetition and templates" below) | `upl-check` |
+| `E0890`-`E0899` | measure expressions and `lookup` (`upl.md` 22, checks 60-65; section "Measure expressions" below) | `upl-check` |
 | `M0001`-`M0099` | migration of 0.7.0 protocol YAML | `upl-migrate` |
 
 ## Lexical
@@ -338,6 +339,26 @@ own code, has the call as its span and one label per body, "in the body of templ
 | `E0884` | template named without a call (as an operand, an argument, in `emit`). Span: the name | `tailed` is a template; it has a value only when it is called: `tailed(...)` |  |
 
 `E0885`-`E0889` are reserved.
+
+### Measure expressions (`E0890`-`E0899`)
+
+`upl.md` section 22. Names in an expression resolve as in a `require`: an unknown name is
+`E0300`, a name that is not a measurement `E0311`, a cycle `E0103`, a measurement of a
+design-level oligo `E0569`. The conditions of `count(...)` report the codes of a `require`
+(`E0203`, `E0204`, `E0214`, `E0219`, `W0015`). A wrong argument list of `lookup` reports
+the codes of any call (`E0200`-`E0202`, `E0205`); the same key twice is `E0110`. `%`, `^`
+and `**` are not tokens (`E0001`).
+
+| Code | Meaning | Example message | Fix |
+|---|---|---|---|
+| `E0890` | operand of a measure expression that is not the name of a numeric measurement, a number, a quantity or `count(...)`: a `bool` measurement, a call, a table column, a site part, a string, a conditional, a slice, `join`. Span: the operand | an operand of a `measure` expression is the name of a numeric measurement, a number or a quantity, found the call `gc(...)`; a function is called in a `measure` of its own: `measure NAME = gc(...)`, then `NAME` here |  |
+| `E0891` | units that do not combine: two dimensions or a quantity and a plain number under `+`/`-`, a product of two quantities, a number or another dimension divided by a quantity, a ratio of two temperatures. Span: the operation; labels: the type of each side | `arm_tm` - `5`: a temperature and a plain number have different units; write the number with its unit (`C`) |  |
+| `E0892` | division by a constant zero. Span: the divisor | `2 - 2` is zero: the quotient is undefined for every candidate |  |
+| `E0893` | measure expression that reads no measurement. Span: the expression | `2 * 3` reads no measurement: it is the same number for every candidate. A `measure` expression combines measurements, e.g. `a / (1 + b)` |  |
+| `E0894` | `-` between two operands, `*`, `/` or `count(...)` outside a measure expression: in a `part`, `oligo`, `require`, an argument of a call, a condition of `count`. Span: the operation | `*` is arithmetic on measurements and is written only in a `measure` expression: `measure NAME = a * b` |  |
+| `E0895` | invalid table of `lookup`: no key; a key that is empty or not a sequence of `ACGT`; keys of different lengths; a key length that is not the length of `s`; `s` without one exact static length. Span: the key, or the map | the keys of `lookup` have one length, the length of the looked-up sequence: `AT` has 2 nt, `ATG` 3 |  |
+
+`E0896`-`E0899` are reserved.
 
 ### Plugins (`E0700`-`E0719`)
 

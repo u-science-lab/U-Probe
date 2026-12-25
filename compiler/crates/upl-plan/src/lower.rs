@@ -1121,6 +1121,31 @@ impl Lowerer<'_> {
                 }
                 Value::Map(out)
             }
+            ValueKind::Arith(a) => Value::Arith(self.arith(a)?),
+        })
+    }
+
+    /// The expression of a derived measurement (`upl.md` section 22).
+    fn arith(&mut self, a: &hir::Arith) -> Res<Arith> {
+        Ok(match a {
+            hir::Arith::Operand(e) => Arith::Operand(self.operand(e)?),
+            hir::Arith::Neg(inner) => Arith::Neg(Box::new(self.arith(inner)?)),
+            hir::Arith::Binary(op, l, r) => Arith::Binary {
+                op: match op {
+                    hir::ArithOp::Add => ArithOp::Add,
+                    hir::ArithOp::Sub => ArithOp::Sub,
+                    hir::ArithOp::Mul => ArithOp::Mul,
+                    hir::ArithOp::Div => ArithOp::Div,
+                },
+                lhs: Box::new(self.arith(l)?),
+                rhs: Box::new(self.arith(r)?),
+            },
+            hir::Arith::Count(conds) => Arith::Count(
+                conds
+                    .iter()
+                    .map(|c| self.cond(c))
+                    .collect::<Res<Vec<_>>>()?,
+            ),
         })
     }
 
@@ -1150,6 +1175,22 @@ impl Lowerer<'_> {
                     Value::Param(self.param(*table, *column)?)
                 }
                 _ => self.value(&a.value, measure_keys)?,
+            };
+            // The keys of a `lookup` table are sequences, not targets.
+            let seq_keys = sig
+                .and_then(|s| s.param(a.name))
+                .is_some_and(|p| matches!(p.ty, Ty::Map(MapKey::Seq, _)));
+            let value = match value {
+                Value::Map(entries) if seq_keys => Value::Map(
+                    entries
+                        .into_iter()
+                        .map(|(k, v)| match k {
+                            Key::Target(k) => (Key::Seq(k), v),
+                            other => (other, v),
+                        })
+                        .collect(),
+                ),
+                other => other,
             };
             out.push((a.name.to_string(), value));
         }

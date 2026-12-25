@@ -7,8 +7,9 @@ express; `yaml-mapping.md` gives the key-by-key correspondence and `examples/` t
 templates. Section 12 lists every default, section 14 records where this document departs from the
 strawman in DESIGN.md, section 15 defines measurements and selection steps implemented outside the
 compiler (plugins), section 16 relaxation for targets with too few probes (`relax`) and section 17
-points to `import` (`import.md`), section 18 the `experiment` block and section 19
-conditionals and compile-time repetition.
+points to `import` (`import.md`), section 18 the `experiment` block, section 19
+conditionals and compile-time repetition and section 22 measure expressions: arithmetic
+over measurements.
 
 ## 1. Lexical structure
 
@@ -24,7 +25,7 @@ be re-wrapped freely.
 | `FLOAT` | `INT "." [0-9]+ [exp]` or `INT exp`, with `exp = ("e"\|"E") ["+"\|"-"] [0-9]+`. |
 | `QUANTITY` | `INT` or `FLOAT`, optional spaces or tabs (no line break), then a unit from the closed list below, longest match, not followed by an identifier character. One token. Canonical form: one space (`37 C`, `10 %`). |
 | `STRING` | `"` ... `"` on one line; escapes `\"` and `\\` only. |
-| Punctuation | `( ) [ ] { } , : = . .. + - < <= > >= == -> \|` (`->` and `\|` occur only in `extern` signatures) |
+| Punctuation | `( ) [ ] { } , : = . .. + - * / < <= > >= == -> \|` (`->` and `\|` occur only in `extern` signatures; `*` and `/` are operators of a `measure` expression, section 22) |
 
 Keywords (reserved): `protocol extern reference targets gene region sequence with table conditions
 sample site part oligo modify measure require select emit summary from and or not in
@@ -50,7 +51,8 @@ called `step`). `reference` is a keyword everywhere; inside an `extern` block it
 declaration (section 16), which is recognised by the two words `relax when` where a declaration
 starts; they stay ordinary identifiers (`measure count = ...` is legal). `join` is a word
 only in `join(for` (section 19), `repeat` and `mod` are function names: none of the three is
-reserved. `template` is a word only in `template NAME (` where a declaration starts
+reserved. `count (` is the count of conditions only as an operand of a `measure` expression
+(section 22, parsing note 14). `template` is a word only in `template NAME (` where a declaration starts
 (section 20); it stays an ordinary identifier (`part template = ...` is legal). `accept` and
 `reference_hits` are words only in the clause `accept reference_hits "reason"` that closes an
 `oligo` or a `table` declaration (section 21.8); a table, part or oligo may carry either name.
@@ -108,7 +110,7 @@ Oligo      = "oligo" IDENT [ Per ] "=" Expr [ Accept ] [ From ] .
 Per        = "per" ( "design" | "target" | "row" "of" IDENT ) .   (* section 21; contextual words *)
 Accept     = "accept" "reference_hits" STRING .       (* section 21.8; contextual words *)
 Modify     = "modify" IDENT Args [ From ] .
-Measure    = "measure" IDENT "=" Call [ From ] .
+Measure    = "measure" IDENT "=" Expr [ From ] .         (* a Call, or arithmetic: section 22 *)
 Require    = "require" Cond [ From ] .
 Select     = "select" "{" { Call [ From ] } "}" .
 Relax      = "relax" "when" "count" "<" Expr "{" Level { Level } "}" .
@@ -129,10 +131,12 @@ Value      = Expr [ ".." Expr ]                       (* expression or range *)
 
 Expr       = If | Sum .
 If         = "if" Cond "then" Expr "else" Expr .      (* section 19 *)
-Sum        = Unary { "+" Unary } .
+Sum        = Term { ( "+" | "-" ) Term } .
+Term       = Unary { ( "*" | "/" ) Unary } .           (* "-", "*", "/": section 22 *)
 Unary      = [ "-" ] Postfix .
 Postfix    = Primary { "." IDENT | "[" Expr [ ".." Expr ] "]" } .
-Primary    = IDENT | "site" | Call | Join | STRING | INT | FLOAT | QUANTITY | "(" Expr ")" .
+Primary    = IDENT | "site" | Call | Count | Join | STRING | INT | FLOAT | QUANTITY | "(" Expr ")" .
+Count      = "count" "(" Cond { "," Cond } ")" .      (* section 22; parsing note 14 *)
 Join       = "join" "(" "for" IDENT "in" Expr ".." Expr ":" Expr ")" .   (* section 19 *)
 
 Cond       = AndCond { "or" AndCond } .
@@ -190,6 +194,16 @@ Parsing notes (the grammar is LL(2) with these rules):
    started no declaration before this rule (it was `E0012`), so **no protocol that parsed
    before is read differently**; `part accept = "ACGT"` and `table reference_hits(...)`
    stay legal.
+
+14. In the expression of a `measure`, outside every argument list, `count (` starts a
+   `Count`; everywhere else `count (` is an ordinary `Call` (there is no function `count`,
+   so it is reported as unknown, as before). `*` binds tighter than `+` and `-`, unary `-`
+   tighter than `*`; operators of one level group from the left (`a - b - c` is
+   `(a - b) - c`, `a / b * c` is `(a / b) * c`). `-`, `*` and `/` between two operands
+   were syntax errors before this rule and `measure NAME =` was followed by a call only,
+   so **no protocol that parsed before is read differently**. The grammar accepts the
+   operators in every `Expr`; outside a `measure` expression they are a static error
+   (`E0894`, section 22).
 
 Canonical form (`uprobe fmt`): declarations in the order of the `Decl` production, two-space
 indentation inside braces, one space around binary operators and after `,` and `:`, quantities
@@ -639,7 +653,8 @@ is not numeric, is `E0519`; both at the `file:` argument.
 ## 9. Measurements
 
 `measure NAME = fn(args)` adds a column `NAME` over candidates (`fn` may be a function of a
-plugin, `plugin.fn`, section 15). The arguments of a measurement are constants of the protocol:
+plugin, `plugin.fn`, section 15). `measure NAME = EXPR`, with arithmetic over the names of
+other measurements, adds a column computed from theirs (section 22). The arguments of a measurement are constants of the protocol:
 a number read from a table column is not accepted (`E0412`). The first argument, `s`, is any
 `seq` expression (`site`, `site.left`, a part, an oligo, `rc(site)`). Each measurement function
 may be called only in a `measure` declaration. A parameter is required unless it is marked
@@ -660,6 +675,7 @@ may be called only in a `measure` declaration. A parameter is required unless it
 | `mapped_sites(s, search:)` | `int`, 0-100 | genome sites of `s`, local alignment on both strands, at most 100 reported; detail `.sites`; `search` as for `mapped_genes` |
 | `kmer_count(s, k:, strand:, scope:)` | `int` | highest genome count among the `k`-mers of `s` (0 if shorter than `k`); `k`: `length`; `strand`: `both` (canonical) \| `sense` \| `antisense`; `scope` (optional): `genome` (as when absent: the genome-wide index of the reference) \| `locus` (only the k-mers of the candidates are counted, in one pass over the FASTA per evaluation, in a temporary index; no index of the reference is needed). The counts are the same for both scopes |
 | `spread(m1, m2, ...)` (`difference`, `tm_diff`) | type of `m1` | max - min of two or more measurements of one type; with two, `\|m1 - m2\|` |
+| `lookup(s, values, otherwise:)` | `float` | the number the map `values` gives for the sequence `s`, `otherwise` for a sequence that is not a key; `values`: `{"AT": 1.0, "GC": 0.1}`, keys of one length, the length of `s` (section 22.3) |
 | `matches(s, pattern)` (`sequence_pattern`) | `bool` | whether the base pattern `pattern` (below) occurs in `s` |
 | `junction_distance(s, absent_from:)` | `length` >= 0 nt | distance from the boundary after the last base of `s` (`site` or a site part) to the nearest exon-exon junction of the target's transcript; 0 nt: the boundary is a junction; undefined for a target without one. `absent_from` (opt.): which junctions count. Section 9.2 |
 | `junction_overhang(s, absent_from:)` | `length` >= 0 nt | for the junction inside `s` (`site` or a site part) that leaves the most on both sides, the shorter side; 0 nt when no junction lies inside `s`. Section 9.2 |
@@ -1034,6 +1050,7 @@ The checker knows the range of each built-in measurement and compares constant b
 | `subject_dg` | 0 kcal/mol and below | `E0219`, `W0015` |
 | `subject_bound` | 0 .. 1 | `E0219`, `W0015` |
 | `spread` | 0 and above; of fractions 0 .. 1 | `E0219`, `W0015` |
+| `count(c1, ..., cn)` (section 22.2) | 0 .. n | `E0219`, `W0015` |
 | `junction_distance`, `junction_overhang` | 0 nt and above | `E0219`, `W0015` |
 | `length` | 1 nt and above | `E0219` only (`W0101`/`W0102` of the plan decide the rest from the static lengths) |
 | `tm` | -100 C .. 200 C (what is plausible) | `E0219` only |
@@ -1499,6 +1516,29 @@ Design-level oligos (section 21)
     design-level oligo, or a table with a sequence column (`seq` or a component type). On
     a `part`, on an oligo built per candidate or on a table without a sequence column it
     is `E0571`.
+60. The expression of a `measure` is a call of a measurement function or a measure
+    expression (section 22). An operand of a measure expression is the name of a numeric
+    measurement, an `INT`, `FLOAT` or `QUANTITY` literal, a parenthesised expression or
+    `count(...)`: a `bool` measurement, a call, a table column, a site part, a string, a
+    conditional, a slice or `join` is `E0890`. Names resolve as in `require` (`E0300`,
+    `E0311`; a cycle is `E0103`); a measurement of a design-level oligo is `E0569`
+    (check 58).
+61. The operands of `+` and `-` have one dimension; `*` has at most one quantity; `/`
+    divides a quantity by a plain number or by a quantity of its dimension, and never two
+    temperatures (`E0891`; the table of section 22.1).
+62. A divisor that is a constant zero is `E0892`. An expression that reads no measurement
+    is `E0893`.
+63. `-` between two operands, `*`, `/` and `count(...)` stand only in a measure
+    expression, outside the arguments of a call and outside the conditions of `count`
+    (`E0894`).
+64. The conditions of `count` are checked as those of `require` (`E0203`, `E0204`,
+    `E0214`, `E0219`, `W0015`), except that a condition may read an index-dependent
+    measurement: the count is then index-dependent itself, as any measure expression that
+    reads one (and `E0506` where a `require` or a step reads it).
+65. The map of `lookup` has at least one key; every key is a non-empty sequence of `ACGT`;
+    all keys have one length, which is the static length of `s`, and that length is exact
+    (`E0895`). Two keys that are the same sequence are `E0110`. `otherwise` is required
+    (`E0201`).
 
 ### Known only after binding to a reference
 
@@ -1658,6 +1698,14 @@ Where the strawman (DESIGN.md 3.2-3.4) was ambiguous or could not express 0.7.0:
 | D105 | `hybridize` takes a comma-separated list of names before `at` (`hybridize probe_odd, probe_even at hyb`), the form of `emit` and `import`; one line, one `conditions`. A name twice, or `probes` next to a name, is `E0541`. `oligos:` of `dimer_limit` becomes every name; `W0023` and the design-level rule read each name; nothing else reads the names. `explain --json` keeps `"subject"` for one name and writes `"subjects"` for several. | A split pair, a SNAIL pair and a padlock with its primer are two oligos in one hybridisation, and with one name only one of them was judged. A bare list is how the language already writes names that are not arguments; brackets are for values of calls. One `conditions` because the oligos are in the same mix: two lines with two conditions would be two steps, which the block does not model. `probes` with a name is either redundant or a slip for an oligo called something else. Every reader either takes all names or none, so no command has to refuse a list. A protocol with one name keeps its `explain` output byte for byte. |
 | D106 | Without a named oligo (no block, no `hybridize`, or `hybridize probes`) `W0023` judges the emitted oligos as a set and fires only for a set of copies of the RNA: spliced source, target `rna` (inferred or stated), every emitted oligo that holds a piece of the site holds exactly one and in sense, and no measurement writes `target: cdna` or `dna`. The message says that the target type was inferred and how to state `target cdna`. Nothing is inferred for `cdna`. | Most protocols name no oligo, and `site` for `rc(site)` is the commonest strand mistake, so the rule of D101 saw few of them: over the bundled examples and skill templates it caught 1 of 41 single removals of an `rc`; this rule alone catches 12, and with the examples stating their oligos (D107) 26. The 15 left are 5 on `literal()` sources, which are not known to be the sense of an RNA, and 10 single arms of an oligo with two pieces of the site, which then holds both orientations and is not judged (a hairpin probe whose stem repeats part of the target looks the same). It keeps D101's order of costs. The legitimate sense designs that cannot say so are the cDNA padlocks of the YAML corpus, and a padlock has two pieces of the site; a mixed set (a primer for the RNA with a padlock for its cDNA) has a reverse complement; both stay unjudged. Over every `.upl` file of the repository and the translation of every YAML that `migrate` accepts (466 files, and the completed fragments of `migrate-corpus.md`) it fires once, on `align_corpus/iso_sense_copy.yaml`, a fixture written as "an oligo that copies the window binds nothing". A per-oligo rule (warn the sense half of a mixed pair) was not adopted: a set with both orientations is what SNAIL with reverse transcription looks like. |
 | D107 | The bundled examples and skill templates of published methods state their experiment: `hybridize` names the oligos that bind the target (both halves of an HCR pair, the padlock and the primer of STARmap and MiP-seq, both oligos of the double-hybridisation RCA design), at the `conditions` the file already declared. No file gained a `conditions` declaration; Oligopaint is left without the line. | An example is what a new protocol is copied from, and the line costs nothing: no thermodynamic call of these files leaves out an argument the line supplies, so plans, plan hashes and probe tables are unchanged, and only the source hash of a lock moves. Oligopaint's emitted oligo is the library template, the probe strand is made from it enzymatically, and on double-stranded DNA `W0023` has nothing to say. |
+| D108 | A derived measurement is written as an expression, `measure score = weight / (1 + flags)`, with `+ - * /`, unary `-`, parentheses and literals; the operands are names of measurements, not calls (section 22). | A published score is a formula over quantities the protocol already names. Operands that are names keep the rule "a measurement function is called only in a `measure`" and give every input a column the table and `audit` show. Inline calls, table columns and conditionals as operands are left out until a protocol needs them: each can be added without changing what parses today. |
+| D109 | Units are checked in every operation: one dimension under `+`/`-`, a quantity only scaled by a plain number under `*`, a quantity divided by its own dimension is a plain ratio. No conversion, and no product or quotient of two different units. | "Nothing else converts" (section 3) holds inside arithmetic too: a formula that adds a temperature to a fraction is a mistake, not a number. Derived units (kcal/mol per nt) would need a unit algebra no protocol has asked for. |
+| D110 | A ratio of two temperatures is an error (`E0891`), although the dimensions agree. | Celsius has no zero to divide by: `tm_a / tm_b` changes meaning with the scale. The conservative choice; a difference is what protocols mean. |
+| D111 | The number of conditions that hold is written `count(c1, c2, ...)`; a comparison or a `bool` measurement is not a number (`1 + (gc > 60 %)` and `ok + 1` are errors). | Converting `bool` to 0/1 silently would be the one implicit conversion of the language and makes `a > b + c` ambiguous to read. `count` states the intent, takes the conditions of `require` unchanged and has a known range. |
+| D112 | Division by zero, an undefined operand and any result that is not finite give an undefined value for that candidate (it fails every comparison and ranks last, as any undefined measurement); a divisor that is a constant zero is a static error (`E0892`). No error at run time. | One candidate with a zero denominator must not stop a run of a million, and must not win or lose a ranking through an infinity. The rule is the one `spread` already has for non-finite values. |
+| D113 | An expression that reads no measurement is an error (`E0893`). | A constant column is a mistake or a parameter; a parameter belongs in a table. |
+| D114 | A small table from sequence to number is `lookup(s, {"AT": 1.0, ...}, otherwise: x)`: a measurement function with the existing map literal, keys of one length equal to the length of `s`, `otherwise` required. | The map is the one inline key-value construct (`take_uniform(by:)`), so no syntax is added. A `table` declaration is keyed by target, not by sequence, and reading it by a computed key would be a second kind of table. `otherwise` has no default because a missing key is where a weight table silently goes wrong; the fixed key length catches a table for the wrong part. |
+| D115 | Selection by a derived measurement needs no construct: `take_best(by:)`, `order`, `spacing(prefer:)`, `take_uniform(by:)`, `pool_limit(rank:)`, `require`, `relax` and `summary` read it as any measurement. Flags are soft by not being requirements. | A derived measurement is a column like the others; a "soft" requirement would be a second filter semantics. |
 
 ## 15. External measurements and selection steps
 
@@ -2531,3 +2579,133 @@ table amp(initiator: seq) {
 - `uprobe-upl explain` shows the clause on its table or oligo (`accept_reference_hits`,
   `explain.md` 3); `fmt` keeps it on the last line of the declaration when it fits, else
   on a continuation line, before `from` (`format.md`).
+
+## 22. Measure expressions
+
+A published score is often a formula over quantities the protocol already measures: "the
+weight of the ligation junction, divided by one more than the number of flags". A measure
+expression states it (D108-D115):
+
+```upl
+measure junction_weight = lookup(junction, {"AT": 1.0, "TA": 1.0, "GC": 0.1}, otherwise: 0.5)
+measure flags = count(target_gc < 40 % or target_gc > 60 %, longest_run >= 4, arm_tm_gap > 5 C)
+measure score = junction_weight / (1 + flags)
+
+require longest_run < 5                          // hard: removes
+select { take_best(4, by: score descending) }    // soft: the flags only lower the score
+```
+
+`measure NAME = EXPR`, where `EXPR` is not a call of a measurement function, adds the
+column `NAME`: one value per candidate, computed from the columns `EXPR` names. It is a
+measurement like any other: `require`, the select steps, `relax`, `summary(columns:)`,
+`spread`, conditions of `if` and other measure expressions read it by name, it is written
+to the probe table, and `W0001` applies when nothing reads it. It is index-dependent when
+a measurement it reads is (section 7). Example: `examples/soft_score.upl`.
+
+### 22.1 Arithmetic
+
+Operands (check 60): the name of a numeric measurement (`int`, `float` or a quantity), an
+`INT`, `FLOAT` or `QUANTITY` literal, `count(...)` (22.2), and any of these in parentheses.
+Nothing else: a function is called in a `measure` of its own and named here, a number that
+differs per target is not an operand (the formula is the same for every target), and a
+`bool` is not a number (`E0890`).
+
+Operators: `+`, `-`, `*`, `/`, and unary `-`, with the usual precedence (parsing note 14).
+The type of the result (check 61, `E0891` otherwise):
+
+| Operation | Operands | Result |
+|---|---|---|
+| `a + b`, `a - b`, `a * b` | `int`, `int` | `int` |
+| `a + b`, `a - b`, `a * b` | plain numbers, at least one `float` | `float` |
+| `a / b` | plain numbers | `float`, also for two ints (`7 / 2` is `3.5`) |
+| `a + b`, `a - b` | two quantities of one dimension | that quantity |
+| `a * n`, `n * a`, `a / n` | a quantity and a plain number | that quantity |
+| `a / b` | two quantities of one dimension other than temperature | `float` |
+| `-a` | any | the type of `a` |
+
+Everything else is an error: a quantity plus a plain number (write the number with its
+unit, `tm_gap + 2 C`), two dimensions under `+` or `-`, a product of two quantities, a
+plain number or another dimension divided by a quantity, and a ratio of two temperatures
+(D110). A percentage is a plain number (`50 %` is `0.5`). Quantities are computed in their
+base units, so the literal `1 mM` is `0.001 M` as everywhere.
+
+Values (D112). The arithmetic is IEEE double precision, whatever the type; an `int`
+result is exact up to 2^53 in magnitude. The value is **undefined** for a candidate when
+an operand is undefined, when a divisor is zero, or when the result is not finite. An
+undefined value behaves as that of any measurement: it fails every comparison (`not score > 0`
+therefore holds), ranks last under either direction of a sort key, and is an empty cell
+of the table.
+A result of negative zero is written `0`. A divisor that is a constant zero is a static
+error (`E0892`: `x / 0`, `x / (2 - 2)`), and so is an expression that names no measurement
+(`E0893`).
+
+`-` between operands, `*` and `/` belong to measure expressions only (check 63, `E0894`):
+not in a `part` or `oligo`, an argument of a call, a `require` (name the expression in a
+`measure` and compare the name) or a condition of `count`. The `+` of sequences and of
+ints in a sequence expression and unary `-` on a literal are unchanged.
+
+### 22.2 `count(c1, c2, ...)`
+
+The number of the conditions that hold for the candidate, an `int` from 0 to the number
+of conditions (D111). Each condition has the grammar and the rules of the condition of a
+`require` (section 10, check 64): comparisons of measurements with constants, with table
+columns (a threshold per target) or with one another, `in`, `bool` measurements, `not`,
+`and`, `or`, parentheses. A comparison on an undefined value does not hold, so it does
+not count; `count` itself is always defined. The bounds of each condition are compared
+with the range of its measurement as in a `require` (`E0219`, `W0015`), and a requirement
+on the count is compared with `0 .. n`.
+
+`count` is the only way from a condition to a number, and it is an operand like any
+other: `weight / (1 + count(a > 1, b))`.
+
+### 22.3 `lookup(s, values, otherwise:)`
+
+A measurement function (section 9): the number that the map `values` gives for the
+sequence `s`, and `otherwise` when `s` is not a key (D114).
+
+```upl
+part junction = binding[15 .. 16]
+measure junction_weight = lookup(junction, {"AT": 1.0, "TA": 1.0, "GC": 0.1}, otherwise: 0.5)
+```
+
+- `s` is any sequence expression with an exact static length (a slice, a site part of
+  fixed length, a part); `values` is a map from sequence to number (`int` or `float`
+  literals, a percentage); `otherwise` is a number and is required. The result is `float`.
+- Every key is a non-empty sequence over `ACGT`, written as a string or, when it is an
+  identifier, bare (`{AT: 1.0}`); all keys have one length, the length of `s` (check 65,
+  `E0895`). The same key twice is `E0110`.
+- `s` is compared in upper case, so a soft-masked base matches its key. A sequence with
+  any other letter (`N`) is no key: it gets `otherwise`.
+- `lookup` is a call, so like every measurement function it stands alone in its
+  `measure`; the expression names the column (`junction_weight / (1 + flags)`).
+
+### 22.4 Plan, optimiser, tools
+
+- **Plan** (`plan.md` 2). A measure expression is a `measure` node with function `arith`,
+  backend `derived`, cost `cheap`, an empty `dedup_key` and one argument, the expression
+  tree; it reads the columns the tree names. `lookup` is an ordinary `cheap`, `native`
+  measurement of its sequence. The plan of a protocol without either is unchanged, byte
+  for byte, and so is its `plan.sha256`.
+- **Passes.** Every pass treats the node as it treats `spread`: `dead` removes it when
+  nothing reads it and keeps its inputs alive when something does; `cse` merges two nodes
+  with the same tree; `filters` gives it the cost class of its most expensive input, so a
+  requirement on a score of cheap measurements still runs before an alignment, and one on
+  a score that reads an alignment runs after it; `batch` leaves it alone. The probe table
+  of a run is the same with and without the passes (`--no-opt`), for every subset of them,
+  apart from the columns `dead` removes (`plan.md` 8.1).
+- **Lock** (`lock.md`). The expression is part of the plan and so of `plan.sha256`:
+  changing an operator, an operand, a threshold of `count` or a weight of `lookup` is a
+  different plan and `--locked` refuses it; layout and redundant parentheses are not.
+- **`explain`** (`explain.md` 3) gives the canonical text of the expression (`expr`), its
+  type and what it reads; `plan` prints `score: float = junction_weight / (1 + flags)`.
+- **`audit`** (`audit.md`) computes derived measurements for the given probes and checks
+  the requirements on them like any other.
+- **`fmt`** (`format.md`) writes one space around every binary operator, keeps the
+  parentheses as written, and breaks a long expression before `+` and `-`.
+
+### 22.5 Not in this version
+
+Calls, table columns and conditionals as operands; `min`, `max`, `abs`, powers and
+logarithms; arithmetic outside `measure`; lookups keyed by anything but a sequence of
+fixed length; units other than those of section 1. Each is an error today (`E0890`,
+`E0894`, `E0895`, `E0301`), so adding one changes no protocol that checks.

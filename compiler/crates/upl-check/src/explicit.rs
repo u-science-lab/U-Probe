@@ -64,10 +64,11 @@ fn walk_expr(e: &mut ast::Expr, f: &mut impl FnMut(&mut ast::Args)) {
     match &mut e.kind {
         ExprKind::Call(c) => walk_args(&mut c.args, f),
         ExprKind::Paren(x) | ExprKind::Neg(x) => walk_expr(x, f),
-        ExprKind::Add { lhs, rhs } => {
+        ExprKind::Add { lhs, rhs } | ExprKind::Binary { lhs, rhs, .. } => {
             walk_expr(lhs, f);
             walk_expr(rhs, f);
         }
+        ExprKind::Count(conds) => conds.iter_mut().for_each(|c| walk_cond(c, f)),
         ExprKind::Field { base, .. } => walk_expr(base, f),
         ExprKind::Index { base, index } => {
             walk_expr(base, f);
@@ -145,7 +146,10 @@ pub fn explicit(file: &ast::File, checked: &Checked) -> ast::File {
             DeclKind::Site(s) => walk_args(&mut s.call.args, &mut add),
             DeclKind::Part(d) | DeclKind::Oligo(d) => walk_expr(&mut d.expr, &mut add),
             DeclKind::Template(t) => walk_expr(&mut t.body, &mut add),
-            DeclKind::Measure(m) => walk_args(&mut m.call.args, &mut add),
+            DeclKind::Measure(m) => match &mut m.body.kind {
+                ExprKind::Call(c) => walk_args(&mut c.args, &mut add),
+                _ => walk_expr(&mut m.body, &mut add),
+            },
             DeclKind::Select(s) => s
                 .steps
                 .iter_mut()

@@ -42,6 +42,7 @@ pub fn parse(src: &str) -> Parse {
         diags: lexed.diagnostics,
         strays: Vec::new(),
         depth: 0,
+        arith: false,
     };
     let file = p.file();
     let mut diagnostics = p.diags;
@@ -57,6 +58,9 @@ struct Parser<'a> {
     /// Comments met in the interior of an item, waiting to be hoisted to its leading comments.
     strays: Vec<Comment>,
     depth: u32,
+    /// Inside the expression of a `measure`, outside every argument list: `count (` opens
+    /// a count of conditions there (`upl.md` section 22) and is an ordinary call elsewhere.
+    arith: bool,
 }
 
 /// State captured at the start of a comment-bearing item.
@@ -721,7 +725,13 @@ impl Parser<'_> {
                     Err(()) => self.sync(),
                 },
                 _ => {
-                    let message = format!("expected a declaration, found {}", self.found());
+                    // `/` and `*` are operators of a `measure` expression only; alone
+                    // they are most likely a comment of another language.
+                    let hint = match self.kind() {
+                        TokenKind::Slash | TokenKind::Star => "; comments start with `//`",
+                        _ => "",
+                    };
+                    let message = format!("expected a declaration, found {}{hint}", self.found());
                     self.error(codes::EXPECTED_DECLARATION, self.span(), message);
                     self.bump();
                     self.sync();
@@ -879,10 +889,18 @@ impl Parser<'_> {
             Kw::Measure => {
                 let name = self.ident("a name for the measurement")?;
                 self.expect_eq()?;
-                let call = self.call("a call of a measurement function")?;
+                if !self.at_expr_start() {
+                    self.expected(
+                        "a call of a measurement function or an expression over measurements",
+                    );
+                    return Err(());
+                }
+                self.arith = true;
+                let body = self.expr();
+                self.arith = false;
                 DeclKind::Measure(Measure {
                     name,
-                    call,
+                    body: body?,
                     from: self.froms()?,
                 })
             }
@@ -1594,11 +1612,15 @@ impl Parser<'_> {
 
     fn args(&mut self) -> PResult<Args> {
         let open = self.expect(&TokenKind::LParen, "`(`")?;
+        // `count (` inside an argument list is a call, as it always was.
+        let arith = std::mem::replace(&mut self.arith, false);
         let args = self.delimited(open, &TokenKind::RParen, ")", Self::arg, |p, arg| {
             if arg.trivia.trailing.is_none() {
                 arg.trivia.trailing = p.take_trailing();
             }
-        })?;
+        });
+        self.arith = arith;
+        let args = args?;
         if let Some(named) = args.iter().find(|a| a.name.is_some()) {
             let named = named.span;
             for arg in args
@@ -1799,21 +1821,97 @@ impl Parser<'_> {
             self.depth -= 1;
             return Ok(e);
         }
-        let mut lhs = self.unary()?;
+        let mut lhs = self.term()?;
         let mut links = 0;
-        while self.eat(&TokenKind::Plus).is_some() {
+        loop {
+            let minus = match self.kind() {
+                TokenKind::Plus => false,
+                TokenKind::Minus => true,
+                _ => break,
+            };
+            self.bump();
             self.link(&mut links)?;
-            let rhs = self.unary()?;
+            let (l, rhs) = (Box::new(lhs), Box::new(self.term()?));
             lhs = Expr {
-                span: lhs.span.to(rhs.span),
-                kind: ExprKind::Add {
-                    lhs: Box::new(lhs),
-                    rhs: Box::new(rhs),
+                span: l.span.to(rhs.span),
+                kind: if minus {
+                    ExprKind::Binary {
+                        op: BinOp::Sub,
+                        lhs: l,
+                        rhs,
+                    }
+                } else {
+                    ExprKind::Add { lhs: l, rhs }
                 },
             };
         }
         self.depth -= 1;
         Ok(lhs)
+    }
+
+    /// `Term = Unary { ( "*" | "/" ) Unary }`.
+    fn term(&mut self) -> PResult<Expr> {
+        let mut lhs = self.unary()?;
+        let mut links = 0;
+        loop {
+            let op = match self.kind() {
+                TokenKind::Star => BinOp::Mul,
+                TokenKind::Slash => BinOp::Div,
+                _ => break,
+            };
+            self.bump();
+            self.link(&mut links)?;
+            let rhs = self.unary()?;
+            lhs = Expr {
+                span: lhs.span.to(rhs.span),
+                kind: ExprKind::Binary {
+                    op,
+                    lhs: Box::new(lhs),
+                    rhs: Box::new(rhs),
+                },
+            };
+        }
+        Ok(lhs)
+    }
+
+    /// `count ( Cond { , Cond } )`, an operand of a `measure` expression.
+    fn at_count(&self) -> bool {
+        self.arith
+            && self.at(&TokenKind::Ident)
+            && self.text(self.span()) == "count"
+            && self.kind_at(1) == &TokenKind::LParen
+    }
+
+    fn count(&mut self) -> PResult<ExprKind> {
+        self.bump();
+        let open = self.bump();
+        let arith = std::mem::replace(&mut self.arith, false);
+        let mut conds = Vec::new();
+        let result = loop {
+            if self.at(&TokenKind::RParen) && conds.is_empty() {
+                self.error(
+                    codes::EXPECTED_EXPRESSION,
+                    self.span(),
+                    "`count(...)` counts the conditions that hold and needs at least one: \
+                     `count(gc > 60 %, hairpin < -2 kcal/mol)`",
+                );
+                break Err(());
+            }
+            match self.cond() {
+                Ok(c) => conds.push(c),
+                Err(()) => break Err(()),
+            }
+            if self.eat(&TokenKind::Comma).is_none() {
+                break Ok(());
+            }
+        };
+        self.arith = arith;
+        result?;
+        if self.eat(&TokenKind::RParen).is_none() {
+            self.unclosed(open, ")");
+            return Err(());
+        }
+        Ok(ExprKind::Count(conds))
     }
 
     /// `if Cond then Expr else Expr`. The `else` branch reaches as far as an expression can,
@@ -1951,6 +2049,7 @@ impl Parser<'_> {
         let start = self.span();
         let kind = match self.kind() {
             TokenKind::Ident if self.at_join() => self.join()?,
+            TokenKind::Ident if self.at_count() => self.count()?,
             TokenKind::Ident if self.kind_at(1) == &TokenKind::LParen || self.at_plugin_call() => {
                 ExprKind::Call(self.call("a function name")?)
             }

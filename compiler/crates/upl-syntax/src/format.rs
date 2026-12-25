@@ -480,7 +480,7 @@ fn decl_doc(kind: &DeclKind) -> Doc {
         }
         DeclKind::Measure(d) => {
             out.push(text(format!("measure {} = ", d.name.name)));
-            out.push(call_doc(&d.call));
+            out.push(expr_doc(&d.body));
         }
         DeclKind::Require(d) => {
             out.push(text("require "));
@@ -766,15 +766,29 @@ fn value_doc(v: &Value) -> Doc {
     }
 }
 
-/// The operands of a left-associative `+` chain, first to last.
-fn add_operands<'a>(e: &'a Expr, out: &mut Vec<&'a Expr>) {
+/// The operands of a left-associative chain of `+` and `-`, first to last, each with the
+/// operator in front of it (`+` for the first).
+fn add_operands<'a>(e: &'a Expr, out: &mut Vec<(&'static str, &'a Expr)>) {
     let mut cursor = e;
     let mut reversed = Vec::new();
-    while let ExprKind::Add { lhs, rhs } = &cursor.kind {
-        reversed.push(&**rhs);
-        cursor = lhs;
+    loop {
+        match &cursor.kind {
+            ExprKind::Add { lhs, rhs } => {
+                reversed.push(("+", &**rhs));
+                cursor = lhs;
+            }
+            ExprKind::Binary {
+                op: BinOp::Sub,
+                lhs,
+                rhs,
+            } => {
+                reversed.push(("-", &**rhs));
+                cursor = lhs;
+            }
+            _ => break,
+        }
     }
-    out.push(cursor);
+    out.push(("+", cursor));
     out.extend(reversed.into_iter().rev());
 }
 
@@ -788,16 +802,26 @@ fn expr_doc(e: &Expr) -> Doc {
         ExprKind::Quantity(q) => text(quantity(q)),
         ExprKind::Paren(inner) => Doc::Concat(vec![text("("), expr_doc(inner), text(")")]),
         ExprKind::Neg(inner) => Doc::Concat(vec![text("-"), expr_doc(inner)]),
-        ExprKind::Add { .. } => {
+        ExprKind::Add { .. } | ExprKind::Binary { op: BinOp::Sub, .. } => {
             let mut operands = Vec::new();
             add_operands(e, &mut operands);
             let mut rest = Vec::new();
-            for operand in &operands[1..] {
+            for (op, operand) in &operands[1..] {
                 rest.push(Doc::Line);
-                rest.push(text("+ "));
+                rest.push(text(format!("{op} ")));
                 rest.push(expr_doc(operand));
             }
-            group(vec![expr_doc(operands[0]), Doc::Indent(rest)])
+            group(vec![expr_doc(operands[0].1), Doc::Indent(rest)])
+        }
+        // A product is never broken: its operands are names, numbers and parentheses.
+        ExprKind::Binary { op, lhs, rhs } => Doc::Concat(vec![
+            expr_doc(lhs),
+            text(format!(" {} ", op.as_str())),
+            expr_doc(rhs),
+        ]),
+        ExprKind::Count(conds) => {
+            let items = conds.iter().map(|c| (cond_doc(c), Vec::new())).collect();
+            Doc::Concat(vec![text("count"), bracketed("(", items, ")")])
         }
         ExprKind::Field { base, name } => {
             Doc::Concat(vec![expr_doc(base), text(format!(".{}", name.name))])

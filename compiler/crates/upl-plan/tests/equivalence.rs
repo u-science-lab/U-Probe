@@ -11,6 +11,7 @@ use upl_plan::PASSES;
 fn sources() -> Vec<(String, String)> {
     let mut all = examples();
     all.push(("mix".into(), MIX.into()));
+    all.push(("arith".into(), ARITH.into()));
     all
 }
 

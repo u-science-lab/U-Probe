@@ -8,6 +8,8 @@ use upl_plan::passes::reverse_complement;
 use upl_plan::*;
 
 pub const MIX: &str = include_str!("../data/mix.upl");
+/// Derived measurements (`upl.md` section 22) in every position the passes can put them.
+pub const ARITH: &str = include_str!("../data/arith.upl");
 
 pub fn examples() -> Vec<(String, String)> {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples");
@@ -30,7 +32,7 @@ pub fn examples() -> Vec<(String, String)> {
             .all(|l| l.ends_with("from \"std:encoding\""))
     });
     out.sort();
-    assert_eq!(out.len(), 18);
+    assert_eq!(out.len(), 19);
     out
 }
 
@@ -418,7 +420,7 @@ impl Machine<'_> {
                     .iter()
                     .map(|(k, v)| {
                         let k = match (k, row) {
-                            (Key::Target(t), _) => t.clone(),
+                            (Key::Target(t), _) | (Key::Seq(t), _) => t.clone(),
                             (Key::Column(c), Some(row)) => row.cells[*c].as_ref().unwrap().repr(),
                             (Key::Column(_), None) => "column".into(),
                         };
@@ -469,6 +471,18 @@ impl Machine<'_> {
     /// values. `length` is the real one, because the compiler reasons about it.
     fn measure(&mut self, m: &Measure) {
         let ty = self.plan.columns[m.out].ty;
+        // A derived measurement (`upl.md` section 22) is computed for real: the compiler
+        // may reorder it, and its value must follow from its inputs wherever it stands.
+        if let Some(a) = m.arith() {
+            for i in 0..self.rows.len() {
+                let value = match self.arith(a, &self.rows[i]) {
+                    Some(v) if v.is_finite() => Val::Num(v),
+                    _ => Val::Undef,
+                };
+                self.rows[i].cells[m.out] = Some(value);
+            }
+            return;
+        }
         let mut failed = Vec::new();
         for i in 0..self.rows.len() {
             let row = &self.rows[i];
@@ -517,6 +531,17 @@ impl Machine<'_> {
                 .num(),
             Operand::Param(p) => self.plan.targets[row.target].values[*p].number(),
             Operand::Number { value, .. } => Some(*value),
+        }
+    }
+
+    fn arith(&self, a: &Arith, row: &Row) -> Option<f64> {
+        match a {
+            Arith::Operand(o) => self.operand(o, row),
+            Arith::Neg(inner) => self.arith(inner, row).map(|v| -v),
+            Arith::Binary { op, lhs, rhs } => {
+                Some(op.apply(self.arith(lhs, row)?, self.arith(rhs, row)?))
+            }
+            Arith::Count(conds) => Some(conds.iter().filter(|c| self.cond(c, row)).count() as f64),
         }
     }
 

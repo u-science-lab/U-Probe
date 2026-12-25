@@ -1,0 +1,69 @@
+// A score with soft flags. Every window of a target stays a candidate; a condition that
+// counts against a window lowers its score instead of removing it, and the best windows of
+// each target are kept (`upl.md` section 22). The hard filter of the protocol is the one
+// thing no probe may have: a run of five equal bases.
+//
+// The design: a padlock probe whose two arms are joined by a ligase on the target. The
+// ligase prefers some dinucleotides at the nick, so every candidate gets the weight of its
+// junction dinucleotide, divided by one more than the number of flags it carries:
+//
+//     score = junction_weight / (1 + flags)
+//
+// The weights and thresholds below are placeholders that show the form. Replace them with
+// the table and the limits of the method you follow, each with its `from`.
+protocol soft_score "Padlock arms ranked by junction weight over 1 + soft flags"
+
+targets {
+  sequence reporter_a = "CAGAGCAGACAACTAAGTGCTATAAACTAGGCGAAAGCCGCATGAGGTTATACTACAGTGTCGGGCTTCGATGTTACGACAAATAACTACGTTTAC"
+  sequence reporter_b = "CTTAACCCGCACCGTGGGGATGTGCCAGAACACAAAACATGACCCATTCCAACCTAATGAGAGTTGCCAGGGCCTTTTTGCGCAACCGTCTTTCCC"
+}
+
+conditions hyb(temperature: 45 C, sodium: 75 mM, magnesium: 10 mM, probe: 10 nM, formamide: 20 %)
+
+experiment {
+  target rna
+  hybridize padlock at hyb
+}
+
+site = windows(literal(), length: 30 nt)
+
+// The padlock binds the RNA with the reverse complement of the window. Read 5' to 3', the
+// first 15 nt of that sequence are the 3' arm of the padlock and the last 15 nt its 5' arm:
+// the two ends meet in the middle of the window, where the ligase closes the nick.
+part binding = rc(site)
+part arm_3 = binding[1 .. 15]
+part arm_5 = binding[16 .. 30]
+// The two probe bases at the nick, 5' to 3': the last base of the 3' arm, then the first
+// base of the 5' arm.
+part junction = binding[15 .. 16]
+
+oligo padlock = arm_5 + "TCTACGAGTTTGCAGTCACG" + arm_3
+
+measure target_gc = gc(site)
+measure longest_run = max_homopolymer(site, bases: "ACGT")
+measure arm_5_tm = tm(arm_5, at: hyb)
+measure arm_3_tm = tm(arm_3, at: hyb)
+measure arm_tm_gap = spread(arm_5_tm, arm_3_tm)
+
+// Dinucleotide -> weight. Three classes: preferred 1.0, neutral 0.5 (every dinucleotide
+// that is not listed), avoided 0.1.
+measure junction_weight = lookup(
+  junction,
+  {"AT": 1.0, "TA": 1.0, "GA": 1.0, "AG": 1.0, "GC": 0.1, "CG": 0.1, "CC": 0.1, "GG": 0.1},
+  otherwise: 0.5
+)
+
+// The flags are soft: each one that holds counts 1, none removes the candidate.
+measure flags = count(target_gc < 40 % or target_gc > 60 %, longest_run >= 4, arm_tm_gap > 5 C)
+
+measure score = junction_weight / (1 + flags)
+
+require longest_run < 5
+
+select {
+  take_best(4, by: score descending)
+}
+
+emit padlock
+
+summary(columns: [score, junction_weight, flags, target_gc, arm_tm_gap])

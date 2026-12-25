@@ -31,7 +31,7 @@ fn value_json(v: &Value) -> Json {
                 .collect();
         }
         ValueKind::PartSpec { len, .. } => out["length"] = len_json(*len),
-        ValueKind::Range(..) | ValueKind::SortKey { .. } => {}
+        ValueKind::Range(..) | ValueKind::SortKey { .. } | ValueKind::Arith(_) => {}
     }
     out
 }
@@ -195,6 +195,9 @@ fn item_json(p: &Protocol, item: Item) -> Json {
             });
             if let Some(x) = &m.call.external {
                 out["external"] = external_json(x, false);
+            }
+            if let Some(a) = m.call.arith() {
+                out["expr"] = json!(a.text());
             }
             out
         }
@@ -713,6 +716,15 @@ pub fn to_text(p: &Protocol) -> String {
                 };
                 if let Some(x) = &m.call.external {
                     note.push_str(&format!("; {}", external_text(x)));
+                }
+                if let Some(a) = m.call.arith() {
+                    out.push_str(&format!(
+                        "measure {} = {}    [{}{note}; derived]\n",
+                        m.name,
+                        a.text(),
+                        m.ty
+                    ));
+                    continue;
                 }
                 out.push_str(&format!(
                     "measure {} = {}    [{}{note}]\n",

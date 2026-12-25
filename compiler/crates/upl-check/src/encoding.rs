@@ -589,7 +589,10 @@ fn each_expr(kind: &mut DeclKind, f: &mut dyn FnMut(&mut ast::Expr)) {
     }
     match kind {
         DeclKind::Part(d) | DeclKind::Oligo(d) => f(&mut d.expr),
-        DeclKind::Measure(m) => args(&mut m.call.args, f),
+        DeclKind::Measure(m) => match &mut m.body.kind {
+            ast::ExprKind::Call(c) => args(&mut c.args, f),
+            _ => visit(&mut m.body, f),
+        },
         DeclKind::Site(s) => args(&mut s.call.args, f),
         DeclKind::Require(r) => cond(&mut r.cond, f),
         DeclKind::Select(s) => s.steps.iter_mut().for_each(|s| args(&mut s.call.args, f)),
@@ -620,10 +623,11 @@ fn visit(e: &mut ast::Expr, f: &mut dyn FnMut(&mut ast::Expr)) {
             }
         }
         ast::ExprKind::Paren(x) | ast::ExprKind::Neg(x) => visit(x, f),
-        ast::ExprKind::Add { lhs, rhs } => {
+        ast::ExprKind::Add { lhs, rhs } | ast::ExprKind::Binary { lhs, rhs, .. } => {
             visit(lhs, f);
             visit(rhs, f);
         }
+        ast::ExprKind::Count(conds) => conds.iter_mut().for_each(|c| visit_cond(c, f)),
         ast::ExprKind::Field { base, .. } => visit(base, f),
         ast::ExprKind::Index { base, index } => {
             visit(base, f);

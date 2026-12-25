@@ -435,6 +435,8 @@ const NATIVE_MEASURES: &[&str] = &[
     "rna_dna_dg37",
     "self_match",
     "spread",
+    "arith",
+    "lookup",
     "matches",
     "start",
     "end",

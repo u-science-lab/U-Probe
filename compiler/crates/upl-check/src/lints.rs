@@ -16,6 +16,13 @@ pub(crate) fn lints(file: &ast::File, p: &Protocol, earlier: &[Diagnostic]) -> V
     for r in &p.requires {
         cond(p, &r.cond, &mut out);
     }
+    // A counted condition (`upl.md` section 22) is checked like a requirement: one that
+    // no candidate meets, or every candidate, is most likely a percentage without `%`.
+    for m in &p.measures {
+        if let Some(a) = m.call.arith() {
+            counted(p, a, &mut out);
+        }
+    }
     emitted(p, &mut out);
     out
 }
@@ -408,6 +415,15 @@ fn range_of(p: &Protocol, call: &hir::Call, depth: usize) -> Option<Range> {
             false,
             "a melting temperature (between -100 C and 200 C)",
         ),
+        hir::ARITH => match call.arith()? {
+            hir::Arith::Count(conds) => range(
+                0.0,
+                conds.len() as f64,
+                true,
+                "a count of the conditions that hold, at most as many as are listed",
+            ),
+            _ => return None,
+        },
         "spread" if depth < 8 => {
             let first = call.args.iter().find_map(|a| match &a.value.kind {
                 ValueKind::List(items) => items.first().and_then(hir::Value::expr),
@@ -537,6 +553,18 @@ fn subject(a: &Expr, b: &Expr) -> String {
         b.text()
     } else {
         a.text()
+    }
+}
+
+fn counted(p: &Protocol, a: &hir::Arith, out: &mut Vec<Diagnostic>) {
+    match a {
+        hir::Arith::Operand(_) => {}
+        hir::Arith::Neg(inner) => counted(p, inner, out),
+        hir::Arith::Binary(_, l, r) => {
+            counted(p, l, out);
+            counted(p, r, out);
+        }
+        hir::Arith::Count(conds) => conds.iter().for_each(|c| cond(p, c, out)),
     }
 }
 
