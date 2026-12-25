@@ -24,7 +24,12 @@ pub const MEASURES: &[&str] = &[
     "dimer_dg",
     "cross_dg",
     "cross_bound",
+    "complex_fraction",
+    "complex_dg",
 ];
+
+/// The measurements of a declared complex (`upl.md` 23).
+pub const COMPLEX: &[&str] = &["complex_fraction", "complex_dg"];
 
 /// The detail column of `cross_dg` and `cross_bound`: the instance the value is against.
 pub const CROSS_PARTNER: &str = "partner";
@@ -137,6 +142,8 @@ pub struct Thermo {
     /// The measurement and step names of the plan, in plan order (the lock entry's label).
     measures: Vec<String>,
     steps: Vec<String>,
+    /// The plan has a complex measurement: the lock states its model.
+    complex_used: bool,
 }
 
 /// Conditions of a `conditions` record, in the units of `upl-thermo` (mol/L, C, % v/v).
@@ -249,6 +256,10 @@ impl Thermo {
             used: BTreeMap::new(),
             measures,
             steps,
+            complex_used: plan
+                .measures()
+                .into_iter()
+                .any(|m| m.external.is_none() && COMPLEX.contains(&m.function.as_str())),
         }
     }
 
@@ -355,10 +366,159 @@ impl Thermo {
         Ok(())
     }
 
+    /// `complex_fraction(c, without:, at:)` and `complex_dg` (`upl.md` 23, `thermo.md` 16):
+    /// the partition function over the declared assembly states of complex `c`. Each helix
+    /// is scored as `duplex_dg` scores its sequence (the RNA/DNA set for a helix on an RNA
+    /// target, DNA/DNA otherwise), each strand but the anchor is set against its own DNA
+    /// hairpin as in `bound_fraction`, and the junctions carry the declared energy. Helices
+    /// and hairpins are evaluated once per distinct sequence; the states are summed per row.
+    fn complex(&mut self, plan: &Plan, table: &mut Table, m: &Measure) -> Result<(), RunError> {
+        use upl_thermo::complex::{Energies, Topology};
+        let name = plan.columns[m.out].name.clone();
+        let function = m.function.as_str();
+        let Some(Value::Word(complex)) = arg(&m.args, "complex") else {
+            return Err(runtime(format!("`{name}`: `{function}` names no complex")));
+        };
+        let def = plan
+            .complexes
+            .iter()
+            .find(|c| &c.name == complex)
+            .ok_or_else(|| runtime(format!("`{name}`: the plan has no complex `{complex}`")))?;
+        let columns = |key: &str| -> Result<Vec<&[Seq]>, RunError> {
+            let Some(Value::List(items)) = arg(&m.args, key) else {
+                return Err(runtime(format!("`{name}`: `{function}` has no `{key}`")));
+            };
+            items
+                .iter()
+                .map(|v| match v {
+                    Value::Column(c) => match table.col(*c) {
+                        Some(Cells::Seq(cells)) => Ok(cells.as_slice()),
+                        _ => Err(runtime(format!(
+                            "column `{}` is read before it is built",
+                            plan.columns[*c].name
+                        ))),
+                    },
+                    _ => Err(runtime(format!("`{name}`: `{key}` holds no sequence"))),
+                })
+                .collect()
+        };
+        let (strands, helices) = (columns("strands")?, columns("helices")?);
+        if strands.len() != def.strands.len() || helices.len() != def.helices.len() {
+            return Err(runtime(format!(
+                "`{name}`: the sequences of `{complex}` do not match its declaration"
+            )));
+        }
+        let without = match arg(&m.args, "without") {
+            Some(Value::Word(w)) => Some(
+                def.strands
+                    .iter()
+                    .position(|s| s == w)
+                    .ok_or_else(|| runtime(format!("`{name}`: `{complex}` has no strand `{w}`")))?,
+            ),
+            _ => None,
+        };
+        let at = conditions(arg(&m.args, "at"), function)?;
+        let hybrid = def.target.as_deref() == Some("rna");
+        let has_target = def.target.is_some();
+        let dna_at = self
+            .dna
+            .at(at)
+            .map_err(|e| runtime(format!("`{name}`: {e}")))?;
+        let rna_at = self
+            .rna
+            .at(at)
+            .map_err(|e| runtime(format!("`{name}`: {e}")))?;
+        let initiation = dna_at.initiation_dg().ok_or_else(|| {
+            runtime(format!(
+                "`{name}`: the DNA/DNA parameter set has no single duplex initiation value"
+            ))
+        })?;
+        let topology = Topology {
+            strands: def.strands.len(),
+            helices: def.helices.iter().map(|h| (h.a, h.b)).collect(),
+            junctions: def.junctions.iter().map(|j| j.helices.clone()).collect(),
+        };
+        let anchor = topology.anchor(without);
+        let rows = strands.first().map_or(0, |c| c.len());
+        let mut flags = Flags::COMPLEX_DECLARED_HELICES | Flags::COMPLEX_HELIX_ENDS_BLUNT;
+        if function == "complex_fraction" {
+            flags |= Flags::COMPLEX_ONE_CONCENTRATION;
+        }
+        if !def.junctions.is_empty() {
+            flags |= Flags::COMPLEX_JUNCTION_DECLARED;
+        }
+        if def.helices.len() + 1 != def.strands.len() {
+            flags |= Flags::COMPLEX_INITIATION_SINGLE;
+        }
+        let mut helix_dg: Vec<(Vec<f64>, Vec<usize>)> = Vec::new();
+        for (h, cells) in def.helices.iter().zip(&helices) {
+            let (keys, of) = distinct(cells);
+            let eng = if hybrid && h.on_target {
+                &rna_at
+            } else {
+                &dna_at
+            };
+            let scored: Vec<Scored> = par_map(&keys, self.threads, |s| {
+                duplex(eng, s).unwrap_or((f64::NAN, Flags::NONE))
+            });
+            scored.iter().for_each(|(_, f)| flags |= *f);
+            helix_dg.push((scored.into_iter().map(|(v, _)| v).collect(), of));
+        }
+        // The fold of a strand counts only for a strand that is added to the anchor; the
+        // target has none here, as in `bound_fraction`.
+        let mut folds: Vec<Option<(Vec<f64>, Vec<usize>)>> = Vec::new();
+        for (s, cells) in strands.iter().enumerate() {
+            let target = has_target && s == 0;
+            if function != "complex_fraction" || target || s == anchor || without == Some(s) {
+                folds.push(None);
+                continue;
+            }
+            let (keys, of) = distinct(cells);
+            let scored: Vec<Scored> = par_map(&keys, self.threads, |s| {
+                hairpin(&dna_at, s).unwrap_or((f64::NAN, Flags::NONE))
+            });
+            scored.iter().for_each(|(_, f)| flags |= *f);
+            folds.push(Some((scored.into_iter().map(|(v, _)| v).collect(), of)));
+        }
+        let mut values = Vec::with_capacity(rows);
+        let mut dg = vec![0.0; helices.len()];
+        let mut fold = vec![0.0; strands.len()];
+        for r in 0..rows {
+            for (h, (scored, of)) in helix_dg.iter().enumerate() {
+                dg[h] = scored[of[r]];
+            }
+            for (s, f) in folds.iter().enumerate() {
+                fold[s] = f.as_ref().map_or(0.0, |(scored, of)| scored[of[r]]);
+            }
+            let e = Energies {
+                helix_dg: &dg,
+                strand_fold: &fold,
+                initiation,
+                junction: def.junction,
+            };
+            values.push(if function == "complex_dg" {
+                topology.full_dg(&e, without)
+            } else {
+                topology.fraction(&e, without, at.temperature_c, at.strand_m)
+            });
+        }
+        let measured = match def.target.as_deref() {
+            Some("rna") => "rna",
+            Some("cdna") => "cdna",
+            _ => "dna",
+        };
+        self.note(&name, function, measured, flags);
+        table.cols[m.out] = Some(Cells::Num(values));
+        Ok(())
+    }
+
     /// Evaluates one thermodynamic measurement into its column.
     pub fn measure(&mut self, plan: &Plan, table: &mut Table, m: &Measure) -> Result<(), RunError> {
         if matches!(m.function.as_str(), "cross_dg" | "cross_bound") {
             return self.cross(plan, table, m);
+        }
+        if COMPLEX.contains(&m.function.as_str()) {
+            return self.complex(plan, table, m);
         }
         let name = plan.columns[m.out].name.clone();
         let function = m.function.as_str();
@@ -553,7 +713,7 @@ impl Thermo {
                 )
             })
             .collect();
-        json!({
+        let mut entry = json!({
             "backend": "thermo",
             "measures": self.measures,
             "steps": self.steps,
@@ -573,8 +733,37 @@ impl Thermo {
                 "wash": "bound = min(theta at hybridisation, theta at wash)",
             },
             "flags_used": flags,
-        })
+        });
+        if self.complex_used {
+            entry["parameters"]["complex"] = json!(
+                "partition function over the declared assembly states: every subset of strands \
+                 that holds the anchor and is connected through declared helices, each declared \
+                 helix between present strands fully formed and scored as duplex_dg scores its \
+                 sequence (RNA/DNA set for a helix on an RNA target); (strands - 1) duplex \
+                 initiations per state, the surplus taken out at the DNA/DNA value; the \
+                 user-declared junction energy per complete junction; every strand but the \
+                 anchor at `probe` and set against its own DNA hairpin; no dangling ends, no \
+                 coaxial stacking, no other pairing; uncalibrated"
+            );
+        }
+        entry
     }
+}
+
+/// The distinct sequences of one column, and for every row the index of its sequence.
+fn distinct(cells: &[Seq]) -> (Vec<&[u8]>, Vec<usize>) {
+    let mut index: HashMap<&[u8], usize> = HashMap::new();
+    let mut keys: Vec<&[u8]> = Vec::new();
+    let of = cells
+        .iter()
+        .map(|s| {
+            *index.entry(&s[..]).or_insert_with(|| {
+                keys.push(&s[..]);
+                keys.len() - 1
+            })
+        })
+        .collect();
+    (keys, of)
 }
 
 /// A pair of texts of `dimer_limit` over the bound.

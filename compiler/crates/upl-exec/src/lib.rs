@@ -448,6 +448,8 @@ const NATIVE_MEASURES: &[&str] = &[
     "dimer_dg",
     "cross_dg",
     "cross_bound",
+    "complex_fraction",
+    "complex_dg",
     "subject_mismatches",
     "subject_dg",
     "subject_bound",

@@ -596,7 +596,10 @@ fn each_expr(kind: &mut DeclKind, f: &mut dyn FnMut(&mut ast::Expr)) {
         DeclKind::Site(s) => args(&mut s.call.args, f),
         DeclKind::Require(r) => cond(&mut r.cond, f),
         DeclKind::Select(s) => s.steps.iter_mut().for_each(|s| args(&mut s.call.args, f)),
-        DeclKind::Modify(r) | DeclKind::Conditions(r) | DeclKind::Sample(r) => args(&mut r.args, f),
+        DeclKind::Modify(r)
+        | DeclKind::Conditions(r)
+        | DeclKind::Sample(r)
+        | DeclKind::Complex(r) => args(&mut r.args, f),
         DeclKind::Summary(s) => args(&mut s.args, f),
         DeclKind::Relax(r) => {
             f(&mut r.threshold);

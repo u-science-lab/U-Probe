@@ -212,6 +212,9 @@ pub enum DeclKind {
     Imaging(Record),
     /// `template NAME(params) = Expr` (`upl.md` section 20; `template` is a contextual word).
     Template(Template),
+    /// `complex NAME(strands: [...], helices: [pair(a, b), ...], junction: E from "...")`
+    /// (`upl.md` section 23; `complex` is a contextual word).
+    Complex(Record),
 }
 
 impl DeclKind {
@@ -239,6 +242,7 @@ impl DeclKind {
             DeclKind::Codebook(_) => "codebook",
             DeclKind::Imaging(_) => "imaging",
             DeclKind::Template(_) => "template",
+            DeclKind::Complex(_) => "complex",
         }
     }
 
@@ -261,6 +265,7 @@ impl DeclKind {
             DeclKind::Part(_) => 14,
             DeclKind::Oligo(_) => 16,
             DeclKind::Modify(_) => 18,
+            DeclKind::Complex(_) => 19,
             DeclKind::Measure(_) => 20,
             DeclKind::Require(_) => 22,
             DeclKind::Select(_) => 24,
@@ -288,6 +293,7 @@ impl DeclKind {
             | DeclKind::Sample(d)
             | DeclKind::Modify(d)
             | DeclKind::Codebook(d)
+            | DeclKind::Complex(d)
             | DeclKind::Imaging(d) => &d.from,
             DeclKind::Site(d) => &d.from,
             DeclKind::Part(d) | DeclKind::Oligo(d) => &d.from,

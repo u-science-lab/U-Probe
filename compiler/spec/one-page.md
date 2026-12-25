@@ -199,6 +199,9 @@ duplex_dg(s, at:, target:)  hairpin_dg(s, at:)  dimer_dg(s, with?: OLIGO, at:)  
 bound_fraction(s, at:, target:, wash?: CONDITIONS)           -> float 0-1   target: rna | dna
 cross_dg(s, with: SEQ, at:)  cross_bound(s, with: SEQ, at:)  -> kcal/mol; float 0-1
   design-level oligos only: each instance against the other instances of its level (21.9)
+complex_fraction(c, without?: STRAND, at:)  complex_dg(c, without?: STRAND, at:)  -> float 0-1; kcal/mol
+  c: a declared `complex NAME(strands: [target, OLIGO, ...], helices: [pair(a, b), ...],
+  junction: E from "source")`; states = the declared helices, all or none; uncalibrated: W0035 (23)
   nearest-neighbour model (thermo.md); at, target, wash: from `experiment` when left out
 offtarget_dg(s, at:, target:, wash?:, scope?: transcriptome | genome, exclude = own_gene, min_bound = 1 %)  -> kcal/mol
 offtarget_load(s, at:, target:, wash?:, scope?:, exclude = own_gene, expression?: SAMPLE, min_bound = 1 %) -> float

@@ -1577,6 +1577,99 @@ pub struct Plan {
     /// for a protocol without one.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub design: Vec<DesignGroup>,
+    /// The complexes a measurement reads (`upl.md` 23): strands, helices, junctions and the
+    /// declared junction energy. Empty, and absent from the serialised plan, for a protocol
+    /// that measures none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub complexes: Vec<Complex>,
+}
+
+/// One helix of a complex: two strands (indexes into `Complex::strands`).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ComplexHelix {
+    pub a: usize,
+    pub b: usize,
+    /// `pair(x, y)` as declared.
+    pub pair: String,
+    /// One strand is the target: scored with the parameter set of the target type.
+    pub on_target: bool,
+}
+
+/// Helix ends that meet on a strand with no base between them.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ComplexJunction {
+    /// Indexes into `Complex::helices`.
+    pub helices: Vec<usize>,
+    /// A ring of helix ends (a three-way junction); open: a chain (two helices stacked
+    /// across a nick).
+    pub closed: bool,
+}
+
+/// A declared multi-strand complex. The measurements `complex_fraction` and `complex_dg`
+/// name it; the sequences of its strands and helices are arguments of each measurement
+/// (`strands`, `helices`: one column per strand and per helix, in the order here).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Complex {
+    pub name: String,
+    /// The first strand is the anchor; `target` names the target.
+    pub strands: Vec<String>,
+    pub helices: Vec<ComplexHelix>,
+    pub junctions: Vec<ComplexJunction>,
+    /// The declared free energy of one complete junction, kcal/mol, with its text and
+    /// source as written.
+    pub junction: f64,
+    pub junction_text: String,
+    pub junction_from: Vec<String>,
+    /// `rna`, `dna` or `cdna` when the target is a strand.
+    pub target: Option<String>,
+}
+
+impl Complex {
+    /// One line per fact: for `plan` and `explain`.
+    pub fn lines(&self) -> Vec<String> {
+        let mut out = vec![format!(
+            "strands  {} (anchor {})",
+            self.strands.join(", "),
+            self.strands.first().map_or("", String::as_str)
+        )];
+        for (i, h) in self.helices.iter().enumerate() {
+            let set = match (&self.target, h.on_target) {
+                (Some(t), true) if t == "rna" => "RNA/DNA",
+                _ => "DNA/DNA",
+            };
+            out.push(format!(
+                "helix h{i}  {}  [{} - {}, {set}]",
+                h.pair, self.strands[h.a], self.strands[h.b]
+            ));
+        }
+        for j in &self.junctions {
+            let helices: Vec<String> = j.helices.iter().map(|h| format!("h{h}")).collect();
+            let kind = match (j.closed, j.helices.len()) {
+                (true, n) => format!("{n}-way junction"),
+                (false, 2) => "two helices stacked across a nick".to_string(),
+                (false, n) => format!("open chain of {n} helices"),
+            };
+            out.push(format!(
+                "junction {}  [{kind}; {} when all of them are formed]",
+                helices.join(" "),
+                self.junction_text
+            ));
+        }
+        if self.junctions.is_empty() {
+            out.push("junction none derived: the declared junction energy is not used".into());
+        }
+        let from: Vec<String> = self
+            .junction_from
+            .iter()
+            .map(|f| format!("from \"{f}\""))
+            .collect();
+        out.push(format!(
+            "junction energy  {} {}",
+            self.junction_text,
+            from.join(" ")
+        ));
+        out
+    }
 }
 
 /// One instance of a design-level group: the design itself, a target, or a table row.
@@ -1673,6 +1766,7 @@ impl DesignGroup {
             relax: None,
             spans: parent.spans.clone(),
             design: Vec::new(),
+            complexes: parent.complexes.clone(),
         }
     }
 }

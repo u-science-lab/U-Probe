@@ -407,6 +407,9 @@ fn a_missing_rc_in_a_bundled_protocol_is_reported() {
         "examples/stem_pairs.upl",
         "examples/stem_pairs.upl",
         "examples/template_demo.upl",
+        // Two arms; the complex of the example reports the removal itself (`E0582`).
+        "examples/three_way_junction.upl",
+        "examples/three_way_junction.upl",
     ];
     // One arm of an oligo with two pieces of the site: the oligo then holds both
     // orientations and is not judged.
@@ -469,5 +472,5 @@ fn a_missing_rc_in_a_bundled_protocol_is_reported() {
     expected.sort();
     missed.sort();
     assert_eq!(missed, expected);
-    assert_eq!((removals, reported), (44, 26));
+    assert_eq!((removals, reported), (46, 26));
 }

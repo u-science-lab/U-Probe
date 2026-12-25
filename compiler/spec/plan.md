@@ -269,6 +269,7 @@ pass in debug builds and in all tests.
 | `distinct` | `distinct` stands only inside `finalize`, over a `seq` list parameter; the list of a design-wide `distinct` is the same value for every target |
 | `length` | a sequence column has one static length per target, equal to that of its expression |
 | `batch` | batch members share a back end, have no row-removing node between them, and need nothing computed after the first member |
+| `complex` | a complex measurement names a complex of the plan and carries one sequence column per strand and per helix of it; `without` is one of its strands; a complex has 2 to 8 strands, helices between two different strands, junctions over its helices and a finite junction energy |
 
 ## 6. Schedule
 
@@ -421,3 +422,27 @@ serialised plan); the plans of `relax` levels carry none.
 Execution (`upl-exec::design`): after binding and before any window, each group runs on a
 table with one row per instance through `eval::build` and `measure_any`; the requirements are
 evaluated per instance; the rows of `<protocol>_design_oligos.tsv` are collected.
+
+## 12. Complexes
+
+A protocol whose measurements read a declared complex (`upl.md` 23) has `Plan::complexes`
+(JSON key `complexes`, absent otherwise, so that no other plan changes): the complexes a
+measurement reads, in declaration order.
+
+| Field | Content |
+|---|---|
+| `name` | the name of the declaration |
+| `strands` | the strand names in order; the first is the anchor; `target` is the target strand |
+| `helices` | `{"a", "b", "pair", "on_target"}`: the indices of the two strands, the helix as written, and whether one side is the target |
+| `junctions` | `{"helices", "closed"}`: the derived junctions, as helix indices; `closed` for an n-way junction, open for a stacked nick or chain |
+| `junction`, `junction_text`, `junction_from` | the declared energy in kcal/mol, as written, and its sources |
+| `target` | `rna`, `dna` or `cdna` when `target` is a strand; `null` otherwise |
+
+A complex measurement is a `measure` node with `function` `complex_fraction` or
+`complex_dg`, back end `thermo/complex`, cost class `fold`. Its `args` are `complex` (the
+name), `without` (a strand name, when written), `at`, and two lists the checker adds:
+`strands`, one sequence column per strand, and `helices`, one per helix (the side that is
+scored: the probe side of a helix on the target). They make the measurement an ordinary
+reader of columns: dependencies, the dedup key, CSE, `finalize` placement for an
+index-dependent complex and batching need no rule of their own. The text form prints the
+section `complexes` with the helices, the derived junctions and the junction energy.

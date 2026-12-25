@@ -20,7 +20,7 @@ and every `from` clause. A file with a syntax error is not formatted.
 - Two-space indentation, no tabs, no trailing white space, one line feed at the end.
 - Leading comments, then `protocol NAME "description"` on one line.
 - Declarations are sorted by kind in the order of the `Decl` production (`import`, `extern`, `reference`,
-  `targets`, `table`, `conditions`, `sample`, `site`, `template`, `part`, `oligo`, `modify`, `measure`,
+  `targets`, `table`, `conditions`, `sample`, `site`, `template`, `part`, `oligo`, `modify`, `complex`, `measure`,
   `require`, `select`, `relax`, `emit`, `summary`). Within one kind the source order is kept. A
   declaration moves together with its comments.
 - One empty line between declarations of different kinds. Between two declarations of one
@@ -103,6 +103,11 @@ A call that holds a comment is always printed one argument per line.
 `crates/upl-syntax/tests/fmt_idempotent.rs` formats every `.upl` file under `compiler/` and
 checks idempotence, that every comment survives in order (as a set when declarations are
 re-sorted), and rule 5.
+
+`complex NAME(strands: [...], helices: [...], junction: E from "...")` is printed like a
+`conditions` record: on one line when it fits, otherwise one argument per line, a list of
+helices one `pair(a, b)` per line when the list alone is too long. The `from` of
+`junction:` stays with its argument.
 
 `template NAME(p: type, ...) = BODY` is one line when it fits. Otherwise the line ends after
 `=` and the body starts on the next line, one level deeper, broken as any expression; the

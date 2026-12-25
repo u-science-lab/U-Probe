@@ -32,8 +32,22 @@ impl Flags {
     pub const SALT_OUT_OF_RANGE: Flags = Flags(1 << 8);
     /// Formamide given but not applied (hairpins: no published unimolecular m-value).
     pub const FORMAMIDE_NOT_APPLIED: Flags = Flags(1 << 9);
+    /// A complex: only the declared helices, each fully formed or absent; no other pairing,
+    /// no partly formed helix, no strand in two places (`complex.rs`).
+    pub const COMPLEX_DECLARED_HELICES: Flags = Flags(1 << 10);
+    /// A complex: a junction scored with the energy the user declared, not a parameter.
+    pub const COMPLEX_JUNCTION_DECLARED: Flags = Flags(1 << 11);
+    /// A complex with more helices than strands joined: the surplus duplex initiations are
+    /// taken out at the one DNA/DNA value, whichever helix (DNA/DNA or RNA/DNA) closes a ring.
+    pub const COMPLEX_INITIATION_SINGLE: Flags = Flags(1 << 12);
+    /// A complex: every helix scored as a blunt duplex of its own; no dangling end and no
+    /// coaxial stack at a helix end (the junction energy stands for the latter).
+    pub const COMPLEX_HELIX_ENDS_BLUNT: Flags = Flags(1 << 13);
+    /// A complex fraction: the anchor strand limiting, every other strand in excess at the
+    /// one `probe` concentration of the conditions.
+    pub const COMPLEX_ONE_CONCENTRATION: Flags = Flags(1 << 14);
 
-    const NAMES: [&'static str; 10] = [
+    const NAMES: [&'static str; 15] = [
         "hybrid_mismatch_standin",
         "hybrid_loop_standin",
         "hybrid_salt_standin",
@@ -44,6 +58,11 @@ impl Flags {
         "magnesium_ignored",
         "salt_out_of_range",
         "formamide_not_applied",
+        "complex_declared_helices",
+        "complex_junction_declared",
+        "complex_initiation_single",
+        "complex_helix_ends_blunt",
+        "complex_one_concentration",
     ];
 
     pub fn contains(self, other: Flags) -> bool {
@@ -498,6 +517,18 @@ impl Engine<'_> {
                 let p = if is_at(left) && is_at(right) { at } else { gc };
                 acc.add(TermKind::Init, p, 0, false);
             }
+        }
+    }
+
+    /// The free energy of the one duplex initiation term of the parameter set at the
+    /// temperature of the conditions; `None` for a set whose initiation is not one value
+    /// (by helix end or by terminal pairs). Used where an association is counted that no
+    /// single helix stands for (`complex.rs`).
+    pub fn initiation_dg(&self) -> Option<f64> {
+        match &self.model.init {
+            Init::PlusTerminalAt { init, .. } => Some(self.g(init)),
+            Init::Single(p) => Some(self.g(p)),
+            Init::PerEnd { .. } | Init::ByTerminals { .. } => None,
         }
     }
 

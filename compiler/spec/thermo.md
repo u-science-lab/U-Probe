@@ -2,7 +2,9 @@
 
 Status: library crate (phase 1) with its UPL surface (phase 3a, section 11): the measurements
 `duplex_dg`, `hairpin_dg`, `bound_fraction`, `dimer_dg`, the select step `dimer_limit` and the
-`experiment` block. Off-target energies (`offtarget_dg`, `offtarget_load`, `specificity`,
+`experiment` block; declared complexes of more than two strands (section 16:
+`complex_fraction`, `complex_dg`; an uncalibrated model over declared states, no new
+parameter). Off-target energies (`offtarget_dg`, `offtarget_load`, `specificity`,
 `offtarget_pool`) and condition recommendation are later phases.
 
 The crate evaluates nearest-neighbour (NN) free energies of DNA/DNA and RNA/DNA duplexes at
@@ -267,6 +269,10 @@ Systematic differences, as far as black-box comparison shows:
 - DNA terminal mismatches (dangle-sum stand-in) and multiloops (section 5).
 - RNA/DNA loops, bulges and the eight unmeasured mismatch types use DNA values (flagged).
 - No partition function: the bound fraction is a two-state estimate from the best duplex.
+  (The complexes of section 16 sum over declared states only; that is not a partition
+  function over structures either.)
+- No junction or coaxial-stacking parameters (`params/MISSING.md`): the junction energy of
+  a complex is supplied by the protocol (section 16).
 - Formamide is a linear microarray-fitted term; no formamide for hairpins.
 - Hybrid salt outside each set's reference uses the DNA salt term (flagged); the Owczarzy
   2008 Mg2+ model is DNA-derived.
@@ -1201,3 +1207,143 @@ and abundance of the subject.
 
 Lock: one `backends` entry `subject` with the parameter sets and one line per choice above;
 the subjects themselves under `subjects` (`lock.md` 1).
+
+## 16. Declared complexes
+
+`complex_fraction` and `complex_dg` (`upl.md` 23) measure a structure of 2 to 8 strands
+that the protocol declares: the strands, the helices between them, and one junction
+energy. This section says what is computed, and what is not. No parameter value was added
+for it: every number is either one the two-strand model already uses or the one the
+protocol supplies.
+
+**This model is not calibrated.** It has not been compared with any measured multi-strand
+complex, and it leaves out terms that are known to matter (below). Its values order
+candidates under stated assumptions and show how an assembly responds to removing a
+strand. They are not yields, and a threshold on them is a ranking cut, not a prediction.
+Every measurement draws `W0035`; `conditions` does not sweep them.
+
+### 16.1 States
+
+Let the strands be `1 .. n`, the helices a set of pairs of strands, and the anchor `a`
+the first strand (after `without: X`, the first strand that is left). A **state** is a
+set `S` of strands that
+
+- contains the anchor,
+- is connected through declared helices between its members.
+
+In a state every declared helix whose two strands are both present is **fully formed**;
+no helix is partly formed, and nothing pairs that was not declared. The complete complex
+is the state of all strands. With `n` <= 8 there are at most 128 subsets; they are
+enumerated (`upl-thermo/src/complex.rs`).
+
+### 16.2 Free energy of a state
+
+```
+dG(S) = sum over formed helices h of dG_duplex(h)
+      + (|S| - 1 - #formed helices) * dG_init(DNA/DNA)
+      + (#junctions of which every helix is formed) * junction
+```
+
+- `dG_duplex(h)` is exactly what `duplex_dg` returns for the sequence of the helix at the
+  conditions (section 3): the nearest-neighbour stacks, initiation, the terminal
+  penalties and symmetry term of the set, the salt correction and the linear formamide
+  term. A helix on an RNA target uses the RNA/DNA set, every other helix (two probes, a
+  DNA or cDNA target) the DNA/DNA set. The helix is scored **blunt**: the bases of the
+  strand next to it give no dangling-end term and no stacking on the neighbouring helix.
+- **Initiation.** Bringing `k` strands together costs `k - 1` initiations. Each helix
+  evaluation carries one, so a state with as many helices as it has strands minus one is
+  already right, and a state with more helices (a ring: a three-way junction of three
+  strands has three) gets the surplus taken out, at the DNA/DNA initiation value of the
+  set in use (flag `complex_initiation_single`). Which helix closes the ring is not
+  modelled, so on an RNA target the correction is approximate.
+- **Junction.** The checker derives the junctions from the declaration (helix ends that
+  meet on a strand with no base between them; `upl.md` 23.1). Each junction whose helices
+  are all formed adds the declared `junction:` energy once. That number stands for
+  everything the helix model leaves out at that point: coaxial stacking, the strain of
+  the junction, unpaired bases at the branch point. It is the protocol's, not a
+  parameter (`params/MISSING.md`: no coaxial-stacking or junction table has been
+  transcribed), and it is the same for every junction of the complex.
+
+`complex_dg` is `dG` of the complete complex (of what is left after `without:`).
+
+### 16.3 Fraction
+
+```
+w(S) = exp(-dG(S) / RT) * product over s in S, s != anchor of [probe] * exp(min(dG_hairpin(s), 0) / RT)
+complex_fraction = w(all strands) / sum over states S of w(S)
+```
+
+`[probe]` is the one strand concentration of the conditions (mol/L), used for every
+strand but the anchor (flag `complex_one_concentration`). `dG_hairpin(s)` is the most
+stable DNA hairpin of the whole strand (section 5): a strand that folds on itself is
+that much harder to recruit, as the probe of `bound_fraction` is. The target strand and
+the anchor get no such term. The state of the anchor alone has weight 1, so the value is
+the fraction **of the anchor strand** that is in the complete complex, with the other
+strands in excess at `[probe]`.
+
+`without: X` removes `X` from the strands, the helices that touch it and the junctions
+they belong to, and evaluates the same expression on the rest.
+
+**Reduction.** For two strands and one helix the sum has two states and the expression
+is `1 / (1 + exp((dG - min(dG_hairpin, 0) - RT ln [probe]) / RT))`: `bound_fraction`. The
+implementation evaluates it in that form, and the tests require equality to the last
+digit written, on an RNA and on a DNA target, with `complex_dg` equal to `duplex_dg`
+(`uprobe-cli/tests/complex.rs`). The enumeration is checked against a second
+implementation written from the definition, on a three- and a four-strand topology with
+random energies, with and without every strand; the fraction falls as `junction` rises
+and rises with the concentration (`upl-thermo/src/complex.rs`).
+
+### 16.4 What the model does not capture
+
+Plainly, so that no value is read for more than it is:
+
+- **Calibration.** None. No measured three-way junction, split-probe signal or
+  multi-strand melting curve was used or compared.
+- **The junction.** Its energy is an input. With `0 kcal/mol` a junction costs nothing
+  and gains nothing, which is an assumption, not a finding; the answer can move by
+  orders of magnitude with it (the bundled example shows two values side by side).
+  Every junction of a complex gets the same value.
+- **Dangling ends and coaxial stacking** as separate terms. A helix inside a longer
+  strand is scored as if it were cut out.
+- **Partly formed helices and undeclared pairing.** A helix is there or not. Fraying,
+  branch migration, a probe bound by one arm with the other arm on a different site, and
+  any helix the declaration does not name are outside the states.
+- **Competing structures** other than the hairpin of each strand: no dimers between the
+  strands outside the declared helices, no structure of the target, no other molecules
+  of the sample.
+- **Concentrations and stoichiometry.** One concentration for every strand but the
+  anchor; no depletion; the anchor is taken to be scarce. A probe pair and an amplifier
+  are in practice at different concentrations.
+- **Steps of a protocol.** No dilution or wash (`wash:` is not accepted), no order of
+  addition: `without: target` describes strands mixed at `[probe]`, not what survives a
+  wash after the probes were hybridised.
+- **Kinetics.** Equilibrium only.
+- **Modified nucleotides.** A strand is scored as DNA (`W0026` on a carrier).
+- **Palindromes.** A self-complementary helix sequence gets the symmetry term of
+  `duplex_dg`, which belongs to a duplex of two copies of one strand and not to a helix
+  between two different strands. The reduction above requires it; avoid palindromic
+  helix parts or read the value with that in mind.
+- **Salt record.** The lock's `salt_by_stage` entry for a complex states the DNA/DNA salt
+  choice; an RNA/DNA helix of the complex carries its own salt flags in `flags_used`.
+
+A consequence worth knowing: with a junction energy of 0, an amplifier that docks on two
+half sites closes a ring with the stem, and the model finds the ring stable without the
+target wherever the stem holds. The `leak` column of `examples/three_way_junction.upl` is
+near 1 for most candidates for that reason. That is the model saying "under these
+assumptions the stem and the docks suffice", and it depends on the unmeasured junction
+term more than on anything else; it is a reason to report the column, not to require on
+it.
+
+### 16.5 Flags and lock
+
+| Flag | Set when |
+|---|---|
+| `complex_declared_helices` | always: the states are those of the declaration |
+| `complex_helix_ends_blunt` | always: no dangling end, no coaxial stacking |
+| `complex_junction_declared` | the complex has a derived junction: the user-supplied energy is in the value |
+| `complex_initiation_single` | the complex has more or fewer helices than strands minus one: the surplus initiation is taken at the DNA/DNA value |
+| `complex_one_concentration` | `complex_fraction`: one concentration for every strand but the anchor |
+
+together with the flags of the helix and hairpin evaluations (salt, `formamide_linear`,
+stand-ins). The `thermo` entry of the lock gains `parameters.complex`, one line that
+states the model, when the plan has a complex measurement (`lock.md`).

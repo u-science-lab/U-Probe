@@ -160,6 +160,7 @@ fn declared(kind: &DeclKind) -> Option<(&ast::Ident, &'static str, bool)> {
         DeclKind::Sample(r) => Some((&r.name, "sample", false)),
         DeclKind::Oligo(d) => Some((&d.name, "oligo", false)),
         DeclKind::Measure(m) => Some((&m.name, "measure", false)),
+        DeclKind::Complex(r) => Some((&r.name, "complex", false)),
         other => importable(other),
     }
 }

@@ -815,6 +815,29 @@ pub static BUILTINS: &[Sig] = &[
         Res::Qty(Dim::Energy),
         &[S, opt("with", Ty::SeqName), opt("at", Ty::Conditions)],
     ),
+    // Section 23: a declared multi-strand complex. The first argument is the name of a
+    // `complex` declaration and `without:` one of its strands; both are resolved by
+    // `complex.rs`.
+    sig(
+        "complex_fraction",
+        Kind::Measurement,
+        Res::Float,
+        &[
+            pos("complex", Ty::Name),
+            opt("without", Ty::Name),
+            opt("at", Ty::Conditions),
+        ],
+    ),
+    sig(
+        "complex_dg",
+        Kind::Measurement,
+        Res::Qty(Dim::Energy),
+        &[
+            pos("complex", Ty::Name),
+            opt("without", Ty::Name),
+            opt("at", Ty::Conditions),
+        ],
+    ),
     // Section 21.9: an instance of a design level against the other instances.
     sig(
         "cross_dg",
@@ -1135,7 +1158,7 @@ pub const NEEDS_REFERENCE: &[&str] = &[
 pub fn cost(name: &str) -> Cost {
     match name {
         "fold" | "hairpin_dg" | "bound_fraction" | "dimer_dg" | "cross_dg" | "cross_bound"
-        | "subject_mismatches" => Cost::Medium,
+        | "complex_fraction" | "complex_dg" | "subject_mismatches" => Cost::Medium,
         "subject_dg"
         | "subject_bound"
         | "mapped_genes"
@@ -1256,6 +1279,8 @@ pub const THERMO: &[&str] = &[
     "dimer_dg",
     "cross_dg",
     "cross_bound",
+    "complex_fraction",
+    "complex_dg",
     "dimer_limit",
     "offtarget_dg",
     "offtarget_load",
@@ -1281,8 +1306,8 @@ pub const OFFTARGET: &[&str] = &["offtarget_dg", "offtarget_load", "specificity"
 /// dNTP, formamide, temperature) and, for an occupancy, the probe concentration.
 pub fn thermo_reads(function: &str) -> &'static [&'static str] {
     match function {
-        "bound_fraction" | "cross_bound" | "dimer_limit" | "offtarget_dg" | "offtarget_load"
-        | "specificity" | "subject_bound" => &[
+        "bound_fraction" | "cross_bound" | "complex_fraction" | "dimer_limit" | "offtarget_dg"
+        | "offtarget_load" | "specificity" | "subject_bound" => &[
             "temperature",
             "sodium",
             "magnesium",

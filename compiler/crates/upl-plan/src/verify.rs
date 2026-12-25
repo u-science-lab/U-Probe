@@ -12,6 +12,7 @@
 //! | `param` | every parameter reference exists and has the right type; every target has a value of that type |
 //! | `length` | sequence columns carry one static length per target, equal to the length of their expression |
 //! | `distinct` | `distinct` stands only inside `Finalize` (it reads `index`), over a `seq` list parameter; a design-wide list is the same for every target |
+//! | `complex` | a complex measurement names a complex of the plan, with one sequence column per strand and per helix and, in `without`, one of its strands; a complex has 2 to 8 strands, helices between two different strands of it, junctions over its helices and a finite junction energy |
 //! | `batch` | batch members share a back end, have no row-removing node between them, and need nothing computed after the first member |
 
 use crate::ir::*;
@@ -519,6 +520,10 @@ impl<'a> Verifier<'a> {
                 );
             }
         }
+        if m.external.is_none() && matches!(m.function.as_str(), "complex_fraction" | "complex_dg")
+        {
+            self.complex(m, &by);
+        }
         self.index_rule(m.out, false, &reads, false);
         if let Some(b) = m.batch {
             match plan.batches.get(b) {
@@ -540,6 +545,55 @@ impl<'a> Verifier<'a> {
             }
         }
         self.measures.entry(m.out).or_insert(m);
+    }
+
+    /// Rule `complex` (`upl.md` 23).
+    fn complex(&mut self, m: &Measure, by: &str) {
+        let plan = self.plan;
+        let arg = |name: &str| m.args.iter().find(|(n, _)| n == name).map(|(_, v)| v);
+        let Some(Value::Word(name)) = arg("complex") else {
+            self.err("complex", format!("{by} names no complex"));
+            return;
+        };
+        let Some(c) = plan.complexes.iter().find(|c| &c.name == name) else {
+            self.err(
+                "complex",
+                format!("{by} names `{name}`, which the plan does not hold"),
+            );
+            return;
+        };
+        let columns = |v: Option<&Value>| match v {
+            Some(Value::List(items)) => items
+                .iter()
+                .all(|i| matches!(i, Value::Column(c) if plan.columns[*c].ty == Type::Seq))
+                .then_some(items.len()),
+            _ => None,
+        };
+        if columns(arg("strands")) != Some(c.strands.len())
+            || columns(arg("helices")) != Some(c.helices.len())
+        {
+            self.err(
+                "complex",
+                format!("{by} does not carry one sequence per strand and per helix of `{name}`"),
+            );
+        }
+        match arg("without") {
+            None => {}
+            Some(Value::Word(w)) if c.strands.contains(w) => {}
+            Some(_) => self.err(
+                "complex",
+                format!("{by}: `without` is no strand of `{name}`"),
+            ),
+        }
+        let n = c.strands.len();
+        let helices_ok = c.helices.iter().all(|h| h.a < n && h.b < n && h.a != h.b);
+        let junctions_ok = c
+            .junctions
+            .iter()
+            .all(|j| j.helices.len() >= 2 && j.helices.iter().all(|h| *h < c.helices.len()));
+        if !(2..=8).contains(&n) || !helices_ok || !junctions_ok || !c.junction.is_finite() {
+            self.err("complex", format!("the complex `{name}` is malformed"));
+        }
     }
 
     fn operand_type(&self, o: &Operand) -> Type {
