@@ -997,6 +997,79 @@ const CASES: &[Case] = &[
         ],
         "amp.readouts",
     ),
+    // Multi-strand complexes (`upl.md` 23); `tests/complex.rs` has every form of each.
+    c(
+        "E0580",
+        &[(
+            "",
+            "complex cx(strands: [probe_a], helices: [], junction: 0 kcal/mol from \"assumed\")\nmeasure x = complex_dg(cx, at: hyb)",
+        )],
+        "[probe_a]",
+    ),
+    c(
+        "E0581",
+        &[(
+            "",
+            "oligo anti = rc(amp.init)\ncomplex cx(strands: [probe_a, anti], helices: [pair(amp.init, \"ACGT\")], junction: 0 kcal/mol from \"assumed\")\nmeasure x = complex_dg(cx, at: hyb)",
+        )],
+        "\"ACGT\"",
+    ),
+    c(
+        "E0582",
+        &[(
+            "",
+            "oligo anti = rc(amp.init) + \"GG\"\ncomplex cx(strands: [probe_a, anti], helices: [pair(amp.init, \"GG\")], junction: 0 kcal/mol from \"assumed\")\nmeasure x = complex_dg(cx, at: hyb)",
+        )],
+        "pair(amp.init, \"GG\")",
+    ),
+    c(
+        "E0583",
+        &[(
+            "",
+            "oligo fold_back = amp.init + \"TTTT\" + rc(amp.init)\noligo anti = \"CC\"\ncomplex cx(strands: [fold_back, anti], helices: [pair(amp.init, rc(amp.init))], junction: 0 kcal/mol from \"assumed\")\nmeasure x = complex_dg(cx, at: hyb)",
+        )],
+        "pair(amp.init, rc(amp.init))",
+    ),
+    c(
+        "E0584",
+        &[(
+            "",
+            "oligo anti = rc(amp.init)\noligo far = \"CC\"\ncomplex cx(strands: [probe_a, anti, far], helices: [pair(amp.init, rc(amp.init))], junction: 0 kcal/mol from \"assumed\")\nmeasure x = complex_dg(cx, at: hyb)",
+        )],
+        "cx",
+    ),
+    c(
+        "E0585",
+        &[(
+            "",
+            "oligo anti = rc(amp.init)\ncomplex cx(strands: [probe_a, anti], helices: [pair(amp.init, rc(amp.init))], junction: 0 kcal/mol)\nmeasure x = complex_dg(cx, at: hyb)",
+        )],
+        "junction: 0 kcal/mol",
+    ),
+    c(
+        "E0586",
+        &[(
+            "",
+            "oligo anti = rc(amp.init)\ncomplex cx(strands: [probe_a, anti], helices: [pair(amp.init, rc(amp.init))], junction: 0 kcal/mol from \"assumed\")\nmeasure x = complex_fraction(cx, without: probe_b, at: hyb)",
+        )],
+        "probe_b",
+    ),
+    c(
+        "W0035",
+        &[(
+            "",
+            "oligo anti = rc(amp.init)\ncomplex cx(strands: [probe_a, anti], helices: [pair(amp.init, rc(amp.init))], junction: 0 kcal/mol from \"assumed\")\nmeasure x = complex_dg(cx, at: hyb)",
+        )],
+        "complex_dg",
+    ),
+    c(
+        "W0036",
+        &[(
+            "",
+            "oligo anti = rc(amp.init)\ncomplex cx(strands: [probe_a, anti], helices: [pair(amp.init, rc(amp.init))], junction: 0 kcal/mol from \"assumed\")",
+        )],
+        "cx",
+    ),
     c(
         "W0034",
         &[(
@@ -1305,7 +1378,9 @@ const FILE_ONLY: &[&str] = &["E0518", "E0519", "E0538", "W0021"];
 /// `uprobe-upl audit` and `conditions` (`uprobe-cli/tests/design_oligos.rs`).
 /// `E0579` is `distinct` past the end of its list in a run (`upl-exec`, `tests/distinct.rs`
 /// there): the checker reports the same rule from the counts of `select` (`E0576`, `E0577`).
-const RUN_ONLY: &[&str] = &["E0568", "W0032", "E0579"];
+/// `W0037` is the note of `uprobe-upl conditions` on a protocol with complex measurements
+/// (`uprobe-cli/tests/complex.rs`).
+const RUN_ONLY: &[&str] = &["E0568", "W0032", "E0579", "W0037"];
 
 #[test]
 fn every_code_has_a_case() {

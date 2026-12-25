@@ -144,6 +144,8 @@ pub(crate) struct Checker<'a> {
     pub has_reference: bool,
     /// Design-level oligos (`design.rs`).
     pub(crate) design: crate::design::Design,
+    /// The `complex` declarations (`complex.rs`).
+    pub(crate) complexes: crate::complex::Complexes<'a>,
 }
 
 /// The state of the checker that belongs to the expression being checked
@@ -498,6 +500,9 @@ impl<'a> Checker<'a> {
                     }
                     if builtin && builtins::SUBJECT.contains(&sig.name) {
                         self.subject_rules(&call, c.name.span);
+                    }
+                    if builtin && hir::COMPLEX_MEASURES.contains(&sig.name) {
+                        self.complex_measure(&mut call, c);
                     }
                     (call, ty)
                 }
@@ -2284,6 +2289,7 @@ pub fn check_dialect(file: &ast::File, python: bool) -> Checked {
         used_plugins: HashSet::new(),
         has_reference: false,
         design: crate::design::Design::default(),
+        complexes: crate::complex::Complexes::default(),
     };
     let mut protocol = c.run(file);
     if let Some(p) = &mut protocol {
@@ -2578,6 +2584,7 @@ impl<'a> Checker<'a> {
                     self.measures.push(Slot::Todo);
                 }
                 DeclKind::Template(t) => self.register_template(t),
+                DeclKind::Complex(r) => self.register_complex(decl, r),
                 DeclKind::Emit(e) => {
                     self.emitted.extend(e.names.iter().map(|n| n.name.as_str()));
                     self.emit_names
@@ -2586,6 +2593,7 @@ impl<'a> Checker<'a> {
                 _ => {}
             }
         }
+        self.complex_name_clashes();
         let find = |want: &str| file.decls.iter().find(|d| d.kind.keyword() == want);
         self.has_reference = find("reference").is_some();
         self.externs(file);
@@ -2633,6 +2641,7 @@ impl<'a> Checker<'a> {
         for i in 0..self.a_measures.len() {
             self.ensure_measure(i, self.a_measures[i].1.name.span);
         }
+        let complexes = self.finish_complexes();
         order.append(&mut self.order);
         self.design_levels();
         self.hybridized_strand();
@@ -2877,6 +2886,7 @@ impl<'a> Checker<'a> {
             order,
             relax: None,
             accepted_reference_hits: Vec::new(),
+            complexes,
         })
     }
 }

@@ -151,7 +151,11 @@ amplifier, bridge or readout probe that exists once per design, per target or pe
 `examples/design_oligos.upl`), written to `<protocol>_design_oligos.tsv` beside the probe
 table; a set of sequences the units draw from (stems, barcodes) checked as a set and handed
 out without repeats (`per element of TABLE.COLUMN`, `cross_dg`, `distinct`, `orthogonal(...)
-as seq`, `spec/upl.md` 21.9; example `examples/stem_pairs.upl`), and measure expressions: a score computed from other measurements with `+ - * /`,
+as seq`, `spec/upl.md` 21.9; example `examples/stem_pairs.upl`), declared complexes of more
+than two strands (a three-way junction closed by a split probe pair, with or without the
+target: `complex NAME(strands:, helices:, junction:)`, `complex_fraction`, `complex_dg`;
+the junction energy is supplied by the protocol and the model is uncalibrated,
+`spec/upl.md` 23 and `spec/thermo.md` 16; example `examples/three_way_junction.upl`), and measure expressions: a score computed from other measurements with `+ - * /`,
 `count(...)` of soft flags and `lookup` of a small sequence table
 (`measure score = weight / (1 + flags)`, `spec/upl.md` 22; example
 `examples/soft_score.upl`).

@@ -47,6 +47,9 @@ fn every_builtin_of_the_one_page_summary_is_in_the_table() {
         assert!(block.contains(&format!("\n{record} ")), "{record}");
         called.insert(record);
     }
+    // `pair(a, b)` is the form of a helix inside a `complex` declaration (`upl.md` 23), which
+    // the checker reads itself: it is no function of the table.
+    assert!(called.remove("pair"));
     assert!(called.len() >= 40, "{called:?}");
     for name in &called {
         assert!(

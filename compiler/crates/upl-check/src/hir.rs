@@ -657,9 +657,11 @@ impl Call {
         if let Some(a) = self.arith() {
             return a.text();
         }
+        let complex = COMPLEX_MEASURES.contains(&self.name);
         let args: Vec<String> = self
             .args
             .iter()
+            .filter(|a| !(complex && [COMPLEX_STRANDS, COMPLEX_HELICES].contains(&a.name)))
             .map(|a| {
                 if a.positional {
                     a.value.text()
@@ -1115,7 +1117,131 @@ pub struct Protocol {
     /// the file as written: a readouts table that a codebook consumes is no entry of
     /// `tables`, and its clause is here.
     pub accepted_reference_hits: Vec<Acceptance>,
+    /// The `complex` declarations (`upl.md` section 23), in source order.
+    pub complexes: Vec<Complex>,
 }
+
+/// One side of a helix of a complex: a part of one strand.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HelixSide {
+    /// Index into `Complex::strands`.
+    pub strand: usize,
+    /// The operand as written.
+    pub expr: Expr,
+    /// The pieces of the strand it covers, half-open (the strand written out as the
+    /// concatenation it is).
+    pub pieces: (usize, usize),
+}
+
+/// `pair(a, b)`: two parts of two strands, reverse complements by construction.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Helix {
+    pub a: HelixSide,
+    pub b: HelixSide,
+    /// The side whose sequence the helix is scored with (0 = `a`, 1 = `b`): the side that
+    /// is not the target.
+    pub scored: usize,
+}
+
+impl Helix {
+    pub fn text(&self) -> String {
+        format!("pair({}, {})", self.a.expr.text(), self.b.expr.text())
+    }
+    /// The sequence the executor scores the helix with.
+    pub fn scored_expr(&self) -> &Expr {
+        if self.scored == 0 {
+            &self.a.expr
+        } else {
+            &self.b.expr
+        }
+    }
+}
+
+/// Helix ends that meet with no base between them on a strand (`upl.md` 23.2).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Junction {
+    /// Indexes into `Complex::helices`, ascending.
+    pub helices: Vec<usize>,
+    /// Every helix end of the junction continues into the next on some strand (a ring: a
+    /// three-way junction has three helices and three such strands). Open: a chain, as two
+    /// helices stacked across a nick.
+    pub closed: bool,
+}
+
+impl Junction {
+    /// `3-way junction`, or what an open chain of helix ends is.
+    pub fn describe(&self) -> String {
+        match (self.closed, self.helices.len()) {
+            (true, n) => format!("{n}-way junction"),
+            (false, 2) => "two helices stacked across a nick".to_string(),
+            (false, n) => format!("open chain of {n} helices"),
+        }
+    }
+}
+
+/// One strand of a complex.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Strand {
+    /// `target`, or the name of the oligo.
+    pub name: String,
+    /// Index into `Protocol::sequences`; `None` for the target.
+    pub oligo: Option<usize>,
+    /// The sequence: the oligo by name, `site` for the target.
+    pub expr: Expr,
+}
+
+/// `complex NAME(strands: [...], helices: [pair(a, b), ...], junction: E from "...")`
+/// (`upl.md` section 23).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Complex {
+    pub span: Span,
+    pub name: String,
+    /// In the order written; the first is the anchor (the target when listed).
+    pub strands: Vec<Strand>,
+    pub helices: Vec<Helix>,
+    /// Derived from the helices.
+    pub junctions: Vec<Junction>,
+    /// The declared free energy of one complete junction: kcal/mol and the text as written.
+    pub junction: f64,
+    pub junction_text: String,
+    /// The `from` of the junction energy (never empty).
+    pub junction_from: Vec<String>,
+    /// `rna`, `dna` or `cdna` when the target is a strand: the parameter set of its helices.
+    pub target: Option<&'static str>,
+    pub index_dependent: bool,
+    pub reads: Vec<DeclRef>,
+    pub from: Vec<String>,
+}
+
+impl Complex {
+    pub fn has_target(&self) -> bool {
+        self.strands.first().is_some_and(|s| s.oligo.is_none())
+    }
+    /// The declaration in canonical form.
+    pub fn text(&self) -> String {
+        let strands: Vec<&str> = self.strands.iter().map(|s| s.name.as_str()).collect();
+        let helices: Vec<String> = self.helices.iter().map(Helix::text).collect();
+        let from: String = self
+            .junction_from
+            .iter()
+            .map(|f| format!(" from {}", quote(f)))
+            .collect();
+        format!(
+            "complex {}(strands: [{}], helices: [{}], junction: {}{from})",
+            self.name,
+            strands.join(", "),
+            helices.join(", "),
+            self.junction_text
+        )
+    }
+}
+
+/// The functions that measure a complex, and the names of the arguments the checker adds to
+/// their calls: the sequences of the strands and of the helices (one per helix, the side
+/// that is scored), which no source text writes.
+pub const COMPLEX_MEASURES: &[&str] = &["complex_fraction", "complex_dg"];
+pub const COMPLEX_STRANDS: &str = "strands";
+pub const COMPLEX_HELICES: &str = "helices";
 
 /// `accept reference_hits "reason"` on a table or a design-level oligo (`upl.md` 21.8): the
 /// reference check `W0610` searches its sequences all the same and reports their hits as

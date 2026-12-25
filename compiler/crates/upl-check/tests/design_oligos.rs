@@ -262,7 +262,8 @@ fn the_sequence_only_thermodynamic_measurements_are_all_allowed() {
         found[0].0.ends_with(
             "the functions that read only sequences and conditions: gc, base_fraction, \
              length, max_homopolymer, max_window_count, tm, fold, rna_dna_dg37, self_match, \
-             matches, hairpin_dg, dimer_dg, duplex_dg, bound_fraction, cross_dg, cross_bound"
+             matches, hairpin_dg, dimer_dg, duplex_dg, bound_fraction, cross_dg, cross_bound, \
+             complex_fraction, complex_dg"
         ),
         "{}",
         found[0].0

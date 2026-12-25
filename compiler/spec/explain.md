@@ -27,7 +27,16 @@ Object keys are printed in alphabetical order.
 | `after_binding` | array of FACT: what is known only after binding to a reference |
 | `experiment` | only for a protocol whose `experiment` block states `target cdna` (`upl.md` 18.1); absent otherwise. `{"target": "cdna", "molecule": "dna", "strand": "reverse complement of the window", "hybridize": {"subject", "at"} or null}`; when the line names several oligos (`upl.md` 18, D105) the object is `{"subjects": [...], "at"}`, the names in the order written, and has no `subject`. The text form prints the same after `site`: `experiment`, `target: cdna    [written; ...]` and, with a `hybridize` line, `hybridize: SUBJECT at CONDITIONS    [written]` (several: `hybridize: A, B at CONDITIONS`) |
 
+| `complexes` | only for a protocol that declares a `complex` (`upl.md` 23); absent otherwise. Array of `{"name", "strands", "anchor", "target", "helices", "junctions", "junction", "index_dependent", "from"}`: `helices` are `{"pair", "strands", "parameters"}` (the helix as written, its two strands, `RNA/DNA` or `DNA/DNA`); `junctions` are the derived ones, `{"helices", "kind"}` with helix indices and `3-way junction`, `two helices stacked across a nick` or `open chain of n helices`; `junction` is `{"value", "text", "from"}`, the user-supplied energy in kcal/mol |
+
 `from` is everywhere the array of source strings of the `from` clauses (empty when none).
+
+In the text form a complex is a block before the first measurement that reads it: the
+strands with the anchor and the target type, one line per helix (`written`, its strands,
+its parameter set, `reverse complements by construction`), one per junction (`derived`),
+and the junction energy with `user-supplied ... not a parameter of the compiler` and its
+`from`. The measurement shows the complex by name; the sequence lists the checker adds
+for the executor (`plan.md` 12) are not shown.
 
 PLUGIN: `{"name", "functions"}`; `functions` is an array of `{"kind": "measure" | "step", "name",
 "signature", "used"}` with the signature in the one-line canonical form (the text compared with

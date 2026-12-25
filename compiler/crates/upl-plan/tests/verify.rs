@@ -63,6 +63,7 @@ fn hand_built() -> Plan {
         relax: None,
         spans: Default::default(),
         design: Vec::new(),
+        complexes: Vec::new(),
     };
     let out = |name: &str, column| OutColumn {
         name: name.into(),
@@ -520,4 +521,55 @@ fn distinct_within_a_target_reads_the_parameter_of_cycle() {
     // Nothing but the build differs: the passes treat it as they treat `cycle`.
     assert_eq!(distinct.nodes.len(), cycle.nodes.len());
     assert_eq!(distinct.passes, cycle.passes);
+}
+
+/// A complex measurement (`upl.md` 23) carries the sequences of the complex it names.
+#[test]
+fn a_complex_measurement_matches_its_complex() {
+    let src = "protocol t\ntargets {\n  sequence a = \"ACGTTGCAAGGCTTAACGGATCGATTTGCAGGCATCGGATT\"\n}\n\
+        conditions hyb(temperature: 37 C, sodium: 300 mM, probe: 50 nM)\n\
+        experiment {\n  target rna\n}\n\
+        site = windows(literal(), parts: [up 10 nt, down 10 nt])\npart stem = \"TTCCCGCTTG\"\n\
+        oligo left = rc(stem) + rc(site.up)\noligo right = rc(site.down) + stem\n\
+        complex twj(strands: [target, left, right], helices: [pair(rc(site.up), site.up), \
+        pair(rc(site.down), site.down), pair(rc(stem), stem)], junction: 0 kcal/mol from \"assumed\")\n\
+        measure whole = complex_fraction(twj, at: hyb)\n\
+        measure leak = complex_fraction(twj, without: target, at: hyb)\n\
+        require whole >= 0.5\nselect {\n  spacing(2 nt)\n}\nemit left, right\n";
+    for passes in [None, Some(&[][..])] {
+        let good = planned(src, passes);
+        assert_eq!(rules(&good), [] as [&str; 0]);
+        assert_eq!(good.complexes.len(), 1);
+        let c = &good.complexes[0];
+        assert_eq!(c.strands, ["target", "left", "right"]);
+        assert_eq!(c.helices.len(), 3);
+        assert_eq!(c.junctions.len(), 1);
+        assert!(c.junctions[0].closed);
+        assert_eq!(c.target.as_deref(), Some("rna"));
+        let text = good.to_text();
+        assert!(
+            text.contains("junction h0 h1 h2  [3-way junction; 0 kcal/mol"),
+            "{text}"
+        );
+        assert!(text.contains("thermo/complex"), "{text}");
+
+        // The complex is gone, or is another one.
+        let mut plan = good.clone();
+        plan.complexes.clear();
+        // Once per measurement (an unoptimised plan measures again in `Finalize`).
+        let found = rules(&plan);
+        assert!(
+            found.len() >= 2 && found.iter().all(|r| *r == "complex"),
+            "{found:?}"
+        );
+        let mut plan = good.clone();
+        plan.complexes[0].strands.pop();
+        assert!(rules(&plan).contains(&"complex"));
+        let mut plan = good.clone();
+        plan.complexes[0].helices[0].b = 7;
+        assert!(rules(&plan).contains(&"complex"));
+        let mut plan = good.clone();
+        plan.complexes[0].junction = f64::NAN;
+        assert!(rules(&plan).contains(&"complex"));
+    }
 }

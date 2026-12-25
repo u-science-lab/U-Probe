@@ -152,6 +152,7 @@ impl Parser<'_> {
                     || self.at_experiment()
                     || self.at_encoding()
                     || self.at_template()
+                    || self.at_complex()
             }
             // `table: ...` is a keyword misused as an argument name, not a declaration.
             TokenKind::Kw(_) if self.kind_at(1) == &TokenKind::Colon => false,
@@ -182,6 +183,15 @@ impl Parser<'_> {
     fn at_encoding(&self) -> bool {
         self.kind() == &TokenKind::Ident
             && matches!(self.text(self.span()), "codebook" | "imaging")
+            && self.kind_at(1) == &TokenKind::Ident
+            && self.kind_at(2) == &TokenKind::LParen
+    }
+
+    /// True at `complex NAME (`: the contextual start of a complex declaration (`upl.md`
+    /// section 23). As for `template`, the word stays an ordinary identifier elsewhere.
+    fn at_complex(&self) -> bool {
+        self.kind() == &TokenKind::Ident
+            && self.text(self.span()) == "complex"
             && self.kind_at(1) == &TokenKind::Ident
             && self.kind_at(2) == &TokenKind::LParen
     }
@@ -803,6 +813,17 @@ impl Parser<'_> {
             } else {
                 DeclKind::Imaging(self.record("a name for the imaging plan")?)
             };
+            let (trivia, span) = self.finish(item, true);
+            return Ok(Decl {
+                span,
+                trivia,
+                blank_before,
+                kind,
+            });
+        }
+        if self.at_complex() {
+            self.bump();
+            let kind = DeclKind::Complex(self.record("a name for the complex")?);
             let (trivia, span) = self.finish(item, true);
             return Ok(Decl {
                 span,

@@ -455,6 +455,7 @@ fn decl_doc(kind: &DeclKind) -> Doc {
         DeclKind::Modify(d) => record_doc("modify", d, &mut out),
         DeclKind::Codebook(d) => record_doc("codebook", d, &mut out),
         DeclKind::Imaging(d) => record_doc("imaging", d, &mut out),
+        DeclKind::Complex(d) => record_doc("complex", d, &mut out),
         DeclKind::Site(d) => {
             out.push(text("site = "));
             out.push(call_doc(&d.call));

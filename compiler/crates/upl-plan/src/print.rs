@@ -577,6 +577,18 @@ impl Plan {
                 seen = text.lines().map(str::to_string).collect();
             }
         }
+        if !self.complexes.is_empty() {
+            let _ = writeln!(
+                out,
+                "complexes (declared assembly states; junction energy supplied, uncalibrated)"
+            );
+        }
+        for c in &self.complexes {
+            let _ = writeln!(out, "  {}", c.name);
+            for line in c.lines() {
+                let _ = writeln!(out, "    {line}");
+            }
+        }
         if !self.design.is_empty() {
             let _ = writeln!(
                 out,

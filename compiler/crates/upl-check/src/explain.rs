@@ -36,9 +36,98 @@ fn value_json(v: &Value) -> Json {
     out
 }
 
+/// The arguments the checker adds to a complex measurement (the sequences of the strands
+/// and helices) are shown with the complex, not with every measurement of it.
+fn added(call: &hir::Call, a: &hir::Arg) -> bool {
+    hir::COMPLEX_MEASURES.contains(&call.name)
+        && [hir::COMPLEX_STRANDS, hir::COMPLEX_HELICES].contains(&a.name)
+}
+
+fn complex_json(c: &hir::Complex) -> Json {
+    json!({
+        "name": c.name,
+        "strands": c.strands.iter().map(|s| s.name.clone()).collect::<Vec<_>>(),
+        "anchor": c.strands.first().map(|s| s.name.clone()),
+        "target": c.target,
+        "helices": c.helices.iter().map(|h| json!({
+            "pair": h.text(),
+            "strands": [c.strands[h.a.strand].name, c.strands[h.b.strand].name],
+            "parameters": helix_set(c, h),
+        })).collect::<Vec<_>>(),
+        "junctions": c.junctions.iter().map(|j| json!({
+            "helices": j.helices,
+            "closed": j.closed,
+            "kind": j.describe(),
+        })).collect::<Vec<_>>(),
+        "junction": { "energy_kcal_mol": c.junction, "text": c.junction_text, "from": c.junction_from },
+        "index_dependent": c.index_dependent,
+        "from": c.from,
+    })
+}
+
+/// The parameter set a helix is scored with.
+fn helix_set(c: &hir::Complex, h: &hir::Helix) -> &'static str {
+    let on_target = c.has_target() && (h.a.strand == 0 || h.b.strand == 0);
+    if on_target && c.target == Some("rna") {
+        "RNA/DNA"
+    } else {
+        "DNA/DNA"
+    }
+}
+
+fn complex_text(c: &hir::Complex, out: &mut String) {
+    let mut notes = vec![
+        format!("{} strands", c.strands.len()),
+        format!("{} helices", c.helices.len()),
+        format!("{} junction(s) derived", c.junctions.len()),
+    ];
+    if c.index_dependent {
+        notes.push("index-dependent: its measurements are computed after selection".into());
+    }
+    out.push_str(&format!("complex {}    [{}]\n", c.name, notes.join("; ")));
+    let names: Vec<&str> = c.strands.iter().map(|s| s.name.as_str()).collect();
+    let target = c.target.map_or(String::new(), |t| format!("; target {t}"));
+    out.push_str(&format!(
+        "    strands: {}    [written; anchor {}{target}]\n",
+        names.join(", "),
+        names.first().copied().unwrap_or("")
+    ));
+    for (i, h) in c.helices.iter().enumerate() {
+        out.push_str(&format!(
+            "    helix h{i}: {}    [written; {} - {}; {}; reverse complements by construction]\n",
+            h.text(),
+            c.strands[h.a.strand].name,
+            c.strands[h.b.strand].name,
+            helix_set(c, h)
+        ));
+    }
+    for j in &c.junctions {
+        let helices: Vec<String> = j.helices.iter().map(|h| format!("h{h}")).collect();
+        out.push_str(&format!(
+            "    junction: {}    [derived: {}; the helix ends meet with 0 nt between them]\n",
+            helices.join(" "),
+            j.describe()
+        ));
+    }
+    if c.junctions.is_empty() {
+        out.push_str("    junction: none    [derived: no two helix ends meet; the junction energy is not used]\n");
+    }
+    out.push_str(&format!(
+        "    junction energy: {}    [written; user-supplied, once per junction whose helices are all formed; not a parameter of the compiler]\n",
+        c.junction_text
+    ));
+    for source in &c.junction_from {
+        out.push_str(&format!("      from {}\n", hir::quote(source)));
+    }
+    for source in &c.from {
+        out.push_str(&format!("    from {}\n", hir::quote(source)));
+    }
+}
+
 fn args_json(call: &hir::Call) -> Json {
     call.args
         .iter()
+        .filter(|a| !added(call, a))
         .map(|a| {
             let mut out = value_json(&a.value);
             out["name"] = json!(a.name);
@@ -441,6 +530,9 @@ pub fn to_json(p: &Protocol) -> Json {
             }),
         });
     }
+    if !p.complexes.is_empty() {
+        out["complexes"] = p.complexes.iter().map(complex_json).collect();
+    }
     if let Some(relax) = &p.relax {
         out["relax"] = json!({
             "threshold": relax.threshold_text,
@@ -538,7 +630,7 @@ fn min_intron_text(p: &Protocol) -> String {
 }
 
 fn args_text(call: &hir::Call, out: &mut String) {
-    for a in &call.args {
+    for a in call.args.iter().filter(|a| !added(call, a)) {
         let label = if a.positional {
             format!("({})", a.name)
         } else {
@@ -615,7 +707,22 @@ pub fn to_text(p: &Protocol) -> String {
         }
         out.push('\n');
     }
+    // The complexes stand before the first measurement that reads one, or before `emit`.
+    let mut complexes_shown = p.complexes.is_empty();
     for item in &p.order {
+        let reads_complex = match *item {
+            Item::Decl(DeclRef::Measure(i)) => {
+                hir::COMPLEX_MEASURES.contains(&p.measures[i].call.name)
+            }
+            Item::Emit | Item::Summary => true,
+            _ => false,
+        };
+        if reads_complex && !complexes_shown {
+            complexes_shown = true;
+            for c in &p.complexes {
+                complex_text(c, &mut out);
+            }
+        }
         match *item {
             Item::Decl(DeclRef::Table(i)) => {
                 let t = &p.tables[i];

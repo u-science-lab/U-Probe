@@ -161,6 +161,14 @@ codes! {
     DISTINCT_TOO_FEW = "E0577", "`distinct` over a list shorter than the units that may draw from it";
     DISTINCT_DUPLICATE = "E0578", "`distinct` over a list that holds a sequence twice";
     DISTINCT_EXHAUSTED = "E0579", "at run: `distinct` past the end of its list";
+    // E0580-E0586, W0035, W0036: multi-strand complexes (`upl.md` 23).
+    COMPLEX_STRANDS = "E0580", "`complex` with a strand list that cannot be used";
+    COMPLEX_PAIR_OPERAND = "E0581", "`pair` operand that is not a part of exactly one listed strand";
+    COMPLEX_NOT_COMPLEMENTARY = "E0582", "`pair` of two parts that are not reverse complements by construction";
+    COMPLEX_HELIX = "E0583", "helix within one strand, or a part in two helices";
+    COMPLEX_DISCONNECTED = "E0584", "declared helices do not connect the strands of the complex";
+    COMPLEX_JUNCTION = "E0585", "`complex` without a junction energy or without its source";
+    COMPLEX_WITHOUT = "E0586", "`without:` does not name a strand of the complex";
 
     // E0870-E0889: conditionals and compile-time repetition (`upl.md` section 19).
     IF_BRANCHES = "E0870", "branches of a conditional are not two sequences or two ints";
@@ -229,6 +237,9 @@ codes! {
     DESIGN_NOT_AUDITED = "W0032", "design-level oligos are not part of `audit` or `conditions`";
     MODIFY_NOT_CARRIED = "W0033", "oligo without a `modify` that concatenates an oligo with one";
     CROSS_SINGLE_INSTANCE = "W0034", "`cross_dg` or `cross_bound` on a level with a single instance";
+    COMPLEX_UNCALIBRATED = "W0035", "complex measurement: declared helices and a user-supplied junction energy, uncalibrated";
+    UNUSED_COMPLEX = "W0036", "complex that no measurement reads";
+    COMPLEX_NOT_SWEPT = "W0037", "complex measurements are not swept by `conditions`";
 }
 
 /// Binding an `extern` block to an installed plugin (`uprobe-upl plugin check`, later `run`).

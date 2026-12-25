@@ -333,7 +333,7 @@ require readout_tm >= 30 C                                  // a design-level ch
 - A `measure` that reads a design-level oligo and nothing of a window is a measurement of that
   oligo: one value per instance, in the second table. Functions: `gc base_fraction length
   max_homopolymer max_window_count tm fold rna_dna_dg37 self_match matches hairpin_dg dimer_dg
-  duplex_dg bound_fraction cross_dg cross_bound` (`E0566` for the others, `subject_*` included). `dimer_dg(probe, with: bridge, at: hyb)` reads a window
+  duplex_dg bound_fraction cross_dg cross_bound complex_fraction complex_dg` (`E0566` for the others, `subject_*` included). `dimer_dg(probe, with: bridge, at: hyb)` reads a window
   too, so it is an ordinary measurement of the probe.
 - A `require` on such measurements filters nothing: an instance that fails stops `run` with
   `E0568` before any window is cut. Keep it in a `require` of its own (`E0567`); it cannot be
@@ -388,13 +388,71 @@ part pair_stem = distinct(stems.seq, index)                        // a differen
   is `index` itself (`E0575`), the list holds no sequence twice (`E0578`), and `select` must
   bound the units: `take_evenly(N)`, `take_uniform`, `take_best(N, by:)` (`E0576`), with the
   bound within the list (`E0577`).
-- Limits: two strands at a time, no three-strand complex; the set is checked, not the pool: a
+- Limits: two strands at a time (a structure of several strands is a `complex`, below); the set is checked, not the pool: a
   drawn stem against the binding arms of other probes is not measured. `audit` rebuilds a
   design-wide `distinct` per target and reports the later targets as differing (`W0821`).
 
 Examples: `compiler/examples/design_oligos.upl`, `compiler/examples/accepted_hits.upl` (accepted
 reference hits), `compiler/examples/stem_pairs.upl` (a checked set drawn with `distinct`).
 Specification: `compiler/spec/upl.md` 21 (the set: 21.9).
+
+## Complexes: more than two strands
+
+A split probe pair closing a three-way junction, a bridge holding two oligos, an amplifier
+docked on two half sites. Declare the structure; nothing is predicted.
+
+```upl
+part arm_5 = rc(site.up)
+part arm_3 = rc(site.down)
+part stem = "TTCCCGCTTG"
+oligo probe_5 = rc(stem) + arm_5
+oligo probe_3 = arm_3 + stem
+complex twj(
+  strands: [target, probe_5, probe_3],
+  helices: [pair(arm_5, site.up), pair(arm_3, site.down), pair(rc(stem), stem)],
+  junction: 0 kcal/mol from "assumed, not measured"
+)
+measure closed = complex_fraction(twj)                  // at: from `experiment`
+measure alone = complex_fraction(twj, without: target)  // the pair held by the stem alone
+measure twj_dg = complex_dg(twj)
+require closed >= 90 %
+```
+
+- `strands`: 2 to 8 oligos (any level), and `target` for the target strand, listed first
+  (`E0580`). With `target`, the target type must be known: `experiment { target rna }` or a
+  source that implies it (`E0531`). On `target cdna` the target's parts are `rc(site.up)`.
+- `helices`: each `pair(a, b)` names a part of one strand and the part of another strand
+  that is its `rc(...)` **as written** (`E0582`): `pair(arm_5, site.up)` holds because
+  `arm_5 = rc(site.up)`. An operand must be a piece the strand is built from, found once
+  (`E0581`); not a slice, not a sequence that happens to occur. No helix within one strand,
+  no part in two helices (`E0583`). The helices must connect all strands (`E0584`).
+- `junction:` is required, with `from "..."` (`E0585`). The compiler has no junction or
+  coaxial-stacking parameters, so there is no default; `0 kcal/mol from "assumed, not
+  measured"` is honest. Never invent a literature value for it: ask the user, or write the
+  assumption. Showing two values side by side (two complexes) tells how far the answer
+  moves.
+- The checker derives the junctions (helix ends meeting on a strand with nothing between);
+  `uprobe-upl explain` lists them. Each gets the declared energy when its helices are formed.
+- `complex_fraction(c)`: of the first strand, the fraction in the complete complex.
+  `without: X` removes strand `X` and renormalises (`E0586` for a name that is no strand;
+  `E0584` when the rest falls apart). `complex_dg(c)`: the free energy of the complete
+  complex. No `target:` and no `wash:`.
+- Two strands and one helix give exactly `bound_fraction` / `duplex_dg`.
+- A complex that reads an index-dependent part (`cycle(..., index)`, `distinct`) is a
+  reported column, not something `require` can read (`E0506`). One made of design-level
+  oligos only is a column of `<protocol>_design_oligos.tsv`.
+- **What to tell the user.** Every complex measurement warns `W0035`, and the warning is
+  the point: the model sums over the declared helices (each all or none), with the user's
+  junction energy, one concentration for all strands and no dangling ends, coaxial
+  stacking, undeclared pairing, washes or kinetics. It is not calibrated against any
+  measured complex. Use it to rank candidates and to compare `without: target` with the
+  whole; do not report it as a yield or a signal-to-background ratio. With a junction
+  energy of 0, an amplifier docked on two half sites often comes out stable without the
+  target: report that column, do not filter on it without the user's say.
+- `uprobe-upl conditions` does not sweep complexes (`W0037`); `audit` computes them.
+
+Example: `compiler/examples/three_way_junction.upl`. Specification: `compiler/spec/upl.md` 23,
+model and limits `compiler/spec/thermo.md` 16.
 
 ### measure, require, select, summary
 

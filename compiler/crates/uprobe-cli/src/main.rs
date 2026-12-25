@@ -1275,6 +1275,30 @@ pub(crate) fn design_note(plan: &upl_plan::Plan, command: &str) {
     }
 }
 
+/// `W0037`: `conditions` sweeps the two-strand quantities (on-target bound fraction,
+/// off-target load, dimers); the complex measurements of the protocol (`upl.md` 23) keep
+/// the conditions they were declared at and are not part of the sweep.
+pub(crate) fn complex_note(plan: &upl_plan::Plan) {
+    let names: Vec<&str> = plan
+        .measures()
+        .into_iter()
+        .filter(|m| {
+            m.external.is_none() && matches!(m.function.as_str(), "complex_fraction" | "complex_dg")
+        })
+        .map(|m| plan.columns[m.out].name.as_str())
+        .collect();
+    if !names.is_empty() {
+        eprintln!(
+            "warning[{}]: `conditions` does not sweep the complex measurements of the protocol \
+             ({}): it varies the conditions of the two-strand quantities (on-target bound \
+             fraction, off-target load, dimers) and recommends from those alone; a complex is \
+             evaluated by `uprobe-upl run` and `audit` at the conditions its measurement names",
+            upl_check::codes::COMPLEX_NOT_SWEPT,
+            names.join(", ")
+        );
+    }
+}
+
 fn fmt(files: &[PathBuf], check: bool, write: bool, explicit: bool) -> Result<ExitCode, ExitCode> {
     let mut failed = false;
     for path in files {

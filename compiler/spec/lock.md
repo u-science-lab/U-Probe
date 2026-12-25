@@ -43,6 +43,14 @@ function, the target types it was evaluated for (`rna`, `dna`, or `cdna` for a f
 cDNA target, which is scored with the `dna` set and recorded as stated) and the union of the approximation flags
 (`thermo.md` 1) carried by any value it computed. `flags_used` depends on the sequences of the
 run: `--locked` compares the rest of the entry before the run and leaves `flags_used` out.
+When the plan has a complex measurement (`complex_fraction`, `complex_dg`; `upl.md` 23) the
+`parameters` have one more key, `complex`: a line that states the model (declared states,
+helices scored as `duplex_dg`, the user-declared junction energy, one concentration,
+uncalibrated; `thermo.md` 16). The key is absent from every other lock and is known from
+the plan, so `--locked` compares it before the run. The flags of a complex measurement are
+those of `thermo.md` 16.5. The complexes themselves, with the junction energy and its
+source, are in the plan (`plan.md` 12) and so under `plan.sha256`: another junction energy
+is another plan.
 
 The off-target measurements share one entry `thermo/recall` (`thermo.md` 13). When a
 measurement of the plan searches first-strand cDNA (`target: cdna` on the transcriptome) its

@@ -25,7 +25,7 @@ fn examples() -> Vec<(String, String)> {
             .all(|l| l.ends_with("from \"std:encoding\""))
     });
     out.sort();
-    assert_eq!(out.len(), 20);
+    assert_eq!(out.len(), 21);
     out
 }
 
@@ -41,6 +41,8 @@ fn explain(name: &str, src: &str) -> Value {
                 && d.code == "W0001"
                 && d.message.contains("`fold_score`"))
         })
+        // Every complex measurement says that its model is uncalibrated (`upl.md` 23).
+        .filter(|d| !(name.starts_with("three_way_junction") && d.code == "W0035"))
         // The patent notice of HCR is expected where HCR components are emitted.
         .filter(|d| !(name.starts_with("hcr_multiplex") && d.code == "W0850"))
         .cloned()

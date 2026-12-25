@@ -1907,8 +1907,10 @@ pub fn from_plan(plan: &upl_plan::Plan, declared: &[upl_plan::Value]) -> FromPla
         .and_then(|e| e.oligos.first())
         .and_then(|o| exprs.get(&o.column))
         .is_some_and(|e| pure(plan, &exprs, e));
+    // A complex measurement (`upl.md` 23) is not swept, and its conditions are those of
+    // the step the complex forms at, not necessarily the probe hybridisation: not read here.
     let thermo = |f: &str| {
-        crate::thermo::MEASURES.contains(&f)
+        (crate::thermo::MEASURES.contains(&f) && !crate::thermo::COMPLEX.contains(&f))
             || crate::align::recall::FUNCTIONS.contains(&f)
             || f == "dimer_limit"
     };

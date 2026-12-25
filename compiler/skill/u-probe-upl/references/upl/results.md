@@ -51,6 +51,11 @@ the same protocol and passes).
   `modifications` (when one is modified: the same JSON cell as `OLIGO.modifications`) and one column per measurement of such an oligo
   (a `cross_dg` / `cross_bound` measurement is followed by `NAME.partner`: the instance its value is against).
   These oligos are ordered once each; they are not in the probe table;
+- a `complex_fraction` / `complex_dg` measurement is an ordinary column of the probe table
+  (of the second table when all its strands are design-level oligos). The lock lists its
+  approximations under `flags_used` (`complex_declared_helices`, `complex_junction_declared`,
+  `complex_helix_ends_blunt`, ...) and the model under `parameters.complex`; the junction
+  energy and its source are in the plan. The values are uncalibrated: a ranking, not a yield;
 - `summary.json` (also on standard output with `--json`; the log goes to standard error);
 - `<protocol>.lock.json`;
 - with a `codebook`: `<protocol>.codebook.tsv`, `.codebook.merlin.csv`, `.codebook.starfish.json`,

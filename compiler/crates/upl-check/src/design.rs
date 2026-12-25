@@ -38,6 +38,8 @@ pub const MEASURES: &[&str] = &[
     "bound_fraction",
     "cross_dg",
     "cross_bound",
+    "complex_fraction",
+    "complex_dg",
 ];
 
 /// One `distinct(list, index)` (`upl.md` 21.9), held until `select` is checked: the bound

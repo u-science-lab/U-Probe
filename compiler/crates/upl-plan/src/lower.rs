@@ -273,7 +273,48 @@ pub fn lower(p: &Protocol) -> Res<Plan> {
     lw.run()?;
     let mut plan = lw.plan;
     plan.design = design_groups(p)?;
+    plan.complexes = complexes(p);
     Ok(plan)
+}
+
+/// The complexes a measurement of the protocol reads (`upl.md` 23), in declaration order.
+fn complexes(p: &Protocol) -> Vec<crate::ir::Complex> {
+    let read = |c: &hir::Complex| {
+        p.measures.iter().any(|m| {
+            hir::COMPLEX_MEASURES.contains(&m.call.name)
+                && m.call.word("complex") == Some(c.name.as_str())
+        })
+    };
+    p.complexes
+        .iter()
+        .filter(|c| read(c))
+        .map(|c| crate::ir::Complex {
+            name: c.name.clone(),
+            strands: c.strands.iter().map(|s| s.name.clone()).collect(),
+            helices: c
+                .helices
+                .iter()
+                .map(|h| crate::ir::ComplexHelix {
+                    a: h.a.strand,
+                    b: h.b.strand,
+                    pair: h.text(),
+                    on_target: c.has_target() && (h.a.strand == 0 || h.b.strand == 0),
+                })
+                .collect(),
+            junctions: c
+                .junctions
+                .iter()
+                .map(|j| crate::ir::ComplexJunction {
+                    helices: j.helices.clone(),
+                    closed: j.closed,
+                })
+                .collect(),
+            junction: c.junction,
+            junction_text: c.junction_text.clone(),
+            junction_from: c.junction_from.clone(),
+            target: c.target.map(str::to_string),
+        })
+        .collect()
 }
 
 /// The design-level oligos of the protocol (`upl.md` 21), one group per level that has one:
@@ -524,6 +565,7 @@ fn lowerer(p: &Protocol) -> Lowerer<'_> {
             relax: None,
             spans: source_spans(p),
             design: Vec::new(),
+            complexes: Vec::new(),
         },
         params: HashMap::new(),
         pools: HashMap::new(),
@@ -1435,6 +1477,7 @@ impl Lowerer<'_> {
                 "duplex_dg" | "hairpin_dg" | "bound_fraction" | "dimer_dg" | "cross_dg"
                 | "cross_bound",
             ) => "thermo/nn".into(),
+            (None, "complex_fraction" | "complex_dg") => "thermo/complex".into(),
             (None, "offtarget_dg" | "offtarget_load" | "specificity") => {
                 format!("thermo/recall/{}", word("scope"))
             }

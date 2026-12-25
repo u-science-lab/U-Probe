@@ -1,0 +1,104 @@
+// Split probe pairs that close a three-way junction: the two probes of a pair bind next to
+// each other on the target, their stem strands pair, and the two half docking sites at the
+// far end of the stem come together for an amplifier strand. Three or four strands form one
+// complex, and no two-strand measurement says whether it forms.
+//
+// A `complex` declares the strands and the helices between them (compiler/spec/upl.md 23).
+// Nothing is predicted: each `pair` names a part of one strand and the part of another
+// strand that is its reverse complement by the way it is written, and the checker derives
+// the junctions (helix ends that meet on a strand with no base between them). The value is
+// a partition function over the states the declaration allows: every set of strands that
+// holds the first one and hangs together through declared helices.
+//
+// The free energy of a junction is in no parameter table of the compiler, so it has no
+// default: it is written here, with where it is from. The two declarations of the docked
+// complex differ only in that number, to show how far the answer moves with it. Every
+// complex measurement draws W0035 for this reason: rank with it, do not read it as a yield.
+protocol three_way_junction "Split probe pairs closing a three-way junction, as a declared complex"
+
+targets {
+  sequence reporter_a = "CTTGTCGCGGCTGATGAATTTGAAGCAGTGGCCGGGAGTGTGTGCTCAGGAGTTCGTCCCATGACACGATAGAGAGAGAACATCCTGTTGGGCTTAATGATATAGAATTCCCTCGCTTGGATGAGCCATATAGACCGCCTCTCGTCGTGTTGATCTACCT"
+  sequence reporter_b = "AGGTACGCCCGACCATTATACAGGTAGCCATCTGCGTCTGACATCGCATTTGAAACCCAGTAGGTACTGCCTTAGTTGCACTCCTAACTCATGTTAACGGACTTACGGGCACTAGCTTCTTACTGCCCTCTCTGTTTCTCTTAAGGGACGTCGAGACGCC"
+}
+
+conditions probe_hyb(temperature: 37 C, sodium: 975 mM, probe: 50 nM, formamide: 20 %)
+conditions amp_step(temperature: 22 C, sodium: 975 mM, probe: 50 nM, formamide: 20 %)
+
+experiment {
+  target rna
+  hybridize probes at probe_hyb
+}
+
+// A 40-nt site in two abutting halves.
+site = windows(literal(), parts: [up 20 nt, down 20 nt])
+
+part arm_5 = rc(site.up)
+part arm_3 = rc(site.down)
+part stem = "TTCCCGCTTG"
+part dock_5 = "CTCAACCTT"
+part dock_3 = "CAACCTACA"
+
+// "5' probe": half docking site, stem strand, arm. "3' probe": arm, the other stem strand,
+// the other half docking site. The amplifier is one reagent of the design; here only its
+// docking domain between two spacers.
+oligo probe_5 = dock_5 + rc(stem) + arm_5
+oligo probe_3 = arm_3 + stem + dock_3
+oligo amplifier per design = "TTT" + rc(dock_3) + rc(dock_5) + "TTT"
+
+// The junction itself: target and the two probes. `target` is listed first; the parts of
+// the target are the parts of `site`.
+complex junction(
+  strands: [target, probe_5, probe_3],
+  helices: [pair(arm_5, site.up), pair(arm_3, site.down), pair(rc(stem), stem)],
+  junction: 0 kcal/mol from "assumed, not measured"
+)
+
+// With the amplifier docked across both halves: five helices, two three-way junctions.
+complex docked(
+  strands: [target, probe_5, probe_3, amplifier],
+  helices: [
+    pair(arm_5, site.up),
+    pair(arm_3, site.down),
+    pair(rc(stem), stem),
+    pair(dock_5, rc(dock_5)),
+    pair(dock_3, rc(dock_3))
+  ],
+  junction: 0 kcal/mol from "assumed, not measured"
+)
+
+// The same complex with each junction costing 3 kcal/mol: a sensitivity case, as unmeasured
+// as the first.
+complex docked_strained(
+  strands: [target, probe_5, probe_3, amplifier],
+  helices: [
+    pair(arm_5, site.up),
+    pair(arm_3, site.down),
+    pair(rc(stem), stem),
+    pair(dock_5, rc(dock_5)),
+    pair(dock_3, rc(dock_3))
+  ],
+  junction: 3 kcal/mol from "sensitivity case, not measured"
+)
+
+measure up_gc = gc(site.up)
+measure down_gc = gc(site.down)
+// Both probes on the target with the stem closed, at the probe step (`at:` from the
+// experiment block), and the stem alone holding the pair together without the target.
+measure closed = complex_fraction(junction)
+measure pair_alone = complex_fraction(junction, without: target)
+// At the amplifier step: the whole complex, and the same assembly without the target (the
+// two probes and the amplifier in solution, as a fraction of the first probe).
+measure assembled = complex_fraction(docked, at: amp_step)
+measure leak = complex_fraction(docked, without: target, at: amp_step)
+measure leak_strained = complex_fraction(docked_strained, without: target, at: amp_step)
+measure docked_dg = complex_dg(docked, at: amp_step)
+
+require up_gc in 35 % .. 65 % and down_gc in 35 % .. 65 %
+require closed >= 90 %
+
+select {
+  spacing(5 nt)
+  take_evenly(3)
+}
+
+emit probe_5, probe_3

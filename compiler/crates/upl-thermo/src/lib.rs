@@ -21,6 +21,7 @@
 
 #[cfg(test)]
 mod check_tests;
+pub mod complex;
 mod conditions;
 mod dp;
 mod energy;
