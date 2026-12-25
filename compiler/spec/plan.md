@@ -58,7 +58,9 @@ speaks of "the current order", that is the row order of the table.
 | `aliases` | names merged into this column by the pass `cse` |
 
 **Sequence expressions** (`build.expr`): `lit`, `column`, `param`, `element {list, index}`
-(1-based element of a list parameter), `cycle {list, k}`, `concat [...]`, `rc`, `reverse`,
+(1-based element of a list parameter), `cycle {list, k}`, `distinct {list, design_wide}`
+(element `index` of a list parameter, an error past its end; with `design_wide` the units
+are counted through the targets in plan order; `upl.md` 21.9), `concat [...]`, `rc`, `reverse`,
 `slice {base, from, to}` (1-based, both ends included, negative from the 3' end),
 `if {cond, then, otherwise}`. Integer expressions inside them: `const`, `param`, `index`,
 `add`, `neg`, `element`, `cycle`, `mod {value, modulus}` (floored, `modulus >= 1`),
@@ -264,6 +266,7 @@ pass in debug builds and in all tests.
 | `selection` | select steps see only surviving candidates: no filter and no measurement stands after the first step; steps read nothing index-dependent |
 | `index` | a column is index-dependent exactly when it reads `index` or an index-dependent column, and is then defined only inside `finalize`. One exception: a *build* may be marked index-dependent without reading `index`. The mark is that of the expression as written (`upl.md` section 19: either branch of a conditional counts), and `fold` may remove the branch that read `index`; evaluating the column in `finalize` is sound, the reverse (reading `index` unmarked) is an error |
 | `param` | every parameter reference exists with the right type; every target has a value of that type |
+| `distinct` | `distinct` stands only inside `finalize`, over a `seq` list parameter; the list of a design-wide `distinct` is the same value for every target |
 | `length` | a sequence column has one static length per target, equal to that of its expression |
 | `batch` | batch members share a back end, have no row-removing node between them, and need nothing computed after the first member |
 
@@ -392,12 +395,12 @@ Execution (`upl-exec`):
 
 A protocol with design-level oligos (`upl.md` 21) has `Plan::design` (JSON key `design`,
 absent otherwise): one group per level that has an oligo, in the order `design`, `target`,
-then `row` of each table in declaration order. A group is a small plan of its own:
+then for each table in declaration order `row` and `element` of each of its columns. A group is a small plan of its own:
 
 | Field | Content |
 |---|---|
-| `level`, `table` | `design`, `target` or `row`; the table of a `row` group |
-| `instances` | one per row of the group's table: `name` (the target or the table row; empty for the design), `targets` (the targets it belongs to), `values` (one per `params` entry) |
+| `level`, `table`, `column` | `design`, `target`, `row` or `element`; the table of a `row` or `element` group; the column of an `element` group (the key is absent otherwise) |
+| `instances` | one per row of the group's table: `name` (the target or the table row; `ROW` or `ROW[k]` for an element; empty for the design), `targets` (the targets it belongs to), `values` (one per `params` entry) |
 | `params`, `columns` | as in the plan (sections 1, 2), numbered within the group; a table column is a per-instance parameter |
 | `nodes` | `build` and `measure` nodes in dependency order |
 | `requires` | the design-level requirements as a filter (`cond`: the conjunction, one item per `require`); it removes nothing, a failing instance is `E0568` |

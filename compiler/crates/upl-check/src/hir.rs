@@ -934,6 +934,9 @@ pub enum Per {
     Target,
     /// Once per row of the table (index into `Protocol::tables`).
     Row(usize),
+    /// Once per element of a `seq` or `seq[n]` column: (table, column), the rows in order,
+    /// the elements of a row in order (`upl.md` 21.9).
+    Element(usize, usize),
 }
 
 impl Per {
@@ -942,6 +945,8 @@ impl Per {
     /// the target binds), a target from a target.
     pub fn may_read(self, other: Per) -> bool {
         match (self, other) {
+            // No element is chosen for a target or a row.
+            (_, Per::Element(..)) => self == other,
             (_, Per::Design) | (Per::Target, _) => true,
             (Per::Row(a), Per::Row(b)) => a == b,
             _ => false,
@@ -953,7 +958,7 @@ impl Per {
         match self {
             Per::Design => false,
             Per::Target => true,
-            Per::Row(t) => t == table,
+            Per::Row(t) | Per::Element(t, _) => t == table,
         }
     }
 
@@ -961,16 +966,21 @@ impl Per {
     pub fn text(self, tables: &[Table]) -> String {
         match self {
             Per::Row(t) => format!("per row of {}", tables[t].name),
+            Per::Element(t, c) => format!(
+                "per element of {}.{}",
+                tables[t].name, tables[t].columns[c].name
+            ),
             other => format!("per {}", other.word()),
         }
     }
 
-    /// `design`, `target`, `row`.
+    /// `design`, `target`, `row`, `element`.
     pub fn word(self) -> &'static str {
         match self {
             Per::Design => "design",
             Per::Target => "target",
             Per::Row(_) => "row",
+            Per::Element(..) => "element",
         }
     }
 }

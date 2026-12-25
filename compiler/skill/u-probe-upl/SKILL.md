@@ -310,7 +310,7 @@ or a reference search is used. At most one each of `reference`, `targets`, `site
 | experiment | `experiment { target rna \| dna \| cdna  hybridize OLIGO at CONDITIONS  wash at CONDITIONS }` (each line optional; several oligos: `hybridize odd, even at hyb`): gives the thermodynamic calls their `at:`, `target:`, `wash:`; `target cdna` (padlocks on first-strand cDNA: arms are `site` without `rc`) is never inferred |
 | sample | `sample N(file: "quant.sf", ids: ["Name"], value: "TPM", min_value: 1, level = genes \| transcripts, absent = count \| ignore, min_fraction_of_target?: 0.05)` |
 | site | `site = windows(SOURCE, length: 20 nt \| 18 nt .. 22 nt, step = 1 nt, parts?: [a 20 nt, gap 0 nt .. 2 nt, b 20 nt])`; SOURCE: `mrna(transcripts = all)`, `cds(...)`, `utr(...)` with `transcripts: all \| canonical \| mane \| ["ENST..."]`; `genome(masked = keep \| drop, mask?: "repeats.bed")`; `literal()` |
-| part, oligo | `part NAME = EXPR` (a named piece, a table column), `oligo NAME = EXPR` (synthesised; must be in `emit`, except `oligo NAME per design \| per row of TABLE \| per target = EXPR`: built once, second table) |
+| part, oligo | `part NAME = EXPR` (a named piece, a table column), `oligo NAME = EXPR` (synthesised; must be in `emit`, except `oligo NAME per design \| per row of TABLE \| per target \| per element of TABLE.COLUMN = EXPR`: built once, second table) |
 | modify | `modify OLIGO(five_prime?: END, three_prime?: END, internal?: [ITEM, ...])`; END: `phosphate \| hydroxyl \| fluorophore(NAME) \| quencher(NAME) \| label(NAME) \| anchor(NAME) \| blocker(NAME)` (3' only); ITEM on a base: `fluorophore \| quencher \| label \| nucleotide (NAME, at: P, of?: PART)`, between bases: `spacer(NAME, after: P, of?: PART)`, `phosphorothioate \| disulfide (after: P, of?: PART)`; NAME: `"Cy5"` or a `text` column `TABLE.dye`; P: `3`, `[3, 7]`, `every(4, start = 1)`, `each("T")` (`at:`), `boundary(A, B)` (`after:`). Chemistry by kind and position only, no vendor codes (`references/upl/language.md`) |
 | measure | `measure NAME = FUNCTION(...)` (catalogue below) |
 | require | `require COND`: `m <= 1`, `m >= 37 C`, `m in 0.40 .. 0.60`, `not m`, joined by `and` / `or`; names of measurements only |
@@ -319,6 +319,7 @@ or a reference search is used. At most one each of `reference`, `targets`, `site
 | emit, summary | `emit a, b`; `summary(columns: [m1, m2], stats = [count, mean, std, min, max], report = none \| rna \| dna)` |
 | import | `import readout, hyb from "lab/common.upl"` (a file starting with `library NAME`; tables, conditions, constant parts, templates, extern blocks); `from "std:encoding"`: the built-in readouts and amplifiers |
 | generated readouts | `table extra = orthogonal(count: 8, length: 20 nt, avoid: [merfish_moffitt2016], seed: 1) as readout` after importing the avoided table. Use `readouts: extra` in the codebook. Omit `k` to search. `run` writes `extra.tsv` and records its checksum in the summary and lock. See `examples/encoding/orthogonal.upl`. |
+| a set the units draw from (stems, barcodes) | `table stems = orthogonal(count: 24, length: 10 nt, k: 5, seed: 1) as seq` (one plain `seq` column named `seq`); `oligo stem per element of stems.seq = stems.seq`; `measure stem_cross = cross_dg(stem, with: rc(stem), at: hyb)` (each stem against the others) with `require stem_cross >= -4 kcal/mol`; `part s = distinct(stems.seq, index)` (never the same stem twice; needs `take_evenly(N)` in `select`). See `examples/stem_pairs.upl`. |
 | codebook | `codebook code(binary(bits: 16, weight: 4, distance: 4) \| pseudocolour(rounds: 4, colours: 16, parity?: true) \| words: TABLE, readouts: TABLE, assign = declaration \| seeded(N) \| balanced(SAMPLE), blanks = all \| N, min_probes = take of select, channels = 1, distance?: N, max_shared = 12 nt) from "..."`; one per protocol; probes read `code.readout(k)` |
 | imaging | `imaging plan(rounds: 8, channels: ["Cy5", "Alexa750"], map: sequential \| TABLE(round: int, channel: int) \| {B1: [1, 1], ...}, max_spots?: 3000)`; tied by `experiment { image code with plan }` or `image AMPLIFIER_TABLE with plan` |
 | extern | `extern demo { measure gc_skew(s: seq) -> float  step thin(by: measure, keep_every: int, seed: int) }`, called as `demo.gc_skew(site)` in `measure`, `demo.thin(...)` in `select` |
@@ -334,7 +335,10 @@ probes) are plain integers. GC is a fraction: `0.40 .. 0.60` or `40 % .. 60 %`, 
 `reverse(s)`, slices `s[1 .. 13]` (1-based, both ends included; last 13 nt `s[-13 .. -1]`),
 `site`, `site.PART`, `TABLE.column`, a list element `TABLE.list[1]`, and by unit number
 `cycle(TABLE.list, index)` (`index` = 1, 2, 3, ... along each target after selection; nothing that
-depends on it can be read by `require` or `select`). Choice and repetition:
+depends on it can be read by `require` or `select`). `distinct(TABLE.list, index)` is the same
+choice without wrapping: no two units get the same element, and `select` must bound the units
+(`E0576`, `E0577`); what the list must satisfy is checked on the list (`per element of`,
+`cross_dg`, `references/upl/language.md`). Choice and repetition:
 `if mod(index, 2) == 1 then A else B` (both branches; in parentheses when it is an operand),
 `repeat(s, 3)`, `join(for k in 1 .. 3: rc(cycle(T.list, index + k)))`; counts and bounds are
 constant ints. A layout used more than once is a template:
@@ -362,6 +366,7 @@ junction_distance(site.PART, absent_from?: OTHERS)  junction_overhang(site, abse
 subject_mismatches(oligo, on: SUBJECTS) -> int   subject_dg(oligo, on:, at:) -> kcal/mol   subject_bound(oligo, on:, at:) -> 0-1
   SUBJECTS / OTHERS: sibling_targets() | sibling_transcripts() | transcript("ENST...", of: GENE); on: also target(NAME), rna("ACGT") | dna(..) | dsdna(..)
 duplex_dg(s, at:, target:)  hairpin_dg(s, at:)  dimer_dg(s, with?: OLIGO, at:) -> kcal/mol   bound_fraction(s, at:, target:, wash?:) -> 0-1
+cross_dg(s, with: SEQ, at:) -> kcal/mol   cross_bound(s, with: SEQ, at:) -> 0-1   (design-level oligos only: each instance against the others)
 offtarget_dg(s)  offtarget_load(s, expression?: SAMPLE)  specificity(s, expression: SAMPLE)   (native index; at:, target:, wash: as above)
 ```
 
@@ -442,6 +447,7 @@ fewer probes than `min_probes`. Examples: `examples/merfish.upl`, `seqfish_plus_
 | `gene HLA-A`, a name that is a keyword (`part sequence = ...`, `order(gene ascending)`) | `E0010`; `E0013`/`E0015` | `gene "HLA-A"`; another name (keywords: `protocol extern reference targets gene region sequence with table conditions sample site part oligo modify measure require select emit summary from and or not in ascending descending if then else for`) |
 | a table read, a target without `with TABLE ROW` | `E0407` | bind every target |
 | `table.list[index]` | `E0405` | `cycle(table.list, index)` |
+| `cycle(stems, index)` where every unit needs its own stem; a `require` on the stem a unit drew | wraps silently; `E0506` | `distinct(stems.seq, index)` with `take_evenly(N)`; check the set: `oligo stem per element of stems.seq`, `cross_dg` |
 | a measurement of an `index`-dependent oligo in `require` | `E0506` | measure the parts that do not depend on `index` |
 | `"acgu"`; `"/5Phos/ACGT"`, a dye code in a sequence | `E0212` | upper-case DNA; `modify OLIGO(five_prime: phosphate)` |
 | padlock arms on cDNA written `site` under an RNA target, or `rc(site)` under `target cdna` | `W0023` | state `experiment { target cdna  hybridize padlock at hyb }`; arms without `rc` |

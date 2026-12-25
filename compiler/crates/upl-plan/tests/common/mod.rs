@@ -32,7 +32,7 @@ pub fn examples() -> Vec<(String, String)> {
             .all(|l| l.ends_with("from \"std:encoding\""))
     });
     out.sort();
-    assert_eq!(out.len(), 19);
+    assert_eq!(out.len(), 20);
     out
 }
 
@@ -372,6 +372,14 @@ impl Machine<'_> {
                 let items = values[*list].list();
                 let at = cycle_position(self.int(k, row), items.len()).unwrap();
                 items[at].seq().unwrap().to_string()
+            }
+            SeqExpr::Distinct { list, design_wide } => {
+                let items = values[*list].list();
+                let mut k = self.int(&IntExpr::Index, row);
+                if *design_wide {
+                    k += self.rows.iter().filter(|r| r.target < row.target).count() as i64;
+                }
+                items[(k - 1) as usize].seq().unwrap().to_string()
             }
             SeqExpr::Concat(items) => items.iter().map(|i| self.seq(i, row)).collect(),
             SeqExpr::Rc(a) => reverse_complement(&self.seq(a, row)).unwrap(),

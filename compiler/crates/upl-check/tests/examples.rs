@@ -1,4 +1,4 @@
-//! The nine bundled examples: they check cleanly, their explicit form checks cleanly and
+//! The bundled examples: they check cleanly, their explicit form checks cleanly and
 //! resolves to the same protocol, and `explain --json` is stable (snapshots).
 
 use serde_json::Value;
@@ -25,7 +25,7 @@ fn examples() -> Vec<(String, String)> {
             .all(|l| l.ends_with("from \"std:encoding\""))
     });
     out.sort();
-    assert_eq!(out.len(), 19);
+    assert_eq!(out.len(), 20);
     out
 }
 

@@ -399,7 +399,10 @@ impl Checker<'_> {
 
     /// `target:` on `hairpin_dg` or `dimer_dg`: reported, and left out of the call.
     pub(crate) fn strip_target(&mut self, sig: &Sig, args: &ast::Args) -> Option<ast::Args> {
-        if !matches!(sig.name, "hairpin_dg" | "dimer_dg") {
+        if !matches!(
+            sig.name,
+            "hairpin_dg" | "dimer_dg" | "cross_dg" | "cross_bound"
+        ) {
             return None;
         }
         let at = args

@@ -134,6 +134,15 @@ pub fn static_len(plan: &Plan, e: &SeqExpr, t: usize) -> Option<Len> {
                     .reduce(Len::union),
             }
         }
+        SeqExpr::Distinct { list, .. } => target
+            .values
+            .get(*list)?
+            .list()
+            .iter()
+            .map(seq_len)
+            .collect::<Option<Vec<Len>>>()?
+            .into_iter()
+            .reduce(Len::union),
         SeqExpr::Concat(items) => items
             .iter()
             .map(|i| static_len(plan, i, t))
@@ -210,6 +219,8 @@ struct Lowerer<'a> {
     p: &'a Protocol,
     plan: Plan,
     params: HashMap<(usize, usize), ParamId>,
+    /// The columns `distinct` reads design-wide: one list for the whole design.
+    pools: HashMap<(usize, usize), ParamId>,
     seq_cols: Vec<Option<ColumnId>>,
     measure_cols: Vec<Option<ColumnId>>,
     site: ColumnId,
@@ -271,7 +282,10 @@ pub fn lower(p: &Protocol) -> Res<Plan> {
 /// parameter exactly as it is a per-target parameter in the plan.
 fn design_groups(p: &Protocol) -> Res<Vec<DesignGroup>> {
     let mut levels = vec![hir::Per::Design, hir::Per::Target];
-    levels.extend((0..p.tables.len()).map(hir::Per::Row));
+    for (t, table) in p.tables.iter().enumerate() {
+        levels.push(hir::Per::Row(t));
+        levels.extend((0..table.columns.len()).map(|c| hir::Per::Element(t, c)));
+    }
     let mut groups = Vec::new();
     for level in levels {
         let members: Vec<usize> = (0..p.sequences.len())
@@ -311,6 +325,42 @@ fn design_groups(p: &Protocol) -> Res<Vec<DesignGroup>> {
                             .collect(),
                     );
                 }
+            }
+            // One instance per sequence of the column. The group is lowered on a copy of
+            // the table with one row per element, the column a plain `seq`: the element is
+            // then a per-instance parameter like any cell.
+            hir::Per::Element(table, column) => {
+                q.targets = Vec::new();
+                let mut rows = Vec::new();
+                for (row, r) in p.tables[table].rows.iter().enumerate() {
+                    let elements: Vec<(String, hir::Cell)> = match &r.cells[column] {
+                        hir::Cell::List(items) => items
+                            .iter()
+                            .enumerate()
+                            .map(|(k, c)| (format!("{}[{}]", r.name, k + 1), c.clone()))
+                            .collect(),
+                        cell => vec![(r.name.clone(), cell.clone())],
+                    };
+                    for (name, cell) in elements {
+                        let mut cells = r.cells.clone();
+                        cells[column] = cell;
+                        q.targets.push(instance(&name, vec![(table, rows.len())]));
+                        rows.push(hir::Row {
+                            name,
+                            cells,
+                            from: r.from.clone(),
+                        });
+                        owners.push(
+                            p.targets
+                                .iter()
+                                .filter(|t| t.bindings.contains(&(table, row)))
+                                .map(|t| t.name.clone())
+                                .collect(),
+                        );
+                    }
+                }
+                q.tables[table].rows = rows;
+                q.tables[table].columns[column].count = None;
             }
         }
         let mut lw = lowerer(&q);
@@ -373,7 +423,11 @@ fn design_groups(p: &Protocol) -> Res<Vec<DesignGroup>> {
         groups.push(DesignGroup {
             level: level.word(),
             table: match level {
-                hir::Per::Row(t) => Some(p.tables[t].name.clone()),
+                hir::Per::Row(t) | hir::Per::Element(t, _) => Some(p.tables[t].name.clone()),
+                _ => None,
+            },
+            column: match level {
+                hir::Per::Element(t, c) => Some(p.tables[t].columns[c].name.clone()),
                 _ => None,
             },
             instances: plan
@@ -472,6 +526,7 @@ fn lowerer(p: &Protocol) -> Lowerer<'_> {
             design: Vec::new(),
         },
         params: HashMap::new(),
+        pools: HashMap::new(),
         seq_cols: vec![None; p.sequences.len()],
         measure_cols: vec![None; p.measures.len()],
         site: 0,
@@ -698,6 +753,69 @@ impl Lowerer<'_> {
         Ok(id)
     }
 
+    /// The column of a table no target binds as one list for the whole design, its rows in
+    /// order (the elements of a list cell in order): what `distinct` draws from design-wide
+    /// (`upl.md` 21.9). Every target carries the same value.
+    fn pool_param(&mut self, table: usize, column: usize) -> Res<ParamId> {
+        if let Some(&id) = self.pools.get(&(table, column)) {
+            return Ok(id);
+        }
+        let p = self.p;
+        let tb = &p.tables[table];
+        let col = &tb.columns[column];
+        let mut all = Vec::new();
+        for row in &tb.rows {
+            match &row.cells[column] {
+                hir::Cell::Seq(s) => all.push(ParamValue::Seq(s.clone())),
+                hir::Cell::List(items) => all.extend(items.iter().filter_map(|c| match c {
+                    hir::Cell::Seq(s) => Some(ParamValue::Seq(s.clone())),
+                    _ => None,
+                })),
+                _ => {}
+            }
+        }
+        let id = self.plan.params.len();
+        for target in &mut self.plan.targets {
+            target.values.push(ParamValue::List(all.clone()));
+        }
+        self.plan.params.push(Param {
+            id,
+            name: format!("{}.{}", tb.name, col.name),
+            table: tb.name.clone(),
+            column: col.name.clone(),
+            ty: Type::Seq,
+            count: Some(all.len()),
+        });
+        self.pools.insert((table, column), id);
+        Ok(id)
+    }
+
+    /// `distinct(list, index)`: the list of the row the target binds, or of the whole
+    /// column when no target binds the table.
+    fn distinct(&mut self, c: &hir::Call) -> Res<SeqExpr> {
+        let list = c
+            .arg("list")
+            .and_then(|a| a.value.expr())
+            .ok_or_else(|| LowerError("`distinct` without `list`".into()))?;
+        let ExprKind::Cell { table, column, .. } = &list.kind else {
+            return unsupported(format!("the list `{}` (not a table column)", list.text()));
+        };
+        if self.provisional || self.design.is_some() {
+            return unsupported("`distinct` where the units are not numbered".to_string());
+        }
+        let design_wide = self
+            .p
+            .targets
+            .iter()
+            .all(|t| t.bindings.iter().all(|b| b.0 != *table));
+        let list = if design_wide {
+            self.pool_param(*table, *column)?
+        } else {
+            self.param(*table, *column)?
+        };
+        Ok(SeqExpr::Distinct { list, design_wide })
+    }
+
     fn list_param(&mut self, e: &hir::Expr) -> Res<ParamId> {
         match &e.kind {
             ExprKind::Cell { table, column, .. } => self.param(*table, *column),
@@ -868,6 +986,7 @@ impl Lowerer<'_> {
                 let (list, k) = self.cycle(c)?;
                 SeqExpr::Cycle { list, k }
             }
+            ExprKind::Call(c) if c.name == "distinct" => self.distinct(c)?,
             ExprKind::Call(c) if c.name == "rc" || c.name == "reverse" => {
                 let inner = c
                     .args
@@ -1311,9 +1430,11 @@ impl Lowerer<'_> {
             (None, _) if derived => "derived".into(),
             (None, "tm" | "rna_dna_dg37") => "thermo".into(),
             (None, "fold") => "fold".into(),
-            (None, "duplex_dg" | "hairpin_dg" | "bound_fraction" | "dimer_dg") => {
-                "thermo/nn".into()
-            }
+            (
+                None,
+                "duplex_dg" | "hairpin_dg" | "bound_fraction" | "dimer_dg" | "cross_dg"
+                | "cross_bound",
+            ) => "thermo/nn".into(),
             (None, "offtarget_dg" | "offtarget_load" | "specificity") => {
                 format!("thermo/recall/{}", word("scope"))
             }

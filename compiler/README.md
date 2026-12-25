@@ -149,7 +149,9 @@ published readouts and amplifiers (`spec/encoding.md`), and design-level oligos:
 amplifier, bridge or readout probe that exists once per design, per target or per table row
 (`oligo NAME per design | per target | per row of TABLE`, `spec/upl.md` 21; example
 `examples/design_oligos.upl`), written to `<protocol>_design_oligos.tsv` beside the probe
-table, and measure expressions: a score computed from other measurements with `+ - * /`,
+table; a set of sequences the units draw from (stems, barcodes) checked as a set and handed
+out without repeats (`per element of TABLE.COLUMN`, `cross_dg`, `distinct`, `orthogonal(...)
+as seq`, `spec/upl.md` 21.9; example `examples/stem_pairs.upl`), and measure expressions: a score computed from other measurements with `+ - * /`,
 `count(...)` of soft flags and `lookup` of a small sequence table
 (`measure score = weight / (1 + flags)`, `spec/upl.md` 22; example
 `examples/soft_score.upl`).

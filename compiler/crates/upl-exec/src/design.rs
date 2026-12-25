@@ -24,11 +24,12 @@ pub const STEP: &str = "design-level oligos";
 #[derive(Debug, Clone, PartialEq)]
 pub struct Row {
     pub oligo: String,
-    /// `design`, `target` or `row`.
+    /// `design`, `target`, `row` or `element`.
     pub level: &'static str,
-    /// The table of a `row` oligo.
+    /// The table of a `row` or `element` oligo.
     pub table: String,
-    /// The row of a `row` oligo.
+    /// The row of a `row` oligo; the element of an `element` oligo (`ROW`, or `ROW[k]` in
+    /// a list column).
     pub row: String,
     /// The target of a `target` oligo; the targets that bind the row of a `row` oligo.
     pub targets: Vec<String>,
@@ -176,6 +177,17 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Built, Failure> {
                     })
                     .collect();
                 measure_columns.push((m.name.clone(), cells));
+                // The instance a `cross_dg` / `cross_bound` value is against.
+                for d in table
+                    .details
+                    .iter()
+                    .filter(|d| d.of == m.column && d.name == crate::thermo::CROSS_PARTNER)
+                {
+                    let cells = (0..n)
+                        .map(|i| (first + i, d.cells.get(i).cloned().unwrap_or_default()))
+                        .collect();
+                    measure_columns.push((format!("{}.{}", m.name, d.name), cells));
+                }
             }
             let mut entry = json!({
                 "name": oligo.name,
@@ -186,6 +198,9 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Built, Failure> {
             });
             if let Some(t) = &group.table {
                 entry["table"] = json!(t);
+            }
+            if let Some(c) = &group.column {
+                entry["column"] = json!(c);
             }
             if let Some(entries) = modification {
                 entry["modifications"] = entries;
@@ -211,6 +226,9 @@ pub fn run(plan: &Plan, options: &Options) -> Result<Built, Failure> {
             });
             if let Some(t) = &group.table {
                 entry["table"] = json!(t);
+            }
+            if let Some(c) = &group.column {
+                entry["column"] = json!(c);
             }
             requirements.push(entry);
             if failing.is_empty() {

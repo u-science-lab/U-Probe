@@ -78,8 +78,9 @@ Rules that are easy to get wrong:
   binds RNA is `rc(site)`.
 - Everything is 1-based. Slices are inclusive: `site[1 .. 13]`, last 13 nt `site[-13 .. -1]`.
   List elements: `code.readouts[1]` is the first. `cycle(list, k)` counts round the list:
-  `cycle(code.readouts, index + 1)`. There is no remainder operator; the function is
-  `mod(a, n)`.
+  `cycle(code.readouts, index + 1)`. `distinct(list, index)` is `cycle` that never wraps: no
+  two units share an element, and `select` must bound the units (`take_evenly(N)`; `E0576`,
+  `E0577`). There is no remainder operator; the function is `mod(a, n)`.
 - Choice and repetition are expressions (`upl.md` 19): `if COND then A else B` (both
   branches; in parentheses when it is an operand), `repeat(s, 3)`,
   `join(for k in 1 .. 3: rc(cycle(code.readouts, index + k)))`. Counts and bounds are constant
@@ -133,7 +134,15 @@ Rules that are easy to get wrong:
   at: hyb)` is then a measurement of that oligo (sequence-only functions: `gc tm fold
   hairpin_dg dimer_dg duplex_dg bound_fraction ...`, `E0566`), and `require m >= 50 C` a design-level check: an
   instance that fails stops `run` (`E0568`), nothing is filtered. `modify` applies as to any
-  oligo. `per`, `design`, `target`, `row`, `of` are not reserved.
+  oligo. `per`, `design`, `target`, `row`, `element`, `of` are not reserved.
+- A set every unit draws from (stems, barcodes) is checked as a set (`upl.md` 21.9):
+  `oligo stem per element of stems.seq = stems.seq` is one oligo per sequence of a `seq` /
+  `seq[n]` column; `measure x = cross_dg(stem, with: rc(stem), at: hyb)` is, for each one, the
+  most stable duplex with the **other** instances (column `x.partner` names which);
+  `require x >= -4 kcal/mol` stops `run` on a failing instance (`E0568`). The units draw with
+  `part s = distinct(stems.seq, index)`: a list in the target's row is distinct within the
+  target, a column of a table no target binds is distinct through the design.
+  `table stems = orthogonal(count: 24, length: 10 nt, k: 5, seed: 1) as seq` generates one.
 - A table sequence or design-level oligo that is meant to share runs with the transcriptome
   (a poly(T) anchor, a published amplifier) says so where it is declared:
   `oligo anchor per design = repeat("T", 30) accept reference_hits "binds poly(A) by design"`;
@@ -177,6 +186,7 @@ modify OLIGO(five_prime?: END, three_prime?: END, internal?: [ITEM, ...])      o
   {"probe", "type", "position": "5prime" | "3prime" | "internal", "name"?, "at_base"? | "after_base"?}
 rc(s)  reverse(s)                                            -> seq
 list[i]  cycle(list, k)                                      -> element (1-based; cycle wraps round)
+distinct(list, index)                                        -> seq (element `index`; never wraps: E0576, E0577)
 repeat(s, n)  mod(value, n)                                 -> seq (s n times); int (0 .. n - 1); n a constant int >= 1
 gc(s)  base_fraction(s, bases: "A", positions?: a .. b)      -> float 0-1
 length(s)  start(site)  end(site)                            -> nt
@@ -187,6 +197,8 @@ fold(s, at: CONDITIONS)  rna_dna_dg37(s)                     -> kcal/mol   (fold
 self_match(s)                                                -> float
 duplex_dg(s, at:, target:)  hairpin_dg(s, at:)  dimer_dg(s, with?: OLIGO, at:)   -> kcal/mol
 bound_fraction(s, at:, target:, wash?: CONDITIONS)           -> float 0-1   target: rna | dna
+cross_dg(s, with: SEQ, at:)  cross_bound(s, with: SEQ, at:)  -> kcal/mol; float 0-1
+  design-level oligos only: each instance against the other instances of its level (21.9)
   nearest-neighbour model (thermo.md); at, target, wash: from `experiment` when left out
 offtarget_dg(s, at:, target:, wash?:, scope?: transcriptome | genome, exclude = own_gene, min_bound = 1 %)  -> kcal/mol
 offtarget_load(s, at:, target:, wash?:, scope?:, exclude = own_gene, expression?: SAMPLE, min_bound = 1 %) -> float

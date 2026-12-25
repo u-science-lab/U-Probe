@@ -327,11 +327,11 @@ fn rows(file: &ast::File, p: &Protocol, earlier: &[Diagnostic], out: &mut Vec<Di
         // The rows of an imported library are not this file's to remove: a library offers
         // more rows than one protocol binds. Imported declarations lie after the file.
         let imported = t.span.start > file.span.end;
-        // An oligo built per row of the table uses every row (`upl.md` 21).
-        let per_row = p
-            .sequences
-            .iter()
-            .any(|s| s.per == Some(crate::hir::Per::Row(table)));
+        // An oligo built per row of the table, or per element of one of its columns, uses
+        // every row (`upl.md` 21).
+        let per_row = p.sequences.iter().any(|s| {
+            matches!(s.per, Some(crate::hir::Per::Row(t) | crate::hir::Per::Element(t, _)) if t == table)
+        });
         if !bound || unread || imported || per_row || a.rows.len() != t.rows.len() {
             continue;
         }
@@ -398,14 +398,14 @@ fn range_of(p: &Protocol, call: &hir::Call, depth: usize) -> Option<Range> {
             range(0.0, f64::INFINITY, true, "a distance of 0 nt or more")
         }
         "fold" => range(0.0, f64::INFINITY, true, "an energy of 0 kcal/mol or more"),
-        "hairpin_dg" | "dimer_dg" | "offtarget_dg" | "subject_dg" => range(
+        "hairpin_dg" | "dimer_dg" | "cross_dg" | "offtarget_dg" | "subject_dg" => range(
             f64::NEG_INFINITY,
             0.0,
             true,
             "a free energy of 0 kcal/mol or less",
         ),
         "offtarget_load" => range(0.0, f64::INFINITY, true, "a load of 0 or more"),
-        "bound_fraction" | "specificity" | "subject_bound" => Range {
+        "bound_fraction" | "cross_bound" | "specificity" | "subject_bound" => Range {
             fraction: true,
             ..range(0.0, 1.0, true, "a fraction between 0 and 1")
         },

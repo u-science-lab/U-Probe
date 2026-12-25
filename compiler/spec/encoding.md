@@ -361,8 +361,10 @@ table extra = orthogonal(count: 8, length: 20 nt, alphabet: "ACT", k: 8, gc: 0.4
                          seed: 1) as readout
 ```
 
-Only `as readout` is defined for generation. It yields a column `probe: readout` with rows
-`R1`, `R2`, ... in generation order. The generator supplies provenance. Use the table in
+`as readout` yields a column `probe: readout` with rows `R1`, `R2`, ... in generation
+order. `as seq` yields the same rows with one plain column `seq: seq`: sequences that are no
+readouts (stems, barcodes, a set drawn with `distinct`, `upl.md` 21.9), under none of the
+rules of a component type. No other type is defined for generation. The generator supplies provenance. Use the table in
 `readouts:` or bind its rows like a written table. Section 2 defines no generic barcode or
 primer type. A SABER primer has its own pairing rules.
 

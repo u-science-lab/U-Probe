@@ -151,6 +151,16 @@ codes! {
     // (`encoding::codes::ACCEPTED_NO_HIT`).
     ACCEPT_REASON = "E0570", "`accept reference_hits` without a reason";
     ACCEPT_NOT_CHECKED = "E0571", "`accept reference_hits` on a declaration the reference check does not read";
+    // E0572-E0579, W0034: the element level, `cross_dg` / `cross_bound` and `distinct`
+    // (`upl.md` 21.9). `E0579` is reported by `run`.
+    ELEMENT_COLUMN = "E0572", "`per element of` does not name a `seq` column of a table";
+    ELEMENT_READ = "E0573", "oligo built per element, or its column, read where no element is chosen";
+    CROSS_NOT_DESIGN = "E0574", "`cross_dg` or `cross_bound` outside a design-level measurement";
+    DISTINCT_ARGUMENT = "E0575", "`distinct` without a list of sequences or without `index`";
+    DISTINCT_UNBOUNDED = "E0576", "`distinct` for a target whose number of units has no static bound";
+    DISTINCT_TOO_FEW = "E0577", "`distinct` over a list shorter than the units that may draw from it";
+    DISTINCT_DUPLICATE = "E0578", "`distinct` over a list that holds a sequence twice";
+    DISTINCT_EXHAUSTED = "E0579", "at run: `distinct` past the end of its list";
 
     // E0870-E0889: conditionals and compile-time repetition (`upl.md` section 19).
     IF_BRANCHES = "E0870", "branches of a conditional are not two sequences or two ints";
@@ -218,6 +228,7 @@ codes! {
     DESIGN_LEVEL_CONSTANT = "W0031", "design-level oligo declared per target or per row with the same sequence everywhere";
     DESIGN_NOT_AUDITED = "W0032", "design-level oligos are not part of `audit` or `conditions`";
     MODIFY_NOT_CARRIED = "W0033", "oligo without a `modify` that concatenates an oligo with one";
+    CROSS_SINGLE_INSTANCE = "W0034", "`cross_dg` or `cross_bound` on a level with a single instance";
 }
 
 /// Binding an `extern` block to an installed plugin (`uprobe-upl plugin check`, later `run`).

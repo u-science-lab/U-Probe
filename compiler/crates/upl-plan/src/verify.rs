@@ -11,6 +11,7 @@
 //! | `index` | a column is index-dependent exactly when it reads `index` or an index-dependent column, and such a column is defined only inside `Finalize` |
 //! | `param` | every parameter reference exists and has the right type; every target has a value of that type |
 //! | `length` | sequence columns carry one static length per target, equal to the length of their expression |
+//! | `distinct` | `distinct` stands only inside `Finalize` (it reads `index`), over a `seq` list parameter; a design-wide list is the same for every target |
 //! | `batch` | batch members share a back end, have no row-removing node between them, and need nothing computed after the first member |
 
 use crate::ir::*;
@@ -353,6 +354,24 @@ impl<'a> Verifier<'a> {
             SeqExpr::Cycle { list, k } => {
                 self.list(*list, Type::Seq, None);
                 self.int_expr(k);
+            }
+            SeqExpr::Distinct { list, design_wide } => {
+                self.list(*list, Type::Seq, None);
+                if !self.in_finalize {
+                    self.err("distinct", "`distinct` reads `index` outside `Finalize`");
+                }
+                // One list for the whole design: every target carries the same value.
+                let mut values = plan.targets.iter().map(|t| t.values.get(*list));
+                let first = values.next().flatten();
+                if *design_wide && values.any(|v| v != first) {
+                    self.err(
+                        "distinct",
+                        format!(
+                            "`{}` is drawn from design-wide but differs between targets",
+                            plan.params[*list].name
+                        ),
+                    );
+                }
             }
             SeqExpr::Concat(items) => items.iter().for_each(|i| self.seq_expr(i, by)),
             SeqExpr::Rc(a) | SeqExpr::Reverse(a) => self.seq_expr(a, by),

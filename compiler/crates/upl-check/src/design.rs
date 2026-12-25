@@ -1,6 +1,8 @@
-//! Design-level oligos (`upl.md` 21): `oligo NAME per design | per target | per row of TABLE`.
+//! Design-level oligos (`upl.md` 21): `oligo NAME per design | per target | per row of TABLE
+//! | per element of TABLE.COLUMN`.
 //!
-//! Such an oligo is built once per design, per target or per table row, never per candidate.
+//! Such an oligo is built once per design, per target, per table row or per element of a
+//! sequence column, never per candidate.
 //! The expressions are checked like any other (`expr.rs`); this module decides, once every
 //! part, oligo and measurement is checked, what each of them may read at its level, which
 //! measurements and requirements are design-level, and which parts belong to the
@@ -34,7 +36,20 @@ pub const MEASURES: &[&str] = &[
     "dimer_dg",
     "duplex_dg",
     "bound_fraction",
+    "cross_dg",
+    "cross_bound",
 ];
+
+/// One `distinct(list, index)` (`upl.md` 21.9), held until `select` is checked: the bound
+/// on the units of a target comes from its steps.
+#[derive(Debug, Clone)]
+pub(crate) struct DistinctUse {
+    pub table: usize,
+    pub column: usize,
+    /// The column of a table no target binds: the units of the whole design draw from it.
+    pub design_wide: bool,
+    pub span: Span,
+}
 
 /// Who read a table column of a table some target does not bind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,6 +83,14 @@ pub(crate) struct Design {
     design_only: Vec<bool>,
     /// The level of each design-level `require`.
     requires: Vec<Option<Per>>,
+    /// The list argument of `distinct` is being checked: a column of a table no target
+    /// binds is the list of its rows (`expr.rs`).
+    pub pool: bool,
+    /// Every `distinct` call, in source order.
+    pub distinct: Vec<DistinctUse>,
+    /// The oligos whose `per element of` clause was reported: they are treated as built per
+    /// target and draw no `W0031`.
+    unresolved: Vec<usize>,
 }
 
 impl Design {
@@ -82,7 +105,8 @@ impl Design {
 struct Reads {
     site: Option<Span>,
     index: Option<Span>,
-    cells: Vec<(usize, Span)>,
+    /// (table, column, place).
+    cells: Vec<(usize, usize, Span)>,
     seqs: Vec<(usize, Span)>,
     measures: Vec<(usize, Span)>,
 }
@@ -95,7 +119,7 @@ fn scan_expr(e: &hir::Expr, out: &mut Reads) {
         ExprKind::Index => {
             out.index.get_or_insert(e.span);
         }
-        ExprKind::Cell { table, .. } => out.cells.push((*table, e.span)),
+        ExprKind::Cell { table, column, .. } => out.cells.push((*table, *column, e.span)),
         ExprKind::Ref { decl, .. } => match decl {
             DeclRef::Sequence(i) => out.seqs.push((*i, e.span)),
             DeclRef::Measure(i) => out.measures.push((*i, e.span)),
@@ -111,8 +135,8 @@ fn scan_expr(e: &hir::Expr, out: &mut Reads) {
         ExprKind::Slice(base, a, b) => {
             scan_expr(base, out);
             for p in [a, b] {
-                if let hir::Pos::Cell { table, .. } = p {
-                    out.cells.push((*table, e.span));
+                if let hir::Pos::Cell { table, column, .. } = p {
+                    out.cells.push((*table, *column, e.span));
                 }
             }
         }
@@ -162,7 +186,7 @@ struct Via {
 struct Closure {
     site: Option<Via>,
     index: Option<Via>,
-    cells: Vec<(usize, Via)>,
+    cells: Vec<(usize, usize, Via)>,
     /// Design-level oligos, in reading order.
     oligos: Vec<(usize, Via)>,
     measures: Vec<(usize, Via)>,
@@ -190,6 +214,29 @@ impl<'a> Checker<'a> {
             Per::Design => "once for the design".into(),
             Per::Target => "once per target".into(),
             Per::Row(t) => format!("once per row of `{}`", self.tables[t].name),
+            Per::Element(t, c) => format!(
+                "once per element of `{}.{}`",
+                self.tables[t].name, self.tables[t].columns[c].name
+            ),
+        }
+    }
+
+    /// Whether no target binds a row of the table.
+    pub(crate) fn bound_by_none(&self, table: usize) -> bool {
+        self.targets
+            .iter()
+            .all(|t| t.bindings.iter().all(|b| b.0 != table))
+    }
+
+    /// The number of instances of a level: known when the protocol is checked.
+    fn instances(&self, level: Per) -> usize {
+        match level {
+            Per::Design => 1,
+            Per::Target => self.targets.len(),
+            Per::Row(t) => self.tables[t].rows.len(),
+            Per::Element(t, c) => {
+                self.tables[t].rows.len() * self.tables[t].columns[c].count.unwrap_or(1)
+            }
         }
     }
 
@@ -218,7 +265,7 @@ impl<'a> Checker<'a> {
             out.index.get_or_insert(via(span));
         }
         out.cells
-            .extend(reads.cells.iter().map(|(t, s)| (*t, via(*s))));
+            .extend(reads.cells.iter().map(|(t, c, s)| (*t, *c, via(*s))));
         out.measures
             .extend(reads.measures.iter().map(|(m, s)| (*m, via(*s))));
         for &(i, span) in &reads.seqs {
@@ -287,7 +334,32 @@ impl<'a> Checker<'a> {
                 }
             }
         }
-        if let Some(&(t, v)) = c.cells.iter().find(|(t, _)| !level.has_table(*t)) {
+        // The column of an element level is the element in the expression of the oligo and
+        // nowhere else: a part, a measurement and a requirement would read the list.
+        if let Per::Element(table, column) = level {
+            let elsewhere = c.cells.iter().find(|(t, col, v)| {
+                *t == table && *col == column && (measures || v.inner.is_some())
+            });
+            if let Some(&(_, _, v)) = elsewhere {
+                let name = format!(
+                    "{}.{}",
+                    self.tables[table].name, self.tables[table].columns[column].name
+                );
+                self.error(
+                    codes::ELEMENT_READ,
+                    v.at,
+                    format!(
+                        "{what} is built {built}: `{name}` is one element only in the \
+                         expression of the oligo declared `per element of {name}`; read \
+                         that oligo instead of the column"
+                    ),
+                );
+                if let Some(inner) = v.inner {
+                    self.label(inner, format!("`{name}` is read here"));
+                }
+            }
+        }
+        if let Some(&(t, _, v)) = c.cells.iter().find(|(t, _, _)| !level.has_table(*t)) {
             let table = self.tables[t].name.clone();
             let hint = match level {
                 Per::Design => format!(
@@ -333,9 +405,137 @@ impl<'a> Checker<'a> {
         self.diags.len() == before
     }
 
+    /// `per element of TABLE.COLUMN`: the column is a `seq` or `seq[n]` column of a table
+    /// (`E0572`). On an error the oligo is treated as built per target, so that it is
+    /// reported once.
+    fn element_level(&mut self, table: &ast::Ident, column: &ast::Ident) -> Per {
+        let t = match self.names.get(table.name.as_str()).copied() {
+            Some((DeclRef::Table(t), _)) => t,
+            Some((d, span)) => {
+                let what = self.describe(d);
+                self.error(
+                    codes::ELEMENT_COLUMN,
+                    table.span,
+                    format!(
+                        "`per element of` names a sequence column of a table \
+                         (`TABLE.COLUMN`), but `{}` is {what}",
+                        table.name
+                    ),
+                );
+                self.label(span, "declared here");
+                return Per::Target;
+            }
+            None => {
+                let names = self.decl_names(|d| matches!(d, DeclRef::Table(_)));
+                self.unknown(
+                    codes::UNKNOWN_NAME,
+                    table.span,
+                    "table",
+                    &table.name,
+                    &names,
+                    false,
+                );
+                return Per::Target;
+            }
+        };
+        self.used.insert(DeclRef::Table(t));
+        let columns: Vec<String> = self.tables[t]
+            .columns
+            .iter()
+            .map(|c| c.name.clone())
+            .collect();
+        let Some(c) = columns.iter().position(|c| *c == column.name) else {
+            let names: Vec<&str> = columns.iter().map(String::as_str).collect();
+            let what = format!("column of table `{}`", table.name);
+            self.unknown(
+                codes::UNKNOWN_COLUMN,
+                column.span,
+                &what,
+                &column.name,
+                &names,
+                false,
+            );
+            return Per::Target;
+        };
+        let base = self.tables[t].columns[c].base;
+        if !matches!(base, ast::BaseType::Seq | ast::BaseType::Component(_)) {
+            self.error(
+                codes::ELEMENT_COLUMN,
+                column.span,
+                format!(
+                    "`per element of` names a `seq` or `seq[n]` column: one oligo per \
+                     sequence of the column; `{}.{}` is a `{}` column",
+                    table.name,
+                    column.name,
+                    base.as_str()
+                ),
+            );
+            return Per::Target;
+        }
+        Per::Element(t, c)
+    }
+
+    /// `cross_dg` and `cross_bound` compare the instances of one design level: they are
+    /// measurements of a design-level oligo only (`E0574`), and say nothing where the
+    /// level has a single instance (`W0034`).
+    fn cross_rules(&mut self) {
+        for i in 0..self.a_measures.len() {
+            let Some(m) = self.measure_done(i) else {
+                continue;
+            };
+            if m.call.is_external() || !crate::builtins::CROSS.contains(&m.call.name) {
+                continue;
+            }
+            let (name, function) = (m.name.clone(), m.call.name);
+            let ast_measure = self.a_measures[i].1;
+            let span = ast_measure
+                .call()
+                .map_or(ast_measure.body.span, |c| c.name.span);
+            let level = self
+                .design
+                .of
+                .get(i)
+                .copied()
+                .flatten()
+                .map(|of| self.design.per[of].unwrap_or(Per::Design));
+            let Some(level) = level else {
+                self.error(
+                    codes::CROSS_NOT_DESIGN,
+                    span,
+                    format!(
+                        "`{function}` compares each instance of a design-level oligo with \
+                         the other instances of its level, but `{name}` is a measurement of \
+                         a candidate: it reads no design-level oligo, or `site`, `index` or \
+                         another measurement; declare the sequences `oligo NAME per element \
+                         of TABLE.COLUMN` (or `per row of`, `per target`), or use \
+                         `dimer_dg(a, with: b)` for one pair"
+                    ),
+                );
+                continue;
+            };
+            if self.instances(level) == 1 {
+                let built = self.level_text(level);
+                self.diags.push(upl_syntax::Diagnostic::warning(
+                    codes::CROSS_SINGLE_INSTANCE,
+                    span,
+                    format!(
+                        "`{name}` is measured on oligos built {built}, and that level has a \
+                         single instance: there is no other instance, the value is \
+                         undefined and a `require` on it fails"
+                    ),
+                ));
+            }
+        }
+    }
+
     /// After every part, oligo and measurement is checked: the level of each design-level
     /// oligo and of each measurement of one.
     pub(crate) fn design_levels(&mut self) {
+        self.design_levels_of();
+        self.cross_rules();
+    }
+
+    fn design_levels_of(&mut self) {
         let n = self.a_seqs.len();
         self.design.per = vec![None; n];
         self.design.of = vec![None; self.a_measures.len()];
@@ -376,6 +576,14 @@ impl<'a> Checker<'a> {
                         Per::Target
                     }
                 },
+                ast::PerLevel::Element { table, column } => {
+                    let before = self.diags.len();
+                    let level = self.element_level(table, column);
+                    if self.diags.len() > before {
+                        self.design.unresolved.push(i);
+                    }
+                    level
+                }
             };
             self.design.per[i] = Some(level);
             self.design.active = true;
@@ -688,6 +896,49 @@ impl<'a> Checker<'a> {
             }
         }
 
+        // An oligo built per element has no value for a candidate: no element is chosen.
+        let mut unchosen: Vec<(Span, String)> = Vec::new();
+        let mut element_read = |c: &Self, reads: &Reads, place: &str| {
+            for &(i, span) in &reads.seqs {
+                if let Some(level @ Per::Element(t, col)) = c.design.per[i] {
+                    let name = c.seq_done(i).map_or(String::new(), |s| s.name.clone());
+                    let column = format!("{}.{}", c.tables[t].name, c.tables[t].columns[col].name);
+                    unchosen.push((
+                        span,
+                        format!(
+                            "{place} reads `{name}`, which is built {}: a candidate has no \
+                             element of its own; draw one per unit with `distinct({column}, \
+                             index)` or `cycle({column}, index)`",
+                            c.level_text(level)
+                        ),
+                    ));
+                }
+            }
+        };
+        for i in 0..n {
+            if self.design.per[i].is_some() || self.design.design_only[i] {
+                continue;
+            }
+            if let Some(s) = self.seq_done(i) {
+                let mut reads = Reads::default();
+                scan_expr(&s.expr, &mut reads);
+                element_read(self, &reads, "a part or oligo of a candidate");
+            }
+        }
+        for i in 0..self.a_measures.len() {
+            if self.design.is_measure(i) {
+                continue;
+            }
+            if let Some(m) = self.measure_done(i) {
+                let mut reads = Reads::default();
+                scan_call(&m.call, &mut reads);
+                element_read(self, &reads, "a measurement of a candidate");
+            }
+        }
+        for (span, message) in unchosen {
+            self.error(codes::ELEMENT_READ, span, message);
+        }
+
         // An oligo declared per target or per row whose instances are all the same.
         for i in 0..n {
             let Some(level) = self.design.per[i].filter(|l| *l != Per::Design) else {
@@ -700,17 +951,19 @@ impl<'a> Checker<'a> {
             let mut direct = Reads::default();
             scan_expr(&s.expr, &mut direct);
             let c = self.closure_of(&direct);
-            let varies = c.cells.iter().any(|(t, _)| level.has_table(*t))
+            let varies = c.cells.iter().any(|(t, _, _)| level.has_table(*t))
                 || c.oligos
                     .iter()
                     .any(|(o, _)| self.design.per[*o] != Some(Per::Design));
-            if !varies {
+            if !varies && !self.design.unresolved.contains(&i) {
                 let Some(per) = &self.a_seqs[i].1.per else {
                     continue;
                 };
                 let (span, written) = (per.span, per.text());
                 let what = match level {
-                    Per::Row(t) => format!("no column of `{}`", self.tables[t].name),
+                    Per::Row(t) | Per::Element(t, _) => {
+                        format!("no column of `{}`", self.tables[t].name)
+                    }
                     _ => "no table column".to_string(),
                 };
                 self.diags.push(
@@ -727,6 +980,211 @@ impl<'a> Checker<'a> {
             }
         }
         self.flush_unbound();
+    }
+
+    /// `distinct(list, index)` as it is called: the unit number is what must not repeat, so
+    /// the second argument is `index` itself (`E0575`). The call is kept for
+    /// [`Checker::distinct_rules`].
+    pub(crate) fn distinct_call(&mut self, call: &hir::Call) {
+        let (Some(list), Some(k)) = (
+            call.arg("list").and_then(|a| a.value.expr()),
+            call.arg("k").and_then(|a| a.value.expr()),
+        ) else {
+            return;
+        };
+        if k.ty != hir::Type::Error && !matches!(k.kind, ExprKind::Index) {
+            self.error(
+                codes::DISTINCT_ARGUMENT,
+                k.span,
+                "the second argument of `distinct` is `index`: every unit draws the element \
+                 of its own number, so no two units share one; an offset or another count \
+                 is written with `cycle`",
+            );
+        }
+        let ExprKind::Cell { table, column, .. } = &list.kind else {
+            return;
+        };
+        if self.design.distinct.iter().any(|d| d.span == list.span) {
+            return;
+        }
+        let design_wide = self.bound_by_none(*table);
+        self.design.distinct.push(DistinctUse {
+            table: *table,
+            column: *column,
+            design_wide,
+            span: list.span,
+        });
+    }
+
+    /// The most units each target can keep, read from `select`: the smallest count a
+    /// `take_evenly`, `take_uniform` or `take_best` step gives it. `None`: no step bounds
+    /// the target. A level of `relax` fills a target under the same steps (`upl.md` 16).
+    fn unit_bounds(&self, select: Option<&[hir::Step]>) -> Vec<Option<i64>> {
+        let mut out: Vec<Option<i64>> = vec![None; self.targets.len()];
+        for step in select.unwrap_or(&[]) {
+            let call = &step.call;
+            if call.is_external()
+                || !matches!(call.name, "take_evenly" | "take_uniform" | "take_best")
+            {
+                continue;
+            }
+            for (t, target) in self.targets.iter().enumerate() {
+                let number = |v: &hir::Value| -> Option<i64> {
+                    let e = v.expr()?;
+                    match &e.kind {
+                        ExprKind::Cell { table, column, .. } => {
+                            let (_, row) = target.bindings.iter().find(|b| b.0 == *table)?;
+                            match self.tables[*table].rows[*row].cells.get(*column)? {
+                                hir::Cell::Int(v) => Some(*v),
+                                _ => None,
+                            }
+                        }
+                        _ => e.constant().map(|v| v as i64),
+                    }
+                };
+                let own = call.arg("per_target").and_then(|a| match &a.value.kind {
+                    ValueKind::Map(entries) => entries
+                        .iter()
+                        .find(|(k, _)| *k == target.name)
+                        .and_then(|(_, v)| number(v)),
+                    _ => None,
+                });
+                let count = own.or_else(|| call.arg("count").and_then(|a| number(&a.value)));
+                if let Some(n) = count {
+                    out[t] = Some(out[t].map_or(n, |b| b.min(n)));
+                }
+            }
+        }
+        out
+    }
+
+    /// The static rules of `distinct` (`upl.md` 21.9), once `select` is checked: the list
+    /// holds no sequence twice (`E0578`), every target that draws from it has a static
+    /// bound on its units (`E0576`), and the list is long enough for them (`E0577`).
+    pub(crate) fn distinct_rules(&mut self, select: Option<&[hir::Step]>) {
+        if self.design.distinct.is_empty() {
+            return;
+        }
+        let bounds = self.unit_bounds(select);
+        let fix = "add `take_evenly(N)` or `take_best(N, by: ...)` to `select`";
+        for d in self.design.distinct.clone() {
+            let table = &self.tables[d.table];
+            let name = format!("{}.{}", table.name, table.columns[d.column].name);
+            let elements = |row: &hir::Row| -> Vec<String> {
+                match row.cells.get(d.column) {
+                    Some(hir::Cell::Seq(s)) => vec![s.clone()],
+                    Some(hir::Cell::List(items)) => items
+                        .iter()
+                        .filter_map(|c| match c {
+                            hir::Cell::Seq(s) => Some(s.clone()),
+                            _ => None,
+                        })
+                        .collect(),
+                    _ => Vec::new(),
+                }
+            };
+            // (what holds the list, its elements, the targets that draw from it)
+            let mut lists: Vec<(String, Vec<String>, Vec<usize>)> = Vec::new();
+            if d.design_wide {
+                let all = table.rows.iter().flat_map(&elements).collect();
+                lists.push((
+                    format!("column `{name}`"),
+                    all,
+                    (0..self.targets.len()).collect(),
+                ));
+            } else {
+                // A target that binds no row is check 15 (`E0407`).
+                if self.unbound.get(d.table).copied().flatten().is_some() {
+                    continue;
+                }
+                for (r, row) in table.rows.iter().enumerate() {
+                    let users: Vec<usize> = (0..self.targets.len())
+                        .filter(|t| self.targets[*t].bindings.contains(&(d.table, r)))
+                        .collect();
+                    if !users.is_empty() {
+                        lists.push((
+                            format!("`{name}` in row `{}`", row.name),
+                            elements(row),
+                            users,
+                        ));
+                    }
+                }
+            }
+            let mut reports: Vec<(&'static str, String)> = Vec::new();
+            for (place, items, users) in &lists {
+                let mut seen: Vec<&str> = Vec::new();
+                for (i, s) in items.iter().enumerate() {
+                    if let Some(first) = seen.iter().position(|x| *x == s) {
+                        reports.push((
+                            codes::DISTINCT_DUPLICATE,
+                            format!(
+                                "`distinct` gives every unit a different sequence, but \
+                                 {place} holds `{s}` twice (elements {} and {})",
+                                first + 1,
+                                i + 1
+                            ),
+                        ));
+                        break;
+                    }
+                    seen.push(s);
+                }
+                let unbounded: Vec<&str> = users
+                    .iter()
+                    .filter(|t| bounds[**t].is_none())
+                    .map(|t| self.targets[*t].name.as_str())
+                    .collect();
+                if let Some(first) = unbounded.first() {
+                    let more = match unbounded.len() - 1 {
+                        0 => String::new(),
+                        k => format!(" (and {k} more)"),
+                    };
+                    reports.push((
+                        codes::DISTINCT_UNBOUNDED,
+                        format!(
+                            "`distinct` never wraps, so the number of units must be known \
+                             not to exceed the list, but nothing in `select` bounds the \
+                             units of target `{first}`{more}; {fix}"
+                        ),
+                    ));
+                    continue;
+                }
+                let n = items.len() as i64;
+                if d.design_wide {
+                    let total: i64 = users.iter().filter_map(|t| bounds[*t]).sum();
+                    if total > n {
+                        reports.push((
+                            codes::DISTINCT_TOO_FEW,
+                            format!(
+                                "{place} holds {n} sequence(s), but the {} target(s) of the \
+                                 design may keep {total} units between them and no two \
+                                 units of the design share one; lengthen the table or \
+                                 lower the counts in `select`",
+                                users.len()
+                            ),
+                        ));
+                    }
+                } else if let Some(t) = users.iter().find(|t| bounds[**t].unwrap_or(0) > n) {
+                    reports.push((
+                        codes::DISTINCT_TOO_FEW,
+                        format!(
+                            "{place} holds {n} sequence(s), but target `{}` may keep {} \
+                             units and no two of its units share one; lengthen the list \
+                             or lower the count in `select`",
+                            self.targets[*t].name,
+                            bounds[*t].unwrap_or(0)
+                        ),
+                    ));
+                }
+            }
+            // One report of a kind per call.
+            let mut said: Vec<&str> = Vec::new();
+            for (code, message) in reports {
+                if !said.contains(&code) {
+                    said.push(code);
+                    self.error(code, d.span, message);
+                }
+            }
+        }
     }
 
     /// Reports the table reads held back (check 15), except those of a declaration that is

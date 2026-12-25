@@ -1594,6 +1594,8 @@ impl Auditor<'_> {
         let mut cand = ext.clone();
         cand.take(&order);
         cand.tag = owner.clone();
+        // Unit numbers are tried, not assigned: `distinct` wraps here instead of stopping.
+        cand.provisional_index = true;
         if let Some(f) = plan.finalize() {
             cand.cols[f.index] = Some(Cells::Int(tried.iter().map(|k| Some(*k)).collect()));
         }
@@ -1656,6 +1658,7 @@ impl Auditor<'_> {
             // Which positions of the matched column come from the site.
             let mut probe_row = ext.clone();
             probe_row.take(&[ext_row]);
+            probe_row.provisional_index = true;
             let mut moved = probe_row.clone();
             for (id, cells) in moved.cols.iter_mut().enumerate() {
                 let is_site = matches!(
@@ -2041,6 +2044,8 @@ impl Auditor<'_> {
                     self.step(s, at).map_err(|e| diagnostics(e, at))?;
                 }
                 Action::AssignIndex(column) => {
+                    // The numbers are those the given probes were matched at.
+                    self.table.provisional_index = true;
                     let index: Vec<Option<i64>> = self
                         .table
                         .tag

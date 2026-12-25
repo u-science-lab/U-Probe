@@ -16,6 +16,10 @@ fn err(message: impl Into<String>) -> RunError {
     RunError::new(RUNTIME, message)
 }
 
+/// `E0579`: `distinct(list, index)` past the end of its list. The checker bounds the units
+/// of every target (`E0576`, `E0577`); this is the same rule on the units a run kept.
+pub const DISTINCT_EXHAUSTED: &str = "E0579";
+
 /// Every layout of the parts that sums to `total`, in the order of 0.7.0 `compile_layout`:
 /// lexicographic in the part lengths, the first part shortest first.
 fn layouts(parts: &[(u64, u64)], total: u64) -> Vec<Vec<u64>> {
@@ -218,6 +222,8 @@ struct Ctx<'a> {
     index: Option<&'a [Option<i64>]>,
     /// Reverse-complement as 0.7.0 does on raw text: the case of each letter is kept.
     keep_case: bool,
+    /// Per target of the plan: the rows of the targets before it (`distinct`, design-wide).
+    before: std::cell::OnceCell<Vec<i64>>,
 }
 
 impl Ctx<'_> {
@@ -343,6 +349,57 @@ impl Ctx<'_> {
                 let k = self.int(k, row)?;
                 text(upl_plan::cycle_position(k, items.len()).and_then(|i| items[i].seq()))?
             }
+            SeqExpr::Distinct { list, design_wide } => {
+                let items = self.param(row, *list).list();
+                let index = self
+                    .index
+                    .and_then(|i| i[row])
+                    .ok_or_else(|| err("`index` is read before the units are numbered"))?;
+                let target = self.table.target[row];
+                // Design-wide: the units are counted through the targets in plan order.
+                let k = if *design_wide {
+                    let before = self.before.get_or_init(|| {
+                        let mut counts = vec![0i64; self.plan.targets.len() + 1];
+                        for t in &self.table.target {
+                            counts[*t + 1] += 1;
+                        }
+                        for t in 1..counts.len() {
+                            counts[t] += counts[t - 1];
+                        }
+                        counts
+                    });
+                    before[target] + index
+                } else {
+                    index
+                };
+                // The raw pass numbers every candidate: it wraps, as `cycle` does.
+                let at = if self.table.provisional_index {
+                    upl_plan::cycle_position(k, items.len())
+                } else {
+                    usize::try_from(k - 1).ok().filter(|i| *i < items.len())
+                };
+                let Some(at) = at else {
+                    let name = &self.plan.params[*list].name;
+                    let whose = if *design_wide {
+                        format!(
+                            "unit {index} of target `{}` is unit {k} of the design",
+                            self.plan.targets[target].name
+                        )
+                    } else {
+                        format!("target `{}` has a unit {k}", self.plan.targets[target].name)
+                    };
+                    return Err(RunError::new(
+                        DISTINCT_EXHAUSTED,
+                        format!(
+                            "`distinct({name}, index)` is past the end of its list: {whose}, \
+                             and `{name}` holds {} sequence(s); `distinct` never wraps: \
+                             lengthen the list or keep fewer units",
+                            items.len()
+                        ),
+                    ));
+                };
+                text(items[at].seq())?
+            }
             SeqExpr::Concat(items) => {
                 let mut out = Vec::new();
                 for i in items {
@@ -411,6 +468,7 @@ pub fn build(plan: &Plan, table: &mut Table, b: &Build) -> Result<(), RunError> 
         table,
         index: index_of(plan, table),
         keep_case: false,
+        before: Default::default(),
     };
     let cells = (0..table.rows())
         .map(|row| ctx.seq(&b.expr, row))
@@ -428,6 +486,7 @@ pub fn rebuild_keeping_case(plan: &Plan, table: &mut Table, b: &Build) {
         table,
         index: index_of(plan, table),
         keep_case: true,
+        before: Default::default(),
     };
     let cells = (0..table.rows())
         .map(|row| ctx.seq(&b.expr, row))
@@ -444,6 +503,7 @@ pub fn seq_now(plan: &Plan, table: &Table, e: &SeqExpr, row: usize) -> Result<Se
         table,
         index: index_of(plan, table),
         keep_case: false,
+        before: Default::default(),
     }
     .seq(e, row)
 }
@@ -461,6 +521,7 @@ pub fn seq_at(
         table,
         index: Some(index),
         keep_case: false,
+        before: Default::default(),
     }
     .seq(e, row)
 }

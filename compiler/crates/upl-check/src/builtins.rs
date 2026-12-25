@@ -176,6 +176,9 @@ pub enum Ty {
     Map(MapKey, &'static Ty),
     /// A list value of any element type (first argument of `cycle`).
     AnyList,
+    /// The list `distinct` draws from: a `seq[n]` column, or a `seq` column of a table no
+    /// target binds, read as the list of its rows (`upl.md` 21.9).
+    Pool,
     Conditions,
     Sample,
     Measure(MeasureOf),
@@ -231,6 +234,9 @@ impl Ty {
                 )
             }
             Ty::AnyList => "a list".into(),
+            Ty::Pool => "a list of sequences (a `seq[n]` column, or a `seq` column of a table \
+                         no target binds)"
+                .into(),
             Ty::Conditions => "the name of a `conditions` declaration".into(),
             Ty::Sample => "the name of a `sample` declaration".into(),
             Ty::Measure(MeasureOf::Any) => "the name of a measurement".into(),
@@ -550,6 +556,13 @@ pub static BUILTINS: &[Sig] = &[
         Res::Element,
         &[pos("list", Ty::AnyList), pos("k", Ty::Int)],
     ),
+    // Section 21.9: an element per unit, never the same one twice.
+    sig(
+        "distinct",
+        Kind::SeqFn,
+        Res::Element,
+        &[pos("list", Ty::Pool), pos("k", Ty::Int)],
+    ),
     // Section 19: compile-time repetition and the remainder.
     sig(
         "repeat",
@@ -801,6 +814,19 @@ pub static BUILTINS: &[Sig] = &[
         Kind::Measurement,
         Res::Qty(Dim::Energy),
         &[S, opt("with", Ty::SeqName), opt("at", Ty::Conditions)],
+    ),
+    // Section 21.9: an instance of a design level against the other instances.
+    sig(
+        "cross_dg",
+        Kind::Measurement,
+        Res::Qty(Dim::Energy),
+        &[S, named("with", Ty::Seq), opt("at", Ty::Conditions)],
+    ),
+    sig(
+        "cross_bound",
+        Kind::Measurement,
+        Res::Float,
+        &[S, named("with", Ty::Seq), opt("at", Ty::Conditions)],
     ),
     // Thermodynamic off-target measurements (`spec/thermo.md` 12): every site of the
     // transcriptome or genome bound at or above `min_bound`, found with the native index.
@@ -1108,9 +1134,8 @@ pub const NEEDS_REFERENCE: &[&str] = &[
 /// The cost class of a built-in measurement or step.
 pub fn cost(name: &str) -> Cost {
     match name {
-        "fold" | "hairpin_dg" | "bound_fraction" | "dimer_dg" | "subject_mismatches" => {
-            Cost::Medium
-        }
+        "fold" | "hairpin_dg" | "bound_fraction" | "dimer_dg" | "cross_dg" | "cross_bound"
+        | "subject_mismatches" => Cost::Medium,
         "subject_dg"
         | "subject_bound"
         | "mapped_genes"
@@ -1229,6 +1254,8 @@ pub const THERMO: &[&str] = &[
     "hairpin_dg",
     "bound_fraction",
     "dimer_dg",
+    "cross_dg",
+    "cross_bound",
     "dimer_limit",
     "offtarget_dg",
     "offtarget_load",
@@ -1236,6 +1263,10 @@ pub const THERMO: &[&str] = &[
     "subject_dg",
     "subject_bound",
 ];
+
+/// The measurements of one instance of a design level against the other instances
+/// (`upl.md` 21.9): design-level only.
+pub const CROSS: &[&str] = &["cross_dg", "cross_bound"];
 
 /// The measurements of a probe against named subjects (`upl.md` 9.1).
 pub const SUBJECT: &[&str] = &["subject_mismatches", "subject_dg", "subject_bound"];
@@ -1250,8 +1281,8 @@ pub const OFFTARGET: &[&str] = &["offtarget_dg", "offtarget_load", "specificity"
 /// dNTP, formamide, temperature) and, for an occupancy, the probe concentration.
 pub fn thermo_reads(function: &str) -> &'static [&'static str] {
     match function {
-        "bound_fraction" | "dimer_limit" | "offtarget_dg" | "offtarget_load" | "specificity"
-        | "subject_bound" => &[
+        "bound_fraction" | "cross_bound" | "dimer_limit" | "offtarget_dg" | "offtarget_load"
+        | "specificity" | "subject_bound" => &[
             "temperature",
             "sodium",
             "magnesium",

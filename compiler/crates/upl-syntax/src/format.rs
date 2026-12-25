@@ -416,11 +416,16 @@ fn decl_doc(kind: &DeclKind) -> Doc {
         DeclKind::Table(Table {
             name,
             orthogonal: Some(args),
+            orthogonal_seq,
             ..
         }) => {
             out.push(text(format!("table {} = orthogonal", name.name)));
             out.push(args_doc(args));
-            out.push(text(" as readout"));
+            out.push(text(if *orthogonal_seq {
+                " as seq"
+            } else {
+                " as readout"
+            }));
         }
         DeclKind::Table(d) => {
             let columns = d

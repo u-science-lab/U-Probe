@@ -956,9 +956,10 @@ impl Parser<'_> {
         ) || self.at_transcript_target()
     }
 
-    /// `per design | per target | per row of TABLE` after the name of an `oligo`
-    /// (`upl.md` 21). `per`, `design`, `target`, `row` and `of` are words only here: before
-    /// this clause nothing but `=` could follow the name.
+    /// `per design | per target | per row of TABLE | per element of TABLE.COLUMN` after
+    /// the name of an `oligo` (`upl.md` 21). `per`, `design`, `target`, `row`, `element`
+    /// and `of` are words only here: before this clause nothing but `=` could follow the
+    /// name.
     fn per_clause(&mut self) -> PResult<Option<Per>> {
         if !(self.kind() == &TokenKind::Ident && self.text(self.span()) == "per") {
             return Ok(None);
@@ -987,8 +988,26 @@ impl Parser<'_> {
                 }
                 PerLevel::Row(self.ident("the name of a table")?)
             }
+            "element" => {
+                self.bump();
+                if self.kind() == &TokenKind::Ident && self.text(self.span()) == "of" {
+                    self.bump();
+                } else {
+                    self.expected("`of TABLE.COLUMN` after `per element`");
+                    return Err(());
+                }
+                let table = self.ident("the name of a table")?;
+                self.expect(
+                    &TokenKind::Dot,
+                    "`.COLUMN` after the table of `per element of`",
+                )?;
+                let column = self.ident("the name of a column")?;
+                PerLevel::Element { table, column }
+            }
             _ => {
-                self.expected("`design`, `target` or `row of TABLE` after `per`");
+                self.expected(
+                    "`design`, `target`, `row of TABLE` or `element of TABLE.COLUMN` after `per`",
+                );
                 return Err(());
             }
         };
@@ -1151,12 +1170,19 @@ impl Parser<'_> {
         if self.eat(&TokenKind::Eq).is_some() {
             self.word("orthogonal", "`orthogonal`")?;
             let args = self.args()?;
-            self.word("as", "`as readout`")?;
-            self.word("readout", "`readout`")?;
+            self.word("as", "`as readout` or `as seq`")?;
+            let orthogonal_seq =
+                self.kind() == &TokenKind::Ident && self.text(self.span()) == "seq";
+            if orthogonal_seq {
+                self.bump();
+            } else {
+                self.word("readout", "`readout` or `seq`")?;
+            }
             let accept = self.accept_clause()?;
             return Ok(Table {
                 name,
                 orthogonal: Some(args),
+                orthogonal_seq,
                 columns: vec![],
                 rows: vec![],
                 shared: false,
@@ -1213,6 +1239,7 @@ impl Parser<'_> {
         let accept = self.accept_clause()?;
         Ok(Table {
             orthogonal: None,
+            orthogonal_seq: false,
             name,
             columns,
             shared,

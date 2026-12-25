@@ -17,7 +17,17 @@ use upl_plan::{Measure, Plan, Value};
 use upl_thermo::{Alignment, Conditions, Flags, Model, SaltModel, Spec, Target};
 
 /// The measurements answered here.
-pub const MEASURES: &[&str] = &["duplex_dg", "hairpin_dg", "bound_fraction", "dimer_dg"];
+pub const MEASURES: &[&str] = &[
+    "duplex_dg",
+    "hairpin_dg",
+    "bound_fraction",
+    "dimer_dg",
+    "cross_dg",
+    "cross_bound",
+];
+
+/// The detail column of `cross_dg` and `cross_bound`: the instance the value is against.
+pub const CROSS_PARTNER: &str = "partner";
 
 /// The program name in the lock file.
 pub const PROGRAM: &str = "upl-thermo";
@@ -267,8 +277,89 @@ impl Thermo {
         u.flags |= flags;
     }
 
+    /// `cross_dg(x, with: y, at:)` and `cross_bound` (`upl.md` 21.9): for row `i` the most
+    /// stable duplex of `x[i]` with `y[j]` over every other row `j`, scored exactly as
+    /// `dimer_dg(x, with: y)` scores one pair; `cross_bound` is the bound fraction of that
+    /// duplex at the `probe` concentration, as `dimer_limit` computes it. The rows are the
+    /// instances of a design level. Undefined with a single row, and when a pair cannot be
+    /// scored. The detail column `partner` names the row the value is against.
+    fn cross(&mut self, plan: &Plan, table: &mut Table, m: &Measure) -> Result<(), RunError> {
+        let name = plan.columns[m.out].name.clone();
+        let function = m.function.as_str();
+        let column = |key: &str| -> Result<Vec<Seq>, RunError> {
+            match arg(&m.args, key) {
+                Some(Value::Column(c)) => match table.col(*c) {
+                    Some(Cells::Seq(cells)) => Ok(cells.clone()),
+                    _ => Err(runtime(format!(
+                        "column `{}` is read before it is built",
+                        plan.columns[*c].name
+                    ))),
+                },
+                _ => Err(runtime(format!("`{function}` has no sequence `{key}`"))),
+            }
+        };
+        let (own, others) = (column("s")?, column("with")?);
+        let at = conditions(arg(&m.args, "at"), function)?;
+        let eng = self
+            .dna
+            .at(at)
+            .map_err(|e| runtime(format!("`{name}`: {e}")))?;
+        let own: Vec<&[u8]> = own.iter().map(|s| &s[..]).collect();
+        let others: Vec<&[u8]> = others.iter().map(|s| &s[..]).collect();
+        let rows: Vec<usize> = (0..own.len()).collect();
+        let worst: Vec<Option<(f64, usize, Flags)>> = par_map(&rows, self.threads, |&i| {
+            let mut worst: Option<(f64, usize)> = None;
+            let mut flags = Flags::NONE;
+            for (j, other) in others.iter().enumerate() {
+                if j == i {
+                    continue;
+                }
+                let (dg, f) = dimer(&eng, own[i], other)?;
+                flags |= f;
+                if worst.is_none_or(|(w, _)| dg < w) {
+                    worst = Some((dg, j));
+                }
+            }
+            worst.map(|(dg, j)| (dg, j, flags))
+        });
+        let mut flags = Flags::NONE;
+        let mut values = Vec::with_capacity(worst.len());
+        let mut partners = Vec::with_capacity(worst.len());
+        for w in &worst {
+            match w {
+                Some((dg, j, f)) => {
+                    flags |= *f;
+                    values.push(if function == "cross_bound" {
+                        upl_thermo::bound_fraction(*dg, 0.0, at.temperature_c, at.strand_m)
+                    } else {
+                        *dg
+                    });
+                    partners.push(plan.targets[table.target[*j]].name.clone());
+                }
+                None => {
+                    values.push(f64::NAN);
+                    partners.push(String::new());
+                }
+            }
+        }
+        self.note(&name, function, "dna", flags);
+        table.cols[m.out] = Some(Cells::Num(values));
+        table
+            .details
+            .retain(|d| !(d.of == m.out && d.name == CROSS_PARTNER));
+        table.details.push(crate::table::Detail {
+            of: m.out,
+            name: CROSS_PARTNER.into(),
+            cells: partners,
+        });
+        Ok(())
+    }
+
     /// Evaluates one thermodynamic measurement into its column.
     pub fn measure(&mut self, plan: &Plan, table: &mut Table, m: &Measure) -> Result<(), RunError> {
+        if matches!(m.function.as_str(), "cross_dg" | "cross_bound") {
+            return self.cross(plan, table, m);
+        }
         let name = plan.columns[m.out].name.clone();
         let function = m.function.as_str();
         let seq_of = |v: Option<&Value>| -> Result<&[Seq], RunError> {

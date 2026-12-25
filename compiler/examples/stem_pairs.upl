@@ -1,0 +1,63 @@
+// Split probe pairs that carry a stem of their own: the two probes of a pair bind next to
+// each other and close a short duplex, the stem, that only this pair has (the layout of
+// three-way-junction probes). What the stems must satisfy is a property of the set, not of
+// one probe (compiler/spec/upl.md 21.9):
+//   - a stem pairs with its partner strand only, not with the partner strand of another pair
+//     and not with the same strand of another pair (`cross_dg`);
+//   - a stem alone does not hold the two probes of its pair together without the target
+//     (`bound_fraction` of the stem duplex: two strands, the only model there is);
+//   - no two pairs of the design get the same stem (`distinct`).
+// A pair draws its stem by `index`, so the stem of a pair exists only after selection and no
+// `require` can read it. The stems are therefore checked as a set, once, before any window
+// is cut: every stem of the table, drawn or not. A stem that fails stops the run (E0568).
+protocol stem_pairs "Split probe pairs with a generated, cross-checked stem per pair"
+
+targets {
+  sequence reporter_a = "CTTGTCGCGGCTGATGAATTTGAAGCAGTGGCCGGGAGTGTGTGCTCAGGAGTTCGTCCCATGACACGATAGAGAGAGAACATCCTGTTGGGCTTAATGATATAGAATTCCCTCGCTTGGATGAGCCATATAGACCGCCTCTCGTCGTGTTGATCTACCT"
+  sequence reporter_b = "AGGTACGCCCGACCATTATACAGGTAGCCATCTGCGTCTGACATCGCATTTGAAACCCAGTAGGTACTGCCTTAGTTGCACTCCTAACTCATGTTAACGGACTTACGGGCACTAGCTTCTTACTGCCCTCTCTGTTTCTCTTAAGGGACGTCGAGACGCC"
+}
+
+// Twelve 10-nt stems, no two sharing a 5-mer in either orientation. `as seq`: a plain table
+// with one `seq` column named `seq`, rows R1 .. R12; no target binds it.
+table stems = orthogonal(count: 12, length: 10 nt, k: 5, gc: 0.4 .. 0.6, seed: 1) as seq
+
+conditions probe_hyb(temperature: 37 C, sodium: 975 mM, probe: 50 nM, formamide: 20 %)
+
+// A 40-nt site in two abutting halves.
+site = windows(literal(), parts: [up 20 nt, down 20 nt])
+
+// The stem of a pair: unit k of the design takes the k-th stem, counted through the targets.
+// `distinct` never wraps: `select` has to bound the units, and 2 x 3 fit in 12.
+part pair_stem = distinct(stems.seq, index)
+
+// One oligo per stem of the table: the level the checks below are made on. Not emitted;
+// written to stem_pairs_design_oligos.tsv with its measurements.
+oligo stem per element of stems.seq = stems.seq
+
+// The two strands of a stem are complementary because one is written as rc() of the other.
+oligo probe_5 = "CTCAACCTT" + rc(pair_stem) + rc(site.up)
+oligo probe_3 = rc(site.down) + pair_stem + "CAACCTACA"
+
+measure up_gc = gc(site.up)
+measure down_gc = gc(site.down)
+// Each stem against the partner strands of the other eleven, and against the other eleven
+// stems themselves: the most stable duplex over the other instances, with the instance it
+// is against in the column `<name>.partner`.
+measure stem_cross = cross_dg(stem, with: rc(stem), at: probe_hyb)
+measure stem_same = cross_dg(stem, with: stem, at: probe_hyb)
+// A stem with itself, and the stem duplex of a pair as two free strands.
+measure stem_self = dimer_dg(stem, at: probe_hyb)
+measure stem_alone = bound_fraction(stem, at: probe_hyb, target: dna)
+
+require up_gc in 35 % .. 65 % and down_gc in 35 % .. 65 %
+// Design-level checks: one value per stem.
+require stem_cross >= -4 kcal/mol and stem_same >= -4 kcal/mol
+require stem_self >= -4 kcal/mol
+require stem_alone <= 20 %
+
+select {
+  spacing(5 nt)
+  take_evenly(3)
+}
+
+emit probe_5, probe_3

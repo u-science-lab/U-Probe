@@ -589,6 +589,39 @@ impl Checker<'_> {
                 }
                 Self::of_expr(x)
             }
+            (Ty::Pool, _) => {
+                let Some(e) = expr else {
+                    return self.mismatch(v, ty, what);
+                };
+                // A column named directly is read as the list `distinct` draws from.
+                self.design.pool = matches!(e.kind, ast::ExprKind::Field { .. });
+                let x = self.expr(e, false);
+                self.design.pool = false;
+                match &x.ty {
+                    Type::Error => {}
+                    Type::List(elem, _) if **elem == Type::Seq => {}
+                    other => {
+                        let why = match (&x.kind, other) {
+                            (ExprKind::Cell { text, .. }, Type::Seq) => format!(
+                                "`{text}` is one sequence per target (the row its target \
+                                 binds): there is nothing to draw from"
+                            ),
+                            _ => format!("found {}", article(other)),
+                        };
+                        self.error(
+                            codes::DISTINCT_ARGUMENT,
+                            e.span,
+                            format!(
+                                "`distinct` draws from a list of sequences: a `seq[n]` column \
+                                 (the list of the row the target binds) or a `seq` column of a \
+                                 table no target binds (its rows in order); {why}"
+                            ),
+                        );
+                        return error_value(v.span);
+                    }
+                }
+                Self::of_expr(x)
+            }
             (Ty::Conditions | Ty::Sample, _) => {
                 let Some(n) = name else {
                     return self.mismatch(v, ty, what);
@@ -1943,6 +1976,9 @@ impl Checker<'_> {
                 )
             };
         }
+        if sig.name == "distinct" {
+            self.distinct_call(&call);
+        }
         let (ty, len) = match (sig.result, first) {
             (Res::Seq, Some(s)) if s.ty == Type::Seq => (Type::Seq, s.len),
             (Res::Element, Some(list)) => match &list.ty {
@@ -2140,7 +2176,39 @@ impl Checker<'_> {
             self.label(table_span, "the table is declared here");
             return Expr::error(span);
         };
+        // The list `distinct` draws from in a table no target binds: the whole column, the
+        // rows in order (`upl.md` 21.9). No row is read through a target (check 15).
+        let seq_column = matches!(
+            self.tables[ti].columns[ci].base,
+            ast::BaseType::Seq | ast::BaseType::Component(_)
+        );
+        if self.design.pool && seq_column && self.bound_by_none(ti) {
+            let column = &self.tables[ti].columns[ci];
+            let total = self.tables[ti].rows.len() * column.count.unwrap_or(1);
+            return Expr {
+                len: column.len,
+                ..plain(
+                    span,
+                    Type::List(Box::new(Type::Seq), Some(total)),
+                    ExprKind::Cell {
+                        table: ti,
+                        column: ci,
+                        text: format!("{t}.{}", name.name),
+                    },
+                )
+            };
+        }
         self.table_read(ti, span);
+        // In the expression of an oligo built `per element of T.c`, `T.c` is the element.
+        let element = match self.stack.last() {
+            Some(DeclRef::Sequence(i)) => match self.a_seqs[*i].1.per.as_ref().map(|p| &p.level) {
+                Some(ast::PerLevel::Element { table, column }) => {
+                    table.name == *t && column.name == name.name
+                }
+                _ => false,
+            },
+            _ => false,
+        };
         let column = &self.tables[ti].columns[ci];
         let base_ty = match column.base {
             ast::BaseType::Seq | ast::BaseType::Component(_) => Type::Seq,
@@ -2161,8 +2229,8 @@ impl Checker<'_> {
             return Expr::error(span);
         }
         let ty = match column.count {
-            Some(n) => Type::List(Box::new(base_ty), Some(n)),
-            None => base_ty,
+            Some(n) if !element => Type::List(Box::new(base_ty), Some(n)),
+            _ => base_ty,
         };
         Expr {
             len: column.len,

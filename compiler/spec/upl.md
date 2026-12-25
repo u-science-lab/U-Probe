@@ -107,7 +107,8 @@ Site       = "site" "=" Call [ From ] .
 Template   = "template" IDENT "(" Params ")" "=" Expr .     (* section 20; contextual word *)
 Part       = "part" IDENT "=" Expr [ From ] .
 Oligo      = "oligo" IDENT [ Per ] "=" Expr [ Accept ] [ From ] .
-Per        = "per" ( "design" | "target" | "row" "of" IDENT ) .   (* section 21; contextual words *)
+Per        = "per" ( "design" | "target" | "row" "of" IDENT
+                   | "element" "of" IDENT "." IDENT ) .   (* section 21; contextual words *)
 Accept     = "accept" "reference_hits" STRING .       (* section 21.8; contextual words *)
 Modify     = "modify" IDENT Args [ From ] .
 Measure    = "measure" IDENT "=" Expr [ From ] .         (* a Call, or arithmetic: section 22 *)
@@ -183,13 +184,13 @@ Parsing notes (the grammar is LL(2) with these rules):
    there was `E0010`), so **no protocol that parsed before is read differently**.
 
 12. `per` after the name of an `oligo` starts a `Per` clause (section 21); `per`, `design`,
-   `target`, `row` and `of` are words only there. None is reserved: before this rule only
+   `target`, `row`, `element` and `of` are words only there. None is reserved: before this rule only
    `=` could follow the name, so **no protocol that parsed before is read differently**.
    A `part` has no `Per` clause.
 
 13. `accept` after the expression of an `oligo` (or of a `part`, where the checker refuses
-   it: `E0571`), after the closing `}` of a `table` or after `as readout` of a generated
-   table starts an `Accept` clause (section 21.8): the word `reference_hits` and a string
+   it: `E0571`), after the closing `}` of a `table` or after `as readout` / `as seq` of a
+   generated table starts an `Accept` clause (section 21.8): the word `reference_hits` and a string
    follow, then the `from` clauses. Neither word is reserved. An identifier in that place
    started no declaration before this rule (it was `E0012`), so **no protocol that parsed
    before is read differently**; `part accept = "ACGT"` and `table reference_hits(...)`
@@ -492,6 +493,7 @@ Both must have type `seq`. Operators and functions:
 | `s[a .. b]` | `seq` | bases `a` to `b`, **1-based, both included**; negative positions count from the 3' end (`s[-13 .. -1]` = last 13 nt). `a`, `b` are `int` literals (optionally negated) or `int` table columns (`s[1 .. panel.len]`, the value of the target's row). With a column, the static length is the range over **all rows** of the table, and every row has to give a valid slice (two columns of one table are taken from the same row). |
 | `list[i]` | element | element `i` of a table list column, **1-based**; `i` is a constant `int` expression in `1 .. n`. A `seq` has no `[i]`: one base is `s[i .. i]` |
 | `cycle(list, k)` | element | element `((k - 1) mod n) + 1` of a list of `n` elements, for any `int` `k` (also `k <= 0`): `cycle(l, 1)` is the first element, `cycle(l, n + 1)` the first again |
+| `distinct(list, index)` | `seq` | element `index` of a list of sequences, and an error where `cycle` would begin again: no two units share an element. `list` is a `seq[n]` column (no two units of a target) or a `seq` / `seq[n]` column of a table no target binds (no two units of the design). The second argument is `index`. Section 21.9 |
 | `site.p`, `t.c` | `seq` / column type | site part; table cell of the current target's row |
 | `index` | `int` | unit number within the target, section 4 |
 | `if c then a else b` | `seq`, or `int` | conditional, section 19 |
@@ -621,8 +623,8 @@ sequence column.
 A design-level oligo (section 21) is modified the same way; its modifications are written to
 the column `modifications` of the second table (section 21.3).
 
-`oligo NAME per design | per target | per row of TABLE = Expr` declares an oligo that is not
-built per candidate: section 21.
+`oligo NAME per design | per target | per row of TABLE | per element of TABLE.COLUMN = Expr`
+declares an oligo that is not built per candidate: section 21.
 
 ## 8. Conditions and samples
 
@@ -1502,7 +1504,8 @@ Design-level oligos (section 21)
 56. A measurement that reads a design-level oligo and nothing of a candidate is a
     measurement of that oligo (the first one its arguments read). Its function is one of
     `gc base_fraction length max_homopolymer max_window_count tm fold rna_dna_dg37
-    self_match matches hairpin_dg dimer_dg duplex_dg bound_fraction` (`E0566` for any
+    self_match matches hairpin_dg dimer_dg duplex_dg bound_fraction cross_dg cross_bound`
+    (`E0566` for any
     other and for an external function; section 21.4), and it reads what that oligo's
     level may read (`E0564`).
 57. A `require` reads measurements of candidates, or measurements of design-level oligos of
@@ -1539,6 +1542,27 @@ Design-level oligos (section 21)
     all keys have one length, which is the static length of `s`, and that length is exact
     (`E0895`). Two keys that are the same sequence are `E0110`. `otherwise` is required
     (`E0201`).
+
+The element level, `cross_dg` / `cross_bound`, `distinct` (section 21.9)
+66. `per element of T.c` names a declared table and one of its columns (`E0300`, `E0311`,
+    `E0307`), and the column is `seq` or `seq[n]` (`E0572`). An oligo of that level reads
+    what a `per row of T` oligo reads (check 54), and `T.c` in its own expression is one
+    sequence, the element. It reads a `per design` oligo and an oligo of its own level
+    (the same table and column), no other design-level oligo (`E0564`); nothing but an
+    oligo, a measurement or a `require` of that level reads it (`E0564`; from a part,
+    oligo or measurement of a candidate `E0573`). `T.c` read through a part, or in a
+    measurement or `require` of the level, is not the element (`E0573`).
+67. `cross_dg` and `cross_bound` are called only in a measurement of a design-level oligo
+    (`E0574`; check 56). Where the level of that oligo has one instance, the value is
+    undefined: `W0034`.
+68. `distinct(list, index)`: `list` is a `seq[n]` column, or a `seq` / `seq[n]` column of a
+    table no target binds, and the second argument is the word `index` (`E0575`). No list
+    holds a sequence twice: a row's list, or the whole column (`E0578`). `select` bounds
+    the units of every target: a `take_evenly`, `take_uniform` or `take_best` with a
+    count, with a `per_target:` entry for the target, or with an `int` column of the row
+    the target binds (`E0576`); the smallest such count is the bound. The bound of a
+    target does not exceed the list of its row, and the bounds of all targets together
+    do not exceed a column no target binds (`E0577`).
 
 ### Known only after binding to a reference
 
@@ -1706,6 +1730,14 @@ Where the strawman (DESIGN.md 3.2-3.4) was ambiguous or could not express 0.7.0:
 | D113 | An expression that reads no measurement is an error (`E0893`). | A constant column is a mistake or a parameter; a parameter belongs in a table. |
 | D114 | A small table from sequence to number is `lookup(s, {"AT": 1.0, ...}, otherwise: x)`: a measurement function with the existing map literal, keys of one length equal to the length of `s`, `otherwise` required. | The map is the one inline key-value construct (`take_uniform(by:)`), so no syntax is added. A `table` declaration is keyed by target, not by sequence, and reading it by a computed key would be a second kind of table. `otherwise` has no default because a missing key is where a weight table silently goes wrong; the fixed key length catches a table for the wrong part. |
 | D115 | Selection by a derived measurement needs no construct: `take_best(by:)`, `order`, `spacing(prefer:)`, `take_uniform(by:)`, `pool_limit(rank:)`, `require`, `relax` and `summary` read it as any measurement. Flags are soft by not being requirements. | A derived measurement is a column like the others; a "soft" requirement would be a second filter semantics. |
+| D116 | Sequences that exist once per element of a list are a fourth level, `oligo NAME per element of TABLE.COLUMN`, and in the oligo's own expression the column is the element. | The requirement is about the set a unit draws from, and that set is a table column. A level makes every element an instance, so the measurements, the design-level `require`, `E0568`, the second table and the lock apply unchanged; a new kind of declaration would have repeated all of them. The column keeps its list type everywhere else, so no existing expression changes meaning. |
+| D117 | "Against the others" is a pair of measurement functions, `cross_dg` and `cross_bound(x, with: y, at:)`: for each instance the most stable two-strand duplex of its `x` with the `y` of another instance, the instance's own pair left out, with the partner in a detail column. The kernel is that of `dimer_dg`. | A quantifier over instances (`for all j != i`) would be a new construct in `require`; a function that returns the worst case is a column like any other and reads `>=` as every limit does. Leaving out the own pair is what makes `with: rc(stem)` usable: the stem duplex itself is the intended one. One kernel means the value can be reproduced pair by pair with `dimer_dg`. |
+| D118 | On a level with a single instance the cross value is undefined, and the checker warns (`W0034`). | Zero would read as "no cross pairing was found" where nothing was compared. Undefined fails a `require`, as every undefined measurement does; the warning says why before the run. |
+| D119 | `distinct(list, index)` is `cycle` that never wraps. The list must be long enough by a static bound on the units of each target, taken from the counts of `select` (`E0576`, `E0577`); the executor checks the units it kept (`E0579`); a list with a repeated sequence is `E0578`. | `cycle` wraps silently, so 48 pairs on 24 stems give 24 stems used twice and no message. A count is known before the run only from `take_evenly` / `take_uniform` / `take_best`; a run-time error alone would be found after the search. The second argument is fixed to `index` because any other count can make two units meet. |
+| D120 | The scope of `distinct` follows the table: a list in the row a target binds is distinct within the target; a column of a table no target binds is distinct through the design, the units counted through the targets in order. | A row a target binds belongs to that target; a table no target binds belongs to the design. No argument is needed and none can be set wrongly. `index` itself still starts at 1 in every target. |
+| D121 | `orthogonal(...) as seq` generates a plain table with one `seq` column named `seq`. | A stem or barcode is no readout: `as readout` would put it under the pairing and codebook rules of a component type. The generator and its lock entry are unchanged. |
+| D122 | Where units are numbered provisionally (the raw table, `audit`, `conditions`), `distinct` wraps like `cycle`. | Those tables number rows that are not the units of a design; an error there would make `--raw` and `audit` unusable for a protocol that is valid. |
+| D123 | No check is made over the pool after `finalize`: the stem a unit drew is not measured against the arms of the other probes. | The value would exist only after selection and could filter nothing; the pool steps (`dimer_limit`, `cross_hybridization`) work on emitted oligos before numbering. Stated as a limit (21.7, 21.9), not solved. |
 
 ## 15. External measurements and selection steps
 
@@ -2357,6 +2389,7 @@ require readout_tm >= readout.min_tm                    // a design-level check
 | `per design` | one | not available (`E0564`) |
 | `per row of TABLE` | one per row of `TABLE`, in row order, **bound by a target or not** (D82) | the cell of that row, for `TABLE` only |
 | `per target` | one per target, in target order | the cell of the row the target binds (every target binds one, check 15) |
+| `per element of TABLE.COLUMN` | one per sequence of a `seq` or `seq[n]` column, rows in order and the elements of a row in order, bound by a target or not (section 21.9) | as for `per row of TABLE`, with `TABLE.COLUMN` itself one sequence: the element |
 
 The expression is an ordinary sequence expression (section 7): literals, `+`, `rc`,
 `reverse`, slices, `list[i]`, `cycle` with a constant count, `repeat`, `join`, `if` on
@@ -2414,15 +2447,16 @@ declaration order, each with its instances in order. Tab-separated, one header l
 | Column | Content |
 |---|---|
 | `oligo` | the name |
-| `level` | `design`, `target` or `row` |
-| `table`, `row` | the table and the row of a `row` oligo; empty otherwise |
-| `targets` | the target of a `target` oligo; the targets that bind the row, joined by `;` (empty for a row no target binds); empty for `design` |
+| `level` | `design`, `target`, `row` or `element` |
+| `table`, `row` | the table and the row of a `row` oligo; of an `element` oligo the table and `ROW` (a `seq` column) or `ROW[k]` (element `k` of a `seq[n]` column); empty otherwise |
+| `targets` | the target of a `target` oligo; the targets that bind the row (of a `row` or `element` oligo), joined by `;` (empty for a row no target binds); empty for `design` |
 | `sequence`, `length` | 5'->3', and its length in nt |
 | `modifications` | only when some design-level oligo has a `modify`: the cell of `OLIGO.modifications` (section 11) for that instance, a JSON array with one record per modified site (`[{"probe": "readout_probe", "type": "fluorophore", "position": "3prime", "name": "Cy5"}]`); a name from a `text` column is that of the instance's row; empty for the oligos without a `modify` |
 | one per design-level measurement | in the order of the oligos, then of declaration; the value on the rows of its oligo, empty elsewhere; numbers as in the probe table |
+| `NAME.partner` after a `cross_dg` / `cross_bound` measurement `NAME` | the instance the value is against, as written in `row` (the target for a `target` oligo); empty where the value is undefined (section 21.9) |
 
 `summary.json` gains `design_oligos`: `file`, `rows`, `oligos` (per oligo: `name`, `level`,
-`table` for a `row` oligo, `instances`, `length.min` / `length.max`, `measures`,
+`table` for a `row` oligo, `table` and `column` for an `element` oligo, `instances`, `length.min` / `length.max`, `measures`,
 `modifications` when modified: its entries as in the key `modifications` of section 11, with
 `units` counting instances) and `requirements` (per design-level `require`: `require`,
 `level`, `table`, `instances`, `failed`); and `output_files.design_oligos`. The table is not
@@ -2437,9 +2471,11 @@ table, left out of the default `summary(columns:)`. The functions are those that
 sequences and conditions:
 
 `gc base_fraction length max_homopolymer max_window_count tm fold rna_dna_dg37 self_match
-matches hairpin_dg dimer_dg duplex_dg bound_fraction`
+matches hairpin_dg dimer_dg duplex_dg bound_fraction cross_dg cross_bound`
 
-(`dimer_dg(a, with: b)` between two design-level oligos included). Of the thermodynamic
+(`dimer_dg(a, with: b)` between two design-level oligos included; `cross_dg` and
+`cross_bound` exist only here and compare the instances of one level with each other,
+section 21.9). Of the thermodynamic
 measurements these are exactly the ones that read a sequence and conditions and nothing
 else: `tm`, `fold`, `rna_dna_dg37`, `hairpin_dg`, `dimer_dg`, `duplex_dg`, `bound_fraction`
 (the last two with `target:` and `at:` as for a part). Not available: `subject_mismatches`,
@@ -2470,6 +2506,7 @@ No multi-strand complex is modelled. What exists once the oligo has a name:
 | the reagent's own hairpin, self-dimer, Tm | `hairpin_dg`, `dimer_dg`, `fold`, `tm` on it, with a design-level `require` (21.4) |
 | the reagent stays bound to its complement at a step | `bound_fraction(readout, at: wash, target: dna)`, `duplex_dg` likewise (21.4) |
 | two reagents against each other | `dimer_dg(a, with: b, at:)`, design-level when both are |
+| every sequence of a set against the others of the set (stems, readouts, arms of a table) | `cross_dg(x, with: y, at:)` on an oligo `per element of T.c` or `per row of T`: the worst pair over the other instances (21.9) |
 | a probe against a reagent | `dimer_dg(probe, with: amplifier, at:)`: a measurement of the candidate, usable in `require` and `select` |
 | the reagent does not occur in the transcriptome | `W0610` (`encoding.md` 7): with a `reference`, `run` checks every distinct design-level sequence for an exact run with a transcript, either orientation, that reaches the threshold of the check (14 nt on a small reference, more on a large one: `encoding.md` 7), and reports it under `oligo (instance)`; the longest run of every checked sequence is in `summary.json` (`reference_check`) |
 | the reagent is meant to occur there (a poly(T) anchor, a published amplifier) | `accept reference_hits "reason"` on its declaration (21.8): the search runs, the hits are counted and recorded instead of `W0610` |
@@ -2481,7 +2518,7 @@ a design-level oligo that is a table cell is measured through the cell.
 ### 21.6 Plan, lock, `audit`, `conditions`
 
 - **Plan.** `Plan::design` holds one group per level (`design`, `target`, `row` of one
-  table) with its instances, per-instance parameters, builds, measurements, requirements and
+  table, `element` of one column) with its instances, per-instance parameters, builds, measurements, requirements and
   oligos (`plan.md` 11). `uprobe-upl plan` prints them after the candidates' schedule. The
   key is absent from the plan of a protocol without design-level oligos, so no existing plan
   or `plan.sha256` changes.
@@ -2503,7 +2540,8 @@ a design-level oligo that is a table cell is measured through the cell.
 | `subject_*` as a measurement of a design-level oligo | subjects are defined per target (`E0566`); between two reagents use `dimer_dg(a, with: b)` |
 | A `modify` carried into an oligo that concatenates the modified oligo | a `modify` belongs to the oligo it names (7.1); `W0033` reports the unmodified copy |
 | Reference searches on a design-level oligo (`mapped_genes`, `offtarget_*`) | they are defined per target and own gene; `W0610` is the reference check |
-| Multi-strand complexes, stoichiometry | out of scope: no construct exists |
+| Multi-strand complexes, stoichiometry | out of scope: no construct exists. `cross_dg` (21.9) is the two-strand duplex of every pair, one pair at a time |
+| A check of the pool after the units are numbered: the stem a unit drew against the binding arms of the other probes | parts assigned by `index` exist only after selection (`E0506`); the set they are drawn from is checked instead, before any window is cut (21.9) |
 | The second table in the workbook and the HTML report | the reports are of the probe table |
 
 ### 21.8 Accepted reference hits: `accept reference_hits`
@@ -2579,6 +2617,116 @@ table amp(initiator: seq) {
 - `uprobe-upl explain` shows the clause on its table or oligo (`accept_reference_hits`,
   `explain.md` 3); `fmt` keeps it on the last line of the declaration when it fits, else
   on a continuation line, before `from` (`format.md`).
+
+### 21.9 The element level, `cross_dg` / `cross_bound`, `distinct`
+
+A design often has a set of short sequences of which every unit gets one: the stem of a
+split pair, a barcode per probe, a bridge per pair. The unit draws its sequence by `index`
+(`cycle(stems.jfs, index)`), so the part exists only after selection, and no `require` can
+read it (`E0506`). What such a set must satisfy is a property of the set, not of a unit: a
+stem pairs with its partner strand and with no other; no two pairs share a stem. This
+section states both (D116-D123).
+
+```upl
+table stems = orthogonal(count: 24, length: 10 nt, k: 5, seed: 1) as seq
+
+oligo stem per element of stems.seq = stems.seq                      // one per stem
+measure stem_cross = cross_dg(stem, with: rc(stem), at: probe_hyb)   // against the others
+measure stem_same  = cross_dg(stem, with: stem, at: probe_hyb)
+require stem_cross >= -4 kcal/mol and stem_same >= -4 kcal/mol       // a design-level check
+
+part jfs = distinct(stems.seq, index)                                // never the same twice
+oligo probe_5 = "CTCAACCTT" + rc(jfs) + rc(site.up)
+oligo probe_3 = rc(site.down) + jfs + "CAACCTACA"
+```
+
+**`per element of TABLE.COLUMN`.** A fourth level (21.1). `COLUMN` is a `seq` or `seq[n]`
+column (`E0572`); the level has one instance per sequence of the column: every row in
+order, bound by a target or not (as `per row of`, D82), and within a row of a `seq[n]`
+column the elements in order. An instance is named `ROW` (a `seq` column) or `ROW[k]`
+(`seq[n]`); that name is the cell `row` of the second table and what messages print. In the
+oligo's own expression `TABLE.COLUMN` is one sequence, the element of the instance; the
+other columns of `TABLE` are the cells of the element's row, in the oligo and in a `require`
+of the level (`require stem_cross >= stems.limit`). The level has no row of another table.
+
+- An element-level oligo reads `per design` oligos, other oligos of the same level (the
+  same table and column) and parts; nothing of another level reads it, and no candidate
+  does: a target or a row has several elements and none of its own (`E0564`, `E0573`). A
+  unit gets an element with `distinct` or `cycle`, from the same column.
+- The column is the element only in the oligo's expression. Through a part
+  (`part first = stems.jfs[1]`), or in a measurement or `require` of the level, the column
+  is still a list, and reading it there is `E0573`: measure the oligo, not the column.
+- Everything else is as for any design-level oligo: not emitted, `modify`, `W0610`,
+  `accept reference_hits`, measurements and requirements (21.4), `E0568` naming the
+  instances that fail. A row no target binds draws no `W0014` in a table an element-level
+  oligo is built from; an element-level oligo that does not read its column is `W0031`.
+
+**`cross_dg(x, with: y, at:)` and `cross_bound(x, with: y, at:)`.** Measurements of a
+design-level oligo, of any level, and of nothing else (`E0574`). `x` and `y` are sequence
+expressions over the oligo (`stem`, `rc(stem)`, `"TT" + stem`). Write `x_i`, `y_i` for
+their values in instance `i`. The value for instance `i` is that of the most stable duplex
+of `x_i` with `y_j` over the **other** instances `j != i` of the level:
+
+| Function | Value | Unit |
+|---|---|---|
+| `cross_dg` | the minimum over `j != i` of `dimer_dg(x_i, with: y_j)` | kcal/mol, `<= 0` |
+| `cross_bound` | the bound fraction of that same duplex at the `probe` concentration of `at:` | 0 .. 1 |
+
+The pair is the two-strand duplex of `dimer_dg` (`thermo.md`: DNA/DNA, the best local
+duplex of the two strands, both at the `probe` concentration of `at:`); it is computed by
+the same kernel, so `cross_dg` of an instance equals the smallest of the pairwise `dimer_dg`
+values, and the tests compare the two. `at:` comes from `experiment` when left out, as for
+`dimer_dg`; there is no `target:`. A column `NAME.partner` follows the measurement in the
+second table: the instance `j` the value is against (the first in order where several are
+equal). The instance's own pair is not part of the value: `cross_dg(stem, with: rc(stem))`
+does not report the stem duplex itself, which `dimer_dg` and `bound_fraction` measure.
+
+- `with: rc(stem)`: a stem against the partner strand of another pair.
+- `with: stem`: a stem against the same strand of another pair.
+- Both functions range over all instances of the level, drawn by a unit or not.
+- A level with one instance has no other instance: the value and the partner are undefined,
+  a `require` on it fails (`E0568`), and the checker says so beforehand (`W0034`).
+- The cost is one duplex per ordered pair of instances, once per run.
+
+**`distinct(list, index)`.** A sequence expression, index-dependent like `cycle(list,
+index)`, and equal to it wherever `cycle` does not wrap. It never wraps:
+
+| `list` | No two units share an element | The unit that draws element `k` |
+|---|---|---|
+| a `seq[n]` column of a table the targets bind | within a target | unit `k` of the target: `index` |
+| a `seq` or `seq[n]` column of a table no target binds | in the whole design | unit `k` of the design: the units counted through the targets in the order of `targets`; the column is read row by row, the elements of a row in order |
+
+The second argument is the word `index` and nothing else: with an offset two units could
+meet (`E0575`; an offset is what `cycle` is for). A `seq` column of a bound table is one
+sequence per target and nothing to draw from (`E0575`). A list that holds a sequence twice
+cannot give different sequences (`E0578`).
+
+That the list is long enough is checked before the run. `select` must bound the units of
+every target: `take_evenly`, `take_uniform` or `take_best` with a count, a `per_target:`
+entry or an `int` column (the smallest of several steps). Without a bound for some target:
+`E0576`. A bound above the length of the row's list, or bounds that together exceed a
+column no target binds: `E0577`. Other steps only remove units and `relax` re-designs under
+the same `select`, so neither changes the bound. The executor holds the same rule on the
+units a run kept (`E0579`); a plan the checker accepted does not reach it.
+
+Where units are numbered provisionally, `distinct` wraps like `cycle` and nothing is
+promised: the raw table of `--raw` (every candidate is numbered), and `audit` /
+`conditions`, which number the rows of the table they are given per target and do not know
+the units of the other targets. For a list distinct through the design, `audit` therefore
+rebuilds the probes of every target from the first element on and reports those of the
+second and later targets as differing from the protocol (`W0821`); a list distinct within
+a target is rebuilt as `run` built it.
+
+**`table NAME = orthogonal(...) as seq`** (`encoding.md` 4.6) generates the set: a plain
+table with one column `seq: seq` and rows `R1`, `R2`, ..., no component type and none of
+its rules. No target binds it unless the protocol says so.
+
+Limits. Only two-strand duplexes, one pair at a time, at one concentration: no complex of
+three strands, and so no statement about a junction that forms only on the target. The
+checks are over the set a unit draws from, not over the pool that results: a stem against
+the binding arms of the other probes is not measured (21.7); `dimer_limit` and
+`cross_hybridization` over the emitted oligos remain the pool checks. Example:
+`examples/stem_pairs.upl`.
 
 ## 22. Measure expressions
 
