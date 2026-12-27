@@ -9,7 +9,7 @@ strawman in DESIGN.md, section 15 defines measurements and selection steps imple
 compiler (plugins), section 16 relaxation for targets with too few probes (`relax`) and section 17
 points to `import` (`import.md`), section 18 the `experiment` block, section 19
 conditionals and compile-time repetition, section 22 measure expressions: arithmetic
-over measurements, and section 23 complexes of more than two strands.
+over measurements and table columns, and section 23 complexes of more than two strands.
 
 ## 1. Lexical structure
 
@@ -95,9 +95,9 @@ Target     = ( "gene" Name | "region" STRING | "sequence" Name "=" STRING
              { "with" IDENT Name } [ From ] .
 Table      = "table" IDENT "(" Column { "," Column } ")" [ "shared" ] "{" Row { Row } "}"
              [ Accept ] [ From ] .
-Column     = IDENT ":" ( "seq" | "int" | "float" | "text" | UNIT ) [ "[" INT "]" ] .
+Column     = IDENT ":" ( "seq" | "int" | "float" | "text" | UNIT ) [ "[" [ INT ] "]" ] .
 Row        = Name "=" "[" Cell { "," Cell } "]" [ From ] .
-Cell       = STRING | [ "-" ] ( INT | FLOAT ) | "[" Cell { "," Cell } "]" .
+Cell       = STRING | [ "-" ] ( INT | FLOAT ) | "[" [ Cell { "," Cell } ] "]" .
 Conditions = "conditions" IDENT Args [ From ] .
 Sample     = "sample" IDENT Args [ From ] .
 Experiment = "experiment" "{" { ExpItem } "}" .        (* section 18; contextual words *)
@@ -206,6 +206,14 @@ Parsing notes (the grammar is LL(2) with these rules):
    operators in every `Expr`; outside a `measure` expression they are a static error
    (`E0894`, section 22).
 
+15. In the expression of a `measure`, `min (`, `max (` and `abs (` are the functions of
+   section 22.6, and their arguments are operands of the expression: `count (` starts a
+   `Count` in them, as outside. The three words are not reserved and are no measurement
+   functions (`measure min = gc(site)` is legal). A call of one of them was the unknown
+   function of `E0301` before this rule, a column type `T[]` and an empty list cell `[]`
+   were syntax errors (`E0010`, `E0023`), so **no protocol that checked before is read
+   differently**.
+
 Canonical form (`uprobe fmt`): declarations in the order of the `Decl` production, two-space
 indentation inside braces, one space around binary operators and after `,` and `:`, quantities
 with one space, numbers as written. The layout rules (line breaking, comments, `from`) are in
@@ -223,7 +231,7 @@ with one space, numbers as written. The layout rules (line breaking, comments, `
 | `T[n]`, list of `T` | | `[a, b]`; table columns declare the element count |
 | `range of T` | `a .. b`, both ends included | both ends have the same type; `a <= b` when both are literals |
 | `map of T` | `{name: value}` | keys are targets or measurements, as the parameter says |
-| `table` | rows of declared, typed columns | every row has every column; a column is `seq`, `int`, `float` or a unit (`min_tm: C`: plain numbers in that unit, read as a quantity), optionally a list `T[n]`; or `text` (a string per row, read only as the name of a modification, section 7.1) |
+| `table` | rows of declared, typed columns | every row has every column; a column is `seq`, `int`, `float` or a unit (`min_tm: C`: plain numbers in that unit, read as a quantity), optionally a list `T[n]`, or for a number column a list of any length `T[]` (section 22.6); or `text` (a string per row, read only as the name of a modification, section 7.1) |
 | `site` | the window on the target, with named parts | `site` is a `seq`; `site.<part>` is a `seq` |
 | `oligo` | a `seq` that is synthesised | may carry modifications (section 7.1) |
 | `unit` | the oligos named by `emit`, one per candidate | selected, numbered and reported together |
@@ -328,7 +336,12 @@ table amplifier(init1: seq, spacer1: seq, readouts: seq[4]) {
   column `seq[4]` holds a list of exactly four sequences. Number columns are `int`, `float` or a
   unit: `table panel(count: int, min_tm: C, gap: nt)` holds plain numbers (`[24, 47.5, 2]`) and
   `panel.min_tm` is a temperature. Number columns are **per-target parameters**; where they may
-  be read is stated in sections 7 and 10.
+  be read is stated in sections 7, 10 and 22.6.
+- A number column may hold a list of any length: `table base_panel(at: nt[])` with the rows
+  `RAC1 = [[310, 742]]` and `UAP1 = [[]]`; a row may have no element. Such a list is read
+  by the reductions `min(...)` and `max(...)` of a measure expression (section 22.6) and
+  nowhere else (`E0899`); a list that is indexed, cycled or drawn from states its length
+  (`seq[4]`), and `seq[]` and `text[]` do not exist (`E0899`).
 - A `text` column holds one string per row: `table colour(dye: text) { red = ["ATTO 647N"] }`.
   It is read in one place, as the name of a modification (`fluorophore(colour.dye)`, section
   7.1), which makes that name a per-target parameter; anywhere else it is an error (`E0558`),
@@ -733,8 +746,8 @@ is not numeric, is `E0519`; both at the `file:` argument.
 
 `measure NAME = fn(args)` adds a column `NAME` over candidates (`fn` may be a function of a
 plugin, `plugin.fn`, section 15). `measure NAME = EXPR`, with arithmetic over the names of
-other measurements, adds a column computed from theirs (section 22). The arguments of a measurement are constants of the protocol:
-a number read from a table column is not accepted (`E0412`). The first argument, `s`, is any
+other measurements and of number columns of a table, adds a column computed from them (section 22). The arguments of a measurement function are constants of the protocol:
+a number read from a table column is not accepted there (`E0412`); it is an operand of a measure expression (section 22.6). The first argument, `s`, is any
 `seq` expression (`site`, `site.left`, a part, an oligo, `rc(site)`). Each measurement function
 may be called only in a `measure` declaration. A parameter is required unless it is marked
 "opt." (leaving it out switches the feature off) or has a default (section 12).
@@ -746,6 +759,7 @@ may be called only in a `measure` declaration. A parameter is required unless it
 | `base_fraction(s, bases:, positions:)` | `float` 0-1 | `bases`: non-empty string of distinct letters from `ACGT`; `positions` (opt.): range of `int`, 1-based from the 5' end, negative from the 3' end, clipped to the sequence |
 | `max_homopolymer(s, bases:, positions:)` | `int` | as above; `bases: "ACGT"` = any base |
 | `max_window_count(s, bases:, window:, positions:)` | `int` | `window`: `length` >= 1 nt |
+| `max_tandem_repeat(s, unit:)` | `int` >= 0 | the most whole copies of one unit of `unit` nt that stand directly one after another in `s`; `unit`: `length` >= 2 nt, or a range of them (`3 nt .. 4 nt`: the most over every unit length of the range). Below |
 | `tm(s, at:, method:)` (`annealing_temperature`) | `temperature` | `at`: conditions; `method`: `primer3` \| `multi_padlock_design` \| `merfish_design` \| `oligominer` |
 | `fold(s, at:)` (`fold_score`) | `energy` >= 0 | minus the minimum free energy of `s` folded as RNA; reads `temperature`; 2 decimals |
 | `rna_dna_dg37(s)` | `energy` | RNA/DNA duplex energy at 37 C with `s` read as the DNA probe 5'->3'; for a sense sequence pass `rc(...)` |
@@ -758,6 +772,7 @@ may be called only in a `measure` declaration. A parameter is required unless it
 | `matches(s, pattern)` (`sequence_pattern`) | `bool` | whether the base pattern `pattern` (below) occurs in `s` |
 | `junction_distance(s, absent_from:)` | `length` >= 0 nt | distance from the boundary after the last base of `s` (`site` or a site part) to the nearest exon-exon junction of the target's transcript; 0 nt: the boundary is a junction; undefined for a target without one. `absent_from` (opt.): which junctions count. Section 9.2 |
 | `junction_overhang(s, absent_from:)` | `length` >= 0 nt | for the junction inside `s` (`site` or a site part) that leaves the most on both sides, the shorter side; 0 nt when no junction lies inside `s`. Section 9.2 |
+| `nearest_junction(s, absent_from:)` | `length` >= 1 nt | which junction `junction_distance` measures to: its position on the target (the last base before it); undefined for a target without one. Names the junction, so that a step can select `per:` junction (section 10). Section 9.2 |
 | `start(s)`, `end(s)` (`target_start`, `target_end`) | `length` | 1-based position of the first / last base of `site` or a site part along the target |
 | `duplex_dg(s, at:, target:)` (`duplex_dg`) | `energy` | nearest-neighbour free energy of `s` (the probe, 5'->3') paired with its perfect complement at `at`; `target`: `rna` (RNA/DNA hybrid) \| `dna` \| `cdna` (first-strand cDNA: DNA/DNA, as `dna`). Section 18 |
 | `hairpin_dg(s, at:)` (`hairpin_dg`) | `energy` <= 0 | most stable hairpin of `s` as DNA at `at` (salt, temperature; formamide not modelled); 0 when none is stable. No `target:` (`E0532`) |
@@ -791,6 +806,32 @@ matches nothing. `{n}` repeats the preceding base or group exactly `n` times, `{
 (`n >= 0`), `{n,m}` between `n` and `m`. `^` and `$` tie a branch to the 5' and 3' end of `s`;
 without them the branch may occur anywhere. Examples: `"A{5}|T{5}|C{5}|G{5}"` (a run of five),
 `"^S{2}"` (starts with two G/C), `"CCAN{6}TGG"`, `"^N{1,}$"` (only definite bases, i.e. no `N`).
+
+**`max_tandem_repeat(s, unit:)`** (D163) answers "is a short motif repeated in a row"
+with one number, for every motif at once: `require repeats < 3` with
+`measure repeats = max_tandem_repeat(site, unit: 3 nt .. 4 nt)` is "no 3-4 nt motif three
+times in a row". For a unit length `k`:
+
+- A **unit** is `k` consecutive bases of `s`, each one of A, C, G, T (lower case is read
+  as upper case), that are **not all the same base**. A run of one base is a homopolymer,
+  whatever unit length it is read in; `max_homopolymer` measures it, in bases, and a
+  protocol that limits both states both. A unit that is itself a repeat of a shorter
+  motif is a unit: `ACACACACACAC` is `ACAC` three times (and `AC` six times).
+- The **copies** of the unit that starts at position `i` are counted block by block:
+  the unit itself is 1, and each following block of `k` bases that equals it adds 1.
+  Only whole copies count (`ACGACGAC` holds `ACG` twice), and the count is taken at
+  every position, so the phase does not matter (`CGACGACGA` holds `CGA` three times).
+- The value is the largest count over every position and every unit length of `unit`;
+  it is 1 when `s` holds a unit and none is followed by a copy, and **0** when `s` holds
+  no unit at all: it is shorter than the smallest unit length, or every window of a unit
+  length has an ambiguous base (`N`) or is one base repeated.
+
+An ambiguous base is part of no unit, so it ends a repeat. `unit: 1 nt` is refused
+(`E0207`): a unit of one base is a homopolymer by definition. The measurement is `cheap`
+and `native`, linear in the length of `s` for each unit length, and is available for
+design-level oligos (section 21.4). The pattern language of `matches` has no
+back-reference (`E0510`), so the same statement there is one branch per motif (60 for
+3 nt, 252 for 4 nt).
 
 `mapped_genes` counts the distinct genes with a site in the transcriptome, the target included.
 The target's own gene is the gene of a `gene` target, the stated gene of a `transcript` target
@@ -983,6 +1024,26 @@ measurement is about a position on the target, not about a sequence. With `s` on
 |---|---|
 | `junction_distance(s)` | the smallest `\|p - b\|` over the junctions `p` that count: the distance, in bases, from the boundary after the last base of `s` to the nearest junction, on either side. 0 nt: `s` ends exactly at a junction. **Undefined** when the target has no junction that counts, so every comparison on it fails (section 10) |
 | `junction_overhang(s)` | over the junctions that count and lie inside `s` (`a <= p < b`: at least one base of `s` on each side), the largest `min(p - a + 1, b - p)`: the shorter of the two sides, for the junction that leaves the most. 0 nt when no junction lies inside `s`; never undefined |
+| `nearest_junction(s)` | the `p` that `junction_distance(s)` is taken to: the position on the target, as `start` and `end` count, of the last base before the nearest junction that counts; of two junctions at one distance the one further 5'. **Undefined** exactly when `junction_distance(s)` is |
+
+**Which junction.** A junction has no name in an annotation, but on one target it has one
+position, so `nearest_junction` names it (D161): two candidates of a target have the same
+value exactly when their nearest junction is the same one. With a bound on the distance
+that is smaller than half the gap between two junctions (`require to_junction <= 6 nt`
+where exons are longer than 12 nt) every candidate has the value of the one junction it
+lies at, and a selection step takes its number per junction (section 10):
+
+```upl
+measure to_junction = junction_distance(site.up, absent_from: sibling_targets())
+measure junction = nearest_junction(site.up, absent_from: sibling_targets())
+require to_junction <= 6 nt
+select { take_best(1, by: homodimer descending, per: junction) }
+```
+
+The value is a position, so it also gives the signed offset of the boundary from the
+junction (`measure offset = lig_pos - junction`, section 22). It counts the junctions
+`absent_from` leaves, like the other two, and reads the same recorded set
+(`reference.junctions` of the lock).
 
 Each value is an extremum over the junctions, so a bound on it is an exact statement about
 them: `junction_distance(s) <= k` holds exactly when some junction lies within `k` bases of
@@ -1117,7 +1178,7 @@ The checker knows the range of each built-in measurement and compares constant b
 | Measurement | Range | Reported |
 |---|---|---|
 | `gc`, `base_fraction` | 0 .. 1 | `E0219`, `W0015` |
-| `max_homopolymer`, `max_window_count`, `mapped_genes`, `kmer_count` | 0 and above | `E0219`, `W0015` |
+| `max_homopolymer`, `max_tandem_repeat`, `max_window_count`, `mapped_genes`, `kmer_count` | 0 and above | `E0219`, `W0015` |
 | `mapped_genes` of `site` or a site part, when the own gene is certain to be counted (below) | 1 and above | `E0219`, `W0015` |
 | `mapped_sites` | 0 .. 100 | `E0219`, `W0015` |
 | `fold` | 0 kcal/mol and above | `E0219`, `W0015` |
@@ -1131,6 +1192,7 @@ The checker knows the range of each built-in measurement and compares constant b
 | `spread` | 0 and above; of fractions 0 .. 1 | `E0219`, `W0015` |
 | `count(c1, ..., cn)` (section 22.2) | 0 .. n | `E0219`, `W0015` |
 | `junction_distance`, `junction_overhang` | 0 nt and above | `E0219`, `W0015` |
+| `nearest_junction` | 1 nt and above | `E0219`, `W0015` |
 | `length` | 1 nt and above | `E0219` only (`W0101`/`W0102` of the plan decide the rest from the static lengths) |
 | `tm` | -100 C .. 200 C (what is plausible) | `E0219` only |
 
@@ -1164,22 +1226,73 @@ measurements are built, and the table is written in the order the last step left
 | `cross_hybridization(identity:, coverage:, min_length:, strategy:, search:, oligos:, allow:)` | `identity`, `coverage`: `float` 0-1; `min_length`: `length` >= 4 nt; `strategy`: `by_degree` \| `by_larger_region`; `search`: `seeded` (default; blastn-short as in U-Probe 0.7.0, so it runs blastn, under every back end) \| `exhaustive` (in process, every conflict of blastn and more, `cross-hybridization.md`); `oligos`: list of oligos or parts; `allow` : list of `within_unit(a, b)` / `across_pool(a, b)`, `a`, `b` oligos or parts | Whole set. Aligns the listed sequences against each other's reverse complements and removes units until no pair meets all three minima, except alignments lying inside an allowed pair of sequences. |
 | `dimer_limit(oligos:, at:, wash:, max_bound:, strategy:, allow:)` (no 0.7.0 name) | `oligos`: list of oligos or parts (default from `experiment`, section 18); `at`, `wash` (opt.): conditions (default from `experiment`); `max_bound`: `float` above 0, at most 1; `strategy`, `allow`: as `cross_hybridization` | Whole set. The thermodynamic successor of `cross_hybridization`: for every pair of listed sequences of the pool (a sequence with itself included) the most stable DNA/DNA duplex (`thermo.md` 4) at `at`; a pair conflicts when the bound fraction of that duplex at the `probe` concentration is at least `max_bound` (and, with `wash`, also at the wash). Removes units as `cross_hybridization`; same report, with the pairs evaluated and the time. |
 | `offtarget_pool(m, max_probes:, min_value:, rank:)` (no 0.7.0 name) | `m`: an `offtarget_load` or `specificity` measurement; `max_probes`: `float` >= 0; `min_value` (opt.): `float` >= 0, needs `expression` on `m`; `rank` (opt.): sort keys | Whole set. Visits the units as `pool_limit`; drops a unit when it would raise the summed bound fraction of the kept units on an off-target transcript above `max_probes` (`thermo.md` 12). |
-| `take_evenly(count, per_target:)` (`equal_space`) | `count` (opt.): `int` >= 1; `per_target` (opt.): map target -> `int`; at least one of the two | Keeps that many units at evenly spaced ranks along the target (first and last kept); fewer candidates: all kept, target status `partial`. A target with no number keeps all. |
+| `take_evenly(count, per_target:, per:)` (`equal_space`) | `count` (opt.): `int` >= 1; `per_target` (opt.): map target -> `int`; at least one of the two; `per` (opt.): a discrete measurement, the group (below) | Keeps that many units at evenly spaced ranks along the target (first and last kept); fewer candidates: all kept, target status `partial`. A target with no number keeps all. |
 | `take_uniform(count, per_target:, by:, normalize:, iterations:, seed:)` (`homogeneity`) | `count`, `per_target` as above, both opt.; `by`: map measurement -> weight (`float` >= 0, one > 0); `normalize`: `minmax` \| `zscore` \| `none`; `iterations`: `int` >= 0; `seed`: `int` >= 0 | Keeps the units whose weighted measurements are least dispersed. |
-| `take_best(count, per_target:, by:)` (no 0.7.0 name) | `count`, `per_target` as for `take_evenly`, at least one of the two; `by`: one sort key (`by: m ascending`) or a non-empty list of them (`by: [m ascending, n descending]`), numeric measurements | Per target, keeps the `count` best units: best to worst is the order of the keys (each in its own direction, undefined values last); units equal on every key are ranked by their start along the target, then by their candidate number (extraction order), so the choice never depends on the order the table is in. The step only removes: the kept units stay in the order they had (`order` afterwards to sort them). Fewer candidates: all kept, target status `partial`. A target with no number keeps all. Identical oligos at several sites are separate units here: put `spacing` first, which keeps each once. |
+| `take_best(count, per_target:, by:, per:)` (no 0.7.0 name) | `count`, `per_target` as for `take_evenly`, at least one of the two; `by`: one sort key (`by: m ascending`) or a non-empty list of them (`by: [m ascending, n descending]`), numeric measurements; `per` (opt.): a discrete measurement, the group (below) | Per target, keeps the `count` best units: best to worst is the order of the keys (each in its own direction, undefined values last); units equal on every key are ranked by their start along the target, then by their candidate number (extraction order), so the choice never depends on the order the table is in. The step only removes: the kept units stay in the order they had (`order` afterwards to sort them). Fewer candidates: all kept, target status `partial`. A target with no number keeps all. Identical oligos at several sites are separate units here: put `spacing` first, which keeps each once. |
 | `order(m ascending, n descending, ...)` (`sorts`) | one or more sort keys | Stable sort of the whole table by the keys, in order. |
 | `isoform_coverage(min_probes:)` | `int` >= 1 | Evaluation only: removes nothing. Reports, per target, the share of annotated isoforms bound by at least `min_probes` final units. Must be the last step; needs a `gene` source. A unit binds an isoform when the binding region of its oligos occurs in it exactly; the step reads that region from the oligo expressions (`rc(site)` or `rc(site.PART)` operands, directly or through a `part`; with a transcript target also `rc` of a concatenation of whole parts, `rc(site.a + site.b)`) and reports `insufficient_data` when it cannot (check 48: `W0021`, with a transcript target `E0538`). For a `transcript` target: over the transcripts of its gene (section 5.1). |
 
 `true` and `false` are enumeration words of `bool` parameters, not expressions.
 
+**Groups within a target: `per:`** (D162). `take_best` and `take_evenly` select per
+target. With `per: KEY` they select per target *and value of `KEY`*: the units of a target
+that have one value of the measurement `KEY` are a group, and the step does within each
+group what it does within a target without the argument.
+
+```upl
+measure junction = nearest_junction(site.up, absent_from: sibling_targets())
+select { take_best(1, by: [lig_class descending, homodimer descending], per: junction) }
+```
+
+"One probe per junction" of a target with several junctions; `per: exon_class` with a
+`count(...)` or `lookup` measurement groups by a class the protocol defines.
+
+- **The key** names a measurement that is discrete and row-wise (check 77): an `int`, a
+  `bool`, or a length that is a whole number of nt by construction, which is a position
+  or length a built-in function gives (`start`, `end`, `length`, `junction_distance`,
+  `junction_overhang`, `nearest_junction`, a `spread` of them) or arithmetic over such
+  values, whole literals and table columns whose cells are all whole numbers, with `+`,
+  `-`, `*`, `abs`, `min`, `max` (not `/`).
+  A `float`, a temperature, an energy, a concentration and a length that may be
+  fractional are `E0507`: equal values of a computed fraction are an accident, and a
+  class is written with `count` or `lookup`. The key is not index-dependent (`E0506`:
+  groups exist before the units are numbered) and not a measurement of a design-level
+  oligo (`E0569`).
+- **The number** is that of the target, for every group of it: `count`, the target's
+  `per_target:` entry or its table cell (`take_best(panel.per_junction, by: ..., per:
+  junction)`). A group with at most that many units keeps them all.
+- **The groups** are the values that occur among the units that reach the step. The units
+  whose key is undefined are one group. A value that no unit has is no group: the step
+  cannot know that a junction is left without a probe, so with `per:` a target has no
+  requested number, its status is `ok` when it has a unit, and `summary.json` reports no
+  shortfall for the step; whether every junction has its probe is read from the key
+  column of the table.
+- **Order.** The step only removes: the kept units stay in the order the table had, also
+  for `take_evenly`, whose ranks are taken along the target within each group. Ties of
+  `take_best` are decided as without `per:`.
+- **`distinct`** (section 21.9). A count per group bounds a group, not a target, so a step
+  with `per:` gives no static bound on the units of a target: `distinct(list, index)`
+  needs a step without `per:` after it (`take_best(1, by: ..., per: junction)` then
+  `take_evenly(4)`), or it is `E0576`.
+- **`relax`** (section 16). The threshold of `relax` stays a count per target. A level
+  fills within the groups: a group with more rows than its number keeps the units of the
+  earlier levels and takes what is missing from the new candidates, as a target does
+  without `per:`.
+- `take_uniform` has no `per:` (`E0302`): its search and its report in `summary.json`
+  are those of U-Probe 0.7.0, per target. `spacing`, `pool_limit` and the whole-set steps
+  have none either; a spacing per group is not a spacing along the target.
+
 **Per-target parameters.** An `int` or quantity column of a table may be written (a) as a slice
 position (section 7), (b) wherever a select step takes an `int`, `float` or quantity
-(`take_evenly(panel.count)`, `spacing(panel.gap)`), and (c) on the right-hand side of a
-comparison in `require`, the bounds of `in` included (`require tm >= panel.min_tm`). The value
+(`take_evenly(panel.count)`, `spacing(panel.gap)`), (c) on the right-hand side of a
+comparison in `require`, the bounds of `in` included (`require tm >= panel.min_tm`), and
+(d) as an operand of a measure expression (`measure room = panel.max_tm - tm`, section
+22.6), which is also where a list column of numbers is read. The value
 is that of the row the candidate's target binds; the table must be bound by every target
 (check 15). Types and units are checked as for a literal, and the stated bounds of a parameter
-are checked for every row. A number column is not accepted on the left of a comparison, as an
-argument of a measurement, `conditions`, `sample`, `modify` or `summary` (`E0412`), nor as an
+are checked for every row. A number column is not accepted on the left of a comparison (name
+the expression in a `measure`), as an
+argument of a measurement function, `conditions`, `sample`, `modify` or `summary` (`E0412`), nor as an
 argument of `windows(...)` or its source in this version (`E0411`: windows are produced once,
 with the same lengths for every target; a part length `parts: [name TABLE.column]` included,
 which the parser reports with the same code). `int` columns may also be used in `int` arithmetic of
@@ -1680,6 +1793,28 @@ Complexes (section 23)
     of a complex with copies is `E0587`. Each such measurement draws `W0038` besides
     `W0035`.
 
+Table columns in measure expressions, groups, repeats (sections 22.6, 10, 9)
+76. A `TABLE.column` operand of a measure expression is an `int`, `float` or quantity
+    column (`E0890` for a `seq` column and for a site part); the table is bound by every
+    target (check 15, `E0407`). A list column is read only inside `min(E)` or `max(E)` of
+    one argument (`E0896`), and such a reduction reads at least one (`E0896`); a
+    reduction does not stand inside another (`E0896`).
+77. `per:` of `take_best` and `take_evenly` names a measurement that is discrete
+    (`E0507`; the rule is in section 10), not index-dependent (`E0506`) and not
+    design-level (`E0569`). A step with `per:` gives `distinct` no bound (check 68).
+78. `abs` takes one value; `min` and `max` take one value (a reduction) or more, and
+    `otherwise:` only with one; `otherwise` is a constant; no other argument is named
+    (`E0898`). The values of `min(a, b, ...)`, and a reduction and its `otherwise`, are
+    numbers, or quantities of one dimension (`E0891`).
+79. The list columns one reduction reads are columns of one table, and every row gives
+    them the same number of elements (`E0897`). A reduction without `otherwise:` over a
+    column in which a row has no element draws `W0045`.
+80. A column `T[]` is a number column (`E0899`) and is read only as an operand of a
+    measure expression (`E0899`); a list cell of a column `T[n]` has `n` elements, none
+    is not `n` (`E0211`).
+81. `unit:` of `max_tandem_repeat` is a length of 2 nt or more, or a range of them
+    (`E0207`, `E0208`); a bound on the count is compared with `0 and above` (check 34).
+
 ### Known only after binding to a reference
 
 Binding runs after planning and before any window is cut (`uprobe-upl run`, with the registry
@@ -1880,6 +2015,10 @@ Where the strawman (DESIGN.md 3.2-3.4) was ambiguous or could not express 0.7.0:
 | D148 | `rc(a)` of a piece with LNA is the complementary strand and carries none; the LNAs are opposite it, and `duplex_dg` / `bound_fraction`, which pair a sequence with its perfect complement, score them on that complement. In a measurement of two given strands (`dimer_dg`, `cross_dg`, `dimer_limit`) each strand has only its own. | `rc(a)` is not the modified oligo (D80, section 7.1), but the duplex of `rc(a)` with its complement is physically the duplex of `a`: with the LNA mirrored onto `rc(a)` the doublets would be those of the wrong strand, with none the same duplex would have two values. |
 | D149 | With an RNA target, in hairpins and folds, in `tm` and `rna_dna_dg37`, in complexes, and in the off-target and subject searches a sequence with LNA is scored as unmodified DNA and `W0026` says why. The off-target recall is not given LNA terms. The RNA case is evaluated with the mask, so that the lock carries `lna_hybrid_standin`; the value is the unmasked one, bit for bit. | No LNA/RNA or LNA hairpin parameters are in the compiler. The recall bound of `thermo.md` 12 is derived for DNA-scored energies and is not a bound of LNA-scored ones (`thermo.md` 18.6): keeping envelope and scoring both DNA keeps the stated guarantee, and an LNA-scored energy is never compared with a DNA-derived bound. Complexes locate their helices by pieces, not by names, and are left for a later step. |
 | D150 | What the LNA parameters do not cover in a scored measurement is reported at run time, as `lna_*` flags of the measurement in the lock (`flags_used`), not as a warning; the lock states the LNA parameter sets under `parameters.lna` when the plan has a mask, and the measurements that read LNA as DNA under `parameters.lna_scored_as_dna`. The plan holds the masks only for measurements that read LNA: every other plan, lock and table is unchanged. | Whether an LNA ends up in a terminal pair or next to a loop depends on the candidate and, in a dimer, on the alignment found; the salt and base-set stand-ins hold for nearly every protocol and would be a warning on every line. The lock is where every other approximation of a value is recorded. |
+| D160 | A number column of a table is an operand of a measure expression, and a list column of numbers is read through the reductions `min(E)` / `max(E)`, which evaluate `E` per element; `abs` and `min` / `max` of several values are added; a number column may be a list of any length, `T[]`, with `otherwise:` for the empty one. | "At least 75 nt from any probe of the base panel" is one `require` over `min(abs(lig_pos - base_panel.at))`, for any number of panel probes per target. A dedicated `distance_to_nearest` measurement would have answered this sentence and no other (the gap to an interval, the nearest upstream site, the largest of several limits); D108 left table columns out until a protocol needed them, and a per-target number was already allowed on the right of a comparison in `require` (section 10): the formula is still one for every target, its constants are the target's. One name for both forms of `min` follows what a reader knows from Python and spreadsheets; an element-wise `count` over a list was not added, because the requirement is a distance and `count` cannot return one. |
+| D161 | `nearest_junction(s, absent_from:)` gives the position of the junction `junction_distance` measures to; of two at one distance the 5' one. | Selection "per junction" needs the junction of a candidate as a value. An annotation has no junction names and an ordinal would change with `absent_from` and `min_intron`; the position on the target is unique per junction, is what the lock records, and gives the signed offset by subtraction. |
+| D162 | `per: KEY` on `take_best` and `take_evenly` selects within the units of a target that share a value of the discrete measurement `KEY`. The count is the target's, per group; undefined keys are one group; a step with `per:` asks no number of the target (no `partial`, no shortfall) and gives `distinct` no bound; kept rows stay in table order. Not on `take_uniform`, `spacing` or the whole-set steps. | "One probe per junction" was "one per target" unless a target had one junction. A key that is a measurement keeps one mechanism (a junction, a class from `count` or `lookup`, an exon number from a plugin) and needs no new kind of name. The key must be discrete because groups are equal values; the number of groups is a fact of the run, so every static statement that needs a number per target (status, `E0576`) is withheld rather than guessed. `take_uniform` keeps the 0.7.0 report, which is per target. |
+| D163 | `max_tandem_repeat(s, unit:)` is a new measurement: whole copies only, any phase, ambiguous bases in no unit, and a unit that is one base repeated is not counted; `unit` is 2 nt or more. | `max_homopolymer` counts bases and takes `bases:` / `positions:`, which mean nothing for a unit; widening it would give one function two units of count. `matches` cannot state it without a back-reference, and a back-reference returns a bool for one motif length where the count orders candidates and serves every threshold. Homopolymers are left out because the methods that state this rule state a homopolymer limit next to it and write the motifs without them (60 of 64 for 3 nt, 252 of 256 for 4 nt); a run of nine A would otherwise be flagged twice. |
 
 ## 15. External measurements and selection steps
 
@@ -2046,6 +2185,8 @@ row the target binds). It is written out: nothing is taken from `take_evenly`.
    - `take_best(n, by:)`: when the target has more than `n` rows, the kept units stay and the
      missing ones are the best of the new candidates by the same ranking (a kept unit is never
      displaced by a better new one).
+   - With `per:` (section 10) both steps do this within each group: "more than `n` rows"
+     is said of the group, and the kept units of a group count towards its `n`.
    - `order` and `isoform_coverage` run once more, on the whole table, after the last level.
    The units of a relaxed target are written in order along the target, targets in the order
    the protocol without `relax` leaves them.
@@ -2850,7 +2991,8 @@ cannot give different sequences (`E0578`).
 
 That the list is long enough is checked before the run. `select` must bound the units of
 every target: `take_evenly`, `take_uniform` or `take_best` with a count, a `per_target:`
-entry or an `int` column (the smallest of several steps). Without a bound for some target:
+entry or an `int` column (the smallest of several steps). A step with `per:` bounds a
+group and not a target, so it is no such step (section 10). Without a bound for some target:
 `E0576`. A bound above the length of the row's list, or bounds that together exceed a
 column no target binds: `E0577`. Other steps only remove units and `relax` re-designs under
 the same `select`, so neither changes the bound. The executor holds the same rule on the
@@ -2892,7 +3034,8 @@ select { take_best(4, by: score descending) }    // soft: the flags only lower t
 ```
 
 `measure NAME = EXPR`, where `EXPR` is not a call of a measurement function, adds the
-column `NAME`: one value per candidate, computed from the columns `EXPR` names. It is a
+column `NAME`: one value per candidate, computed from the columns `EXPR` names and, where
+it names a table column, from the row the candidate's target binds (22.6). It is a
 measurement like any other: `require`, the select steps, `relax`, `summary(columns:)`,
 `spread`, conditions of `if` and other measure expressions read it by name, it is written
 to the probe table, and `W0001` applies when nothing reads it. It is index-dependent when
@@ -2901,10 +3044,10 @@ a measurement it reads is (section 7). Example: `examples/soft_score.upl`.
 ### 22.1 Arithmetic
 
 Operands (check 60): the name of a numeric measurement (`int`, `float` or a quantity), an
-`INT`, `FLOAT` or `QUANTITY` literal, `count(...)` (22.2), and any of these in parentheses.
-Nothing else: a function is called in a `measure` of its own and named here, a number that
-differs per target is not an operand (the formula is the same for every target), and a
-`bool` is not a number (`E0890`).
+`INT`, `FLOAT` or `QUANTITY` literal, `count(...)` (22.2), a number column of a table and
+`abs(...)`, `min(...)`, `max(...)` (22.6), and any of these in parentheses.
+Nothing else: a measurement function is called in a `measure` of its own and named here,
+and a `bool`, a sequence and a site part are not numbers (`E0890`).
 
 Operators: `+`, `-`, `*`, `/`, and unary `-`, with the usual precedence (parsing note 14).
 The type of the result (check 61, `E0891` otherwise):
@@ -3001,10 +3144,91 @@ measure junction_weight = lookup(junction, {"AT": 1.0, "TA": 1.0, "GC": 0.1}, ot
 
 ### 22.5 Not in this version
 
-Calls, table columns and conditionals as operands; `min`, `max`, `abs`, powers and
+Calls of measurement functions and conditionals as operands; rounding, powers and
 logarithms; arithmetic outside `measure`; lookups keyed by anything but a sequence of
-fixed length; units other than those of section 1. Each is an error today (`E0890`,
-`E0894`, `E0895`, `E0301`), so adding one changes no protocol that checks.
+fixed length; units other than those of section 1; a list column in a condition of
+`count`, a sum over a list, a reduction inside a reduction, and a list that is not a
+column of a table. Each is an error today (`E0890`, `E0894`, `E0895`, `E0896`, `E0301`,
+`E0206`), so adding one changes no protocol that checks.
+
+### 22.6 Table columns, `abs`, `min`, `max`
+
+A requirement that names a place on the target ("at least 75 nt from any probe of the
+panel that is already in use") compares a position of the candidate with numbers
+that belong to the target. The numbers stand in a table the targets bind; the expression
+reads them (D160):
+
+```upl
+targets {
+  gene RAC1 with base_panel RAC1
+  gene UAP1 with base_panel UAP1
+}
+table base_panel(at: nt[]) {
+  RAC1 = [[310, 742, 1180]]     // ligation sites of the probes this gene already has
+  UAP1 = [[]]                   // none yet
+} from "positions of the base panel"
+
+measure lig_pos = end(site.up)
+measure panel_gap = min(abs(lig_pos - base_panel.at), otherwise: 1_000_000 nt)
+require panel_gap >= 75 nt
+```
+
+**A number column as an operand** (check 76). `TABLE.column` of an `int`, `float` or
+unit column is the cell of the row the candidate's target binds, with the type of the
+column (`panel.max_tm` is a temperature); it combines by the rules of 22.1. The table is
+bound by every target (`E0407`). The formula stays one formula; what differs per target
+is a number in it, as it does on the right of a comparison in `require` (section 10).
+An expression still reads at least one measurement (`E0893`): a number that is the same
+for every candidate of a target is no column.
+
+**`abs(x)`**: the absolute value, with the type of `x`.
+
+**`min(a, b, ...)`, `max(a, b, ...)`** of two or more values: the smallest or largest.
+The values are numbers (the result is `int` when all are, else `float`) or quantities of
+one dimension (`E0891` otherwise).
+
+**`min(E)`, `max(E)`** of one value are reductions over a list. `E` is an expression
+that names one or more list columns of numbers (`nt[3]`, `nt[]`, `float[]`, ...); it is
+evaluated once for each element, with the columns read at that element, and the
+reduction is the smallest or largest of the results. The convention is the one of
+`min` in Python, R or a spreadsheet: several arguments are compared with each other,
+one argument is a collection and its elements are compared.
+
+- A list column is read only there (`E0896`): outside a reduction a target would have
+  several values where a candidate needs one. A reduction whose expression names no list
+  column is `E0896` too, and so is a reduction inside a reduction. Inside a reduction
+  `min(a, b)` and `max(a, b)` of several values are the element-wise ones:
+  `min(max(base_panel.starts - last, first - base_panel.ends))` is the gap to the nearest
+  of the intervals `starts .. ends` (negative when the candidate overlaps one).
+- Several list columns in one reduction are read side by side, element 1 of each, then
+  element 2: they are columns of one table and every row gives them one length
+  (check 79, `E0897`).
+- **An empty list.** A row of a `T[]` column may hold no element. The reduction is then
+  `otherwise:`, a constant of the type of `E` (`min(E, otherwise: 1_000_000 nt)`), and
+  **undefined** without it, which fails every comparison: `require panel_gap >= 75 nt`
+  would remove every candidate of a target without a panel probe. The checker says so
+  when a row is empty and the reduction has no `otherwise:` (`W0045`). `otherwise:` is
+  not a default for an undefined element.
+- **Undefined values.** `abs`, `min` and `max` are undefined when a value they read is,
+  as arithmetic is (22.1); the result of a reduction is undefined when `E` is undefined
+  for an element.
+- Lists are written in the table. A column `T[n]` has `n` elements in every row; a column
+  `T[]` any number, so targets with different numbers of panel probes bind one table
+  (section 5).
+
+`count(...)` inside these functions is the count of 22.2 (parsing note 15); its conditions
+do not read a list column (`E0206`). The three functions exist only in a measure
+expression (`E0301` elsewhere); a measurement may still be called `min`.
+
+Plan and tools. A column operand is a parameter of the plan (`plan.md` 2), as a table
+column in `require` is: the plan lists it with its value per target, a list column as
+`length[3]` or `length[]`. The node is the `arith` node of 22.4 and the passes treat it
+as they treat any other: its cost class is that of its most expensive measurement
+(`cheap` when it reads positions and a table only), so a requirement on it runs before
+every fold and alignment. The values of the table are part of the plan and of
+`plan.sha256`: another panel is another plan, and `--locked` refuses it. `explain` gives
+the canonical text, `fmt` writes the calls like any call. `audit` computes the
+measurement for the given probes from the same table.
 
 ## 23. Complexes
 

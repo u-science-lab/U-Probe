@@ -9,7 +9,7 @@
 //! | `filter` | a filter reads only columns computed before it, lists them in `waits_for`, and reads nothing index-dependent |
 //! | `selection` | select steps see only surviving candidates: no filter and no measurement stands after the first step, and steps read nothing index-dependent |
 //! | `index` | a column is index-dependent exactly when it reads `index` or an index-dependent column, and such a column is defined only inside `Finalize` |
-//! | `param` | every parameter reference exists and has the right type; every target has a value of that type |
+//! | `param` | every parameter reference exists and has the right type; every target has a value of that type; a list parameter of a measure expression stands inside one reduction, whose lists have one length per target |
 //! | `length` | sequence columns carry one static length per target, equal to the length of their expression |
 //! | `distinct` | `distinct` stands only inside `Finalize` (it reads `index`), over a `seq` list parameter; a design-wide list is the same for every target |
 //! | `complex` | a complex measurement names a complex of the plan, with one sequence column per strand and per helix and, in `without`, one of its strands; a complex has 2 to 8 strands, helices between two different strands of it, junctions over its helices and a finite junction energy; copies, `then`, `dilution` and `complex_occupancy` go with `model: sites` on one helix between two oligos, the first strand without copies |
@@ -162,8 +162,9 @@ impl<'a> Verifier<'a> {
             }
             for (p, v) in plan.params.iter().zip(&t.values) {
                 let ok = match (p.count, v) {
+                    // The count 0 is a list of any length (`T[]`, `upl.md` 22.6).
                     (Some(n), ParamValue::List(items)) => {
-                        items.len() == n && items.iter().all(|i| fits(i, p.ty))
+                        (n == 0 || items.len() == n) && items.iter().all(|i| fits(i, p.ty))
                     }
                     (None, v) => fits(v, p.ty),
                     _ => false,
@@ -473,12 +474,81 @@ impl<'a> Verifier<'a> {
         }
     }
 
+    /// A list parameter of an expression stands inside one reduction, whose lists have one
+    /// length per target (`upl.md` 22.6).
+    fn arith(&mut self, a: &Arith, reduced: bool, by: &str) {
+        let plan = self.plan;
+        match a {
+            Arith::Operand(Operand::Param(p)) => match plan.params.get(*p) {
+                None => self.err(
+                    "param",
+                    format!("{by} reads a parameter that does not exist"),
+                ),
+                Some(x) if x.count.is_some() && !reduced => self.err(
+                    "param",
+                    format!("{by} reads the list `{}` outside a reduction", x.name),
+                ),
+                Some(x) if matches!(x.ty, Type::Seq | Type::Text) => self.err(
+                    "param",
+                    format!("{by} reads `{}`, which is no number", x.name),
+                ),
+                Some(_) => {}
+            },
+            Arith::Operand(_) | Arith::Count(_) => {}
+            Arith::Neg(x) | Arith::Abs(x) => self.arith(x, reduced, by),
+            Arith::Binary { lhs, rhs, .. } => {
+                self.arith(lhs, reduced, by);
+                self.arith(rhs, reduced, by);
+            }
+            Arith::Extreme { args, .. } => {
+                if args.len() < 2 {
+                    self.err(
+                        "type",
+                        format!("{by} takes the extreme of fewer than 2 values"),
+                    );
+                }
+                for x in args {
+                    self.arith(x, reduced, by);
+                }
+            }
+            Arith::Reduce { body, .. } => {
+                let lists = body.list_params(&plan.params);
+                if reduced || lists.is_empty() {
+                    self.err(
+                        "param",
+                        format!("{by} has a reduction inside a reduction, or one over no list"),
+                    );
+                }
+                for t in &plan.targets {
+                    let mut lengths = lists.iter().map(|p| match t.values.get(*p) {
+                        Some(ParamValue::List(items)) => Some(items.len()),
+                        _ => None,
+                    });
+                    let first = lengths.next().flatten();
+                    if first.is_none() || lengths.any(|n| n != first) {
+                        self.err(
+                            "param",
+                            format!(
+                                "{by}: the lists of a reduction differ in length for target `{}`",
+                                t.name
+                            ),
+                        );
+                    }
+                }
+                self.arith(body, true, by);
+            }
+        }
+    }
+
     fn measure(&mut self, m: &'a Measure, slot: usize) {
         let plan = self.plan;
         let col = &plan.columns[m.out];
         let by = format!("the measurement `{}`", col.name);
         if matches!(col.ty, Type::Seq | Type::Text) || col.origin != Origin::Measure {
             self.err("type", format!("{by} does not define a measurement column"));
+        }
+        if let Some(a) = m.arith() {
+            self.arith(a, false, &by);
         }
         let reads = m.reads();
         for c in &reads {

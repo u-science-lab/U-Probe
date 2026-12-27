@@ -26,6 +26,7 @@ pub const MEASURES: &[&str] = &[
     "base_fraction",
     "length",
     "max_homopolymer",
+    "max_tandem_repeat",
     "max_window_count",
     "tm",
     "fold",
@@ -1028,6 +1029,9 @@ impl<'a> Checker<'a> {
             let call = &step.call;
             if call.is_external()
                 || !matches!(call.name, "take_evenly" | "take_uniform" | "take_best")
+                // A count per group bounds a group; how many groups a target has is known
+                // only at run (`per:`, `upl.md` section 10).
+                || call.arg("per").is_some()
             {
                 continue;
             }

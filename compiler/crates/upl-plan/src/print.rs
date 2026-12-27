@@ -212,7 +212,11 @@ impl Plan {
                 Arith::Binary { .. } => 2,
                 Arith::Neg(_) => 3,
                 Arith::Operand(Operand::Number { value, .. }) if *value < 0.0 => 3,
-                Arith::Operand(_) | Arith::Count(_) => 4,
+                Arith::Operand(_)
+                | Arith::Count(_)
+                | Arith::Abs(_)
+                | Arith::Extreme { .. }
+                | Arith::Reduce { .. } => 4,
             }
         }
         let wrap = |a: &Arith, min: u8| {
@@ -233,6 +237,24 @@ impl Plan {
                 let conds: Vec<String> = conds.iter().map(|c| self.cond_text(c)).collect();
                 format!("count({})", conds.join(", "))
             }
+            Arith::Abs(inner) => format!("abs({})", self.arith_text(inner)),
+            Arith::Extreme { op, args } => {
+                let args: Vec<String> = args.iter().map(|x| self.arith_text(x)).collect();
+                format!("{}({})", op.as_str(), args.join(", "))
+            }
+            Arith::Reduce {
+                op,
+                body,
+                otherwise,
+            } => match otherwise {
+                Some(o) => format!(
+                    "{}({}, otherwise: {})",
+                    op.as_str(),
+                    self.arith_text(body),
+                    self.operand_text(o)
+                ),
+                None => format!("{}({})", op.as_str(), self.arith_text(body)),
+            },
         }
     }
 
@@ -415,6 +437,7 @@ impl Plan {
             let _ = writeln!(out, "parameters (one value per target)");
             for p in &self.params {
                 let ty = match p.count {
+                    Some(0) => format!("{}[]", p.ty.name()),
                     Some(n) => format!("{}[{n}]", p.ty.name()),
                     None => p.ty.name().to_string(),
                 };
@@ -632,6 +655,7 @@ impl Plan {
             );
             for p in &g.params {
                 let ty = match p.count {
+                    Some(0) => format!("{}[]", p.ty.name()),
                     Some(n) => format!("{}[{n}]", p.ty.name()),
                     None => p.ty.name().to_string(),
                 };

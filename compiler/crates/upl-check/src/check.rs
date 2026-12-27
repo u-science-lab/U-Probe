@@ -59,6 +59,9 @@ pub(crate) struct Ctx {
     pub cond: bool,
     /// `require` or a select step: nothing index-dependent may be read.
     pub pre_selection: bool,
+    /// An operand of a `measure` expression: a list column of any length (`T[]`) may be
+    /// named (`upl.md` 22.6).
+    pub arith: bool,
 }
 
 /// Whether a number argument may be a table column (a per-target parameter).
@@ -91,6 +94,9 @@ pub(crate) struct Checker<'a> {
     /// Per table: the first target that binds no row of it.
     pub unbound: Vec<Option<usize>>,
     reported_unbound: HashSet<usize>,
+    /// Inside `min(E)` or `max(E)` of a measure expression: the list columns `E` has read
+    /// so far (table, column, where). `None` outside a reduction (`upl.md` 22.6).
+    pub(crate) reduction: Option<Vec<(usize, usize, Span)>>,
     pub conditions: Vec<hir::Record>,
     pub samples: Vec<hir::Record>,
     pub site: Option<hir::Site>,
@@ -422,12 +428,17 @@ impl<'a> Checker<'a> {
             self.measures[i] = Slot::Busy;
             self.stack.push(DeclRef::Measure(i));
             let saved = std::mem::take(&mut self.ctx);
+            // A measurement named inside a reduction is checked as its own expression.
+            let reduction = self.reduction.take();
             self.deps.push(Deps::default());
             let outer = self.enter_declaration();
+            // `min(...)`, `max(...)` and `abs(...)` are functions of a measure expression
+            // (`upl.md` 22.6), not measurement functions.
             let (call, ty) = match m.call() {
-                Some(c) => self.measure_call(c),
-                None => self.measure_arith(&m.body),
+                Some(c) if !crate::arith::is_function(c) => self.measure_call(c),
+                _ => self.measure_arith(&m.body),
             };
+            self.reduction = reduction;
             self.leave_declaration(outer);
             let deps = self.deps.pop().unwrap_or_default();
             self.ctx = saved;
@@ -847,7 +858,9 @@ impl<'a> Checker<'a> {
                     }
                 }
             }
-            "junction_distance" | "junction_overhang" => self.junction_rules(call, name_span),
+            "junction_distance" | "junction_overhang" | "nearest_junction" => {
+                self.junction_rules(call, name_span)
+            }
             _ => {}
         }
     }
@@ -1349,6 +1362,31 @@ impl<'a> Checker<'a> {
                 }
                 usize::try_from(v).ok().filter(|v| *v >= 1)
             });
+            // `T[]`: a list of any length, none included; recorded as the count 0, which
+            // no written count can be. Its elements are read by a reduction of a measure
+            // expression and nowhere else (`upl.md` 22.6), so they are numbers.
+            let count = if c.ty.open {
+                if !matches!(
+                    c.ty.base,
+                    BaseType::Int | BaseType::Float | BaseType::Quantity(_)
+                ) {
+                    self.error(
+                        codes::OPEN_LIST,
+                        c.ty.span,
+                        format!(
+                            "`{}: {}[]` is a list of any length, which is read only by \
+                             `min(...)` and `max(...)` of a `measure` expression: it holds \
+                             numbers (`int[]`, `float[]`, a unit such as `nt[]`). A list of \
+                             sequences states its length, `seq[4]`",
+                            c.name.name,
+                            c.ty.base.as_str()
+                        ),
+                    );
+                }
+                Some(hir::ANY_LENGTH)
+            } else {
+                count
+            };
             if c.ty.base == BaseType::Text && c.ty.count.is_some() {
                 self.error(
                     codes::TEXT_COLUMN,
@@ -1400,9 +1438,10 @@ impl<'a> Checker<'a> {
             let mut cells = Vec::new();
             for (cell, (column, a_column)) in r.cells.iter().zip(columns.iter_mut().zip(&t.columns))
             {
-                let value = match (&cell.kind, column.count, a_column.ty.count.is_some()) {
+                let listed = a_column.ty.count.is_some() || a_column.ty.open;
+                let value = match (&cell.kind, column.count, listed) {
                     (CellKind::List(items), Some(n), _) => {
-                        if items.len() != n {
+                        if items.len() != n && n != hir::ANY_LENGTH {
                             self.error(
                                 codes::CELL_LIST_LENGTH,
                                 cell.span,
@@ -1422,7 +1461,7 @@ impl<'a> Checker<'a> {
                     }
                     (CellKind::List(_), None, true) => None,
                     (_, _, true) | (CellKind::List(_), None, false) => {
-                        let expected = if a_column.ty.count.is_some() {
+                        let expected = if listed {
                             format!("a list `[...]` of {}", column.base.as_str())
                         } else {
                             format!("one {}", column.base.as_str())
@@ -1955,6 +1994,33 @@ impl<'a> Checker<'a> {
                         format!("`{}` needs a count, `per_target`, or both", call.name),
                     );
                 }
+                // Check 77: the key of `per:` names groups, so its values are whole.
+                if let Some(per) = call.arg("per") {
+                    if let Some(hir::ExprKind::Ref {
+                        decl: DeclRef::Measure(i),
+                        name,
+                    }) = per.value.expr().map(|e| &e.kind)
+                    {
+                        if !self.discrete(*i, 0) {
+                            let ty = match &self.measures[*i] {
+                                Slot::Done(m) => article(&m.ty),
+                                _ => "a measurement".into(),
+                            };
+                            self.error(
+                                codes::STEP_MEASUREMENT,
+                                per.value.span,
+                                format!(
+                                    "`per:` groups the units of a target by the value of a \
+                                     measurement, so the value must be discrete: an `int`, a \
+                                     `bool`, or a position or length in whole nt (`start`, \
+                                     `end`, `length`, `nearest_junction`, ...). `{name}` is \
+                                     {ty} that need not be whole; a class is written with \
+                                     `count(...)` or `lookup`"
+                                ),
+                            );
+                        }
+                    }
+                }
                 if let Some(by) = call.arg("by") {
                     if matches!(&by.value.kind, hir::ValueKind::List(keys) if keys.is_empty()) {
                         self.error(
@@ -2258,6 +2324,7 @@ pub fn check_dialect(file: &ast::File, python: bool) -> Checked {
         tables: Vec::new(),
         unbound: Vec::new(),
         reported_unbound: HashSet::new(),
+        reduction: None,
         conditions: Vec::new(),
         samples: Vec::new(),
         site: None,
@@ -2665,6 +2732,7 @@ impl<'a> Checker<'a> {
                     cond: true,
                     pre_selection: true,
                     allow_index: false,
+                    arith: false,
                 };
                 self.deps.push(Deps::default());
                 self.design.current_require = Some(requires.len());

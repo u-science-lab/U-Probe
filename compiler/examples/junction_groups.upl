@@ -1,0 +1,65 @@
+// One padlock per isoform-specific exon-exon junction, however many junctions an isoform
+// has: the candidates of a target are grouped by the junction they sit on, and the best of
+// each group is kept (`upl.md` 9.2 and 10).
+//
+// `examples/isoform_padlock.upl` puts the nick exactly on a junction and keeps one padlock
+// per target, so of the two junctions of the including isoform one is left without a probe.
+// Here the nick may lie up to 3 nt from the junction, which gives every junction several
+// candidates, and `nearest_junction` says which junction a candidate belongs to: the
+// position, in the target, of the junction that `junction_distance` measures to. Two
+// candidates with the same value sit on the same junction. `per: junction` makes
+// `take_best` keep the most even pair of arms per junction and not per target: RAC1_incl
+// has a junction into exon 3b and one out of it and gets two padlocks, RAC1_skip has the
+// skipping junction and gets one. The number of junctions is nowhere in the protocol.
+//
+// What this does not show: specificity against the rest of the transcriptome
+// (`mapped_genes`, as in isoform_padlock.upl) and against the other isoform
+// (`subject_bound(arm, on: sibling_targets())`, examples/isoform_specific.upl).
+
+protocol junction_groups "One padlock per isoform-specific junction of RAC1B and RAC1, grouped by junction"
+
+reference hg38
+
+targets {
+  transcript RAC1_incl = "ENST00000356142" of RAC1 with barcode incl
+  transcript RAC1_skip = "ENST00000348035" of RAC1 with barcode skip
+}
+
+table barcode(id: seq) {
+  incl = ["TAGACGTAGTGAGCATGACT"]
+  skip = ["CCGTTACGATCAGGTCAATG"]
+} from "ID sequences: placeholders"
+
+conditions lig(temperature: 45 C, sodium: 75 mM, magnesium: 10 mM, probe: 10 nM, formamide: 20 %)
+  from "assumed: the HybISS hybridization and ligation mix (examples/padlock_iss.upl)"
+
+experiment {
+  hybridize padlock at lig
+}
+
+site = windows(mrna(), length: 40 nt, parts: [up 20 nt, down 20 nt])
+
+part arm_5 = rc(site.up) from "5'-phosphate end: pairs with the last base before the nick"
+part arm_3 = rc(site.down) from "3'-OH end: pairs with the first base after the nick"
+part anchor = "TGCGTCTATTTAGTGGAGCC"
+
+oligo padlock = arm_5 + barcode.id + anchor + arm_3
+
+modify padlock(five_prime: phosphate)
+
+measure nick = end(site.up)
+measure to_junction = junction_distance(site.up, absent_from: sibling_targets())
+measure junction = nearest_junction(site.up, absent_from: sibling_targets())
+measure arm_5_tm = tm(arm_5, at: lig)
+measure arm_3_tm = tm(arm_3, at: lig)
+measure arm_tm_spread = spread(arm_5_tm, arm_3_tm)
+
+require to_junction <= 3 nt
+
+select {
+  take_best(1, by: arm_tm_spread ascending, per: junction)
+}
+
+emit padlock
+
+summary(columns: [nick, junction, to_junction, arm_5_tm, arm_3_tm, arm_tm_spread])

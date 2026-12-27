@@ -114,7 +114,10 @@ an isoform-unique exon (or exon part), or an exon-exon junction only that isofor
   require to_junction == 0 nt        // the nick on a junction the other isoform target lacks
   ```
   (`compiler/examples/isoform_padlock.upl`; for padlocks on cDNA, with sense arms and `target cdna`,
-  `compiler/examples/isoform_padlock_cdna.upl`.) A transcript target tiles the whole isoform, shared
+  `compiler/examples/isoform_padlock_cdna.upl`.) One probe for each of an isoform's junctions,
+  however many it has: name the junction with `measure junction = nearest_junction(site.up,
+  absent_from: sibling_targets())` and select within it, `take_best(1, by: m ascending, per:
+  junction)` (`compiler/examples/junction_groups.upl`). A transcript target tiles the whole isoform, shared
   exons included: put the probes on the unique part with the junction measurements (below), with
   `subject_*` against the other isoform, or by position (`start`, `end` against a per-target
   number). `transcripts:` chooses for `gene` targets only: leave it out when every target is a

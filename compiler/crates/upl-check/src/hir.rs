@@ -378,16 +378,45 @@ impl ArithOp {
     }
 }
 
+/// `min` or `max` of a measure expression (`upl.md` 22.6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Extreme {
+    Min,
+    Max,
+}
+
+impl Extreme {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Extreme::Min => "min",
+            Extreme::Max => "max",
+        }
+    }
+}
+
 /// Arithmetic over measurements and constants (`upl.md` section 22). Parentheses are not
 /// kept: [`Arith::text`] writes the ones the tree needs.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Arith {
-    /// The name of a numeric measurement, or a number or quantity literal.
+    /// The name of a numeric measurement, a number or quantity literal, or a number column
+    /// of a table: the cell of the row the target binds, and inside a [`Arith::Reduce`]
+    /// one element of a list column.
     Operand(Expr),
     Neg(Box<Arith>),
     Binary(ArithOp, Box<Arith>, Box<Arith>),
     /// `count(c1, c2, ...)`: how many of the conditions hold.
     Count(Vec<Cond>),
+    /// `abs(x)`.
+    Abs(Box<Arith>),
+    /// `min(a, b, ...)`, `max(a, b, ...)`: the smallest or largest of two or more values.
+    Extreme(Extreme, Vec<Arith>),
+    /// `min(E)`, `max(E)`: `E` for every element of the list columns it reads, reduced to
+    /// the smallest or largest; `otherwise` when the list of the target is empty.
+    Reduce {
+        op: Extreme,
+        body: Box<Arith>,
+        otherwise: Option<Expr>,
+    },
 }
 
 impl Arith {
@@ -401,6 +430,31 @@ impl Arith {
                 b.each_expr(f);
             }
             Arith::Count(conds) => conds.iter().for_each(|c| c.each_expr(f)),
+            Arith::Abs(a) => a.each_expr(f),
+            Arith::Extreme(_, items) => items.iter().for_each(|a| a.each_expr(f)),
+            Arith::Reduce {
+                body, otherwise, ..
+            } => {
+                body.each_expr(f);
+                if let Some(e) = otherwise {
+                    f(e);
+                }
+            }
+        }
+    }
+
+    /// Calls `f` on every node of the tree, the node itself first.
+    pub fn each<'a>(&'a self, f: &mut dyn FnMut(&'a Arith)) {
+        f(self);
+        match self {
+            Arith::Operand(_) | Arith::Count(_) => {}
+            Arith::Neg(a) | Arith::Abs(a) => a.each(f),
+            Arith::Binary(_, a, b) => {
+                a.each(f);
+                b.each(f);
+            }
+            Arith::Extreme(_, items) => items.iter().for_each(|a| a.each(f)),
+            Arith::Reduce { body, .. } => body.each(f),
         }
     }
 
@@ -418,7 +472,19 @@ impl Arith {
                     ArithOp::Div => a / b,
                 })
             }
-            Arith::Count(_) => None,
+            Arith::Count(_) | Arith::Reduce { .. } => None,
+            Arith::Abs(a) => a.constant().map(f64::abs),
+            Arith::Extreme(op, items) => {
+                let mut values = items.iter().map(Arith::constant);
+                let first = values.next()??;
+                values.try_fold(first, |acc, v| {
+                    let v = v?;
+                    Some(match op {
+                        Extreme::Min => acc.min(v),
+                        Extreme::Max => acc.max(v),
+                    })
+                })
+            }
         }
     }
 
@@ -428,7 +494,11 @@ impl Arith {
             // A negative literal is an operand like any other.
             Arith::Operand(e) if matches!(e.kind, ExprKind::Neg(_)) => 3,
             Arith::Neg(_) => 3,
-            Arith::Operand(_) | Arith::Count(_) => 4,
+            Arith::Operand(_)
+            | Arith::Count(_)
+            | Arith::Abs(_)
+            | Arith::Extreme(..)
+            | Arith::Reduce { .. } => 4,
         }
     }
 
@@ -458,6 +528,19 @@ impl Arith {
                 let conds: Vec<String> = conds.iter().map(Cond::text).collect();
                 format!("count({})", conds.join(", "))
             }
+            Arith::Abs(a) => format!("abs({})", a.text()),
+            Arith::Extreme(op, items) => {
+                let items: Vec<String> = items.iter().map(Arith::text).collect();
+                format!("{}({})", op.as_str(), items.join(", "))
+            }
+            Arith::Reduce {
+                op,
+                body,
+                otherwise,
+            } => match otherwise {
+                Some(e) => format!("{}({}, otherwise: {})", op.as_str(), body.text(), e.text()),
+                None => format!("{}({})", op.as_str(), body.text()),
+            },
         }
     }
 }
@@ -861,11 +944,15 @@ pub struct Target {
     pub from: Vec<String>,
 }
 
+/// The element count that stands for "any number of elements" (`T[]`, `upl.md` 22.6): no
+/// written count is 0.
+pub const ANY_LENGTH: usize = 0;
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Column {
     pub name: String,
     pub base: BaseType,
-    /// Element count of a list column.
+    /// Element count of a list column; [`ANY_LENGTH`] for `T[]`.
     pub count: Option<usize>,
     /// Static length over all rows, for `seq` columns.
     pub len: Option<Len>,

@@ -787,6 +787,21 @@ pub fn measure(plan: &Plan, table: &mut Table, m: &Measure) -> Result<(), RunErr
                 Some(upl_seq::max_homopolymer(q, b, p) as i64)
             }))
         }
+        // `upl.md` section 9: whole copies of a unit of `unit` nt, one after another.
+        "max_tandem_repeat" => {
+            let length = |v: &Value| v.number().map(|n| n as usize);
+            let (lo, hi) = match arg(&m.args, "unit") {
+                Some(Value::Range(a, b)) => (length(a), length(b)),
+                Some(one) => (length(one), length(one)),
+                None => (None, None),
+            };
+            let (Some(lo), Some(hi)) = (lo, hi) else {
+                return Err(err("`max_tandem_repeat` has no unit length"));
+            };
+            Cells::Int(per_distinct(seq_col(plan, table, s)?, |q| {
+                Some(upl_seq::max_tandem_repeat(q, lo, hi) as i64)
+            }))
+        }
         "max_window_count" => {
             let (b, p) = (
                 bases(arg(&m.args, "bases"))?,
@@ -924,7 +939,7 @@ pub fn measure(plan: &Plan, table: &mut Table, m: &Measure) -> Result<(), RunErr
             )
         }
         // `upl.md` 9.1. A junction lies between the bases `after` and `after + 1`.
-        "junction_distance" | "junction_overhang" => {
+        "junction_distance" | "junction_overhang" | "nearest_junction" => {
             let filter = crate::bind::junction_filter(&m.args);
             let set = table
                 .junctions
@@ -938,7 +953,14 @@ pub fn measure(plan: &Plan, table: &mut Table, m: &Measure) -> Result<(), RunErr
                     .zip(&table.target)
                     .map(|((first, last), target)| {
                         let junctions = set.per_target.get(*target).map_or(&[][..], Vec::as_slice);
-                        if distance {
+                        if m.function == "nearest_junction" {
+                            // Where the nearest junction that counts lies; of two at
+                            // one distance the one further 5'. Undefined without one.
+                            junctions
+                                .iter()
+                                .min_by_key(|j| ((j.after - last).abs(), j.after))
+                                .map(|j| j.after)
+                        } else if distance {
                             // From the boundary after the last base; undefined without a
                             // junction.
                             junctions.iter().map(|j| (j.after - last).abs()).min()
@@ -969,11 +991,19 @@ pub fn measure(plan: &Plan, table: &mut Table, m: &Measure) -> Result<(), RunErr
 }
 
 pub(crate) fn operand(plan: &Plan, table: &Table, o: &Operand, row: usize) -> f64 {
+    operand_at(plan, table, o, row, None)
+}
+
+/// An operand for one row; `element` is the element a reduction is at, which a list
+/// parameter is read at (`upl.md` 22.6).
+fn operand_at(plan: &Plan, table: &Table, o: &Operand, row: usize, element: Option<usize>) -> f64 {
     match o {
         Operand::Column(c) => table.col(*c).map_or(f64::NAN, |cells| cells.num(row)),
-        Operand::Param(p) => plan.targets[table.target[row]].values[*p]
-            .number()
-            .unwrap_or(f64::NAN),
+        Operand::Param(p) => match (&plan.targets[table.target[row]].values[*p], element) {
+            (upl_plan::ParamValue::List(items), Some(i)) => items.get(i).and_then(|v| v.number()),
+            (value, _) => value.number(),
+        }
+        .unwrap_or(f64::NAN),
         Operand::Number { value, .. } => *value,
     }
 }
@@ -982,13 +1012,49 @@ pub(crate) fn operand(plan: &Plan, table: &Table, o: &Operand, row: usize) -> f6
 /// when an operand is undefined, when a divisor is zero, and whenever the result is not a
 /// finite number.
 pub fn arith(plan: &Plan, table: &Table, a: &Arith, row: usize) -> f64 {
+    arith_at(plan, table, a, row, None)
+}
+
+/// [`arith`] with the element a reduction is at. `min` and `max` are undefined when a
+/// value they compare is; a reduction is `otherwise` (undefined without it) for a target
+/// whose list has no element.
+fn arith_at(plan: &Plan, table: &Table, a: &Arith, row: usize, element: Option<usize>) -> f64 {
     let v = match a {
-        Arith::Operand(o) => operand(plan, table, o, row),
-        Arith::Neg(inner) => -arith(plan, table, inner, row),
-        Arith::Binary { op, lhs, rhs } => {
-            op.apply(arith(plan, table, lhs, row), arith(plan, table, rhs, row))
-        }
+        Arith::Operand(o) => operand_at(plan, table, o, row, element),
+        Arith::Neg(inner) => -arith_at(plan, table, inner, row, element),
+        Arith::Binary { op, lhs, rhs } => op.apply(
+            arith_at(plan, table, lhs, row, element),
+            arith_at(plan, table, rhs, row, element),
+        ),
         Arith::Count(conds) => conds.iter().filter(|c| holds(plan, table, c, row)).count() as f64,
+        Arith::Abs(inner) => arith_at(plan, table, inner, row, element).abs(),
+        Arith::Extreme { op, args } => args
+            .iter()
+            .map(|x| arith_at(plan, table, x, row, element))
+            .reduce(|acc, v| op.apply(acc, v))
+            .unwrap_or(f64::NAN),
+        Arith::Reduce {
+            op,
+            body,
+            otherwise,
+        } => {
+            let values = &plan.targets[table.target[row]].values;
+            let elements =
+                body.list_params(&plan.params)
+                    .first()
+                    .map_or(0, |p| match &values[*p] {
+                        upl_plan::ParamValue::List(items) => items.len(),
+                        _ => 0,
+                    });
+            (0..elements)
+                .map(|i| arith_at(plan, table, body, row, Some(i)))
+                .reduce(|acc, v| op.apply(acc, v))
+                .unwrap_or_else(|| {
+                    otherwise
+                        .as_ref()
+                        .map_or(f64::NAN, |o| operand_at(plan, table, o, row, None))
+                })
+        }
     };
     if v == 0.0 {
         // No negative zero in a table.

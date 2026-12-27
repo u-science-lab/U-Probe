@@ -565,6 +565,10 @@ pub struct ColumnType {
     pub base: BaseType,
     /// The element count of a list column, `seq[4]`.
     pub count: Option<Number>,
+    /// `nt[]`: a list column whose rows hold any number of elements, none included
+    /// (`upl.md` 22.6). Then `count` is `None`.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub open: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

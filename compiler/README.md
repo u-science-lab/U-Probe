@@ -163,7 +163,14 @@ kinetics, `spec/upl.md` 23.5 and `spec/thermo.md` 17; example
 `examples/amplifier_complex.upl`), and measure expressions: a score computed from other measurements with `+ - * /`,
 `count(...)` of soft flags and `lookup` of a small sequence table
 (`measure score = weight / (1 + flags)`, `spec/upl.md` 22; example
-`examples/soft_score.upl`).
+`examples/soft_score.upl`); the number columns of the target's table row as operands, with
+`abs`, `min`, `max` and a reduction over a list column of any length
+(`measure nearest = min(abs(centre - base_panel.at), otherwise: 1_000_000 nt)`: the distance
+to the nearest listed position, `spec/upl.md` 22.6), tandem repeats of a short motif
+(`max_tandem_repeat(site, unit: 3 nt .. 4 nt)`; example `examples/base_panel_keepout.upl`),
+and selection within groups of a target's candidates (`take_best(1, by: ..., per: junction)`
+with `nearest_junction`: one probe per junction, `spec/upl.md` 10; example
+`examples/junction_groups.upl`).
 
 **Accepted reference hits.** With a reference, `run` reports a readout, an amplifier
 component or a design-level oligo that shares more with a transcript than a random sequence

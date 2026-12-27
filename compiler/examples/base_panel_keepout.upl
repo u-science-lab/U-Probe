@@ -1,0 +1,64 @@
+// A second panel beside one that is already on the sample, and probes without short
+// tandem repeats: three things a protocol says with a table and a measure expression
+// (`upl.md` 22.6, 10 and 9).
+//
+// 1. A keep-out distance from the probes of a base panel. The positions the base panel
+//    occupies on a target are a list column of any length, `at: nt[]`: a target with two
+//    base probes lists two positions, one with none lists none. `nearest_base` is the
+//    distance from the centre of a candidate to the nearest of them, the reduction `min(...)`
+//    of the expression over the list, and one `require` holds for any number of base probes.
+//    `otherwise:` is the value for a target whose list is empty: far away, so the
+//    requirement holds.
+// 2. No motif of 3 or 4 nt three times in a row (`CAGCAGCAG`, `GATAGATAGATA`):
+//    `max_tandem_repeat` counts the copies, the unit is any motif of that length.
+// 3. The best probe of each third of the target instead of the best probes of the target:
+//    `per:` groups the candidates by the value of a discrete measurement, here the number
+//    of segment borders at or before the candidate.
+//
+// The positions, the margin and the thresholds below are placeholders that show the form.
+protocol base_panel_keepout "Probes that keep a distance from a base panel, without tandem repeats, one per third"
+
+targets {
+  sequence reporter_a = "AAGACGTGACGTCTAGCTGTTCATATGACGTCCGGCTGACATCAGGTTCGTGTCGTACTCAATACCTGCTGGGCTGCTAGACCATCATGATCTCGCAGGACGGAACTCAGAGGGGTCCATCAGCAGCAGCAGTAAGTGGCTGGGCGCGATGTTATCACGCGCCCGAGTTATAGTTTTCTCATCTGACACACGGACACTAGGAGCTAGCCCAGGGGAGTGAACGGAATAGAACTGCGTAGACCACCGGCCCACCCACTTGTGATCCTGACACGGAAAACCCGGACTATAGGATGTCCCATG" with base_panel a
+  sequence reporter_b = "TACAATCTCACCGGATGAATAGCGGGAACCGGGAAAAGCGAATACCGGTCCAAAGCAAAGGCTTTGGTGTCAAGTATAGCTTACTCTTCCACACACCGCATTGATCGCCAACAGGTGCGGGGGGCGCGAACCGGTTCACTAAGGCTGTCAGATAGATAGATAGATAAAGCGAGGGTCCTGTATCTTGATGTCACACTCGCCGTATGTACCTCAATACCTGGACTTGTTAATTGCTGCCGCCCCCCCCCGACGCGTAGTGACGTGGCTTTGCATGTATTAGTCGACTTGGCACGCAGCGAT" with base_panel b
+}
+
+// `at`: the centre of every probe of the base panel on this target, in nt from its 5' end.
+table base_panel(at: nt[], margin: nt) {
+  a = [[45, 210], 40]
+  b = [[], 40]
+} from "positions and margin: placeholders"
+
+conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 2 nM, formamide: 30 %)
+
+experiment {
+  target rna
+  hybridize probe at hyb
+}
+
+site = windows(literal(), length: 30 nt, parts: [up 15 nt, down 15 nt])
+
+oligo probe = rc(site)
+
+measure centre = end(site.up)
+measure nearest_base = min(abs(centre - base_panel.at), otherwise: 1_000_000 nt)
+// What is left of the distance after the margin of the target's row: a plain column is an
+// operand like a measurement.
+measure clearance = nearest_base - base_panel.margin
+
+measure repeats = max_tandem_repeat(site, unit: 3 nt .. 4 nt)
+measure longest_run = max_homopolymer(site)
+measure probe_tm = tm(probe, at: hyb)
+measure third = count(centre > 100 nt, centre > 200 nt)
+
+require clearance >= 0 nt
+require repeats < 3
+require longest_run < 5
+
+select {
+  take_best(1, by: probe_tm descending, per: third)
+}
+
+emit probe
+
+summary(columns: [centre, nearest_base, clearance, repeats, third, probe_tm])

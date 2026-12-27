@@ -161,7 +161,7 @@ pub struct Param {
     pub column: String,
     #[serde(rename = "type")]
     pub ty: Type,
-    /// Element count of a list column.
+    /// Element count of a list column; 0 for a list of any length (`T[]`).
     pub count: Option<usize>,
 }
 
@@ -1249,12 +1249,42 @@ impl ArithOp {
     }
 }
 
+/// `min` or `max` of a derived measurement (`upl.md` 22.6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Extreme {
+    Min,
+    Max,
+}
+
+impl Extreme {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Extreme::Min => "min",
+            Extreme::Max => "max",
+        }
+    }
+    /// The smaller or the larger of two defined values; undefined when one is.
+    pub fn apply(self, a: f64, b: f64) -> f64 {
+        if a.is_nan() || b.is_nan() {
+            f64::NAN
+        } else {
+            match self {
+                Extreme::Min => a.min(b),
+                Extreme::Max => a.max(b),
+            }
+        }
+    }
+}
+
 /// Arithmetic over measurement columns and constants: the value of a derived measurement
 /// (`upl.md` section 22). Row-wise and pure, like every measurement.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Arith {
-    /// A measurement column or a constant (base units).
+    /// A measurement column, a constant (base units) or a parameter: the cell of the row
+    /// the candidate's target binds, and for a list parameter (only inside
+    /// [`Arith::Reduce`]) the element the reduction is at.
     Operand(Operand),
     Neg(Box<Arith>),
     Binary {
@@ -1264,6 +1294,22 @@ pub enum Arith {
     },
     /// How many of the conditions hold; a comparison on an undefined value does not.
     Count(Vec<Cond>),
+    /// `abs(x)`.
+    Abs(Box<Arith>),
+    /// `min(a, b, ...)`, `max(a, b, ...)` of two or more values.
+    Extreme {
+        op: Extreme,
+        args: Vec<Arith>,
+    },
+    /// `min(E)`, `max(E)`: `body` for every element of the list parameters it reads (all
+    /// of one length per target), reduced; `otherwise` for a target whose lists are
+    /// empty, undefined without it.
+    Reduce {
+        op: Extreme,
+        body: Box<Arith>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        otherwise: Option<Operand>,
+    },
 }
 
 impl Arith {
@@ -1276,7 +1322,32 @@ impl Arith {
                 rhs.walk(operand, cond);
             }
             Arith::Count(conds) => conds.iter().for_each(cond),
+            Arith::Abs(a) => a.walk(operand, cond),
+            Arith::Extreme { args, .. } => args.iter().for_each(|a| a.walk(operand, cond)),
+            Arith::Reduce {
+                body, otherwise, ..
+            } => {
+                body.walk(operand, cond);
+                if let Some(o) = otherwise {
+                    operand(o);
+                }
+            }
         }
+    }
+    /// The list parameters a reduction reads, in the order of the expression.
+    pub fn list_params(&self, params: &[Param]) -> Vec<ParamId> {
+        let mut found = Vec::new();
+        self.walk(
+            &mut |o| {
+                if let Operand::Param(p) = o {
+                    if params.get(*p).is_some_and(|x| x.count.is_some()) && !found.contains(p) {
+                        found.push(*p);
+                    }
+                }
+            },
+            &mut |_| {},
+        );
+        found
     }
     pub fn columns(&self, out: &mut Vec<ColumnId>) {
         let mut found = Vec::new();
@@ -1305,6 +1376,9 @@ impl Arith {
                 rhs.map_columns(f);
             }
             Arith::Count(conds) => conds.iter_mut().for_each(|c| c.map_columns(f)),
+            Arith::Abs(a) => a.map_columns(f),
+            Arith::Extreme { args, .. } => args.iter_mut().for_each(|a| a.map_columns(f)),
+            Arith::Reduce { body, .. } => body.map_columns(f),
         }
     }
     pub fn params(&self, out: &mut Vec<ParamId>) {

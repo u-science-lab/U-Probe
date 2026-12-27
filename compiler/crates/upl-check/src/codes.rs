@@ -201,6 +201,12 @@ codes! {
     ARITH_CONSTANT = "E0893", "measure expression that reads no measurement";
     ARITH_PLACE = "E0894", "arithmetic outside a `measure` expression";
     LOOKUP_KEYS = "E0895", "invalid key of a `lookup` table";
+    // E0896-E0899: table columns, `min`, `max` and `abs` in a measure expression
+    // (`upl.md` 22.6).
+    ARITH_LIST = "E0896", "list column outside a reduction, or a reduction of something that is no list";
+    ARITH_LISTS_DIFFER = "E0897", "list columns of one reduction that do not have one length per row";
+    ARITH_FUNCTION = "E0898", "`min`, `max` or `abs` with arguments it does not take";
+    OPEN_LIST = "E0899", "list column of any length where its elements cannot be read";
 
     // E0700-E0719: extern declarations and external calls (E0720-E0739: binding, below).
     DUPLICATE_PLUGIN = "E0700", "plugin declared twice";
@@ -250,6 +256,8 @@ codes! {
     COMPLEX_SITES_EQUILIBRIUM = "W0038", "complex measurement: equilibrium of independent sites; kinetics, modified nucleotides and bridging not modelled";
     CONDITIONS_STRANDS_IGNORED = "W0039", "`strands:` of the conditions is ignored by `conditions`";
     LNA_NOT_PLACED = "W0040", "the LNA positions of a measured sequence cannot be determined: scored as DNA";
+    // W0045: `upl.md` 22.6. (W0041-W0044 are not assigned in this table.)
+    REDUCTION_EMPTY = "W0045", "reduction without `otherwise:` over a list that is empty for a row";
 }
 
 /// Binding an `extern` block to an installed plugin (`uprobe-upl plugin check`, later `run`).

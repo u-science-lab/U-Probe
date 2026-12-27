@@ -391,8 +391,17 @@ fn range_of(p: &Protocol, call: &hir::Call, depth: usize) -> Option<Range> {
             true,
             "a count of 1 or more (the target's own gene is counted)",
         ),
-        "max_homopolymer" | "max_window_count" | "mapped_genes" | "kmer_count"
-        | "subject_mismatches" => range(0.0, f64::INFINITY, true, "a count, 0 or more"),
+        "max_homopolymer" | "max_tandem_repeat" | "max_window_count" | "mapped_genes"
+        | "kmer_count" | "subject_mismatches" => {
+            range(0.0, f64::INFINITY, true, "a count, 0 or more")
+        }
+        // A junction lies after a base of the target (`upl.md` 9.2).
+        "nearest_junction" => range(
+            1.0,
+            f64::INFINITY,
+            true,
+            "the position of a junction, 1 nt or more",
+        ),
         "mapped_sites" => range(0.0, 100.0, true, "a count between 0 and 100"),
         "junction_distance" | "junction_overhang" => {
             range(0.0, f64::INFINITY, true, "a distance of 0 nt or more")
@@ -566,6 +575,9 @@ fn counted(p: &Protocol, a: &hir::Arith, out: &mut Vec<Diagnostic>) {
             counted(p, r, out);
         }
         hir::Arith::Count(conds) => conds.iter().for_each(|c| cond(p, c, out)),
+        hir::Arith::Abs(inner) => counted(p, inner, out),
+        hir::Arith::Extreme(_, items) => items.iter().for_each(|i| counted(p, i, out)),
+        hir::Arith::Reduce { body, .. } => counted(p, body, out),
     }
 }
 

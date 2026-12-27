@@ -231,6 +231,7 @@ fn reads(p: &Protocol, reads: &[DeclRef]) -> Vec<String> {
 
 fn column_type(c: &hir::Column) -> String {
     match c.count {
+        Some(hir::ANY_LENGTH) => format!("{}[]", c.base.as_str()),
         Some(n) => format!("{}[{n}]", c.base.as_str()),
         None => c.base.as_str().to_string(),
     }

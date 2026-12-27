@@ -120,7 +120,13 @@ A **measure expression** (`upl.md` section 22) is a measurement with function `a
 backend `derived`, cost `cheap` and one argument `value`, an `arith` tree: `{"operand": X}`
 (`X` an operand as in a condition: a column, a parameter or a constant in base units),
 `{"neg": T}`, `{"binary": {"op": "add" | "sub" | "mul" | "div", "lhs": T, "rhs": T}}` or
-`{"count": [COND, ...]}` with the conditions of a `filter`. It reads the columns of its
+`{"count": [COND, ...]}` with the conditions of a `filter`; and, for the functions of
+`upl.md` 22.6, `{"abs": T}`, `{"extreme": {"op": "min" | "max", "args": [T, T, ...]}}` and
+`{"reduce": {"op": "min" | "max", "body": T, "otherwise": X}}`: the extreme of `body` over
+the elements of the list parameters it names, element `i` of each together (`otherwise`,
+a constant operand, is absent when the protocol gives none; the value for an empty list
+is then undefined). A parameter operand is the target's value of a number column; a list
+parameter stands only inside a `reduce` (verifier rule `param`). It reads the columns of its
 operands and conditions; the text form prints it as `score: float = weight / (1 + flags)`.
 Row by row it is IEEE double arithmetic; an undefined operand, a zero divisor or a result
 that is not finite gives an undefined value. The passes treat it as `spread`: `dead` and
@@ -175,7 +181,8 @@ specialised per target (one copy of the graph each, constants inlined) or carry 
 parameter table. The plan is **one graph with a parameter table**:
 
 - `params`: one entry per table column the protocol reads (`name` = `table.column`, `type`,
-  `count` for a list column).
+  `count` for a list column; `count: 0` is a list of any length, `T[]`, whose value may
+  have any number of elements, none included).
 - `targets[t].values[p]`: the value of parameter `p` for target `t` (`seq`, `int`, `number` in
   base units, `list`, and `text` for a `text` column, which only a `modify` record reads), next to the target's name, kind and bound rows; a `transcript` target
   (`upl.md` 5.1), and no other, also has `transcript` (the id as written) and `gene` (the
@@ -286,7 +293,7 @@ pass in debug builds and in all tests.
 | `filter` | a filter reads only columns computed before it, lists them in `waits_for`, and reads nothing index-dependent |
 | `selection` | select steps see only surviving candidates: no filter and no measurement stands after the first step; steps read nothing index-dependent |
 | `index` | a column is index-dependent exactly when it reads `index` or an index-dependent column, and is then defined only inside `finalize`. One exception: a *build* may be marked index-dependent without reading `index`. The mark is that of the expression as written (`upl.md` section 19: either branch of a conditional counts), and `fold` may remove the branch that read `index`; evaluating the column in `finalize` is sound, the reverse (reading `index` unmarked) is an error |
-| `param` | every parameter reference exists with the right type; every target has a value of that type |
+| `param` | every parameter reference exists with the right type; every target has a value of that type; a list parameter of a measure expression stands inside one `reduce`, and the lists of one `reduce` have one length per target |
 | `distinct` | `distinct` stands only inside `finalize`, over a `seq` list parameter; the list of a design-wide `distinct` is the same value for every target |
 | `length` | a sequence column has one static length per target, equal to that of its expression |
 | `batch` | batch members share a back end, have no row-removing node between them, and need nothing computed after the first member |
@@ -377,7 +384,10 @@ Where `upl.md` leaves a choice, the plan implements these readings.
   wire with `external.params[i].from_base` and `external.result_to_base`.
 - Apply `on_error: drop` at the measurement node (`rows: remove`), `fail` by stopping.
 - A `per_target` step is called once per target with that target's rows in table order, and
-  the kept rows stay in place; a `pool` step is called once and may return any order (plugin
+  the kept rows stay in place; `take_best` and `take_evenly` with an argument `per` (a
+  column) are applied to each set of the target's rows with one value of that column, the
+  rows with an undefined value as one set, and the kept rows of all sets stay in table
+  order (`upl.md` 10); a `pool` step is called once and may return any order (plugin
   steps: `upl.md` 15.3).
 - `finalize` in an optimised plan holds only index-dependent work; in an unoptimised plan it
   repeats everything, which a literal executor may use as a cross-check.

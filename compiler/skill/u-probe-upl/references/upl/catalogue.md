@@ -14,6 +14,7 @@ part, an oligo, `rc(site)`).
 | `length(s)` | nt | | |
 | `base_fraction(s, bases:, positions?:)` | float 0-1 | `bases`: distinct letters of `ACGT` (`"G"`, `"GC"`); `positions`: int range, 1-based from the 5' end, negative from the 3' end (`1 .. 5`, `-5 .. -1`) | |
 | `max_homopolymer(s, bases = "ACGT", positions?:)` | int | longest run of one of `bases` | |
+| `max_tandem_repeat(s, unit:)` | int | most whole copies standing in a row of one motif of `unit` nt: `unit: 3 nt`, or a range `3 nt .. 4 nt` (the most over the lengths), each >= 2 nt (`E0207`). `CAGCAGCAG` is 3 for `unit: 3 nt`. Any phase; a partial copy does not count (`ACGACGAC`: 2); case ignored; a motif with `N` is none; a motif of one base repeated is not counted (`AAAAAA` is 0 for `unit: 2 nt`: use `max_homopolymer`); 1 when no motif repeats, 0 when `s` is shorter than the unit. "No 3- or 4-nt motif three times": `require r < 3` | |
 | `max_window_count(s, bases:, window:, positions?:)` | int | most `bases` in any `window` (a length, `8 nt`) | |
 | `matches(s, "PATTERN")` | bool | base pattern, below; use `require not m` to exclude | |
 | `start(site)`, `end(site)` | nt | position of the first / last base of `site` or a site part along the target | |
@@ -71,6 +72,7 @@ site part (`E0545`); cheap, no index; the filter runs before every alignment.
 | Function | Result | Meaning |
 |---|---|---|
 | `junction_distance(s, absent_from?:)` | nt, >= 0 | from the boundary after the last base of `s` to the nearest junction; `0 nt`: `s` ends on a junction. Undefined (empty cell, fails every comparison) for a target without a junction that counts |
+| `nearest_junction(s, absent_from?:)` | nt, >= 1 | the position of the junction that `junction_distance` measures to: the number of bases of the target before it (two junctions equally near: the 5' one). Two candidates with one value are on one junction, so it is the key of `per:` ("one probe per junction": `take_best(1, by: m ascending, per: junction)`); `end(site.up) - junction` is the signed offset of the boundary. Undefined as `junction_distance` |
 | `junction_overhang(s, absent_from?:)` | nt, >= 0 | the junction inside `s` that leaves the most on both sides: its shorter side; `0 nt`: no junction inside `s` |
 
 ```upl
@@ -193,9 +195,9 @@ Steps run top to bottom, each per target unless stated. Stage names are those of
 | Step | Arguments | Effect | Stage name |
 | --- | --- | --- | --- |
 | `spacing(gap, prefer?: m)`, `spacing(overlap: o, prefer?: m)` | `gap` or `overlap` (one of the two): length >= 0 nt; `prefer`: numeric measurement, lowest wins | visits candidates by start along the target and keeps one when it starts more than `gap` after the end of the last kept one (first fit from the 5' end); `overlap: o` lets kept windows share up to `o` nt (U-Probe's negative `location_interval`). Among candidates of one start: lowest `prefer`, else the shortest. Identical sequences of a target are one oligo, kept once | `Remove overlap` |
-| `take_evenly(count?, per_target?: {GENE: n})` | int >= 1; at least one of the two | keeps that many units at evenly spaced ranks along the target (first and last kept); fewer candidates: all kept, target status `partial` | `Equal spacing` |
+| `take_evenly(count?, per_target?: {GENE: n}, per?: KEY)` | int >= 1; at least one of the two; `per`: a discrete measurement | keeps that many units at evenly spaced ranks along the target (first and last kept); fewer candidates: all kept, target status `partial`. With `per: KEY`: that many of every set of the target's units with one value of `KEY` (below) | `Equal spacing` |
 | `take_uniform(count?, per_target?:, by: {m: weight}, seed: n, normalize = minmax, iterations = 1000)` | weights >= 0, one > 0; `normalize`: `minmax` \| `zscore` \| `none` | keeps the units whose weighted measurements are least dispersed; replaces `take_evenly` | `Homogeneity` |
-| `take_best(count?, per_target?: {GENE: n}, by: m ascending)` or `by: [m ascending, n descending]` | int >= 1, at least one of the two; `by`: sort keys on numeric measurements, required | per target, keeps the `count` best units by the keys (undefined values last); ties go to the 5'-most unit (start, then candidate number), never to table order. Filters only: the kept units stay in the order they had. Fewer candidates: all kept, target status `partial`. Lower-is-better key sorted `descending`: `W0005` | `take_best` |
+| `take_best(count?, per_target?: {GENE: n}, by: m ascending, per?: KEY)` or `by: [m ascending, n descending]` | int >= 1, at least one of the two; `by`: sort keys on numeric measurements, required; `per`: a discrete measurement | per target (with `per: KEY`: per target and value of `KEY`, below), keeps the `count` best units by the keys (undefined values last); ties go to the 5'-most unit (start, then candidate number), never to table order. Filters only: the kept units stay in the order they had. Fewer candidates: all kept, target status `partial`. Lower-is-better key sorted `descending`: `W0005` | `take_best` |
 | `pool_limit(m, ..., max_per_gene: n, rank?: [m ascending, n descending])` | `mapped_genes` measurements | visits the units of each target from best to worst (`rank`, else the current order) and drops a unit when one of its off-target genes is already hit by `max_per_gene` kept units. No effect next to `require m <= 1` (`W0006`) | `Off-target pool limit` |
 | `cross_hybridization(oligos: [a, b], identity = 80 %, coverage = 0 %, min_length = 10 nt, strategy = by_degree, search = seeded, allow = [])` | `oligos`: oligos or parts; `strategy`: `by_degree` \| `by_larger_region`; `search`: `seeded` (blastn-short as in U-Probe 0.7.0, so it runs blastn, every back end) \| `exhaustive` (in process, no blastn, finds more conflicts, so removes more units); `allow`: `[within_unit(a, b), across_pool(a, b)]` | whole set: aligns the listed sequences against each other's reverse complements (blastn) and removes units until no pair meets all three minima, except inside an allowed pair | `Cross-hybridization` |
 | `dimer_limit(oligos?: [a, b], at?:, wash?:, max_bound = 1 %, strategy = by_degree, allow = [])` | `oligos`, `at`, `wash`: from `experiment` when left out; `max_bound`: float above 0, at most 1; `strategy`, `allow` as `cross_hybridization` | whole set: for every pair of listed sequences (each with itself too) the most stable DNA/DNA duplex; a pair whose bound fraction is at least `max_bound` at `at` (and, with `wash`, also at the wash) conflicts; removes units as `cross_hybridization`. Pairs evaluated in parallel (`--threads`); the report gives `pairs_evaluated` and `seconds` | `dimer_limit` |
@@ -204,6 +206,16 @@ Steps run top to bottom, each per target unless stated. Stage names are those of
 | `order(m ascending, n descending, ...)` | sort keys | stable sort of the whole table (all targets together) | `Sort` |
 | `isoform_coverage(min_probes = 1)` | int >= 1 | evaluation only, removes nothing: per target, the share of annotated isoforms bound by at least `min_probes` final units; must be last; gene targets | |
 | `PLUGIN.step(...)` | as declared in `extern` | returns a subset of the candidates | `plugin.function` |
+
+`per: KEY` (`take_best`, `take_evenly`): the step is applied to each group of a target's units
+that have one value of the measurement `KEY`; units with an undefined `KEY` are one group. `KEY`
+must be discrete (`E0507`): an int, a bool, or a whole-nt position or length (`start`, `end`,
+`length`, `junction_distance`, `junction_overhang`, `nearest_junction`, and `+ - *`, `abs`, `min`,
+`max` over them, whole numbers and whole-valued table columns); not index-dependent (`E0506`).
+The count is per group, the number of groups is whatever the candidates give, so the target has
+no requested number (never `partial` by this step) and `distinct` has no bound from it (`E0576`).
+A group with no candidate left after `require` is not seen: nothing reports a junction without a
+probe.
 
 With `relax`, only `spacing`, `take_evenly`, `take_best`, `order` and `isoform_coverage` are
 allowed (`take_best` in a level keeps the earlier units and fills with the best new ones).

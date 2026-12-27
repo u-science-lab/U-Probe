@@ -538,8 +538,37 @@ Example: `compiler/examples/amplifier_complex.upl`. Specification: `compiler/spe
   ```
 
   - Operators `+ - * /`, unary `-`, parentheses. Operands: names of numeric measurements,
-    numbers, quantities, `count(...)`. Not operands (`E0890`): a call (`gc(site) / 2`:
-    give it a `measure` of its own), a table column, a `bool` measurement, a conditional.
+    numbers, quantities, `count(...)`, and the number columns of a table (`panel.max_tm -
+    tm`: the cell of the target's row; every target binds the table, `E0407`). Not operands
+    (`E0890`): a call (`gc(site) / 2`: give it a `measure` of its own), a `seq` column, a
+    site part, a `bool` measurement, a conditional.
+  - `abs(x)`, `min(a, b, ...)`, `max(a, b, ...)` (two or more values of one dimension)
+    are functions of measure expressions only (`spec/upl.md` 22.6); the three words are
+    not reserved.
+  - A reduction over a list column: `min(E)` / `max(E)` with ONE value, where `E` names a
+    list column, is the smallest / largest `E` over the elements of the target's list.
+
+    ```upl
+    table base_panel(at: nt[], margin: nt) {
+      a = [[45, 210], 40]     // two positions on this target
+      b = [[], 40]            // none
+    }
+    measure centre = end(site.up)
+    measure nearest = min(abs(centre - base_panel.at), otherwise: 1_000_000 nt)
+    require nearest >= 75 nt
+    ```
+
+    `T[]` (number types only) is a list of any length, `[]` included; `otherwise:` is the
+    value for an empty list, a constant of the type of `E` (without it the value is
+    undefined there and fails every `require`: `W0045`). Two list columns in one reduction
+    are read side by side, element 1 with element 1, and must have one length per row
+    (`E0897`): `min(max(busy.starts - last, first - busy.ends), otherwise: 1000 nt)` is the
+    gap to the nearest listed interval (negative inside one). A list column outside a
+    reduction, a reduction without a list column, or one inside another is `E0896`; a
+    `T[]` column anywhere but in a measure expression is `E0899` (`cycle`, `distinct`, a
+    slice and a step argument need a stated length, `nt[4]`); wrong arguments of the three
+    functions are `E0898`. There is no sum or count over a list.
+    Example: `compiler/examples/base_panel_keepout.upl`.
   - Units are checked (`E0891`): `+`/`-` need one dimension (`tm_a - tm_b`, `tm_gap + 2 C`;
     `tm + 2` and `tm + gc` are errors); a quantity times or divided by a plain number keeps
     its unit (`(tm_a + tm_b) / 2`); a quantity divided by one of its dimension is a float
@@ -560,6 +589,17 @@ Example: `compiler/examples/amplifier_complex.upl`. Specification: `compiler/spe
     (`E0010`, with the fix): name the expression in a `measure` first.
   - Select by it with the usual steps: `take_best(n, by: score descending)`,
     `spacing(L, prefer: penalty)` (lowest wins), `order(score descending)`.
+  - Group by it: `take_best(n, by: ..., per: KEY)` and `take_evenly(n, per: KEY)` apply
+    the step to each set of a target's units with one value of the measurement `KEY`
+    (`spec/upl.md` 10). `KEY` is discrete (`E0507` otherwise): an int (`count(...)`,
+    `max_homopolymer`, `mapped_genes`), a bool, or a whole-nt position (`start`, `end`,
+    `nearest_junction`, and `+ - *`, `abs`, `min`, `max` of them; not `/`). Units whose
+    key is undefined form one group. A target then has no requested number of units (no
+    `partial` status from this step), the kept units stay in table order, `relax` fills
+    within the groups, and `distinct` gets no bound from such a step (`E0576`). Not on
+    `take_uniform` or `spacing` (`E0302`). Example: `compiler/examples/junction_groups.upl`
+    (`measure junction = nearest_junction(site.up, absent_from: sibling_targets())`,
+    `take_best(1, by: arm_tm_spread ascending, per: junction)`: one padlock per junction).
   - Do not invent weights or thresholds: a score needs its published table and limits,
     each with `from`.
 - `require COND` keeps a candidate only if `COND` holds; all requirements apply, as one

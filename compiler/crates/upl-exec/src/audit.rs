@@ -2355,6 +2355,8 @@ impl Auditor<'_> {
                     );
                 }
             }
+            // A count per group (`per:`) is not a count per target: nothing to compare.
+            "take_evenly" | "take_best" if select::grouped(s) => {}
             "take_evenly" | "take_uniform" | "take_best" => {
                 let mut have = vec![0usize; plan.targets.len()];
                 for r in 0..rows {
