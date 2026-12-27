@@ -598,7 +598,8 @@ pub(crate) fn summary(
         "stages": stage_json,
         "targets": targets,
         "attributes": attributes,
-        "output_files": {"tsv": tsv, "summary": "summary.json", "lock": lock_file},
+        // A run that failed writes no lock (`lock.md`): the summary is its only record.
+        "output_files": {"tsv": tsv, "summary": "summary.json", "lock": if error.is_some() { None } else { Some(lock_file) }},
         "flags": {"no_filtered_probes": error.is_none() && windows.is_some() && total == 0},
         "warnings": warnings,
         "notes": notes.iter().map(|d| json!({"code": d.code, "message": d.message})).collect::<Vec<_>>(),

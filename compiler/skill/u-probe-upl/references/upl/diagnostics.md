@@ -13,7 +13,7 @@ that is silently wrong. Fix the first error of a declaration first; later ones m
 | `E0001` | unexpected character | `&`, `;`, `'`, `%` as an operator -> `and`, nothing, `"..."`, `cycle(...)` |
 | `E0004` | non-ASCII text outside a string | a degree sign, a dash or a Greek letter in a comment -> ASCII |
 | `E0005` | unknown unit | `bp`, `mm`, `c` -> `nt`, `mM`, `C` |
-| `E0010` | another token expected | `=` in a condition -> `==`; `site[1:20]` -> `site[1 .. 20]`; `gene HLA-A` -> `gene "HLA-A"` |
+| `E0010` | another token expected | an expression as a sort key (`by: a / b descending`) -> `measure score = a / b`, then `by: score descending`; `=` in a condition -> `==`; `site[1:20]` -> `site[1 .. 20]`; `gene HLA-A` -> `gene "HLA-A"` |
 | `E0012` | text no declaration claims | a stray word or bracket; the rest of a line after an `E0001` |
 | `E0041` | YAML `key: value` where a declaration is expected | `reference: hg38` -> `reference hg38`; `targets:` + `- GAPDH` -> `targets { gene GAPDH }`; `name:`, `genome:`, `extracts:`, `probes:`, `attributes:`, `post_process:` -> the message names the UPL declaration; a whole YAML file -> `migrate` |
 | `E0042` | YAML `- item` list line | in `targets { }`: `- GAPDH` -> `gene GAPDH`; elsewhere a list is `[a, b]` |
@@ -138,12 +138,12 @@ that is silently wrong. Fix the first error of a declaration first; later ones m
 | `E0590` | a key of `strands:` on `conditions` is no declared oligo | name an `oligo` (not a part, not `target`) |
 | `E0591` | `dilution:` without `then:`, an empty `then:`, or a non-constant `dilution:` | `then: [STEP, ...], dilution: d` |
 | `W0024` | under `target cdna`: `mapped_genes(rc(site), strand: sense)` counts transcripts that hold the reverse complement of the window, whose cDNA the probes do not bind | the fix: `strand: antisense`; clearer: `mapped_genes(site, ..., strand: sense)` |
-| `W0026` | a thermodynamic measurement (`tm`, `dg`, `fold`, ...) of a sequence that carries `nucleotide(...)` or `spacer(...)`: the value is that of unmodified DNA | expected for LNA and similar: say so in the report, the real duplex is more stable (LNA) or interrupted (spacer); no correction exists in U-Probe |
+| `W0026` | a thermodynamic measurement (`tm`, `dg`, `fold`, ...) of a sequence that carries `nucleotide(...)` or `spacer(...)`: the value is that of unmodified DNA. For a complex: one per measurement, at the measurement, naming it and every modified strand | expected for LNA and similar: say so in the report, the real duplex is more stable (LNA) or interrupted (spacer); no correction exists in U-Probe |
 | `W0031` | an oligo `per target` / `per row of T` that reads no table column: every instance is the same | the fix: `per design` |
 | `W0032` | `audit` / `conditions` with a protocol that has design-level oligos: they are not checked there | `uprobe-upl run` builds them and checks their requirements |
 | `W0033` | an emitted or design-level oligo without a `modify` concatenates an oligo that has one: the modifications are not carried over | give the oligo its own `modify` with everything it carries; nothing to do when the copy is meant to be unmodified |
 | `W0034` | `cross_dg` / `cross_bound` on a level with a single instance: the value is undefined and a `require` on it fails | measure a set of at least two; one pair is `dimer_dg(a, with: b)` |
-| `W0035` | every `complex_fraction` / `complex_dg`: the model is uncalibrated (declared helices, the user's junction energy) | expected; rank and compare with it, tell the user it is not a yield (`language.md`, Complexes) |
+| `W0035` | every `complex_fraction` / `complex_dg` / `complex_occupancy`: the model is uncalibrated (declared helices and the user's junction energy; or, evaluated as identical sites, one helix with no junction term). The value is not comparable with `bound_fraction` of one helix | expected; rank and compare with it, tell the user it is not a yield (`language.md`, Complexes) |
 | `W0036` | a `complex` no measurement reads | measure it or remove it |
 | `W0037` | `conditions` with a protocol that has complex measurements: they are not swept | the recommendation is from the two-strand quantities; `run` and `audit` evaluate the complex |
 | `W0038` | every complex measurement evaluated as identical sites (copies, `complex_occupancy`, `then:`, a strand with its own concentration): an equilibrium of independent sites; kinetics, modified nucleotides, bridging not modelled | expected; tell the user the value does not say whether the complex survives a wash (`language.md`, Complexes) |

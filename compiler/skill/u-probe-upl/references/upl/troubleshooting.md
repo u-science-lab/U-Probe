@@ -17,6 +17,7 @@ Start every diagnosis from the exit code, the diagnostic on standard error and `
 | 1, no summary, `E0750`, `E0751` | the diagnostic | program not installed; index not built |
 | 1, no summary, `E0720`-`E0723` | the diagnostic | plugin not registered or changed |
 | 1 `error`, `stopped_at: validate_targets` | `error`, `inputs.invalid_targets` | a target is not a GTF `gene_name` (`E0603`), a region is outside its sequence (`E0604`), `transcripts:` does not fit (`E0605`), the id, gene or written version of a `transcript` target does not (`E0607`-`E0609`), a junction measurement on a reference without introns (`E0614`) |
+| 1 `error`, any `stopped_at` | `summary.json` is the only file: a failed run writes no table and no lock, and removes those of an earlier run in that directory | fix the cause and run again |
 | 1 `error`, `E0568`, before any window | the diagnostic: the instance and its value | a design-level oligo fails its own `require`: change the sequence or the requirement (nothing is filtered) |
 | 1 `error`, later | `error` | a back-end program failed (`E0753`), the expression table (`E0754`), a plugin (`E0745`) |
 | 3 `no_valid_targets` | `inputs.invalid_targets` | no target is in the annotation (with `--continue-invalid`) |

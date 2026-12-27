@@ -415,8 +415,14 @@ impl Outcome {
         std::fs::write(&summary, self.summary_text()).map_err(|e| fail(&summary, e))?;
         written.push(summary);
         let lock = dir.join(self.lock_name());
-        std::fs::write(&lock, format!("{:#}\n", self.lock)).map_err(|e| fail(&lock, e))?;
-        written.push(lock);
+        if self.status == Status::Error {
+            // A failed run has no result to pin: no lock, and none left from an earlier
+            // run next to a summary that says `error` (as the tables above are removed).
+            let _ = std::fs::remove_file(&lock);
+        } else {
+            std::fs::write(&lock, format!("{:#}\n", self.lock)).map_err(|e| fail(&lock, e))?;
+            written.push(lock);
+        }
         Ok(written)
     }
 

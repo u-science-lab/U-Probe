@@ -446,7 +446,10 @@ name), `without` (a strand name, when written), `at`, and two lists the checker 
 scored: the probe side of a helix on the target). They make the measurement an ordinary
 reader of columns: dependencies, the dedup key, CSE, `finalize` placement for an
 index-dependent complex and batching need no rule of their own. The text form prints the
-section `complexes` with the helices, the derived junctions and the junction energy.
+section `complexes` with the helices, the derived junctions and the junction energy. Its
+header names the model of what follows: declared assembly states with the supplied junction
+energy; identical independent sites of one helix, with no junction energy, when every
+complex has copies; both when the plan has both.
 
 A measurement that is evaluated as identical sites (`upl.md` 23.5, `thermo.md` 17) has
 three more arguments, each absent from every other complex measurement: `then`, a list of

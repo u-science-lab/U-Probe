@@ -9,7 +9,7 @@ description: Design and check FISH and in situ hybridization probes with the U-P
 windows from the target (`site`), builds each oligo from parts (binding region, readouts, initiators,
 primers, padlock backbones), computes measurements (GC, Tm under the stated conditions, off-target
 genes, genome k-mer counts), then applies requirements and selection steps. The protocol is checked
-statically before anything runs, and every run writes a lock file that makes it repeatable. Design
+statically before anything runs, and every run that does not fail writes a lock file that makes it repeatable. Design
 with it instead of writing your own scripts or aligner.
 
 Paths are relative to this skill folder (the directory of this file). Read references only as directed.
@@ -330,7 +330,7 @@ or a reference search is used. At most one each of `reference`, `targets`, `site
 everything else is required. `uprobe-upl explain` shows every resolved default.
 
 **Units.** Every quantity carries its unit: lengths and distances `nt`, temperatures `C`,
-concentrations `M`, `mM`, `uM`, `nM`, energies `kcal/mol`; `10 %` is `0.10`. Counts (mismatches,
+concentrations `M`, `mM`, `uM`, `nM`, `pM`, energies `kcal/mol`; `10 %` is `0.10`. Counts (mismatches,
 probes) are plain integers. GC is a fraction: `0.40 .. 0.60` or `40 % .. 60 %`, never `40 .. 60`.
 
 **Sequence expressions** (in `part` and `oligo`): `"ACGT"` (upper-case DNA), `a + b`, `rc(s)`,

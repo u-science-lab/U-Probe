@@ -619,20 +619,33 @@ impl<'a> Checker<'a> {
             && copies > 1
             && (strands.len() != 2 || helices_ast.len() != 1 || has_target)
         {
-            let copied = strands
+            // Every copied strand with its own count: the count of one is not put on the
+            // name of another.
+            let all: Vec<String> = strands
+                .iter()
+                .filter(|s| s.copies > 1)
+                .map(|s| format!("`{} * {}`", s.name, s.copies))
+                .collect();
+            let (copied, sites) = strands
                 .iter()
                 .find(|s| s.copies > 1)
-                .map_or("", |s| &s.name);
+                .map_or(("", copies), |s| (s.name.as_str(), s.copies));
+            let each = if all.len() > 1 {
+                format!("as `{copied} * {sites}`: ")
+            } else {
+                String::new()
+            };
             self.error(
                 codes::COMPLEX_NOT_SITES,
                 r.name.span,
                 format!(
-                    "complex `{name}` has `{copied} * {copies}` and {} strands, {} helices{}: \
+                    "complex `{name}` has {} and {} strands, {} helices{}: \
                      copies are modelled as identical independent sites, which is one helix \
-                     between two oligos, repeated ({copies} sites on one strand, one \
+                     between two oligos, repeated ({each}{sites} sites on one strand, one \
                      `{copied}` on each). What copies mean next to other helices or a \
                      junction is not defined in this version; declare the copies as a \
                      complex of their own",
+                    all.join(" and "),
                     strands.len(),
                     helices_ast.len(),
                     if has_target {
@@ -1091,17 +1104,36 @@ impl<'a> Checker<'a> {
                 from: Vec::new(),
             });
         }
-        self.diags.push(Diagnostic::warning(
-            codes::COMPLEX_UNCALIBRATED,
-            c.name.span,
+        // The two models say different things about themselves: the independent-sites
+        // evaluation has no junction term and no `without:`.
+        let uncalibrated = if sites {
+            let n = complex.copies();
+            format!(
+                "`{function}` of `{name}` is computed from the one declared helix alone, as \
+                 {n} independent site{}: the helix is taken as fully formed or absent on \
+                 each site, no junction energy enters, nothing else may pair, and the model \
+                 is not calibrated against any measured complex. Use the value to compare \
+                 designs and conditions, not as a yield. It is not comparable with \
+                 `bound_fraction` of the paired part alone: the hairpin of the whole \
+                 binding strand enters here, and both strands are finite",
+                if n == 1 { "" } else { "s" }
+            )
+        } else {
             format!(
                 "`{function}` of `{name}` is computed from the declared helices alone, with \
                  the junction energy you supplied ({}): every helix is taken as fully formed \
                  or absent, nothing else may pair, and the model is not calibrated against \
                  any measured complex. Use the value to rank candidates and to compare \
-                 `without:` against the whole, not as a yield",
+                 `without:` against the whole, not as a yield. It is not comparable with \
+                 `bound_fraction` of a single helix: the hairpin of each whole strand it \
+                 recruits, an initiation per strand and the junction term enter here",
                 complex.junction_text
-            ),
+            )
+        };
+        self.diags.push(Diagnostic::warning(
+            codes::COMPLEX_UNCALIBRATED,
+            c.name.span,
+            uncalibrated,
         ));
         if sites {
             let n = complex.copies();

@@ -9,7 +9,7 @@
 use crate::builtins::{Dim, Kind, MeasureOf};
 use crate::check::{article, Checker};
 use crate::codes;
-use crate::hir::{self, Arith, ArithOp, Expr, ExprKind, Type, Value, ValueKind};
+use crate::hir::{self, Arith, ArithOp, DeclRef, Expr, ExprKind, Type, Value, ValueKind};
 use upl_syntax::ast;
 use upl_syntax::Span;
 
@@ -196,11 +196,20 @@ impl Checker<'_> {
                     ),
                 )
             }
-            ast::ExprKind::Field { .. } => self.arith_operand(
-                span,
-                "a table column or a site part",
-                "; a `measure` expression is the same formula for every target",
-            ),
+            ast::ExprKind::Field { base, .. } => {
+                // The table is read, although the expression is refused: no `W0003`
+                // ("no expression reads table") next to the error that names the read.
+                if let ast::ExprKind::Name(t) = &base.kind {
+                    if let Some((table @ DeclRef::Table(_), _)) = self.names.get(t.as_str()) {
+                        self.used.insert(*table);
+                    }
+                }
+                self.arith_operand(
+                    span,
+                    "a table column or a site part",
+                    "; a `measure` expression is the same formula for every target",
+                )
+            }
             ast::ExprKind::If { .. } => self.arith_operand(
                 span,
                 "a conditional",

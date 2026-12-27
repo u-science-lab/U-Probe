@@ -13,7 +13,7 @@ codes in `references/upl/diagnostics.md`. Every snippet here passes `uprobe-upl 
 - Names: `[A-Za-z_][A-Za-z0-9_]*`, case-sensitive, not a keyword. Things named by the outside world
   (genes, table rows, the reference) may be a quoted string: `gene "HLA-A"`, `gene "Nkx2-1"`.
 - Numbers: `20`, `0.45`, `1_000_000`, `1e-5`. A quantity is a number and a unit: `20 nt`, `37 C`,
-  `390 mM`, `2.6 nM`, `-33 kcal/mol`, `10 %` (= `0.10`). Units: `nt`, `C`, `M`, `mM`, `uM`, `nM`,
+  `390 mM`, `2.6 nM`, `-33 kcal/mol`, `10 %` (= `0.10`). Units: `nt`, `C`, `M`, `mM`, `uM`, `nM`, `pM`,
   `kcal/mol`, `%`. Comparing a quantity with a bare number, or two dimensions, is an error.
 - Strings: `"..."` on one line; escapes `\"` and `\\`. A string where a sequence is expected holds
   upper-case IUPAC DNA letters only (`ACGTRYSWKMBDHVN`): no `U`, no lower case, no `/5Phos/`
@@ -245,7 +245,8 @@ candidate. `length` may be left out when every part has a fixed length.
 | `join(for k in a .. b: e)` | `e` for `k = a, ..., b`, concatenated; `a`, `b` constant ints; the same protocol as the concatenation written out |
 | `NAME(s, ..., p: v)` | call of `template NAME(s: seq, ..., p: int) = BODY`, a declaration of the file or imported from a library: the body with the arguments in place of the parameters, the same protocol as the body written out. `seq` arguments by position or name, others (`int`, `float`, `bool`, units) by name, no defaults. The body reads only its parameters (not `site`, `index`, tables, parts: pass them; `E0879`), must read each (`E0880`), may call other templates but not itself (`E0881`); errors of a body for one call are reported at the call |
 
-There is no subtraction or multiplication, no loop other than `join` over a constant range
+A sequence expression has no subtraction or multiplication (arithmetic over measurements
+stands in `measure`, below), no loop other than `join` over a constant range
 (at most 1024 copies). A `part` or `oligo` that
 depends on `index` is built after selection: no `require`, select step, or measurement read by one
 may read it (`E0506`).
@@ -437,7 +438,12 @@ require closed >= 90 %
   `without: X` removes strand `X` and renormalises (`E0586` for a name that is no strand;
   `E0584` when the rest falls apart). `complex_dg(c)`: the free energy of the complete
   complex. No `target:` and no `wash:`.
-- Two strands and one helix give exactly `bound_fraction` / `duplex_dg`.
+- Two strands and one helix give exactly `bound_fraction` / `duplex_dg` when the strand
+  is the paired part. Otherwise a complex value is **not comparable** with
+  `bound_fraction` of one of its helices, and the two can differ by orders of magnitude
+  in one run: the complex sets each strand it recruits against the hairpin of the whole
+  strand (a 100-nt amplifier, not its docking domain), counts one initiation per strand
+  and adds the junction term. Do not present one as a check of the other.
 - A complex that reads an index-dependent part (`cycle(..., index)`, `distinct`) is a
   reported column, not something `require` can read (`E0506`). One made of design-level
   oligos only is a column of `<protocol>_design_oligos.tsv`.
@@ -489,7 +495,8 @@ measure intact = complex_fraction(amplifier, at: assembly, then: [amp_step, prob
 - A complex of one helix between two oligos without `* n` is one site, and is evaluated
   this way when measured with `complex_occupancy`, with `then:`, or at conditions whose
   `strands:` names one of its strands. Everything else is as before, unchanged.
-- **What to tell the user.** These values draw `W0038` as well as `W0035`. They are
+- **What to tell the user.** These values draw `W0038` as well as `W0035` (whose text is
+  then that of the sites model: no junction energy, no `without:`). They are
   equilibria of independent sites: each site binds as a two-state duplex, both strands
   are finite, neighbours do not interact. They are **not** lifetimes. With the free
   strand washed away the equilibrium is the complex fallen apart, and whether a
@@ -537,6 +544,8 @@ Example: `compiler/examples/amplifier_complex.upl`. Specification: `compiler/spe
     last. A constant zero divisor is `E0892`; an expression without a measurement `E0893`.
   - Arithmetic stands only in `measure` (`E0894`): `require a - b <= 2 C` is written
     `measure gap = a - b` and `require gap <= 2 C`.
+  - A sort key is one measurement name: `by: a / (1 + b) descending` is a syntax error
+    (`E0010`, with the fix): name the expression in a `measure` first.
   - Select by it with the usual steps: `take_best(n, by: score descending)`,
     `spacing(L, prefer: penalty)` (lowest wins), `order(score descending)`.
   - Do not invent weights or thresholds: a score needs its published table and limits,

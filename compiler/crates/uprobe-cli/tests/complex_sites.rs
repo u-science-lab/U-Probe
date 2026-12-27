@@ -389,6 +389,8 @@ fn explain_and_plan_show_the_copies_the_strands_and_the_steps() {
     assert!(out.status.success(), "{}", text(&out.stderr));
     let plan = text(&out.stdout);
     for line in [
+        // The header of a complex of identical sites: no assembly states, no junction energy.
+        "complexes (identical independent sites of one helix; no junction energy, uncalibrated)",
         "    strands  primary, secondary * 4 (anchor primary)",
         "    sites    4 identical, independent, on primary",
         "    junction none: the sites are independent",
@@ -398,6 +400,7 @@ fn explain_and_plan_show_the_copies_the_strands_and_the_steps() {
     ] {
         assert!(plan.contains(line), "{line}\nnot in:\n{plan}");
     }
+    assert!(!plan.contains("declared assembly states"), "{plan}");
     let out = run(&["plan", &demo, "--json"]);
     assert!(out.status.success(), "{}", text(&out.stderr));
     let plan: Value = serde_json::from_str(&text(&out.stdout)).unwrap();

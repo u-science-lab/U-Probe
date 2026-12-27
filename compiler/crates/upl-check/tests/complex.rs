@@ -177,8 +177,82 @@ require whole >= 50 % and dg <= 0 kcal/mol
         .starts_with("`complex_fraction` of `twj` is computed from the declared helices alone"));
     assert!(found[0].contains("the junction energy you supplied (0 kcal/mol)"));
     assert!(found[0].contains("not calibrated"));
-    assert!(found[0].ends_with("not as a yield"));
+    assert!(found[0].contains("not as a yield"));
+    // The value is not that of one helix, and the warning says so and why.
+    assert!(
+        found[0].ends_with(
+            "It is not comparable with `bound_fraction` of a single helix: the hairpin of \
+             each whole strand it recruits, an initiation per strand and the junction term \
+             enter here"
+        ),
+        "{}",
+        found[0]
+    );
     assert!(found[1].starts_with("`complex_dg` of `twj`"));
+}
+
+#[test]
+fn the_warning_of_identical_sites_does_not_speak_of_a_junction_or_without() {
+    let body = format!(
+        "{AMP}{AMP3}measure occ = complex_occupancy(ampx, at: mix)
+measure whole = complex_fraction(ampx, at: mix)
+"
+    );
+    let found = messages(&body, "W0035");
+    assert_eq!(found.len(), 2);
+    assert!(
+        found[0].starts_with(
+            "`complex_occupancy` of `ampx` is computed from the one declared helix alone, as \
+             3 independent sites"
+        ),
+        "{}",
+        found[0]
+    );
+    for m in &found {
+        assert!(m.contains("no junction energy enters"), "{m}");
+        assert!(m.contains("not calibrated"), "{m}");
+        assert!(!m.contains("you supplied"), "{m}");
+        assert!(!m.contains("without:"), "{m}");
+        assert!(
+            m.ends_with(
+                "It is not comparable with `bound_fraction` of the paired part alone: the \
+                 hairpin of the whole binding strand enters here, and both strands are finite"
+            ),
+            "{m}"
+        );
+    }
+}
+
+#[test]
+fn w0026_of_a_complex_names_the_measurement_and_every_modified_strand() {
+    let body = format!(
+        "{AMP}{AMP3}modify primary(internal: [nucleotide(\"LNA\", at: every(4))])
+modify secondary(internal: [nucleotide(\"LNA\", at: every(4))])
+measure occ = complex_occupancy(ampx, at: mix)
+measure whole = complex_fraction(ampx, at: mix)
+"
+    );
+    let a = checked(&body);
+    assert!(!a.has_errors(), "{:#?}", a.diagnostics);
+    let found: Vec<_> = a.diagnostics.iter().filter(|d| d.code == "W0026").collect();
+    // One per measurement, each at its measurement and with its name: no two alike.
+    assert_eq!(found.len(), 2, "{found:#?}");
+    assert_ne!(found[0].message, found[1].message);
+    assert_ne!(found[0].span, found[1].span);
+    assert_eq!(
+        found[0].message,
+        "`complex_occupancy` of `ampx` (measure `occ`) scores every strand as unmodified DNA, \
+         but `primary` carries `nucleotide(\"LNA\")` and `secondary` carries \
+         `nucleotide(\"LNA\")`, which changes the stability of a duplex: the value is not that \
+         of the modified complex, and no correction is applied"
+    );
+    assert!(
+        found[1]
+            .message
+            .starts_with("`complex_fraction` of `ampx` (measure `whole`)"),
+        "{}",
+        found[1].message
+    );
 }
 
 #[test]
@@ -1012,6 +1086,25 @@ measure x = complex_fraction(cx, at: amp)
         ),
         "{m}"
     );
+    // Two copied strands: each is named with its own count.
+    let m = only(
+        "oligo third per design = rc(dock_5)
+complex cx(strands: [probe_5, probe_3 * 2, third * 8],
+  helices: [pair(rc(stem), stem), pair(dock_5, rc(dock_5))],
+  junction: 0 kcal/mol from \"x\")
+measure x = complex_fraction(cx, at: amp)
+",
+        "E0589",
+    );
+    assert!(
+        m.starts_with(
+            "complex `cx` has `probe_3 * 2` and `third * 8` and 3 strands, 2 helices: copies \
+             are modelled as identical independent sites, which is one helix between two \
+             oligos, repeated (as `probe_3 * 2`: 2 sites on one strand, one `probe_3` on each)"
+        ),
+        "{m}"
+    );
+    assert!(!m.contains("probe_3 * 8"), "{m}");
     // The occupancy of a site, later steps, and a strand with its own concentration, on a
     // complex of more strands.
     for (measure, said) in [

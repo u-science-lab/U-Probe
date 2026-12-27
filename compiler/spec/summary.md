@@ -12,7 +12,10 @@ directory; created if missing):
   (`upl.md` 21.3): one row per oligo and instance. Written also when no probe was designed;
   removed when the run fails.
 - `summary.json`: always written once the run has started.
-- `<protocol>.lock.json`: written by every run that reaches binding (`lock.md`).
+- `<protocol>.lock.json`: written by every run that reaches binding and does not fail
+  (`lock.md`); not written, and removed when an earlier run left one, when the run stops
+  with status `error` (`upl.md` D142). The line `wrote DIR/summary.json` of such a run says
+  that it failed.
 
 File names carry no time stamp and the files no clock time, host name or path: the same
 protocol gives the same bytes. With `--json` the text of `summary.json` is also printed to
@@ -25,7 +28,7 @@ number format), described in `yaml.md` 3; `--profile upl|uprobe` chooses.
 
 Every kind of target runs: literal sequences without a reference, gene and region targets
 with one (`--genomes`, section 3); alignment measurements run on the external programs or the
-in-process back ends (`--backend`, `native-index.md`). Each run also writes the lock file
+in-process back ends (`--backend`, `native-index.md`). Each run that does not fail also writes the lock file
 `<protocol>.lock.json` (`lock.md`). Section 5 lists what is refused before any work.
 
 ## 1. Exit codes
@@ -113,7 +116,7 @@ changes to the fields UPL adds.
 | `targets` | per target: `candidate_windows`, `after_stage` (rows after each stage), `final`, `requested_probes`, `top_removal_stage` |
 | `thermo.salt_by_stage` | when thermodynamic backends run, the salt model by backend, measurement or step, and `at` or `wash`. Hairpin competitors always use SantaLucia. |
 | `attributes` | per measurement of `summary(columns:)`, over the emitted units: `count`, `min`, `median`, `max`, `mean`, `std`, rounded to 4 decimals |
-| `output_files` | `tsv` (file name or `null`), `summary` |
+| `output_files` | `tsv` (file name or `null`), `summary`, `lock` (the file name; `null` when the run failed: status `error` writes no lock, `lock.md`) |
 | `flags` | `no_filtered_probes` |
 | `warnings` | array of `{code, message, ...}` with the 0.7.0 codes `no_candidate_windows`, `stage_removed_all`, `targets_without_probes`, `fewer_probes_than_requested`, `multi_site_oligos` |
 | `relax`, `targets.<t>.relax_level_reached`, `targets.<t>.relax_level_used` | only with a `relax` declaration: `threshold` (as written), `levels` (`level`, `changes`, `targets` it ran for), `targets.<t>` = `{threshold, level_reached, level_used, final, by_level, reached_threshold}`, `measurements` = `{computed, reused}`. `level_reached`: the last level evaluated for the target (0: it had enough units as written); a level can be evaluated and admit nothing. `level_used`: the highest level a unit of the final table comes from, i.e. the largest value of the column `relaxed` among the target's rows (0: every row is from the protocol as written, also when the target has no row). `level_used <= level_reached`. `by_level[k]`: units of the final table admitted by level `k`. `targets.<t>.relax_level_reached` and `targets.<t>.relax_level_used` repeat the two numbers. Until `upl_summary_version` 2 the first was `relax.targets.<t>.level` and `targets.<t>.relaxed`, and the second was not reported |

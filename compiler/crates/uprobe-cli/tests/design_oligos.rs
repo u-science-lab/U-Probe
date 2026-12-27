@@ -194,6 +194,38 @@ fn a_failed_requirement_and_static_errors_are_reported() {
     );
     assert!(!dir.join("out").join("reagents_design_oligos.tsv").exists());
     assert!(!dir.join("out").join("reagents_probes.tsv").exists());
+    // What a failed run leaves is its record, `summary.json` with status `error`, and
+    // nothing that reads as a result: no lock file, and the one line that names a written
+    // file says that the run failed.
+    assert!(!dir.join("out").join("reagents.lock.json").exists());
+    let summary = lock(&dir.join("out"), "summary.json");
+    assert_eq!(summary["status"], "error");
+    assert_eq!(summary["stopped_at"], "design-level oligos");
+    assert_eq!(summary["output_files"]["lock"], Value::Null);
+    let wrote: Vec<&str> = stderr.lines().filter(|l| l.starts_with("wrote ")).collect();
+    assert_eq!(wrote.len(), 1, "{stderr}");
+    assert!(
+        wrote[0].contains("summary.json (status `error`: the record of the failed run"),
+        "{stderr}"
+    );
+    // The outputs of an earlier run that worked do not stay next to that record.
+    std::fs::write(&file, PROTOCOL).unwrap();
+    let out = run(&["run", &path(&file), "-o", &path(&dir.join("out"))]);
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert!(dir.join("out").join("reagents.lock.json").exists());
+    assert!(dir.join("out").join("reagents_probes.tsv").exists());
+    assert!(!text(&out.stderr).contains("status `error`"));
+    std::fs::write(&file, PROTOCOL.replace("0.3 .. 0.7", "0.6 .. 0.7")).unwrap();
+    let out = run(&["run", &path(&file), "-o", &path(&dir.join("out"))]);
+    assert_eq!(out.status.code(), Some(1));
+    for gone in [
+        "reagents.lock.json",
+        "reagents_probes.tsv",
+        "reagents_design_oligos.tsv",
+    ] {
+        assert!(!dir.join("out").join(gone).exists(), "{gone}");
+    }
+    assert_eq!(lock(&dir.join("out"), "summary.json")["status"], "error");
     for (edit, code) in [
         ("\"ACGTACGTACGTTTGGATTGGATT\"", "rc(site)", "E0562"),
         (

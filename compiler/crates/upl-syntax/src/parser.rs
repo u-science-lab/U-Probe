@@ -1811,6 +1811,21 @@ impl Parser<'_> {
             }
             _ => {
                 let first = self.expr()?;
+                // `by: a / (1 + b) descending`: a sort key is one measurement name. Said
+                // here, because "expected `,`" at the direction does not say it.
+                if let TokenKind::Kw(dir @ (Kw::Ascending | Kw::Descending)) = self.kind() {
+                    let dir = if *dir == Kw::Ascending {
+                        "ascending"
+                    } else {
+                        "descending"
+                    };
+                    let written = self.text(first.span).to_string();
+                    let message = format!(
+                        "expected `,` or `)`, found keyword `{dir}`: a sort key is the name of one measurement followed by `ascending` or `descending`, and `{written}` is an expression. Name it in a `measure` first: `measure score = {written}`, then `score {dir}`"
+                    );
+                    self.error(codes::EXPECTED_TOKEN, self.span(), message);
+                    return Err(());
+                }
                 if self.eat(&TokenKind::DotDot).is_some() {
                     let end = self.range_end()?;
                     ValueKind::Range { start: first, end }

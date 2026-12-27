@@ -206,7 +206,7 @@ section 4.6. For a standalone table use `uprobe-upl generate-readouts`.
 
 ## Repeating a run
 
-Every run writes `<name>.lock.json` (`spec/lock.md`): hashes of the protocol file and its
+Every run that does not fail writes `<name>.lock.json` (`spec/lock.md`): hashes of the protocol file and its
 imports, the reference, the plan, the plugins, the back ends, the probe table and the table of
 design-level oligos when there is one. `uprobe-upl
 run ... --locked` (lock: `--lock FILE`, else the one in the output directory) compares the

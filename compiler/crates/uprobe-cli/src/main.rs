@@ -1236,8 +1236,18 @@ fn run(path: &Path, args: &RunArgs) -> Result<ExitCode, ExitCode> {
             eprintln!("{e}");
             ExitCode::from(1)
         })?;
+    let run_failed = outcome.status == upl_exec::Status::Error;
     for file in &written {
-        eprintln!("wrote {}", file.display());
+        if run_failed {
+            // Only `summary.json`: said to be the record of a failure, so that the line
+            // does not read as the output of a run that worked.
+            eprintln!(
+                "wrote {} (status `error`: the record of the failed run; no table and no lock file)",
+                file.display()
+            );
+        } else {
+            eprintln!("wrote {}", file.display());
+        }
     }
     if args.timings {
         encoding::add_timings(&mut outcome.timings, &checks);

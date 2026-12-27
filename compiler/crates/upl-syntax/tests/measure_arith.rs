@@ -252,3 +252,31 @@ fn a_long_expression_breaks_at_its_sums_and_a_long_count_at_its_commas() {
         "{out}"
     );
 }
+
+/// An expression where a sort key stands: the message says that a sort key is one name and
+/// that the expression is named in a `measure` first, instead of a bare "expected `,`".
+#[test]
+fn an_expression_as_a_sort_key_gets_the_hint_to_name_it() {
+    for (key, written, dir) in [
+        (
+            "weight / (1 + run) descending",
+            "weight / (1 + run)",
+            "descending",
+        ),
+        ("a - b ascending", "a - b", "ascending"),
+        ("(score) descending", "(score)", "descending"),
+    ] {
+        let parsed = parse(&format!(
+            "protocol p\nselect {{ take_best(2, by: {key}) }}\n"
+        ));
+        let found: Vec<_> = parsed.diagnostics.iter().collect();
+        assert_eq!(found.len(), 1, "{key}: {found:?}");
+        assert_eq!(found[0].code, "E0010");
+        let expected = format!(
+            "expected `,` or `)`, found keyword `{dir}`: a sort key is the name of one measurement followed by `ascending` or `descending`, and `{written}` is an expression. Name it in a `measure` first: `measure score = {written}`, then `score {dir}`"
+        );
+        assert_eq!(found[0].message, expected);
+    }
+    // A name with a direction is a sort key, as before.
+    assert!(codes("select { take_best(2, by: score descending) }").is_empty());
+}

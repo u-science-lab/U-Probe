@@ -37,7 +37,7 @@ Units (closed list):
 |---|---|---|
 | `nt` | length | nucleotides; also base pairs and genomic distances |
 | `C` | temperature | degrees Celsius |
-| `M`, `mM`, `uM`, `nM` | concentration | converted to one scale for comparison |
+| `M`, `mM`, `uM`, `nM`, `pM` | concentration | converted to one scale for comparison |
 | `kcal/mol` | energy | |
 | `%` | none | `N %` is the float `N/100`; `40 %` and `0.40` are the same value |
 
@@ -86,7 +86,7 @@ PType      = "seq" | "int" | "float" | "bool" | UNIT | "conditions" | "measure"
 RetType    = "int" | "float" | "bool" | UNIT .
 Default    = IDENT | [ "-" ] ( INT | FLOAT | QUANTITY ) .
 Flag       = "heavy" | "reference" | "per_target" .
-UNIT       = "nt" | "C" | "M" | "mM" | "uM" | "nM" | "kcal/mol" .
+UNIT       = "nt" | "C" | "M" | "mM" | "uM" | "nM" | "pM" | "kcal/mol" .
 
 Reference  = "reference" Name [ Args ] [ From ] .     (* Args: an inline reference, min_intron *)
 Targets    = "targets" "{" Target { Target } "}" .
@@ -1787,7 +1787,7 @@ Where the strawman (DESIGN.md 3.2-3.4) was ambiguous or could not express 0.7.0:
 | D126 | `junction:` is required, has no default and carries `from "..."`. One value serves every junction of the complex, a nick between two stacked helices included. | No measured junction or coaxial-stacking energy is in the parameter tables (`upl-thermo/params/MISSING.md`), and the repository enters no thermodynamic value from memory. The number is the user's, with its source, and it is in `explain`, the plan and the lock. A value per junction is not in this version. |
 | D127 | The states are the sets of strands that hold the anchor and hang together through declared helices; a declared helix between two present strands is fully formed. The anchor is the first strand; `target` stands first. | The smallest model that answers "does the whole thing form, and what forms without the target". Partly formed helices and helices that were not declared would need the structure prediction of D124. |
 | D128 | A helix is scored exactly as `duplex_dg` scores its sequence: blunt ends, no dangling end of the strand it sits in, no coaxial stacking. A state of `k` strands carries `k - 1` duplex initiations. | Two strands and one helix must be `bound_fraction` and `duplex_dg` to the last digit, whatever else the strands carry; with dangles they would not be. What the neighbours of a helix add is what `junction:` stands for. |
-| D129 | Every strand but the anchor is at the one concentration `probe` of the conditions, and is set against its own hairpin as the probe of `bound_fraction` is. | `conditions` has one strand concentration. Per-strand concentrations and stoichiometry are a different surface and are left out. |
+| D129 | Every strand but the anchor is at the one concentration `probe` of the conditions, and is set against its own hairpin as the probe of `bound_fraction` is. | `conditions` has one strand concentration. Per-strand concentrations and stoichiometry are a different surface and are left out (D134-D136 add them for one helix between two oligos). |
 | D130 | `without: STRAND` removes the strand and renormalises over what is left; a `without:` that leaves the rest unconnected is an error (`E0584`), not the value 0. | The question is "how much of the pair holds together without the target": a fraction of the same kind as the whole. Where no helix holds the rest together the answer is 0 by declaration, and a column of zeros would look like a result. |
 | D131 | Complex measurements take no `target:` argument: the target type is the protocol's (`experiment`, or the source). | A complex with `target` as a strand has one target; an argument could contradict the declaration. |
 | D132 | Every complex measurement draws `W0035`, and `uprobe-upl conditions` leaves complexes out of its sweep and says so (`W0037`). | The model is not calibrated against any measured complex. The value ranks candidates and compares `without:` with the whole; it is not a yield. A recommendation of conditions from it would claim more. |
@@ -1800,6 +1800,9 @@ Where the strawman (DESIGN.md 3.2-3.4) was ambiguous or could not express 0.7.0:
 | D139 | `then: [CONDITIONS, ...]` with `dilution: d` evaluates the same complex at each later step (its temperature, salt and formamide) with the totals of `at:` divided by `d`, and returns the lowest of all steps, the assembly included. `d` is one factor, applied once, default 1; the `probe` and `strands:` of a later step are not read. | The rule of `wash:` ("bound at hybridisation and not at the wash is not bound"), reused. It is an equilibrium at every step, the long-time limit: with the free strand washed away the true equilibrium is full dissociation, and survival through a wash is kinetic. No rate constant and no lifetime is in the compiler's parameters, so none is modelled, and the spec, the warning and the lock say so. |
 | D140 | `then` before `:` is an argument name, as `with` is; elsewhere it is the keyword of `if`. | The word says what the argument is, and `if c then x` never has a colon after `then`. |
 | D141 | Every measurement evaluated as identical sites draws `W0038` besides `W0035`, and the lock carries the flags `complex_independent_sites`, `complex_bridging_not_modelled` and, with `then:`, `complex_equilibrium_steps`, and the model under `parameters.complex_sites`. `uprobe-upl conditions` ignores `strands:` (`W0039`). | The value is an equilibrium of independent sites; kinetic stability, modified nucleotides and a strand that bridges two sites or two carriers are outside it, and whoever reads the number has to be told at the point of use. |
+| D142 | A run that stops with status `error` leaves `summary.json` (status `error`, `stopped_at`, `error`) and nothing else: no probe table, no table of design-level oligos, no lock file, and those of an earlier run in the output directory are removed. The line that names the written summary says that the run failed. `output_files.lock` is `null`. | The summary is the record of a failed run and says so; a lock pins a result, and a failed run has none. A lock with `output.table: null` next to a `wrote ...` line read as a run that had worked (found with `E0568`, the same for every error that stops a started run). |
+| D143 | `pM` is a concentration unit, next to `M`, `mM`, `uM`, `nM`. Values are printed back in the units they were printed in before (down to `nM`). | A scarce strand at a readout step is picomolar; `0.001 nM` was the only way to write it. Printing is unchanged so that no plan text or output of an existing protocol moves. |
+| D144 | `W0026` of a complex measurement is reported at the measurement, names it and lists every strand of the complex that carries a modification; `W0035` of a measurement evaluated as identical sites says so, without the junction energy and `without:` that do not apply to it; both forms of `W0035` say that the value is not comparable with `bound_fraction` of one helix. | A complex is declared once and read by several measurements: a warning at the declaration repeated per measurement read as a duplicate and named only the first carrier. The two evaluations (D137) are different models and a warning that describes the other one misleads. |
 
 ## 15. External measurements and selection steps
 
@@ -1841,7 +1844,7 @@ installed plugin.
 | `seq` | any sequence expression; may be given by position, in signature order | upper-case DNA letters, one per candidate |
 | `int`, `float` | a number | number |
 | `bool` | `true` or `false` | boolean |
-| a unit (`nt`, `C`, `M`, `mM`, `uM`, `nM`, `kcal/mol`) | a quantity of that dimension, in any of its units | number in the declared unit (`w: nt`, `2 nt` -> `2`; `c: mM`, `1 M` -> `1000`) |
+| a unit (`nt`, `C`, `M`, `mM`, `uM`, `nM`, `pM`, `kcal/mol`) | a quantity of that dimension, in any of its units | number in the declared unit (`w: nt`, `2 nt` -> `2`; `c: mM`, `1 M` -> `1000`) |
 | `conditions` | the name of a `conditions` declaration that declares `temperature`, `sodium` and `probe` | record of numbers |
 | `measure` (steps only) | the name of a measurement | its value for each candidate |
 | `a \| b \| ...` | one of the words | string |
@@ -2329,7 +2332,7 @@ template, and inside `modify` it means the kind or the rule. A template has no `
 |---|---|---|
 | `seq` | a sequence expression | a sequence: operand of `+`, of a slice, argument of `rc`, `reverse`, `repeat`, of a template |
 | `int` | an `int` expression (`index`, an `int` column, a compile-time int), or an `int` measurement | an `int`: slice position, count, bound, modulus, operand of `+`, side of a condition |
-| `float`, `bool`, a unit (`nt`, `C`, `M`, `mM`, `uM`, `nM`, `kcal/mol`) | a constant of that type, or a measurement of that type; for `bool` a measurement | a side of the condition of an `if`; a `bool` is a condition |
+| `float`, `bool`, a unit (`nt`, `C`, `M`, `mM`, `uM`, `nM`, `pM`, `kcal/mol`) | a constant of that type, or a measurement of that type; for `bool` a measurement | a side of the condition of an `if`; a `bool` is a condition |
 
 `conditions`, `measure` and word sets, which an `extern` signature may have, are not
 parameter types; a parameter has no default and is not called `index`; two parameters have
@@ -2562,7 +2565,8 @@ steps, `summary`, `relax`, or by anything built per candidate (`E0569`).
 
 ### 21.5 Cross-checks with the probes and the reference
 
-No multi-strand complex is modelled. What exists once the oligo has a name:
+What exists once the oligo has a name (a structure of more than two strands, or an
+assembly with copies of a strand at stated concentrations, is a `complex`: section 23):
 
 | Question | Construct |
 |---|---|
@@ -2572,6 +2576,8 @@ No multi-strand complex is modelled. What exists once the oligo has a name:
 | two reagents against each other | `dimer_dg(a, with: b, at:)`, design-level when both are |
 | every sequence of a set against the others of the set (stems, readouts, arms of a table) | `cross_dg(x, with: y, at:)` on an oligo `per element of T.c` or `per row of T`: the worst pair over the other instances (21.9) |
 | a probe against a reagent | `dimer_dg(probe, with: amplifier, at:)`: a measurement of the candidate, usable in `require` and `select` |
+| several strands that form one structure (a split pair with its amplifier, a three-way junction) | `complex NAME(strands:, helices:, junction:)` with `complex_fraction` / `complex_dg` (23.1, 23.2): declared helices and a user-supplied junction energy, uncalibrated (`W0035`); design-level when every strand is |
+| an assembly of one strand with `n` copies of another, each at its own concentration, followed through later steps | `NAME * n` in `strands:`, `strands: {...}` on `conditions`, `complex_occupancy`, `then:` / `dilution:` (23.5): one helix between two oligos, at equilibrium (`W0038`) |
 | the reagent does not occur in the transcriptome | `W0610` (`encoding.md` 7): with a `reference`, `run` checks every distinct design-level sequence for an exact run with a transcript, either orientation, that reaches the threshold of the check (14 nt on a small reference, more on a large one: `encoding.md` 7), and reports it under `oligo (instance)`; the longest run of every checked sequence is in `summary.json` (`reference_check`) |
 | the reagent is meant to occur there (a poly(T) anchor, a published amplifier) | `accept reference_hits "reason"` on its declaration (21.8): the search runs, the hits are counted and recorded instead of `W0610` |
 | orthogonality among auxiliary sequences | unchanged: `E0854` over component tables and constant parts (`encoding.md` 7) |
@@ -2604,7 +2610,7 @@ a design-level oligo that is a table cell is measured through the cell.
 | `subject_*` as a measurement of a design-level oligo | subjects are defined per target (`E0566`); between two reagents use `dimer_dg(a, with: b)` |
 | A `modify` carried into an oligo that concatenates the modified oligo | a `modify` belongs to the oligo it names (7.1); `W0033` reports the unmodified copy |
 | Reference searches on a design-level oligo (`mapped_genes`, `offtarget_*`) | they are defined per target and own gene; `W0610` is the reference check |
-| Multi-strand complexes, stoichiometry | out of scope: no construct exists. `cross_dg` (21.9) is the two-strand duplex of every pair, one pair at a time |
+| A predicted multi-strand structure; stoichiometry beyond one helix between two oligos | a complex is declared, not predicted (section 23): its helices are the ones written, its junction energy is supplied, and the model is uncalibrated (`W0035`). Copies of a strand, a concentration per strand and later steps exist for one helix between two oligos only (23.5, `E0589` elsewhere). `cross_dg` (21.9) is the two-strand duplex of every pair, one pair at a time |
 | A check of the pool after the units are numbered: the stem a unit drew against the binding arms of the other probes | parts assigned by `index` exist only after selection (`E0506`); the set they are drawn from is checked instead, before any window is cut (21.9) |
 | The second table in the workbook and the HTML report | the reports are of the probe table |
 
@@ -2785,8 +2791,9 @@ a target is rebuilt as `run` built it.
 table with one column `seq: seq` and rows `R1`, `R2`, ..., no component type and none of
 its rules. No target binds it unless the protocol says so.
 
-Limits. Only two-strand duplexes, one pair at a time, at one concentration: no complex of
-three strands, and so no statement about a junction that forms only on the target. The
+Limits. `cross_dg` and `cross_bound` are two-strand duplexes, one pair at a time, at one
+concentration: they say nothing about three strands together, and so nothing about a
+junction that forms only on the target (that is a declared `complex`, section 23). The
 checks are over the set a unit draws from, not over the pool that results: a stem against
 the binding arms of the other probes is not measured (21.7); `dimer_limit` and
 `cross_hybridization` over the emitted oligos remain the pool checks. Example:
@@ -3023,6 +3030,14 @@ with the whole. A `without:` that leaves strands with no helix between them is a
 
 Every complex measurement draws `W0035`: the model is uncalibrated; use the value to rank
 candidates and to compare `without:` with the whole, not as a yield.
+
+**Not comparable with `bound_fraction` of one helix.** A complex value and
+`bound_fraction` of one of its helices, measured as a part of its own, are different
+quantities and can differ by orders of magnitude for the same docking event in one run:
+the complex weighs each strand it recruits with the hairpin of the **whole** strand (a
+100-nt amplifier folds where its 18-nt docking domain does not), counts one initiation
+per strand, adds the junction term, and asks for every strand at once (`thermo.md` 16.3,
+16.4). Neither is wrong by the other; a `require` on one says nothing about the other.
 
 **Levels.** A complex that reads the site or a candidate's part is measured per
 candidate and may be read by `require`, `select` and `summary` like any measurement. One
