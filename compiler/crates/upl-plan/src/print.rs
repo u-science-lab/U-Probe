@@ -579,10 +579,17 @@ impl Plan {
             }
         }
         if !self.complexes.is_empty() {
-            let _ = writeln!(
-                out,
+            // A complex with copies is evaluated as identical independent sites: it has no
+            // assembly states and no junction energy in its value.
+            let sites = self.complexes.iter().filter(|c| c.sites() > 1).count();
+            let header = if sites == 0 {
                 "complexes (declared assembly states; junction energy supplied, uncalibrated)"
-            );
+            } else if sites == self.complexes.len() {
+                "complexes (identical independent sites of one helix; no junction energy, uncalibrated)"
+            } else {
+                "complexes (declared assembly states with the junction energy supplied, or identical independent sites of one helix; uncalibrated)"
+            };
+            let _ = writeln!(out, "{header}");
         }
         for c in &self.complexes {
             let _ = writeln!(out, "  {}", c.name);

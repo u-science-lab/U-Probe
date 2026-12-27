@@ -45,6 +45,9 @@ the same protocol and passes).
 `uprobe-upl run protocol.upl -g genomes.yaml -o out/run1` writes into `out/run1`:
 
 - `<protocol>_probes.tsv`: the final table (not written when there is no probe);
+- a run that fails (exit 1, `status: error`) leaves `summary.json` only, with `stopped_at`
+  and `error`: no table and no lock, and those of an earlier run in the directory are
+  removed. The log line reads `wrote .../summary.json (status `error`: ...)`;
 - `<protocol>_design_oligos.tsv`, only when the protocol declares design-level oligos
   (`oligo NAME per ...`): one row per oligo and instance, columns `oligo`, `level`
   (`design` / `target` / `row` / `element`), `table`, `row` (`ROW[k]` for element `k` of a list), `targets`, `sequence`, `length`,

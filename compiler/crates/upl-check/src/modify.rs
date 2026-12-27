@@ -1015,10 +1015,14 @@ fn stability(p: &Protocol, out: &mut Vec<Diagnostic>) {
     let calls = p
         .measures
         .iter()
-        .map(|m| &m.call)
-        .chain(p.select.iter().flatten().map(|s| &s.call));
-    for call in calls {
+        .map(|m| (Some(m.name.as_str()), &m.call))
+        .chain(p.select.iter().flatten().map(|s| (None, &s.call)));
+    for (measure, call) in calls {
         if call.is_external() || !builtins::is_thermodynamic(call.name) {
+            continue;
+        }
+        if hir::COMPLEX_MEASURES.contains(&call.name) {
+            complex_stability(p, measure, call, &carriers, out);
             continue;
         }
         let Some((name, i, span)) = call
@@ -1043,6 +1047,53 @@ fn stability(p: &Protocol, out: &mut Vec<Diagnostic>) {
             ),
         ));
     }
+}
+
+/// `W0026` of a complex measurement: one warning at the measurement, which it names, with
+/// every strand of the complex that carries a modification (a complex is declared once and
+/// read by several measurements, so a warning at the declaration reads as a duplicate).
+fn complex_stability(
+    p: &Protocol,
+    measure: Option<&str>,
+    call: &hir::Call,
+    carriers: &BTreeMap<usize, (String, String)>,
+    out: &mut Vec<Diagnostic>,
+) {
+    let word = |arg: &str| call.arg(arg).map(|a| a.value.text());
+    let without = word("without");
+    let mut whose: Vec<String> = Vec::new();
+    let strands = call.arg(hir::COMPLEX_STRANDS).map(|a| a.value.list());
+    for strand in strands.unwrap_or_default() {
+        let Some((name, i, _)) = value_carrier(p, strand, carriers) else {
+            continue;
+        };
+        if without.as_deref() == Some(name) {
+            continue;
+        }
+        let (oligo, kind) = &carriers[&i];
+        let text = if name == oligo {
+            format!("`{name}` carries `{kind}`")
+        } else {
+            format!("`{oligo}` carries `{kind}` in `{name}`")
+        };
+        if !whose.contains(&text) {
+            whose.push(text);
+        }
+    }
+    if whose.is_empty() {
+        return;
+    }
+    let of = word("complex").map_or(String::new(), |c| format!(" of `{c}`"));
+    let named = measure.map_or(String::new(), |m| format!(" (measure `{m}`)"));
+    out.push(Diagnostic::warning(
+        codes::MODIFIED_AS_DNA,
+        call.span,
+        format!(
+            "`{}`{of}{named} scores every strand as unmodified DNA, but {}, which changes the stability of a duplex: the value is not that of the modified complex, and no correction is applied",
+            call.name,
+            whose.join(" and ")
+        ),
+    ));
 }
 
 /// The diagnostics of check 16 and `W0026` for a protocol that checked without error.

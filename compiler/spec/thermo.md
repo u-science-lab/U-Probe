@@ -1321,7 +1321,17 @@ Plainly, so that no value is read for more than it is:
   wash after the probes were hybridised. (Section 17 follows one helix between two
   oligos through later steps, at equilibrium.)
 - **Kinetics.** Equilibrium only.
-- **Modified nucleotides.** A strand is scored as DNA (`W0026` on a carrier).
+- **Modified nucleotides.** A strand is scored as DNA (`W0026` at the measurement, naming
+  every strand that carries one).
+- **Comparison with `bound_fraction` of one helix.** A complex value is not comparable
+  with `bound_fraction` of one of its helices measured as a part of its own, and the two
+  can differ by orders of magnitude for the same docking event in one run. The complex
+  sets every strand it recruits against the hairpin of the **whole** strand (16.3; a long
+  amplifier strand folds where its short docking domain does not, and the hairpin of a
+  long strand is a sum of small stems), counts one initiation per strand (16.2), adds the
+  junction term, and asks for all strands at once; `bound_fraction` of the helix has the
+  hairpin of the paired part only and none of the rest. They agree only in the reduction
+  of 16.3, where the strand is the paired part. `W0035` says so in one sentence.
 - **Palindromes.** A self-complementary helix sequence gets the symmetry term of
   `duplex_dg`, which belongs to a duplex of two copies of one strand and not to a helix
   between two different strands. The reduction above requires it; avoid palindromic

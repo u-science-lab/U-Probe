@@ -4,7 +4,10 @@
 `summary.json` `output_files.lock`). It records what the result depends on and what the result
 was, so that a run can be repeated and checked: the protocol file, the reference files, the
 compiler, the plan, the plugins, the back ends, and the hash of the probe table. It is written
-for every run that reaches binding, with or without a reference, for UPL and YAML input alike.
+for every run that reaches binding and does not fail, with or without a reference, for UPL and
+YAML input alike. A run that stops with status `error` writes no lock and removes the one an
+earlier run left in the output directory, as it removes the tables: `summary.json` (status
+`error`) is the record of a failed run, and `output_files.lock` is `null` there (`upl.md` D142).
 One JSON object, keys sorted, two-space indent. `uprobe-upl run --locked` reads it back
 (section 2).
 

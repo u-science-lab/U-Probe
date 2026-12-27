@@ -184,6 +184,7 @@ pub fn unit_exp10(unit: Option<&str>) -> Option<i32> {
         Some("mM") => -3,
         Some("uM") => -6,
         Some("nM") => -9,
+        Some("pM") => -12,
         Some(_) => return None,
     })
 }

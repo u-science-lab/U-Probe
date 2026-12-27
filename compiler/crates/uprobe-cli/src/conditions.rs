@@ -213,7 +213,8 @@ pub fn parse_fields(text: &str, what: &str) -> Result<Conditions, SweepError> {
                     "mM" => 1e-3,
                     "uM" => 1e-6,
                     "nM" => 1e-9,
-                    _ => return Err(bad(format!("`{key}`: unit `{unit}` (M, mM, uM, nM)"))),
+                    "pM" => 1e-12,
+                    _ => return Err(bad(format!("`{key}`: unit `{unit}` (M, mM, uM, nM, pM)"))),
                 })
         };
         match key.trim() {

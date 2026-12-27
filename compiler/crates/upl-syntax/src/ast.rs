@@ -108,6 +108,8 @@ pub enum Unit {
     Micromolar,
     #[serde(rename = "nM")]
     Nanomolar,
+    #[serde(rename = "pM")]
+    Picomolar,
     #[serde(rename = "kcal/mol")]
     KcalPerMol,
     #[serde(rename = "%")]
@@ -115,13 +117,14 @@ pub enum Unit {
 }
 
 impl Unit {
-    pub const ALL: [Unit; 8] = [
+    pub const ALL: [Unit; 9] = [
         Unit::Nt,
         Unit::Celsius,
         Unit::Molar,
         Unit::Millimolar,
         Unit::Micromolar,
         Unit::Nanomolar,
+        Unit::Picomolar,
         Unit::KcalPerMol,
         Unit::Percent,
     ];
@@ -134,6 +137,7 @@ impl Unit {
             Unit::Millimolar => "mM",
             Unit::Micromolar => "uM",
             Unit::Nanomolar => "nM",
+            Unit::Picomolar => "pM",
             Unit::KcalPerMol => "kcal/mol",
             Unit::Percent => "%",
         }

@@ -23,9 +23,11 @@ impl Dim {
         match unit {
             Unit::Nt => Some(Dim::Length),
             Unit::Celsius => Some(Dim::Temperature),
-            Unit::Molar | Unit::Millimolar | Unit::Micromolar | Unit::Nanomolar => {
-                Some(Dim::Concentration)
-            }
+            Unit::Molar
+            | Unit::Millimolar
+            | Unit::Micromolar
+            | Unit::Nanomolar
+            | Unit::Picomolar => Some(Dim::Concentration),
             Unit::KcalPerMol => Some(Dim::Energy),
             Unit::Percent => None,
         }
@@ -49,6 +51,7 @@ impl Dim {
                 Unit::Millimolar,
                 Unit::Micromolar,
                 Unit::Nanomolar,
+                Unit::Picomolar,
             ],
             Dim::Energy => &[Unit::KcalPerMol],
         }
@@ -61,6 +64,7 @@ pub fn unit_scale(unit: Unit) -> f64 {
         Unit::Millimolar => 1e-3,
         Unit::Micromolar => 1e-6,
         Unit::Nanomolar => 1e-9,
+        Unit::Picomolar => 1e-12,
         Unit::Percent => 1e-2,
         _ => 1.0,
     }
@@ -72,6 +76,7 @@ pub fn unit_exp10(unit: Unit) -> i32 {
         Unit::Millimolar => -3,
         Unit::Micromolar => -6,
         Unit::Nanomolar => -9,
+        Unit::Picomolar => -12,
         Unit::Percent => -2,
         _ => 0,
     }
