@@ -506,13 +506,18 @@ const ABSENT_FROM: Param = opt(
 );
 /// The measurements of a position against the exon-exon junctions of the target's
 /// transcript (`upl.md` 9.2).
-pub const JUNCTION_MEASURES: &[&str] = &["junction_distance", "junction_overhang"];
+pub const JUNCTION_MEASURES: &[&str] =
+    &["junction_distance", "junction_overhang", "nearest_junction"];
 /// The minimum intron length of a reference that does not state `min_intron` (`upl.md` 9.2,
 /// D95): a gap between two exons of one transcript that is shorter is not a junction.
 pub const DEFAULT_MIN_INTRON: u32 = 20;
 const POSITIONS: Param = opt("positions", Ty::Range(&Ty::Int));
 const COUNT: Param = pos("count", Ty::Int).optional().within(1.0, INF);
 const PER_TARGET: Param = opt("per_target", Ty::Map(MapKey::Target, &Ty::Int)).within(1.0, INF);
+/// The group of a selection step (`upl.md` section 10, D162): the step runs within the
+/// units of a target that have one value of this measurement. What the measurement may be
+/// is check 77.
+const PER: Param = opt("per", Ty::Measure(MeasureOf::Any));
 const TRANSCRIPTS_PARAM: &[Param] = &[def("transcripts", TRANSCRIPTS, "all")];
 const PAIR: &[Param] = &[pos("a", Ty::SeqName), pos("b", Ty::SeqName)];
 const AFTER: &[Param] = &[MOD_AFTER, MOD_OF];
@@ -688,6 +693,12 @@ pub static BUILTINS: &[Sig] = &[
         Kind::Measurement,
         Res::Int,
         &[S, def("bases", Ty::Bases, "\"ACGT\""), POSITIONS],
+    ),
+    sig(
+        "max_tandem_repeat",
+        Kind::Measurement,
+        Res::Int,
+        &[S, named("unit", Ty::OrRange(&LEN)).within(2.0, INF)],
     ),
     sig(
         "max_window_count",
@@ -988,6 +999,12 @@ pub static BUILTINS: &[Sig] = &[
         Res::Qty(Dim::Length),
         &[S, ABSENT_FROM],
     ),
+    sig(
+        "nearest_junction",
+        Kind::Measurement,
+        Res::Qty(Dim::Length),
+        &[S, ABSENT_FROM],
+    ),
     // Section 10: select steps.
     sig(
         "avoid_clusters",
@@ -1087,7 +1104,12 @@ pub static BUILTINS: &[Sig] = &[
     ),
     sig("within_unit", Kind::Helper, Res::None, PAIR),
     sig("across_pool", Kind::Helper, Res::None, PAIR),
-    sig("take_evenly", Kind::Step, Res::None, &[COUNT, PER_TARGET]),
+    sig(
+        "take_evenly",
+        Kind::Step,
+        Res::None,
+        &[COUNT, PER_TARGET, PER],
+    ),
     sig(
         "take_uniform",
         Kind::Step,
@@ -1113,6 +1135,7 @@ pub static BUILTINS: &[Sig] = &[
             COUNT,
             PER_TARGET,
             named("by", Ty::Either(&Ty::SortKey, &Ty::List(&Ty::SortKey))),
+            PER,
         ],
     ),
     sig(

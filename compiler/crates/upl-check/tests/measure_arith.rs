@@ -131,7 +131,7 @@ fn operands_are_numeric_measurements_and_literals() {
         ("hyb * 2", "E0311"),
         ("gc(site) / 2", "E0890"),
         ("spread(t, t2) / 2 C", "E0890"),
-        ("panel.n * g", "E0890"),
+        ("panel.tags * g", "E0890"),
         ("site.left + 1", "E0890"),
         ("\"AT\" + g", "E0890"),
         ("site * 2", "E0890"),
@@ -454,19 +454,19 @@ fn the_explicit_form_keeps_the_expression_and_checks_to_the_same_protocol() {
     assert_eq!(text(&a), text(&b));
 }
 
-/// A table column that is refused as an operand (`E0890`) is still a read of its table: no
+/// A `seq` column that is refused as an operand (`E0890`) is still a read of its table: no
 /// "no expression reads table" (`W0003`) next to the error.
 #[test]
 fn a_refused_table_column_is_not_followed_by_an_unused_table() {
     let src = r#"protocol p
 targets { sequence t = "ATGGCGTTCAGGCTAAGCTTGGACTCAGGATCCGATTACGGCTAAGCTTCGGATCCAAGG" with base_panel t }
-table base_panel(busy_from: nt, busy_to: nt) {
-  t = [40, 80]
+table base_panel(tag: seq, busy_to: nt) {
+  t = ["ACGT", 80]
 }
 site = windows(literal(), length: 20 nt)
 oligo probe = rc(site)
 measure last = end(site)
-measure gap_before = base_panel.busy_from - last
+measure gap_before = base_panel.tag - last
 require gap_before >= 5 nt
 emit probe
 "#;
@@ -478,7 +478,7 @@ emit probe
     assert_eq!(found, ["E0890"]);
     // A table that nothing names keeps its warning.
     let unused = src
-        .replace("measure gap_before = base_panel.busy_from - last\n", "")
+        .replace("measure gap_before = base_panel.tag - last\n", "")
         .replace("require gap_before >= 5 nt\n", "");
     let found: Vec<&str> = upl_check::analyze(&unused)
         .diagnostics

@@ -1,0 +1,74 @@
+// Table columns, `abs`, `min`, `max` and reductions in measure expressions (`upl.md` 22.6),
+// groups of a select step (section 10) and `max_tandem_repeat` under every pass; used only
+// by the plan tests.
+protocol groups
+
+reference hg38
+
+targets {
+  transcript a = "ENST00000356142" of RAC1 with panel A
+  transcript b = "ENST00000348035" of RAC1 with panel B
+}
+
+table panel(at: nt[], starts: nt[], ends: nt[], three: int[3], max_tm: C, n: int, margin: nt) {
+  A = [[310, 742], [300, 730], [331, 761], [1, 2, 3], 60, 2, 75]
+  B = [[], [], [], [4, 5, 6], 62.5, 3, 50]
+}
+
+conditions hyb(temperature: 37 C, sodium: 390 mM, probe: 2.6 nM)
+
+site = windows(mrna(), length: 30 nt, parts: [up 15 nt, down 15 nt])
+
+part body = rc(site)
+
+oligo probe = body
+
+measure g = gc(body)
+measure t = tm(body, at: hyb)
+measure runs = max_homopolymer(site)
+measure pos = end(site.up)
+measure first = start(site)
+measure last = end(site)
+measure genes = mapped_genes(site, method: end_to_end, mismatches: 1, strand: sense)
+measure to_junction = junction_distance(site.up, absent_from: sibling_targets())
+measure junction = nearest_junction(site.up, absent_from: sibling_targets())
+measure repeats = max_tandem_repeat(site, unit: 3 nt .. 4 nt)
+// The same measurement twice: one column after `cse`.
+measure repeats_again = max_tandem_repeat(site, unit: 3 nt .. 4 nt)
+measure pairs = max_tandem_repeat(body, unit: 2 nt)
+
+// A reduction with and without `otherwise:`; row B has no element.
+measure near = min(abs(pos - panel.at), otherwise: 1_000_000 nt)
+measure near_or_nothing = min(abs(pos - panel.at))
+// The same expression twice.
+measure near_again = min(abs(pos - panel.at), otherwise: 1_000_000 nt)
+// Two lists side by side, and scalars of the row next to them.
+measure gap = min(max(panel.starts - last, first - panel.ends), otherwise: 1000 nt)
+measure clearance = near - panel.margin
+measure most = max(runs * panel.three) + panel.n
+measure room = panel.max_tm - t
+measure capped = min(runs, 4, panel.n)
+measure offset = abs(pos - junction)
+// A derived measurement over an alignment: placed after it.
+measure load = max(genes - 1, 0) * 2 + repeats_again
+measure class = count(g > 50 %, runs > 3)
+// Nothing reads it and it is not reported: gone after `dead`.
+measure unread = max(runs, repeats) * 3
+
+require clearance >= 0 nt
+require gap >= 0 nt or near_or_nothing > 10 nt
+require repeats < 3 and pairs < 4
+require room >= 2 C
+require to_junction <= 6 nt
+require most <= 20
+
+select {
+  spacing(2 nt)
+  take_best(1, by: [load ascending, room descending], per: junction)
+  take_evenly(panel.n, per: class)
+  order(offset ascending)
+}
+
+emit probe
+
+summary(columns: [near, near_again, gap, clearance, most, capped, offset, load, class])

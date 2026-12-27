@@ -150,7 +150,8 @@ pub const CODES: &[(&str, &str)] = &[
 ];
 
 /// The measurements of a position against the exon-exon junctions (`upl.md` 9.1).
-pub const JUNCTION_MEASURES: &[&str] = &["junction_distance", "junction_overhang"];
+pub const JUNCTION_MEASURES: &[&str] =
+    &["junction_distance", "junction_overhang", "nearest_junction"];
 
 /// One exon-exon junction of the transcript a target is tiled over.
 #[derive(Debug, Clone, PartialEq, Eq)]

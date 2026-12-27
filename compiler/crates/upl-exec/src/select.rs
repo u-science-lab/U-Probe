@@ -126,6 +126,64 @@ pub(crate) fn desired(plan: &Plan, step: &Step, t: usize) -> Option<i64> {
     number_for(plan, arg(&step.args, "count"), t).map(|x| x as i64)
 }
 
+/// The groups a `take_*` step works in (`upl.md` section 10): the rows of one target, or
+/// with `per: KEY` the rows of one target that have one value of the key (the rows whose
+/// key is undefined are one group). Targets in the order of their first rows, the groups
+/// of a target in the order of theirs; each with its target and its rows in table order.
+pub(crate) fn groups(table: &Table, step: &Step) -> Result<Vec<(usize, Vec<usize>)>, RunError> {
+    let key: Option<Vec<u64>> = match arg(&step.args, "per") {
+        Some(Value::Column(c)) => {
+            let cells = table.col(*c).ok_or_else(|| {
+                RunError::new(
+                    STEP_FAILED,
+                    format!("the `per` key of `{}` is not measured yet", step.function),
+                )
+            })?;
+            Some(
+                (0..table.rows())
+                    .map(|r| {
+                        let v = cells.num(r);
+                        // One group for the undefined, and `-0` is `0`.
+                        if v.is_nan() {
+                            f64::NAN.to_bits()
+                        } else {
+                            (v + 0.0).to_bits()
+                        }
+                    })
+                    .collect(),
+            )
+        }
+        _ => None,
+    };
+    let mut at: HashMap<(usize, u64), usize> = HashMap::new();
+    let mut by_target: HashMap<usize, Vec<usize>> = HashMap::new();
+    let mut out: Vec<(usize, Vec<usize>)> = Vec::new();
+    for r in 0..table.rows() {
+        let t = table.target[r];
+        let k = key.as_ref().map_or(0, |k| k[r]);
+        let g = *at.entry((t, k)).or_insert_with(|| {
+            by_target.entry(t).or_default().push(out.len());
+            out.push((t, Vec::new()));
+            out.len() - 1
+        });
+        out[g].1.push(r);
+    }
+    // The groups of a target stand together, targets in the order of their first rows.
+    let mut slots: Vec<Option<(usize, Vec<usize>)>> = out.into_iter().map(Some).collect();
+    let mut ordered = Vec::with_capacity(slots.len());
+    for t in targets_in_order(table) {
+        for g in by_target.get(&t).map_or(&[][..], Vec::as_slice) {
+            ordered.extend(slots[*g].take());
+        }
+    }
+    Ok(ordered)
+}
+
+/// Whether the step works in groups within a target (`per:`).
+pub(crate) fn grouped(step: &Step) -> bool {
+    arg(&step.args, "per").is_some()
+}
+
 /// Targets in the order of their first row.
 fn targets_in_order(table: &Table) -> Vec<usize> {
     let mut seen = HashSet::new();
@@ -357,10 +415,7 @@ pub fn take_evenly_pinned(
     let x = extract_of(plan);
     let start = ints(table, x.start);
     let mut keep = Vec::new();
-    for t in targets_in_order(table) {
-        let mut rows: Vec<usize> = (0..table.rows())
-            .filter(|r| table.target[*r] == t)
-            .collect();
+    for (t, mut rows) in groups(table, step)? {
         rows.sort_by_key(|r| start[*r]);
         if let Some(n) = desired(plan, step, t).filter(|n| (rows.len() as i64) > *n) {
             let fixed = rows.iter().filter(|r| pinned[**r]).count();
@@ -373,6 +428,15 @@ pub fn take_evenly_pinned(
             rows.retain(|r| pinned[*r] || chosen.contains(r));
         }
         keep.extend(rows);
+    }
+    if grouped(step) {
+        // Along each target, as without groups: targets in the order of their first rows.
+        let rank: HashMap<usize, usize> = targets_in_order(table)
+            .into_iter()
+            .enumerate()
+            .map(|(i, t)| (t, i))
+            .collect();
+        keep.sort_by_key(|r| (rank[&table.target[*r]], start[*r], *r));
     }
     let sites = keep.iter().map(|r| table.sites[*r].clone()).collect();
     Ok(Kept {
@@ -396,10 +460,7 @@ pub fn take_evenly(plan: &Plan, table: &Table, step: &Step) -> Result<Kept, RunE
     let (ids, _) = oligo_ids(plan, table);
     let mut keep = Vec::new();
     let mut sites: Vec<Option<Sites>> = Vec::new();
-    for t in targets_in_order(table) {
-        let rows: Vec<usize> = (0..table.rows())
-            .filter(|r| table.target[*r] == t)
-            .collect();
+    for (t, rows) in groups(table, step)? {
         let mut own: Vec<Option<Sites>> = rows.iter().map(|r| table.sites[*r].clone()).collect();
         let mut kept = rows.clone();
         let distinct: HashSet<usize> = rows.iter().map(|r| ids[*r]).collect();
@@ -435,6 +496,13 @@ pub fn take_evenly(plan: &Plan, table: &Table, step: &Step) -> Result<Kept, RunE
                 sites.extend(own);
             }
         }
+    }
+    if grouped(step) {
+        // The step only removes: the kept rows stay in the order the table had (D162).
+        let mut order: Vec<usize> = (0..keep.len()).collect();
+        order.sort_by_key(|i| keep[*i]);
+        keep = order.iter().map(|i| keep[*i]).collect();
+        sites = order.iter().map(|i| sites[*i].clone()).collect();
     }
     // `_fill_single_sites`: next to an oligo with several sites, every row names its site.
     if sites.iter().any(Option::is_some) {
@@ -933,10 +1001,7 @@ pub fn take_best(
     };
     let is_pinned = |r: usize| pinned.is_some_and(|p| p[r]);
     let mut keep = vec![true; table.rows()];
-    for t in targets_in_order(table) {
-        let rows: Vec<usize> = (0..table.rows())
-            .filter(|r| table.target[*r] == t)
-            .collect();
+    for (t, rows) in groups(table, step)? {
         let Some(n) = desired(plan, step, t).filter(|n| (rows.len() as i64) > *n) else {
             continue;
         };

@@ -355,16 +355,20 @@ recursion; importable from a library). No other operators, no general loops.
 ```text
 gc(s)  base_fraction(s, bases: "G")  length(s)  start(site)  end(site)
 max_homopolymer(s)  max_window_count(s, bases: "GC", window: 8 nt)  matches(s, "A{5}|T{5}|C{5}|G{5}") -> bool
+max_tandem_repeat(s, unit: 3 nt .. 4 nt)   -> int, most copies in a row of one 3- or 4-nt motif ("no motif three times": require r < 3)
 tm(s, at: CONDITIONS, method = primer3 | multi_padlock_design | merfish_design | oligominer)   -> C
 fold(s, at: CONDITIONS)  rna_dna_dg37(s)                                                       -> kcal/mol
 self_match(s)  spread(m1, m2)   (max - min of measurements of one type)
 lookup(s, {"AT": 1.0, "GC": 0.1}, otherwise: 0.5)   -> float (keys ACGT, all the length of s)
 measure NAME = m1 / (1 + m2)    + - * / ( ) over measurement names, numbers, quantities; units checked
 measure NAME = count(COND, COND, ...)             -> int, how many of the conditions hold (soft flags)
+measure NAME = panel.max_tm - m1                  a number column of the target's row is an operand; also abs(x), min(a, b), max(a, b)
+measure NAME = min(abs(m1 - panel.at), otherwise: 1_000_000 nt)   min / max of ONE value: over the elements of a list column (at: nt[])
 mapped_genes(s, method: end_to_end | local, mismatches: 0-3 (end_to_end only), strand: sense | antisense | both,
              exempt?: copies(), binding?: [site.a, site.b], max_gap?: 10 nt, expression?: SAMPLE)  -> int, target included
 mapped_sites(s)  kmer_count(s, k = 35 nt, strand = both, scope?: genome | locus)                -> int
 junction_distance(site.PART, absent_from?: OTHERS)  junction_overhang(site, absent_from?: OTHERS) -> nt
+nearest_junction(site.PART, absent_from?: OTHERS)   -> nt, the position of that nearest junction: which junction a candidate is on (for `per:`)
 subject_mismatches(oligo, on: SUBJECTS) -> int   subject_dg(oligo, on:, at:) -> kcal/mol   subject_bound(oligo, on:, at:) -> 0-1
   SUBJECTS / OTHERS: sibling_targets() | sibling_transcripts() | transcript("ENST...", of: GENE); on: also target(NAME), rna("ACGT") | dna(..) | dsdna(..)
 duplex_dg(s, at:, target:)  hairpin_dg(s, at:)  dimer_dg(s, with?: OLIGO, at:) -> kcal/mol   bound_fraction(s, at:, target:, wash?:) -> 0-1
@@ -385,13 +389,24 @@ junction measurement needs one spliced transcript per target (`transcript` targe
 descending)`, `isoform_coverage()` (last). `take_evenly` picks by position, `take_best` the N best
 per target by a ranking (ties to the 5'-most; it filters, the kept units keep their order). Use
 `take_best` only when the user or the method asks for a ranking; otherwise quality goes into
-`require`, and `prefer:` ranks among windows of one start.
+`require`, and `prefer:` ranks among windows of one start. `take_best(1, by: m ascending, per:
+KEY)` and `take_evenly(N, per: KEY)` select within the units of a target that share the value
+of the measurement `KEY`, which must be discrete (an int, a bool, a position; a float is
+`E0507`): "one probe per junction" is `measure junction = nearest_junction(site.up)` and `per:
+junction`; "the best of each class" is a `count(...)` measurement as `KEY`. With `per:` the
+number of units per target is not fixed: no shortfall is reported, and `distinct` needs a later
+step without `per:` (`E0576`).
 
 **Per-target parameters.** A number column of a table (`panel.count`, `panel.min_tm`,
 `panel.len`) may stand as a slice position (`rc(site)[1 .. panel.len]`), as an argument of a
 select step (`take_evenly(panel.count)`, `spacing(panel.gap)`), on the right of a comparison in
-`require` (`require probe_tm >= panel.min_tm`) and as the threshold of `relax`. Not in `windows`
-(`E0411`) or in a measurement's arguments (`E0412`). Every target must bind the table.
+`require` (`require probe_tm >= panel.min_tm`), as an operand of a measure expression
+(`measure room = panel.max_tm - probe_tm`) and as the threshold of `relax`. Not in `windows`
+(`E0411`) or in a measurement's arguments (`E0412`). Every target must bind the table. A list of
+numbers whose length differs per target is a column `at: nt[]` (cells `[310, 742]`, `[]`), read
+only by `min(...)` / `max(...)` of one argument in a measure expression: "at least 75 nt from
+every position listed for the target" is `measure nearest = min(abs(pos - panel.at), otherwise:
+1_000_000 nt)` and `require nearest >= 75 nt`, for any number of positions.
 
 **relax.** After `select`, a target with fewer than `N` units is designed again with level 1, if
 still short with level 2 (cumulative, at most 8). A level restates, one per line, a `require` that

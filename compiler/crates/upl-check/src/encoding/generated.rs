@@ -243,6 +243,7 @@ fn build(t: &mut ast::Table, job: Job, avoid: Vec<Vec<u8>>) -> Result<Generated,
             span,
             base,
             count: None,
+            open: false,
         },
     });
     t.rows = seqs

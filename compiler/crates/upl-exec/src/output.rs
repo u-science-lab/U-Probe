@@ -181,6 +181,11 @@ fn requested(plan: &Plan, t: usize) -> Option<i64> {
         .find(|s| s.function == "take_uniform")
         .or_else(|| steps.iter().find(|s| s.function == "take_evenly"))
         .or_else(|| steps.iter().find(|s| s.function == "take_best"))?;
+    // With `per:` the number is asked of every group, and how many groups a target has is
+    // not a property of the protocol: no number per target (`upl.md` section 10).
+    if arg(&step.args, "per").is_some() {
+        return None;
+    }
     let number = |v: &Value| match v {
         Value::Param(p) => plan.targets[t].values[*p].number(),
         other => other.number(),

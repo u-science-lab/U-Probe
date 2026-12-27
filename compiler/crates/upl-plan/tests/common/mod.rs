@@ -10,6 +10,9 @@ use upl_plan::*;
 pub const MIX: &str = include_str!("../data/mix.upl");
 /// Derived measurements (`upl.md` section 22) in every position the passes can put them.
 pub const ARITH: &str = include_str!("../data/arith.upl");
+/// Table columns and reductions in expressions, `per:` and `max_tandem_repeat`.
+#[allow(dead_code)]
+pub const GROUPS: &str = include_str!("../data/groups.upl");
 
 pub fn examples() -> Vec<(String, String)> {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples");
@@ -32,7 +35,7 @@ pub fn examples() -> Vec<(String, String)> {
             .all(|l| l.ends_with("from \"std:encoding\""))
     });
     out.sort();
-    assert_eq!(out.len(), 23);
+    assert_eq!(out.len(), 25);
     out
 }
 
@@ -545,13 +548,49 @@ impl Machine<'_> {
     }
 
     fn arith(&self, a: &Arith, row: &Row) -> Option<f64> {
+        self.arith_at(a, row, None)
+    }
+
+    /// `element`: the element of the list parameters a reduction is at (`upl.md` 22.6).
+    fn arith_at(&self, a: &Arith, row: &Row, element: Option<usize>) -> Option<f64> {
+        let values = &self.plan.targets[row.target].values;
         match a {
+            Arith::Operand(Operand::Param(p)) => match (&values[*p], element) {
+                (ParamValue::List(items), Some(i)) => items[i].number(),
+                (v, _) => v.number(),
+            },
             Arith::Operand(o) => self.operand(o, row),
-            Arith::Neg(inner) => self.arith(inner, row).map(|v| -v),
-            Arith::Binary { op, lhs, rhs } => {
-                Some(op.apply(self.arith(lhs, row)?, self.arith(rhs, row)?))
-            }
+            Arith::Neg(inner) => self.arith_at(inner, row, element).map(|v| -v),
+            Arith::Binary { op, lhs, rhs } => Some(op.apply(
+                self.arith_at(lhs, row, element)?,
+                self.arith_at(rhs, row, element)?,
+            )),
             Arith::Count(conds) => Some(conds.iter().filter(|c| self.cond(c, row)).count() as f64),
+            Arith::Abs(inner) => self.arith_at(inner, row, element).map(f64::abs),
+            Arith::Extreme { op, args } => {
+                let mut best: Option<f64> = None;
+                for x in args {
+                    let v = self.arith_at(x, row, element)?;
+                    best = Some(best.map_or(v, |b| op.apply(b, v)));
+                }
+                best
+            }
+            Arith::Reduce {
+                op,
+                body,
+                otherwise,
+            } => {
+                let lists = body.list_params(&self.plan.params);
+                let ParamValue::List(items) = &values[lists[0]] else {
+                    panic!("a reduction reads a list")
+                };
+                let mut best: Option<f64> = None;
+                for i in 0..items.len() {
+                    let v = self.arith_at(body, row, Some(i))?;
+                    best = Some(best.map_or(v, |b| op.apply(b, v)));
+                }
+                best.or_else(|| otherwise.as_ref().and_then(|o| self.operand(o, row)))
+            }
         }
     }
 

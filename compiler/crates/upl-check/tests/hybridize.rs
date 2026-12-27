@@ -401,6 +401,7 @@ fn a_missing_rc_in_a_bundled_protocol_is_reported() {
         // The probe, and the measurement of its binding part.
         "examples/amplifier_complex.upl",
         "examples/amplifier_complex.upl",
+        "examples/base_panel_keepout.upl",
         "examples/design_oligos.upl",
         "examples/encoding/orthogonal.upl",
         "examples/import_demo.upl",
@@ -425,6 +426,8 @@ fn a_missing_rc_in_a_bundled_protocol_is_reported() {
         "examples/double_hyb_rca.upl: circle_probe_part3",
         "examples/isoform_padlock.upl: arm_5",
         "examples/isoform_padlock.upl: arm_3",
+        "examples/junction_groups.upl: arm_5",
+        "examples/junction_groups.upl: arm_3",
         "examples/mipseq.upl: padlock_arm_5",
         "examples/mipseq.upl: padlock_arm_3",
         "skill/u-probe-upl/templates/double_hyb_rca.upl: circle_probe_part1",
@@ -479,5 +482,5 @@ fn a_missing_rc_in_a_bundled_protocol_is_reported() {
     expected.sort();
     missed.sort();
     assert_eq!(missed, expected);
-    assert_eq!((removals, reported), (51, 26));
+    assert_eq!((removals, reported), (54, 26));
 }

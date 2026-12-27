@@ -13,7 +13,8 @@ and every `from` clause. A file with a syntax error is not formatted.
 - A quantity is the number, one space, the unit: `37 C`, `10 %`, `-33 kcal/mol`.
 - One space around `+`, `-`, `*`, `/` (measure expressions, `upl.md` 22), `..`, `=`, comparison operators, `and`, `or`, `in`, and after `not`,
   `,` and `:`. No space after unary `-`, around `.`, or inside `( )`, `[ ]`, `{ }` of calls,
-  lists, maps, slices and column types (`seq[4]`, `site[1 .. 13]`, `{GAPDH: 3}`).
+  lists, maps, slices and column types (`seq[4]`, `nt[]`, `site[1 .. 13]`, `{GAPDH: 3}`);
+  an empty list cell is `[]`.
 
 ## File layout
 

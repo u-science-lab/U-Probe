@@ -1436,6 +1436,23 @@ impl Lowerer<'_> {
                 lhs: Box::new(self.arith(l)?),
                 rhs: Box::new(self.arith(r)?),
             },
+            hir::Arith::Abs(inner) => Arith::Abs(Box::new(self.arith(inner)?)),
+            hir::Arith::Extreme(op, items) => Arith::Extreme {
+                op: extreme(*op),
+                args: items.iter().map(|i| self.arith(i)).collect::<Res<_>>()?,
+            },
+            hir::Arith::Reduce {
+                op,
+                body,
+                otherwise,
+            } => Arith::Reduce {
+                op: extreme(*op),
+                body: Box::new(self.arith(body)?),
+                otherwise: match otherwise {
+                    Some(e) => Some(self.operand(e)?),
+                    None => None,
+                },
+            },
             hir::Arith::Count(conds) => Arith::Count(
                 conds
                     .iter()
@@ -1937,5 +1954,12 @@ impl Lowerer<'_> {
                 embed_raw: s.word("embed_raw") == Some("true"),
             },
         })
+    }
+}
+
+fn extreme(op: hir::Extreme) -> Extreme {
+    match op {
+        hir::Extreme::Min => Extreme::Min,
+        hir::Extreme::Max => Extreme::Max,
     }
 }

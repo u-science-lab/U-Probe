@@ -435,6 +435,8 @@ fn decl_doc(kind: &DeclKind) -> Doc {
                     let mut s = format!("{}: {}", c.name.name, c.ty.base.as_str());
                     if let Some(n) = &c.ty.count {
                         s.push_str(&format!("[{}]", n.text));
+                    } else if c.ty.open {
+                        s.push_str("[]");
                     }
                     (text(s), Vec::new())
                 })

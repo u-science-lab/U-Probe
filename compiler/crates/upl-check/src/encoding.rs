@@ -2027,7 +2027,10 @@ fn image_codebook(
             let t = lw.table(table, a.value.span, "`map:`")?;
             let col = |n: &str| {
                 t.columns.iter().position(|c| {
-                    c.name.name == n && c.ty.base == BaseType::Int && c.ty.count.is_none()
+                    c.name.name == n
+                        && c.ty.base == BaseType::Int
+                        && c.ty.count.is_none()
+                        && !c.ty.open
                 })
             };
             let (Some(rc), Some(cc)) = (col("round"), col("channel")) else {
@@ -2438,6 +2441,7 @@ fn synthesize_table(lw: &mut Lowering<'_>, out: &mut ast::File, cb: &Codebook) {
                     text: weight.to_string(),
                     float: false,
                 }),
+                open: false,
             },
         }],
         shared: false,

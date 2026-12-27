@@ -72,6 +72,14 @@ const fn f(code: &'static str, edits: Edits, at: &'static str, fix: &'static str
 const BINDING: &str = "binding: [site.left, site.right]";
 const TABLE_B1: &str = r#"B1 = ["GAGGAGGG", 1, ["ACGT", "CCGT"]]"#;
 
+/// A table with two list columns of any length (`upl.md` 22.6): the header and the rows.
+const LISTS: (&str, &str) = ("readouts: seq[2])", "readouts: seq[2], at: nt[], to: nt[])");
+const LIST_B1: (&str, &str) = (
+    "[\"ACGT\", \"CCGT\"]]",
+    "[\"ACGT\", \"CCGT\"], [10, 20], [15, 25]]",
+);
+const LIST_B2: (&str, &str) = ("[\"GGTT\", \"TTAA\"]]", "[\"GGTT\", \"TTAA\"], [], []]");
+
 const CASES: &[Case] = &[
     // Conditionals and compile-time repetition (`upl.md` section 19).
     c("E0870", &[("", "part x = if index == 1 then site.left else 3")], "3"),
@@ -143,7 +151,8 @@ const CASES: &[Case] = &[
     // Measure expressions (`upl.md` section 22).
     c("E0890", &[("", "measure bad = homopolymer + 1")], "homopolymer"),
     c("E0890", &[("", "measure bad = gc(site) + 1")], "gc(site)"),
-    c("E0890", &[("", "measure bad = gc_left * amp.n")], "amp.n"),
+    c("E0890", &[("", "measure bad = gc_left * amp.init")], "amp.init"),
+    c("E0890", &[("", "measure bad = site.left + gc_left")], "site.left"),
     c("E0890", &[("", "measure bad = (if genes > 1 then 1 else 0) + gc_left")], "if genes > 1 then 1 else 0"),
     c("E0891", &[("", "measure bad = tm_left + gc_left")], "tm_left + gc_left"),
     c("E0891", &[("", "measure bad = tm_left - 5")], "tm_left - 5"),
@@ -161,6 +170,40 @@ const CASES: &[Case] = &[
     c("E0895", &[("", "measure w = lookup(site.gap, {\"AT\": 1.0, \"A\": 0.5}, otherwise: 0)")], "{\"AT\": 1.0, \"A\": 0.5}"),
     c("E0895", &[("", "measure w = lookup(site.left, {\"AT\": 1.0}, otherwise: 0)")], "site.left"),
     c("E0895", &[("", "measure w = lookup(site.gap, {}, otherwise: 0)")], "{}"),
+    // Table columns, `abs`, `min`, `max` (`upl.md` 22.6).
+    c("E0896", &[LISTS, LIST_B1, LIST_B2, ("", "measure pos = end(site)\nmeasure bad = pos - amp.at")], "amp.at"),
+    c("E0896", &[("", "measure bad = min(tm_left)")], "min(tm_left)"),
+    c(
+        "E0896",
+        &[LISTS, LIST_B1, LIST_B2, ("", "measure pos = end(site)\nmeasure bad = min(max(pos - amp.at), otherwise: 0 nt)")],
+        "max(pos - amp.at)",
+    ),
+    c(
+        "E0897",
+        &[
+            LISTS,
+            LIST_B1,
+            ("[\"GGTT\", \"TTAA\"]]", "[\"GGTT\", \"TTAA\"], [], [5]]"),
+            ("", "measure pos = end(site)\nmeasure bad = min(max(amp.at - pos, pos - amp.to), otherwise: 0 nt)"),
+        ],
+        "amp.to",
+    ),
+    c("E0898", &[("", "measure bad = abs(gc_left, tm_left)")], "abs(gc_left, tm_left)"),
+    c("E0898", &[("", "measure bad = max()")], "max()"),
+    c("E0898", &[("", "measure bad = min(gc_left, 1, otherwise: 0)")], "otherwise: 0"),
+    c("E0898", &[("", "measure bad = min(gc_left, 1, default: 0)")], "default"),
+    c("E0899", &[("readouts: seq[2])", "readouts: seq[2], tags: seq[])"), (TABLE_B1, "B1 = [\"GAGGAGGG\", 1, [\"ACGT\", \"CCGT\"], []]"), ("[\"GGTT\", \"TTAA\"]]", "[\"GGTT\", \"TTAA\"], []]")], "seq[]"),
+    c("E0899", &[LISTS, LIST_B1, LIST_B2, ("spacing(2 nt)", "spacing(amp.at)")], "amp.at"),
+    c("W0045", &[LISTS, LIST_B1, LIST_B2, ("", "measure pos = end(site)\nmeasure near = min(abs(pos - amp.at))\nrequire near >= 5 nt")], "amp.at"),
+    c("E0891", &[("", "measure bad = min(tm_left, gc_left)")], "gc_left"),
+    c("E0891", &[LISTS, LIST_B1, LIST_B2, ("", "measure pos = end(site)\nmeasure bad = min(abs(pos - amp.at), otherwise: 5)")], "5"),
+    c("E0211", &[("[\"ACGT\", \"CCGT\"]]", "[]]")], "[]"),
+    // Groups of a select step (`upl.md` section 10, check 77) and tandem repeats.
+    c("E0507", &[("take_evenly(20)", "take_evenly(20, per: gc_left)")], "gc_left"),
+    c("E0507", &[("take_evenly(20)", "take_evenly(20, per: tm_left)")], "tm_left"),
+    c("E0302", &[("take_evenly(20)", "take_uniform(20, by: {gc_left: 1}, seed: 1, per: genes)")], "per"),
+    c("E0207", &[("", "measure r = max_tandem_repeat(site, unit: 1 nt)\nrequire r < 3")], "1 nt"),
+    c("E0219", &[("", "measure r = max_tandem_repeat(site, unit: 3 nt .. 4 nt)\nrequire r < 0")], "r < 0"),
     // The rules a measure expression shares with the rest of the language.
     c("E0110", &[("", "measure w = lookup(site.gap, {\"AT\": 1.0, \"AT\": 0.5}, otherwise: 0)")], "\"AT\""),
     c("E0201", &[("", "measure w = lookup(site.gap, {\"AT\": 1.0})")], "lookup"),

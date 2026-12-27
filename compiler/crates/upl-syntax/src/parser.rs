@@ -19,6 +19,9 @@ pub use import::parse_at;
 
 /// Deepest nesting of values, expressions and conditions that is accepted.
 const MAX_DEPTH: u32 = 64;
+/// The functions of a `measure` expression (`upl.md` 22.6): called there, their arguments
+/// are operands of the expression.
+pub const ARITH_FUNCTIONS: [&str; 3] = ["min", "max", "abs"];
 /// Longest chain of `+`, `and`, `or` operands or of `.name` / `[...]` suffixes that is accepted.
 const MAX_CHAIN: u32 = 256;
 
@@ -43,6 +46,7 @@ pub fn parse(src: &str) -> Parse {
         strays: Vec::new(),
         depth: 0,
         arith: false,
+        arith_args: false,
     };
     let file = p.file();
     let mut diagnostics = p.diags;
@@ -61,6 +65,9 @@ struct Parser<'a> {
     /// Inside the expression of a `measure`, outside every argument list: `count (` opens
     /// a count of conditions there (`upl.md` section 22) and is an ordinary call elsewhere.
     arith: bool,
+    /// The next argument list is that of `min`, `max` or `abs` in a `measure` expression:
+    /// its arguments are operands of that expression, so `count (` stays a count in them.
+    arith_args: bool,
 }
 
 /// State captured at the start of a comment-bearing item.
@@ -1303,18 +1310,25 @@ impl Parser<'_> {
         };
         self.bump();
         let mut count = None;
+        let mut open = false;
         if self.eat(&TokenKind::LBracket).is_some() {
-            if self.kind() != &TokenKind::Int {
-                self.expected("an element count such as `4`");
-                return Err(());
+            // `nt[]`: any number of elements per row (`upl.md` 22.6).
+            if self.eat(&TokenKind::RBracket).is_some() {
+                open = true;
+            } else {
+                if self.kind() != &TokenKind::Int {
+                    self.expected("an element count such as `4`, or `]` for a list of any length");
+                    return Err(());
+                }
+                count = Some(self.number());
+                self.expect(&TokenKind::RBracket, "`]`")?;
             }
-            count = Some(self.number());
-            self.expect(&TokenKind::RBracket, "`]`")?;
         }
         let ty = ColumnType {
             span: Span::new(ty_span.start, self.prev_end()),
             base,
             count,
+            open,
         };
         Ok(Column {
             span: name.span.to(ty.span),
@@ -1328,7 +1342,7 @@ impl Parser<'_> {
         let name = self.name("a row name")?;
         self.expect_eq()?;
         let open = self.expect(&TokenKind::LBracket, "`[` and the cells of the row")?;
-        let cells = self.cells(open)?;
+        let cells = self.cells(open, false)?;
         let from = self.froms()?;
         let (trivia, span) = self.finish(item, true);
         Ok(Row {
@@ -1340,15 +1354,13 @@ impl Parser<'_> {
         })
     }
 
-    fn cells(&mut self, open: Span) -> PResult<Vec<Cell>> {
+    /// The cells of a row (`list: false`) or of a list cell. A list cell may be empty: the
+    /// cell of a column `T[]` for a row that has no element (`upl.md` 22.6).
+    fn cells(&mut self, open: Span, list: bool) -> PResult<Vec<Cell>> {
         let cells = self.delimited(open, &TokenKind::RBracket, "]", Self::cell, |_, _| ())?;
-        if cells.is_empty() {
+        if cells.is_empty() && !list {
             let span = open.to(Span::at(self.prev_end()));
-            self.error(
-                codes::BAD_CELL,
-                span,
-                "a row or a list cell needs at least one cell",
-            );
+            self.error(codes::BAD_CELL, span, "a row needs at least one cell");
         }
         Ok(cells)
     }
@@ -1375,7 +1387,7 @@ impl Parser<'_> {
             TokenKind::LBracket => {
                 self.enter()?;
                 let open = self.bump();
-                let cells = self.cells(open)?;
+                let cells = self.cells(open, true)?;
                 self.depth -= 1;
                 CellKind::List(cells)
             }
@@ -1660,8 +1672,11 @@ impl Parser<'_> {
 
     fn args(&mut self) -> PResult<Args> {
         let open = self.expect(&TokenKind::LParen, "`(`")?;
-        // `count (` inside an argument list is a call, as it always was.
+        // `count (` inside an argument list is a call, as it always was; the arguments of
+        // `min`, `max` and `abs` of a `measure` expression are operands of it.
+        let keep = std::mem::take(&mut self.arith_args);
         let arith = std::mem::replace(&mut self.arith, false);
+        self.arith = arith && keep;
         let args = self.delimited(open, &TokenKind::RParen, ")", Self::arg, |p, arg| {
             if arg.trivia.trailing.is_none() {
                 arg.trivia.trailing = p.take_trailing();
@@ -2125,6 +2140,9 @@ impl Parser<'_> {
             TokenKind::Ident if self.at_join() => self.join()?,
             TokenKind::Ident if self.at_count() => self.count()?,
             TokenKind::Ident if self.kind_at(1) == &TokenKind::LParen || self.at_plugin_call() => {
+                self.arith_args = self.arith
+                    && !self.at_plugin_call()
+                    && ARITH_FUNCTIONS.contains(&self.text(start));
                 ExprKind::Call(self.call("a function name")?)
             }
             TokenKind::Ident => {

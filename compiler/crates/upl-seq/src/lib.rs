@@ -16,8 +16,8 @@ pub mod seq;
 pub mod tm;
 
 pub use composition::{
-    base_fraction, gc, length, max_homopolymer, max_window_count, self_match, spread, spread_int,
-    Bases, BasesError, Positions,
+    base_fraction, gc, length, max_homopolymer, max_tandem_repeat, max_window_count, self_match,
+    spread, spread_int, Bases, BasesError, Positions,
 };
 pub use pattern::{matches, Pattern, PatternError};
 pub use seq::{complement, resolve_slice, reverse_complement_text, Seq, SeqError, SliceError};
@@ -63,6 +63,7 @@ pub const MEASUREMENTS: &[(&str, Kernel)] = &[
     ("base_fraction", Kernel::Native),
     ("max_homopolymer", Kernel::Native),
     ("max_window_count", Kernel::Native),
+    ("max_tandem_repeat", Kernel::Native),
     ("tm", Kernel::Native),
     ("fold", Kernel::External(ExternalTool::ViennaRna)),
     ("rna_dna_dg37", Kernel::Native),

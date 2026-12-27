@@ -50,6 +50,11 @@ fn every_builtin_of_the_one_page_summary_is_in_the_table() {
     // `pair(a, b)` is the form of a helix inside a `complex` declaration (`upl.md` 23), which
     // the checker reads itself: it is no function of the table.
     assert!(called.remove("pair"));
+    // `abs`, `min` and `max` are the functions of a measure expression (`upl.md` 22.6),
+    // which the checker of expressions reads: they are no measurement functions.
+    for name in upl_syntax::parser::ARITH_FUNCTIONS {
+        assert!(called.remove(name), "{name}");
+    }
     assert!(called.len() >= 40, "{called:?}");
     for name in &called {
         assert!(

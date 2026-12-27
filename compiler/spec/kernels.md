@@ -158,6 +158,7 @@ checks it on all sequences and checks that `Seq::rc` gives the same sequence.
 | `length(s)` | number of letters | `Series.str.len()`, `attributes/__init__.py:268-269` |
 | `base_fraction(s, bases, positions)` | count of letters in `bases` / number of selected letters | `composition.py:71-78` |
 | `max_homopolymer(s, bases, positions)` | longest run of equal letters whose letter is in `bases`; 0 if none | `composition.py:81-92` |
+| `max_tandem_repeat(s, unit)` | the most whole copies in a row of one unit of `k` letters, `k` in `unit`, whose letters are `A`, `C`, `G`, `T` (case ignored) and not all equal; 1 if such a unit occurs but none is followed by itself; 0 if there is none (`upl.md` 9) | none: not in 0.7.0 |
 | `max_window_count(s, bases, window, positions)` | highest count of `bases` in `window` consecutive selected letters; if at most `window` letters are selected, their count | `composition.py:95-109` |
 | `self_match(s)` | number of pairs (i, j), 0-based, with `s[i..i+4] == rc07(s)[j..j+4]` and `i + j + 2 != length` | `self_match`, `_attributes.py:400-410` (same code at `utils.py:61-71`) |
 | `spread(m1, m2)` | `\|m1 - m2\|` | `difference`, `attributes/__init__.py:99-104` |

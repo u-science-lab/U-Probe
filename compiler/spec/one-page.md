@@ -27,7 +27,7 @@ Decl   = "reference" Name
        | "emit" IDENT { "," IDENT }
        | "summary" Args .
 Per    = "per" ("design" | "target" | "row" "of" IDENT) .
-Type   = ("seq" | "int" | "float" | UNIT) [ "[" INT "]" ] .   Name = IDENT | STRING .
+Type   = ("seq" | "int" | "float" | UNIT) [ "[" [INT] "]" ] .   Name = IDENT | STRING .
 Call   = [ IDENT "." ] IDENT Args .   Args = "(" [ Arg { "," Arg } ] ")" .   Arg = [ IDENT ":" ] Value .
 Value  = Expr [ ".." Expr ] | IDENT QUANTITY [ ".." QUANTITY ] | IDENT ("ascending"|"descending")
        | "[" [ Value { "," Value } ] "]" | "{" [ Name ":" Value { "," Name ":" Value } ] "}" .
@@ -107,8 +107,9 @@ Rules that are easy to get wrong:
 - Measurement functions are called only in `measure`; `require` and `select` use the names.
 - A measurement may be a formula over other measurements (`upl.md` 22):
   `measure score = weight / (1 + flags)`. Operators `+ - * /`, unary `-`, parentheses;
-  operands are names of numeric measurements, numbers and quantities, nothing else (no
-  calls, no table columns: `E0890`). Units are checked (`E0891`): same dimension under
+  operands are names of numeric measurements, numbers, quantities and number columns of a
+  table (`panel.max_tm - tm`: the cell of the target's row), nothing else (no calls of
+  measurement functions: `E0890`). Units are checked (`E0891`): same dimension under
   `+`/`-` (`tm_gap + 2 C`, not `+ 2`), a quantity times or over a plain number keeps its
   unit, a quantity over its own dimension is a float; no ratio of temperatures. int/int
   is a float. A zero divisor or an undefined operand gives an undefined value (fails every
@@ -117,6 +118,23 @@ Rules that are easy to get wrong:
   the number of them that hold (an int; a bool is not a number). Flags are soft when they
   are counted and not required: rank with `take_best(n, by: score descending)`.
   Arithmetic stands only in `measure` (`E0894`).
+- In a measure expression (`upl.md` 22.6): `abs(x)`; `min(a, b)` / `max(a, b)` of two or more
+  values; and `min(E)` / `max(E)` of ONE value, which reduce `E` over the elements of the
+  list columns it names: `measure gap = min(abs(lig_pos - base_panel.at), otherwise: 1_000_000 nt)`
+  is the distance to the nearest of the target's listed positions (`require gap >= 75 nt`).
+  A number column may be a list of any length, `at: nt[]` (rows `[[310, 742]]`, `[[]]`);
+  `otherwise:` is the value for an empty list (without it: undefined, `W0045`). A list
+  column outside a reduction is `E0896`; two list columns in one reduction have one length
+  per row (`E0897`); a `T[]` column is read nowhere else (`E0899`).
+- `max_tandem_repeat(site, unit: 3 nt .. 4 nt)` is the most whole copies in a row of any
+  3- or 4-nt motif (`require repeats < 3`: no such motif three times); homopolymers are not
+  counted (`max_homopolymer` does), `N` ends a repeat, `unit` is 2 nt or more.
+- `take_best(1, by: score descending, per: KEY)` and `take_evenly(n, per: KEY)` select within
+  the units of a target that share the value of the measurement `KEY` (an `int`, a `bool` or
+  a whole-nt position; a `float` is `E0507`). One probe per junction:
+  `measure junction = nearest_junction(site.up)` (the position of the junction
+  `junction_distance` measures to), then `per: junction`. A step with `per:` gives `distinct`
+  no bound (`E0576`).
 - All `require`s apply first; `select` steps then run top to bottom.
 - Every `oligo` must be listed in `emit`. Use `part` for named pieces.
 - `uprobe-upl check FILE` reports every static error with a code, a span and often a fix;
@@ -194,6 +212,8 @@ repeat(s, n)  mod(value, n)                                 -> seq (s n times); 
 gc(s)  base_fraction(s, bases: "A", positions?: a .. b)      -> float 0-1
 length(s)  start(site)  end(site)                            -> nt
 max_homopolymer(s, bases = "ACGT", positions?:)  max_window_count(s, bases:, window: L, positions?:)  -> int
+max_tandem_repeat(s, unit: L | L .. L)                       -> int (most whole copies in a row of one unit of
+                                                                 that length, L >= 2 nt; homopolymers not counted)
 tm(s, at: CONDITIONS, method = primer3)                      -> C
   method: primer3 | multi_padlock_design | merfish_design | oligominer; all read sodium and probe
 fold(s, at: CONDITIONS)  rna_dna_dg37(s)                     -> kcal/mol   (fold reads temperature)
@@ -219,6 +239,8 @@ specificity(s, at:, target:, wash?:, scope?:, expression: SAMPLE, min_bound = 1 
 junction_distance(site | site.PART, absent_from?: OTHERS)    -> nt (end of the part to the nearest junction; 0 = on it;
                                                                  undefined when the target has no junction that counts)
 junction_overhang(site | site.PART, absent_from?: OTHERS)    -> nt (shorter side of the best junction inside; 0 = none inside)
+nearest_junction(site | site.PART, absent_from?: OTHERS)     -> nt (position of the junction junction_distance measures
+                                                                 to: names the junction, for `per:`; undefined likewise)
   OTHERS: sibling_targets() | sibling_transcripts() | transcript("ID", of: GENE), one or a list: junctions
   that those transcripts also have do not count (upl.md 9.2); source mrna or cds, one transcript per target
 subject_mismatches(s, on: SUBJECTS, target?:)                -> int (fewest mismatches; length(s) without a subject)
@@ -237,6 +259,8 @@ mapped_sites(s, search = exhaustive)  kmer_count(s, k = 35 nt, strand = both)  -
                  optional scope: genome | locus (locus: count only the candidates' k-mers, no index)
 spread(m1, m2, ...)                                          -> max - min, type of m1
 lookup(s, {"AT": 1.0, "GC": 0.1}, otherwise: 0.5)            -> float (keys: ACGT, one length = length of s; E0895)
+abs(x)  min(a, b, ...)  max(a, b, ...)                       -> type of the values (measure expressions only, 22.6)
+min(E, otherwise?: v)  max(E, otherwise?: v)                 -> E over the elements of the list columns it names
 matches(s, "PATTERN")                                        -> bool
   PATTERN: bases and IUPAC codes (S = G/C, N = any of ACGT), x{n} x{n,} x{n,m}, ( ), |, ^ and $ at the
   ends; not a regex: "A{5}|T{5}|C{5}|G{5}", "^S{2}", "^N{1,}$" (no ambiguous base)
@@ -254,10 +278,11 @@ select steps:
                                                              fraction per off-target transcript <= max_probes
                                                              pairs whose DNA/DNA duplex is bound >= max_bound
                                                              (at hyb and wash); removal as cross_hybridization
-  take_evenly(n?, per_target?: {GENE: n})
+  take_evenly(n?, per_target?: {GENE: n}, per?: KEY)        KEY: a discrete measurement; n per target and value of KEY
   take_uniform(n?, per_target?:, by: {m: weight}, seed: n, normalize = minmax, iterations = 1000)
                                                              normalize: minmax | zscore | none
-  take_best(n?, per_target?:, by: m asc|desc or [m asc|desc, ...])   the n best per target; ties: 5'-most;
+  take_best(n?, per_target?:, by: m asc|desc or [m asc|desc, ...], per?: KEY)   the n best per target (and
+                                                             value of KEY); ties: 5'-most;
                                                              filters only, kept units keep their order
   avoid_clusters(m, on_target: {"chr:s-e": ["chr:s-e"]}, density = 0.0001, upstream = 1_000_000 nt,
                  downstream = 1_000_000 nt, overlap_target = true)   m: mapped_sites or [m1, m2]; genome source only

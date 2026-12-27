@@ -2108,7 +2108,7 @@ impl Checker<'_> {
         }
     }
 
-    fn field(&mut self, base: &ast::Expr, name: &ast::Ident, span: Span) -> Expr {
+    pub(crate) fn field(&mut self, base: &ast::Expr, name: &ast::Ident, span: Span) -> Expr {
         if !self.frames.is_empty() {
             // `site.part` and `table.column` are values of the protocol that calls.
             return match &base.kind {
@@ -2267,7 +2267,23 @@ impl Checker<'_> {
             );
             return Expr::error(span);
         }
+        if column.count == Some(hir::ANY_LENGTH) && !self.ctx.arith {
+            self.error(
+                codes::OPEN_LIST,
+                span,
+                format!(
+                    "`{t}.{0}` is a list of any length (`{1}[]`): its elements are read by \
+                     `min(...)` or `max(...)` in a `measure` expression, e.g. \
+                     `measure nearest = min(abs(position - {t}.{0}))`, and nowhere else. A \
+                     list that is indexed or cycled states its length, `{1}[4]`",
+                    name.name,
+                    column.base.as_str()
+                ),
+            );
+            return Expr::error(span);
+        }
         let ty = match column.count {
+            Some(hir::ANY_LENGTH) => Type::List(Box::new(base_ty), None),
             Some(n) if !element => Type::List(Box::new(base_ty), Some(n)),
             _ => base_ty,
         };
