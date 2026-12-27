@@ -34,6 +34,8 @@ quantity (`Tm_C`, `inv_Tm_correction`) carry no summable terms and are recompute
 | `rnadna_nn_banerjee2020.toml` | hybrid Watson–Crick stacks + initiation, 100 mM NaCl, with the 2021 correction | RNA/DNA | complete |
 | `rnadna_nn_banerjee2020_1M.toml` | hybrid stacks + initiation for 1 M NaCl re-derived from the 1995 data (Supplementary Table S3) | RNA/DNA | complete |
 | `rnadna_mismatch_watkins2011.toml` | rA·dA, rC·dC, rG·dG, rU·dT internal mismatch dimers | RNA/DNA | complete |
+| `lna_dna_nn_owczarzy2011.toml` | Watson–Crick doublets with LNA in one strand: 16 of two consecutive LNAs (Table 1 increments and Table 2 full values in one row each) and 32 of an LNA next to a DNA nucleotide (full values, as reprinted from McTigue 2004; not compared with the original) | LNA-DNA/DNA | complete |
+| `lna_dna_mismatch_owczarzy2011.toml` | doublets next to an LNA·DNA mismatch in the centre of three consecutive LNAs (96: differential and full) | LNA-DNA/DNA | complete |
 | `salt_owczarzy.toml` | monovalent (Owczarzy 2004 Eq. 22) and Mg2+ (2008) Tm corrections | DNA/DNA | complete |
 | `formamide_yilmaz2012.toml` | linear formamide free-energy term and the model it was fitted with | DNA/DNA (microarray) | partial |
 | `MISSING.md` | sets that could not be transcribed (paper not accessible) and what is needed | | |
@@ -52,6 +54,10 @@ never be fitted into or mixed with the parameter sets. They use the same `[trans
 | --- | --- |
 | `validation/rnadna_mismatch_watkins2011_duplexes.toml` | Watkins 2011 Supplementary Tables S1 (`[[s1]]`: 68 RNA/DNA duplexes, i.e. 11 controls, 54 with one rA·dA, rC·dC, rG·dG or rU·dT mismatch, and 3 non-two-state; ΔG37/ΔH/ΔS with errors from the 1/Tm and curve-fit methods, Tm at 1e-4 M) and S2 (`[[s2]]`: 54 predicted vs experimental ΔG37, ΔH, Tm). 1 M NaCl. Rows marked `from_sugimoto2000` come from Sugimoto et al. 2000. |
 
+The measured duplexes of Owczarzy 2011 (LNA, Supporting Information Tables S2 and S4) are
+not here. `tests/data/melting/fetch.py` writes them to the melting cache outside the
+checkout (`compiler/spec/thermo.md` 14 and 18.5).
+
 Strand fields: `rna` is 5′→3′. `dna` is as printed, normally 3′→5′ aligned under the RNA.
 `mismatch_positions` is computed from the printed strings. Rows whose strands do not pair
 as expected carry an `orientation_note`. The `[[checks]]` there recompute the printed
@@ -64,7 +70,7 @@ parameter check runner skips them.
 schema = "upl-thermo-params/1"
 id = "dna_nn_santalucia1998"        # equals the file stem
 kind = "nn"                          # nn | mismatch | dangle | salt | formamide | ...
-duplex = "dna/dna"                   # dna/dna | rna/dna
+duplex = "dna/dna"                   # dna/dna | rna/dna | lna-dna/dna
 conditions = "1 M NaCl, pH 7"        # the conditions the values refer to
 reference_temperature_C = 37.0
 description = "..."
@@ -115,6 +121,11 @@ Rules:
 - Published uncertainties, when given per value, are `dH_err`, `dS_err`, `dG37_err`.
 - Equations (salt, formamide) are stored as named coefficients with the equation written out
   in `equation` and its source.
+- Differential values (a modified doublet minus the unmodified one) are `ddH`, `ddS`,
+  `ddG37`, with `ddH_err`, `ddS_err`, `ddG37_err`.
+- The model reads a set as (ΔH, ΔG37) and takes ΔS from them, except the two LNA sets,
+  which it reads as (ΔH, ΔS): their source sums ΔH and ΔS and prints ΔG37 with fewer digits
+  and from a separate fit (the files' `[transcription] notes`).
 
 ## Notation
 
@@ -127,6 +138,8 @@ strand 3′→5′, aligned column by column (X pairs with X′, Y with Y′). E
   field says so). U is written as U in RNA.
 - Mismatch stacks: same convention; the mismatched column is the one whose two letters do
   not pair, e.g. `CT/GT` has a T·T mismatch in the second column.
+- LNA files: `+` before a base marks an LNA nucleotide of the top strand (`+A+C/TG`,
+  `+AC/TG`, `A+C/TG`); the bottom strand is DNA. No rotation symmetry.
 - Dangling ends: `.` marks a missing nucleotide, e.g. `AC/T.` is a 3′-dangling C on the
   top strand next to an A·T pair; `CA/.T` is a 5′-dangling C on the top strand next to an
   A·T pair. Each file's `notation` field states its convention.

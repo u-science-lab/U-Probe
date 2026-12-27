@@ -10,6 +10,7 @@ file to fill these gaps. Copies on third-party sharing sites were not used.
 | Source | DOI | What it would supply | Why not accessed |
 | --- | --- | --- | --- |
 | Coaxial stacking database (SantaLucia & Hicks 2004, ref. 63) | — | DNA coaxial stacking parameters for multiloops and nicks | Not looked up. The review gives only the −3.35 kcal/mol example, which is in `dna_santaluciahicks2004.toml`. |
+| McTigue, Peterson & Kahn 2004, *Biochemistry* 43:5388, Table 4 (the "32NN set") | 10.1021/bi035976d | The 32 nearest-neighbour parameters of an isolated LNA (an LNA next to a DNA nucleotide in the same strand), as increments on DNA stacks | Subscription only, not accessed (2026-12-26). The 32 rows are in `lna_dna_nn_owczarzy2011.toml` **as reprinted in Owczarzy 2011 Table 2; not compared with the original**. Wanted: a comparison of those 32 rows (ΔH, ΔS, ΔG37) with McTigue's Table 4, and which DNA set McTigue's increments refer to. The model takes the increment of each row as the reprinted value minus the SantaLucia 1998 stack; that Owczarzy built the rows on SantaLucia 1998 is inferred from the 16 consecutive rows and from Table 3, not stated for these 32. |
 
 ## Accessed, not transcribed (no parameters, or out of scope)
 
@@ -20,6 +21,7 @@ file to fill these gaps. Copies on third-party sharing sites were not used.
 | Owczarzy et al. 2004, Table 2 and Table 3 Eqs. 19–21 | measured Tm of 92 duplexes at 5 Na+ concentrations; alternative salt fits | Validation data and superseded fits. Only Eq. 22 is used; three Table 2 rows serve as checks. |
 | Tanaka et al. 2004, Table 1 | per-duplex thermodynamics of core and bulged duplexes | Used only in checks. Table 2 holds the parameters. |
 | Yilmaz et al. 2012, Table S1B, S1C | microarray-fitted single-mismatch loop (104) and bulge (64) free energies | Outside the formamide file's scope. They belong to the microarray-fitted model that goes with m = 0.173. |
+| Owczarzy et al. 2011, Supporting Information Table S1 and Table S3 | S1: the 279 duplexes of the fit with ΔH, ΔS, ΔG37 from two methods. S3: the 7 unique triplets per LNA mismatch type. | S1 is the fitted data, not parameters. S3 holds the same information as the 96 doublets of Table 3, which are transcribed. Tables S2 and S4 (validation duplexes) are read from the melting cache, not committed (`thermo.md` 18.5). |
 | Xiang et al. 2022 (bioRxiv 10.1101/2022.11.25.517909) | 96 RNA/DNA single-mismatch NN parameters | Preprint. Per the design, used only after peer review. |
 
 ## Gaps in what is published (not an access problem)
@@ -39,6 +41,12 @@ file to fill these gaps. Copies on third-party sharing sites were not used.
   the 2004 review (bulge_1 + intervening stack + closing AT penalty).
 - **RNA/DNA dangling ends, terminal mismatches, loops**: no published hybrid set. The design
   uses DNA/DNA terms as a stand-in, flagged in the lock file.
+- **LNA**: parameters exist only for LNA in one strand of a DNA/DNA duplex (Owczarzy 2011,
+  McTigue 2004). Nothing in `params/` covers an LNA·LNA pair, LNA opposite RNA, an LNA in a
+  terminal pair, a dangling LNA, or an LNA next to a bulge, a loop or a mismatch outside
+  three consecutive LNAs. The model scores these as DNA and flags them (`thermo.md` 18.3).
+  The salt dependence of LNA duplexes is not parameterised either: Owczarzy 2011 apply the
+  DNA equation.
 - **RNA/DNA mismatches other than rA·dA, rC·dC, rG·dG, rU·dT**: no peer-reviewed NN set.
   The design's stand-in is the DNA/DNA value of the same mismatch, now available for all
   12 DNA mismatch types (Allawi 1997/1998a/1998b/1998c, Peyret 1999; compiled ΔG37 in the
@@ -67,6 +75,12 @@ file to fill these gaps. Copies on third-party sharing sites were not used.
   checked 25/30-mers agree within 0.7 °C.
 
 ## Other notes
+
+- **LNA sets and the DNA base set**: the increments of `lna_dna_nn_owczarzy2011` and
+  `lna_dna_mismatch_owczarzy2011` are defined on `dna_nn_santalucia1998`. Owczarzy 2011
+  write that Table 1 of SantaLucia & Hicks 2004 "seems to have typographical errors, so we
+  used parameters from Table 2 of ref 16 instead". The model adds the increments to
+  whichever DNA set is active and flags the result when it is not SantaLucia 1998.
 
 - **Formamide**: m = 0.173 kcal/mol per % is fitted together with Yilmaz's own
   microarray-fitted NN energies at 42 °C (DNA probe/DNA target). With solution NN energies

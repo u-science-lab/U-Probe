@@ -94,6 +94,28 @@ def sen_nielsen(path):
             yield "FA-S", seq, 5, 100, 0, fields[0], tm, dg
 
 
+def lna(path):
+    # Owczarzy 2011 supplement. S2: 53 duplexes, 1 M Na+, 4 uM total strands. S4: 11
+    # duplexes from earlier papers, Ct and Na+ per row. '+' precedes an LNA nucleotide.
+    # The complement is all DNA. tm_pred_C is the prediction printed in the supplement.
+    num = r"(-?\d+\.\d+)"
+    s2 = re.compile(r"\s*(VAL-\d\d)\s+([ACGT+]+)\s+\d+%" + rf"\s+{num}" * 5 + r"\s*$")
+    s4 = re.compile(r"\s*\((S\d)\)\s+([ACGT+]+)\s+(\d+)" + rf"\s+{num}" * 4 + r"\s*$")
+    rows = []
+    for line in pdf_lines(path):
+        line = line.replace("\u2212", "-")
+        if m := s2.match(line):
+            name, seq, tm, pred = m.group(1, 2, 3, 4)
+            rows.append(("LNA-S2", name, seq, 4, 1000, tm, pred))
+        elif m := s4.match(line):
+            ref, seq, ct, na, tm, pred = m.group(1, 2, 3, 4, 5, 6)
+            index = sum(r[0] == "LNA-S4" for r in rows) + 1
+            rows.append(("LNA-S4", f"{ref}-{index:02}", seq, ct, round(float(na) * 1000), tm, pred))
+    if [sum(r[0] == p for r in rows) for p in ("LNA-S2", "LNA-S4")] != [53, 11]:
+        raise ValueError("expected 53 rows of Table S2 and 11 of Table S4")
+    return rows
+
+
 def verify(path, data, expected):
     digest = hashlib.sha256(data).hexdigest()
     if digest != expected:
@@ -102,7 +124,7 @@ def verify(path, data, expected):
 
 def extract(cache, name, source):
     readers = {"bi034621r": sodium, "bi702363u": magnesium, "formamide": formamide,
-               "gkm210": sen_nielsen}
+               "gkm210": sen_nielsen, "bi200904e": lna}
     raw = cache / (name + (".html" if name == "formamide" else ".pdf"))
     if raw.exists():
         verify(raw, raw.read_bytes(), source["sha256"])
@@ -115,7 +137,8 @@ def extract(cache, name, source):
     comments = [source["source_and_licence"], *source["method"], source["url"],
                 "SHA-256 " + source["sha256"]]
     lines = ["# " + line for line in comments]
-    lines.append("panel\ttop_5to3\tct_uM\tmono_mM\tmg_mM\tfa_pct\ttm_C\tdg37_kcal_mol")
+    lines.append(source.get(
+        "columns", "panel\ttop_5to3\tct_uM\tmono_mM\tmg_mM\tfa_pct\ttm_C\tdg37_kcal_mol"))
     lines.extend("\t".join(map(str, row)) for row in readers[name](raw))
     output = cache / (name + ".tsv")
     data = ("\n".join(lines) + "\n").encode("utf-8")

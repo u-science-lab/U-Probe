@@ -54,6 +54,9 @@ tm(&e, 1e-6); bound_fraction(d.energy.dg, h.energy.dg, 37.0, 1e-6);
   K = exp(-(dg_duplex - min(dg_fold, 0))/RT).
 - `params::db()` gives the parsed parameter files; `db().provenance(set, key)` the citation
   of a value. `validation::watkins2011()` gives the measured duplexes of section 7.
+- LNA nucleotides: `Engine::evaluate_lna(&alignment, &LnaColumns)`, `evaluate_dg_lna` and
+  `Engine::best_duplex_lna(target, probe, target_lna, probe_lna)` take masks (section 18).
+  Every call above without a mask is unchanged.
 
 ## 2. Parameter sets
 
@@ -67,6 +70,7 @@ tm(&e, 1e-6); bound_fraction(d.energy.dg, h.energy.dg, 37.0, 1e-6);
 | single bulges | Tanaka 2004 (40 contexts; SH2004 Eq. 13 for the rest), or Eq. 13 throughout |
 | loops | SantaLucia & Hicks 2004 Table 4 (bulge, internal, hairpin loop initiation; Jacobson-Stockmayer beyond the table), Eq. 12 asymmetry, triloop/tetraloop bonuses |
 | salt | Auto selects Owczarzy 2004 Eq. 22 + 2008 Eq. 16 (O) for DNA/DNA duplexes outside indexed recall with declared Mg2+ > 0, SantaLucia 1998 / SH2004 (L, 0.368 ln[Na+] per stack) otherwise. O uses free Mg2+ after dNTP chelation. |
+| LNA in one strand (only with a mask, section 18) | Owczarzy 2011: 48 Watson-Crick doublets, 96 doublets next to a mismatch inside three LNAs, as increments on the DNA/DNA set |
 | formamide | Yilmaz 2012 m = 0.173 (M3, default) or 0.522 (M1) kcal/mol per %. Optional `FormamideModel::SolutionTm` uses 0.287232 from the section 14.4 solution Tm-shift fit (US20110117554A1 Table 2 and Sen & Nielsen 2007 Table S5) |
 
 Resolve salt separately at hybridisation and wash, including DNA probe dimers even
@@ -81,7 +85,8 @@ asserted by a test). Hybrid bulges and internal loops use the DNA loop values (f
 `HYBRID_LOOP_STANDIN`); no measured hybrid loop set exists in `params/`.
 
 Each value is stored as (dH, dG37) as published; dS = (dH - dG37)/310.15, so dG37 sums match
-the papers exactly and dG(T) = dH - T dS.
+the papers exactly and dG(T) = dH - T dS. The two LNA sets are the exception: they are read as
+dH and dS (section 18.2).
 
 ## 3. Energy of an alignment
 
@@ -153,12 +158,13 @@ formamide term for intramolecular structure.
 
 ## 6. Parameter checks
 
-Every `[[checks]]` entry of `params/*.toml` (61) is recomputed by
+Every `[[checks]]` entry of `params/*.toml` (61 without the LNA sets) is recomputed by
 `check_tests::every_parameter_check_reproduces`: sums of table values, Tm, salt corrections,
 the Owczarzy worked Tm values and the Yilmaz products. Four reproduce a known error in the
 paper and stay failing, with the explanation in the parameter file:
 `banerjee2020_s3_reprint_rAA_dS`, `owczarzy2004_table2_ATCAATCATA`,
-`sh2004_eq14_intact_duplex`, `watkins_trimer_UAA`. `tests/examples.rs` reproduces the worked
+`sh2004_eq14_intact_duplex`, `watkins_trimer_UAA`. The LNA sets add 34 (section 18.5), 95
+in all. `tests/examples.rs` reproduces the worked
 examples of SantaLucia 1998, SantaLucia & Hicks 2004, Allawi & SantaLucia, Peyret, Sugimoto,
 Banerjee 2020 (no flags at 0.1 M) and Tanaka through `Engine::evaluate`.
 
@@ -276,6 +282,8 @@ Systematic differences, as far as black-box comparison shows:
 - Formamide is a linear microarray-fitted term; no formamide for hairpins.
 - Hybrid salt outside each set's reference uses the DNA salt term (flagged); the Owczarzy
   2008 Mg2+ model is DNA-derived.
+- LNA: parameters for one strand of a DNA/DNA duplex only, and no measurement of the UPL
+  surface passes a mask yet (section 18.7).
 
 ## 11. UPL surface
 
@@ -921,6 +929,9 @@ the URLs, extraction methods and source terms. It reuses verified downloads.
 The two Biochemistry supplements restrict commercial reuse and the patent table
 has no explicit reuse licence. Their data stay out of the MIT repository.
 The attributed CC BY 4.0 `hybrid.tsv` carries its own source metadata.
+The fetch step also writes `bi200904e.tsv`, the LNA duplexes of section 18.5 (a supplement
+with no explicit reuse licence, kept out of the repository likewise). The benchmark below
+does not read it; `tests/lna.rs` does.
 
 The benchmark runs offline, lists missing panels on stderr and writes metrics on
 stdout. With no cache it covers 142 hybrid measurements including section 7.
@@ -1322,7 +1333,9 @@ Plainly, so that no value is read for more than it is:
   oligos through later steps, at equilibrium.)
 - **Kinetics.** Equilibrium only.
 - **Modified nucleotides.** A strand is scored as DNA (`W0026` at the measurement, naming
-  every strand that carries one).
+  every strand that carries one). The helix energies of a complex come from the caller, so
+  LNA masks (section 18) reach a complex through the helix evaluations once the
+  measurements pass them.
 - **Comparison with `bound_fraction` of one helix.** A complex value is not comparable
   with `bound_fraction` of one of its helices measured as a part of its own, and the two
   can differ by orders of magnitude for the same docking event in one run. The complex
@@ -1496,8 +1509,9 @@ All of it is internal consistency; none of it is a comparison with a measurement
 - **Bridging.** One `B` holds one site. A `B` with two binding parts that joins two `A`
   strands, or two sites of one, and the networks that follow from it, are not states.
 - **Modified nucleotides.** Strands are scored as DNA. An LNA-containing arm, which is how
-  such complexes are usually made stable, binds more tightly than the value says; no LNA
-  parameters are in the tables.
+  such complexes are usually made stable, binds more tightly than the value says. The crate
+  has LNA parameters for one strand of a DNA/DNA helix (section 18), but the measurements do
+  not pass masks yet.
 - **The structure of the carrier.** `A` gets no hairpin term, and a site buried in the
   fold of `A` is scored as free.
 - **Everything section 16.4 lists for a helix**: blunt ends, no dangling ends or coaxial
@@ -1524,3 +1538,213 @@ together with the flags of the helix and hairpin evaluations of every step. The 
 entry of the lock gains `parameters.complex_sites`, one line that states this model, when
 the plan has such a measurement, and `parameters.complex` only when it also has one of
 section 16 (`lock.md`).
+
+## 18. LNA nucleotides in one strand
+
+Status: library only. `Engine::evaluate_lna` and `Engine::best_duplex_lna` score LNA when the
+caller passes a mask. No UPL measurement passes one yet: a strand with
+`modify(... nucleotide("LNA") ...)` is still scored as DNA and still draws `W0026`
+(`upl.md` 7.1, D80). Every call without a mask, and every call with a mask that marks nothing,
+returns what it returned before, bit for bit (tested).
+
+Source: Owczarzy, You, Groth & Tataurov 2011, *Biochemistry* 50:9352
+([10.1021/bi200904e](https://doi.org/10.1021/bi200904e), PMC3201676), 1 M Na+, pH 7. +C is
+5-methylcytosine LNA.
+
+### 18.1 What is scored
+
+LNA in one strand of a stack, opposite DNA, in a DNA/DNA model (`Target::Dna`):
+
+- **A Watson-Crick stack with LNA in one strand** (one or both of its two nucleotides, the
+  other strand DNA): the doublet of `lna_dna_nn_owczarzy2011`. 16 doublets of two consecutive
+  LNAs (Tables 1 and 2), 16 of an LNA followed by a DNA nucleotide (`+AC/TG`) and 16 of a DNA
+  nucleotide followed by an LNA (`A+C/TG`), the last 32 for an isolated LNA and for the two
+  edges of a run of LNAs (Eq. 15: `TA+C+AGG` = TA, A+C, +C+A, +AG, GG). There is no rotation
+  symmetry: the doublet is read 5'->3' along the LNA strand, whichever row it is on.
+- **A single mismatch in the centre of three consecutive LNAs of one strand**, the other
+  strand DNA (the mismatched nucleotide is the middle LNA): the two doublets of
+  `lna_dna_mismatch_owczarzy2011` (Table 3, 96 doublets: 12 mismatch types, 4 neighbours on
+  each side). Like the DNA mismatch tables, it is flagged `PENULTIMATE_MISMATCH` next to a
+  terminal pair.
+
+The salt term counts these stacks like DNA stacks. The duplex search ranks with the same
+terms (tested against exhaustive enumeration with masks on one strand and on both: 477
+searches, the LNA terms in the best duplex of 153 and a different best duplex than without
+LNA in 47).
+
+### 18.2 Increments on the DNA set, read as dH and dS
+
+Table 1 is the primary result of the paper: the differences between measured LNA duplexes and
+measured DNA duplexes of the same sequence, fitted as 16 doublet increments ("they represent
+deviations from native DNA duplexes"; the total is "the native DNA duplex [...] according to
+eq 1" plus the increments). Table 2 is Table 1 plus the SantaLucia 1998 stack (Eq. 14),
+printed for convenience. Table 3 prints both forms.
+
+The model therefore holds every LNA doublet as an increment and adds it to the DNA stack of
+the active set:
+
+    LNA doublet = DNA stack of the model (same bases) + (ddH, ddS)
+
+- consecutive LNAs: (ddH, ddS) of Table 1;
+- mismatch doublets: (ddH, ddS) of Table 3, on the *matched* DNA stack of the LNA strand's
+  two bases (that is how the paper defines them);
+- the 32 isolated doublets are printed as full values only. Their increment is taken when the
+  tables are built: Table 2 value minus the printed dH and dS of the SantaLucia 1998 stack.
+
+An increment has ddG37 = ddH - 310.15 ddS. The files are read as dH and dS, not as dH and
+dG37 like the other sets: the paper sums dH and dS, the dG37 column of Table 2 has two
+decimals, and the ddG37 of Table 1 come from a separate fit that agrees with ddH - 310.15 ddS
+only "within 0.09 kcal/mol". Reading dS from dH and the printed dG37 would move the predicted
+Tm of the validation duplexes by up to 1.7 C.
+
+Consequences:
+
+- With `DnaSet::SantaLucia1998` the enthalpy of an LNA doublet is the printed Table 2 value
+  (tested for all 48). The term of an energy names the LNA set and the doublet
+  (`lna_dna_nn_owczarzy2011:+C+A/GT`, kind `Stack` or `MismatchStack`); its `dh` and `dg37`
+  are the sum, DNA stack included.
+- With the default `SantaLuciaHicks2004` the same increments sit on that set's stacks. The
+  two DNA sets print the same dG37 per stack, so the free energy at 37 C of every LNA doublet
+  is the same on both (tested); dH and dS differ as the DNA sets differ. The paper did not use
+  the 2004 table ("seems to have typographical errors, so we used parameters from Table 2 of
+  ref 16"), so an energy that uses an LNA parameter on a set other than SantaLucia 1998 is
+  flagged `LNA_BASE_SET_DIFFERS`.
+- The 32 isolated rows are Owczarzy's reprint of McTigue, Peterson & Kahn 2004
+  ([10.1021/bi035976d](https://doi.org/10.1021/bi035976d), Table 4), "calculated from the 32NN
+  set of ref 21". The original was not accessible: the rows are in the file as reprinted in
+  Owczarzy 2011 Table 2, not compared with the original, and that their base is SantaLucia
+  1998 is inferred from the consecutive rows and from Table 3 (`params/MISSING.md`).
+
+All 16 consecutive increments are stabilising (ddG37 -0.55 to -2.29 kcal/mol; negative from
+20 to 75 C). The isolated ones run from -0.77 to 0.00 kcal/mol at 37 C; five are slightly
+positive at 20 C (at most +0.10).
+
+### 18.3 What is not scored
+
+Everything else stays the DNA term (the hybrid term for an RNA target) and sets a flag.
+
+| Context | Scored as | Flag |
+|---|---|---|
+| a pair with LNA on both strands, or LNAs on opposite strands of one stack | DNA stack | `lna_pair_standin` |
+| LNA in a terminal pair of the helix | the stack next to it with the LNA doublet (as the paper does for its Table S4); initiation, terminal AT penalty and dangling ends as DNA | `lna_terminal_standin` |
+| LNA in or next to a single mismatch that is not the centre of three LNAs of one strand with the other strand DNA | DNA mismatch stacks | `lna_context_as_dna` |
+| LNA in or next to a tandem G.T, a bulge or an internal loop (a closing pair or an unpaired base) | DNA loop terms | `lna_context_as_dna` |
+| LNA as the dangling base next to the helix | DNA dangle | `lna_context_as_dna` |
+| LNA opposite RNA (`Target::Rna`), anywhere in the duplex | hybrid terms | `lna_hybrid_standin` |
+| an LNA parameter used away from 1 M Na+ or with Mg2+ (a non-zero salt term) | salt term of DNA duplexes | `lna_salt_standin` |
+| an LNA parameter used on a DNA set other than SantaLucia 1998 | increment on that set (18.2) | `lna_base_set_differs` |
+| hairpins (`Engine::hairpin`, `eval_structure`) | DNA; they take no mask | none: the caller reports it |
+| the recall envelope (`Engine::envelope`, `run_bound`, `window_bound`) | DNA; they take no mask (18.6) | none: the caller reports it |
+
+A flag about a stack does not stop the next stack from being scored: in `GAC+TGAC` over
+`CTGACT+G` the terminal `+G` sets `lna_terminal_standin` and its stack, like the two around
+`+T`, is an LNA doublet. An LNA in an overhang beyond the base next to the helix enters no
+term and sets no flag. The paper measured its parameters with the LNAs at least five
+nucleotides from the duplex ends and says of Table 3 that the values will not be accurate at
+a terminus.
+
+The salt flag is set by the paper's own practice too: its Table S4 corrects LNA duplexes from
+1 M with the DNA equation (Owczarzy 2004 Eq. 22). The formamide term is the linear stand-in
+of section 3 for every duplex and has no LNA measurement behind it either
+(`formamide_linear`).
+
+Two strands with the same sequence and different LNAs are two molecules: the duplex of a
+palindrome with LNA on one strand gets no symmetry term and `tm` uses ct/4.
+
+### 18.4 API
+
+```rust
+use upl_thermo::{parse_lna, Alignment, LnaColumns};
+
+let (probe, mask) = parse_lna("ACGT+T+G+CAGGTACC")?;        // letters and mask, 5'->3'
+let e = eng.evaluate_lna(&Alignment::perfect(&probe)?, &LnaColumns::perfect(&mask))?;
+let d = eng.best_duplex_lna(target, &probe, &vec![false; target.len()], &mask)?;
+d.unwrap().lna;                                              // Some(LnaColumns) of d.alignment
+```
+
+- `LnaColumns { top, bottom }`: one `bool` per column of an `Alignment`, `false` in a gap.
+  `LnaColumns::perfect(probe_mask)` goes with `Alignment::perfect`,
+  `LnaColumns::antiparallel(target_mask, probe_mask)` with `Alignment::antiparallel`, and
+  `LnaColumns::along(&alignment, top_mask, bottom_mask)` spreads two strand masks (each in the
+  order of its row) over a gapped alignment.
+- `Engine::evaluate_lna` / `evaluate_dg_lna`: `evaluate` / `evaluate_dg` with the masks.
+- `Engine::best_duplex_lna(target, probe, target_lna, probe_lna)`: masks 5'->3' like the
+  strands; the `Duplex` carries the masks of its alignment in `lna`.
+- A mask of the wrong length, or an LNA in a gap, is `ThermoError::LnaMask`.
+- `Spec::lna_set_ids()` lists the sets an evaluation with a mask adds to `Spec::set_ids()`
+  (the two LNA sets and SantaLucia 1998). `set_ids()` itself is unchanged, so no lock file
+  changes. `Spec::lna_on_reference_set()` says whether `lna_base_set_differs` will be set.
+- Complexes (section 16) take helix energies as numbers: an LNA arm enters through the
+  `evaluate_lna` of its helix. `complex.rs` needs no mask.
+
+### 18.5 Evidence
+
+- **Transcription.** Both files were parsed from the Europe PMC XML and compared with a
+  second parse of the publisher PDF; the tables were also read from page images. 34
+  `[[checks]]`: Eq. 15 (dH of `TA+C+AGG` = -40.0 kcal/mol), Table 2 = Table 1 + SantaLucia
+  1998 for dH and dS of the 16 consecutive doublets, and the text's least stable mismatch
+  triplet (`+A+C+T/TCA`, 2.7 kcal/mol). A test asserts for all 96 rows of Table 3 that full
+  minus differential is the SantaLucia 1998 stack and that the marked column is the one that
+  does not pair.
+- **The paper's predictions.** The supplement prints a predicted Tm for 53 validation
+  duplexes (Table S2: 8 and 10 bp, 20-60 % LNA, no LNA at an end, 1 M Na+, 4 uM) and for 11
+  duplexes of earlier papers with one strand 89-100 % LNA (Table S4: 2-3 uM, 115-300 mM
+  Na+). Summing the printed tables as the paper does (printed dH and dS of SantaLucia 1998
+  and of Table 2; for S4 then Owczarzy 2004 Eq. 22) reproduces every printed Tm within
+  0.07 C (S2) and 0.06 C (S4); the test allows 0.15 C.
+- **The engine against those predictions.** On `DnaSet::SantaLucia1998` the engine gives the
+  paper's enthalpy to 1e-9 kcal/mol for all 64 duplexes. Its entropy differs by the
+  convention of section 2 and by nothing else (tested to 1e-5 kcal/(mol K), about 0.02 C):
+  the entropy of the SantaLucia 1998 terms is (dH - dG37)/310.15, the paper uses the printed
+  dS. That moves Tm by at most 0.54 C on S2 (mean -0.2 C) and 0.31 C on S4. The engine is
+  therefore not within 0.15 C of the printed predictions; the printed tables are.
+- **Against the measurements** (Tm, mean absolute error, predicted minus measured per row):
+
+  | | n | paper's own prediction | engine, SantaLucia 1998 | engine, default DNA set | scored as DNA |
+  |---|---|---|---|---|---|
+  | Table S2 | 53 | 2.11 (paper: 2.1) | 2.04 | 2.06 | 12.59 |
+  | Table S2, VAL-01 to 33 (20-25 % LNA) | 33 | 1.55 (paper: 1.5) | 1.50 | | |
+  | Table S4 (Owczarzy salt) | 11 | 2.74 (paper: 2.7) | 2.72 | | |
+
+  These duplexes were not used to fit the parameters, but they are the paper's own validation
+  set, measured in the same laboratory. The paper notes that accuracy drops when a strand is
+  50 % LNA or more.
+
+The measured Tm values and the paper's predicted ones are not in the repository. The fetch
+step of section 14 writes them to `bi200904e.tsv` in the melting cache (source, extraction
+and SHA-256 in `sources.json`); `tests/lna.rs` skips the two tests that read it, with a line
+on stderr, when the file is absent. The predicted values are kept there too: Watkins'
+predictions are committed with the article's CC BY-NC tables (section 7), the Biochemistry
+supplements of section 14 leave predictions out altogether, and this supplement carries no
+explicit reuse licence.
+
+### 18.6 Recall envelope
+
+The envelope of section 12 is computed from the probe's bases alone and bounds the energy
+`best_duplex` gives, i.e. the DNA-scored energy. It takes no mask, and it is **not** a bound
+of the LNA-scored energy: LNA doublets are more stable than the DNA stacks they replace (18.2),
+so `best_duplex_lna` can go below `Envelope::dg_min`, and a duplex that the LNA makes stable
+enough to reach a threshold can hold a shorter exact run than the seed the DNA envelope
+gives. A test shows a probe with three LNAs whose LNA-scored site lies below the DNA
+`dg_min`.
+
+Nothing is weakened by this change: the recall of section 12 still scores DNA on both sides
+(envelope and exact scoring), as before, and its guarantee is the one stated there. The
+conclusion binds the next step: a measurement that scores candidates with LNA masks must not
+take its seeds from the DNA envelope. It needs an envelope whose joins use the LNA doublets
+of the probe (the probe's bases and LNA positions fix which doublet a matched stack would
+use, so the bound of 12.2 carries over with those values; a mismatch inside three probe LNAs
+must take the lower of the DNA and the Table 3 value), or it must keep recall DNA-scored and
+say so.
+
+### 18.7 Limits
+
+- One strand of a stack, opposite DNA, DNA/DNA duplexes. No LNA.LNA pairs, no LNA opposite
+  RNA (the case of RNA FISH), no hairpins, no loops, no terminal effects (18.3).
+- 1 M Na+ parameters; the salt and formamide terms are those of DNA duplexes.
+- The 32 isolated doublets rest on a reprint (18.2).
+- The paper's validation covers 8 and 10 bp duplexes; its average error is 2.1 C and rises
+  with LNA content. No longer LNA duplex was checked here.
+- Only +C as 5-methylcytosine LNA was measured.
+- Not connected to the UPL surface: `modify` does not produce masks, `W0026` is unchanged,
+  the lock does not list the LNA sets.

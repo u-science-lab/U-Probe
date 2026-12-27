@@ -9,6 +9,7 @@
 //! ends (Banerjee 2020), and the left-end terms included.
 
 use crate::energy::{Acc, Alignment, Energy};
+use crate::lna::LnaColumns;
 use crate::model::{Engine, Init};
 use crate::{wc, ThermoError, GAP};
 
@@ -24,6 +25,9 @@ pub struct Duplex {
     pub target_span: (usize, usize),
     /// The paired span on the probe, `[start, end)` (0-based, 5'->3').
     pub probe_span: (usize, usize),
+    /// The LNA nucleotides of `alignment`, for a search with masks
+    /// ([`Engine::best_duplex_lna`]); `None` for a search without.
+    pub lna: Option<LnaColumns>,
 }
 
 #[inline]
@@ -76,6 +80,41 @@ impl Engine<'_> {
     /// equation, and the symmetry term when the two strands are identical and the duplex
     /// symmetric.
     pub fn best_duplex(&self, target: &[u8], probe: &[u8]) -> Result<Option<Duplex>, ThermoError> {
+        self.best_duplex_with(target, probe, None)
+    }
+
+    /// [`Engine::best_duplex`] of strands with LNA nucleotides (`thermo.md` 18):
+    /// `target_lna` and `probe_lna` mark them, 5'->3' like the strands. The search ranks with
+    /// the terms of [`Engine::evaluate_lna`] and the energy returned is the one it gives to
+    /// the alignment returned (with [`Duplex::lna`]). With no LNA marked the result is that
+    /// of [`Engine::best_duplex`].
+    pub fn best_duplex_lna(
+        &self,
+        target: &[u8],
+        probe: &[u8],
+        target_lna: &[bool],
+        probe_lna: &[bool],
+    ) -> Result<Option<Duplex>, ThermoError> {
+        for (name, seq, mask) in [("target", target, target_lna), ("probe", probe, probe_lna)] {
+            if seq.len() != mask.len() {
+                return Err(ThermoError::LnaMask(format!(
+                    "the {name} has {} nucleotides and its mask {}",
+                    seq.len(),
+                    mask.len()
+                )));
+            }
+        }
+        let bottom: Vec<bool> = probe_lna.iter().rev().copied().collect();
+        self.best_duplex_with(target, probe, Some((target_lna, &bottom)))
+    }
+
+    /// `lna`: the marks along `target` (5'->3') and along the probe read 3'->5'.
+    fn best_duplex_with(
+        &self,
+        target: &[u8],
+        probe: &[u8],
+        lna: Option<(&[bool], &[bool])>,
+    ) -> Result<Option<Duplex>, ThermoError> {
         let a = crate::encode(target)?;
         let mut b = crate::encode(probe)?;
         b.reverse();
@@ -83,6 +122,9 @@ impl Engine<'_> {
         if m == 0 || n == 0 {
             return Ok(None);
         }
+        // LNA marks as bits, 0 without masks: target position i, probe position j (3'->5').
+        let la = |i: usize| lna.is_some_and(|l| l.0[i]) as u8;
+        let lb = |j: usize| lna.is_some_and(|l| l.1[j]) as u8;
         let nclass = if matches!(self.model.init, Init::ByTerminals { .. }) {
             2
         } else {
@@ -167,7 +209,8 @@ impl Engine<'_> {
                             let e = match (u1, u2) {
                                 (0, 0) => {
                                     let mut acc = Acc::new(false);
-                                    self.stack(&mut acc, a[k], a[i], b[l], b[j]);
+                                    let bits = la(k) | la(i) << 1 | lb(l) << 2 | lb(j) << 3;
+                                    self.stack_lna(&mut acc, a[k], a[i], b[l], b[j], bits);
                                     self.cost(&acc)
                                 }
                                 (1, 1) => {
@@ -175,7 +218,13 @@ impl Engine<'_> {
                                         continue;
                                     }
                                     let mut acc = Acc::new(false);
-                                    self.mismatch(
+                                    let bits = la(k)
+                                        | la(k + 1) << 1
+                                        | la(i) << 2
+                                        | lb(l) << 3
+                                        | lb(l + 1) << 4
+                                        | lb(j) << 5;
+                                    self.mismatch_lna(
                                         &mut acc,
                                         a[k],
                                         a[k + 1],
@@ -183,6 +232,7 @@ impl Engine<'_> {
                                         b[l],
                                         b[l + 1],
                                         b[j],
+                                        bits,
                                     );
                                     self.cost(&acc)
                                 }
@@ -265,7 +315,13 @@ impl Engine<'_> {
         }
         pairs.reverse();
         let alignment = layout(&a, &b, &pairs);
-        let energy = self.evaluate(&alignment)?;
+        let (energy, lna) = match lna {
+            None => (self.evaluate(&alignment)?, None),
+            Some((top, bottom)) => {
+                let columns = LnaColumns::along(&alignment, top, bottom)?;
+                (self.evaluate_lna(&alignment, &columns)?, Some(columns))
+            }
+        };
         let (i0, j0) = pairs[0];
         let (i1, j1) = *pairs.last().unwrap();
         Ok(Some(Duplex {
@@ -273,6 +329,7 @@ impl Engine<'_> {
             energy,
             target_span: (i0, i1 + 1),
             probe_span: (n - 1 - j1, n - j0),
+            lna,
         }))
     }
 }
@@ -450,6 +507,92 @@ pub(crate) mod tests {
             }
         }
         assert!(compared > 500, "{compared}");
+    }
+
+    #[test]
+    fn search_with_lna_equals_exhaustive_enumeration() {
+        // As above with LNA masks on one strand or both: the search ranks with the terms of
+        // `evaluate_lna`. Dense masks, so that LNA doublets, mismatches inside three LNAs,
+        // LNA.LNA pairs and LNAs in loops and at the ends all occur.
+        let mut rng = Lcg(23);
+        let specs = [
+            Spec::dna(),
+            Spec {
+                dna: DnaSet::SantaLucia1998,
+                bulge1: Bulge1::LoopRule,
+                ..Spec::dna()
+            },
+            Spec::rna(),
+            Spec {
+                max_loop: 4,
+                ..Spec::dna()
+            },
+        ];
+        let (mut compared, mut lna_scored, mut mismatch_scored, mut moved) = (0, 0, 0, 0);
+        for spec in specs {
+            let model = Model::new(spec);
+            let rna = spec.target == crate::Target::Rna;
+            for (temp, na) in [(37.0, 1.0), (60.0, 0.2)] {
+                let eng = model
+                    .at(Conditions {
+                        temperature_c: temp,
+                        monovalent_m: na,
+                        ..Conditions::default()
+                    })
+                    .unwrap();
+                for round in 0..60 {
+                    let m = 4 + (rng.next() % 5) as usize;
+                    let n = 4 + (rng.next() % 5) as usize;
+                    let t = rng.seq(m, rna);
+                    let p = rng.seq(n, false);
+                    if t == p {
+                        continue;
+                    }
+                    // Both strands, the probe only, the target only.
+                    let mut mask = |k: usize, on: bool| -> Vec<bool> {
+                        (0..k).map(|_| on && rng.next() % 5 < 3).collect()
+                    };
+                    let tl = mask(m, round % 3 != 1);
+                    let pl = mask(n, round % 3 != 2);
+                    let a = crate::encode(&t).unwrap();
+                    let mut b = crate::encode(&p).unwrap();
+                    b.reverse();
+                    let bl: Vec<bool> = pl.iter().rev().copied().collect();
+                    let mut best = f64::INFINITY;
+                    for ch in chains(&a, &b, spec.max_loop) {
+                        let aln = layout(&a, &b, &ch);
+                        let cols = LnaColumns::along(&aln, &tl, &bl).unwrap();
+                        best = best.min(eng.evaluate_dg_lna(&aln, &cols).unwrap().dg);
+                    }
+                    match eng.best_duplex_lna(&t, &p, &tl, &pl).unwrap() {
+                        None => assert_eq!(best, f64::INFINITY),
+                        Some(d) => {
+                            compared += 1;
+                            assert!(
+                                (d.energy.dg - best).abs() < 1e-9,
+                                "{spec:?} {temp} {na} {} {} {tl:?} {pl:?}: search {} vs \
+                                 enumeration {best}",
+                                String::from_utf8_lossy(&t),
+                                String::from_utf8_lossy(&p),
+                                d.energy.dg
+                            );
+                            let sets: Vec<_> = d.energy.terms.iter().map(|t| t.set).collect();
+                            lna_scored += sets.contains(&crate::LNA_NN_SET) as usize;
+                            mismatch_scored += sets.contains(&crate::LNA_MISMATCH_SET) as usize;
+                            let plain = eng.best_duplex(&t, &p).unwrap().unwrap();
+                            moved += (plain.alignment != d.alignment) as usize;
+                        }
+                    }
+                }
+            }
+        }
+        assert!(compared > 350, "{compared}");
+        // The LNA terms were in play, and they changed which duplex is the most stable.
+        assert!(lna_scored > 100 && moved > 5, "{lna_scored} {moved}");
+        eprintln!(
+            "{compared} searches with masks: {lna_scored} best duplexes with an LNA doublet, \
+             {mismatch_scored} with a mismatch inside three LNAs, {moved} differ from the DNA one"
+        );
     }
 
     #[test]

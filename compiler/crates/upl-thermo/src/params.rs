@@ -67,6 +67,14 @@ pub const PARAM_FILES: &[(&str, &str)] = &[
         include_str!("../params/rnadna_mismatch_watkins2011.toml"),
     ),
     (
+        "lna_dna_nn_owczarzy2011",
+        include_str!("../params/lna_dna_nn_owczarzy2011.toml"),
+    ),
+    (
+        "lna_dna_mismatch_owczarzy2011",
+        include_str!("../params/lna_dna_mismatch_owczarzy2011.toml"),
+    ),
+    (
         "salt_owczarzy",
         include_str!("../params/salt_owczarzy.toml"),
     ),
@@ -100,7 +108,7 @@ pub struct ParamSet {
     pub id: String,
     /// `nn`, `mismatch`, `dangle`, `bulge`, `salt`, `formamide`, ...
     pub kind: String,
-    /// `dna/dna` or `rna/dna`.
+    /// `dna/dna`, `rna/dna` or `lna-dna/dna` (LNA nucleotides in one strand, the other DNA).
     pub duplex: String,
     /// The experimental conditions the values refer to, as the file states them.
     pub conditions: String,
