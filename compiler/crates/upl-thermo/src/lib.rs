@@ -12,6 +12,9 @@
 //!   minimum free energy of one strand without multibranch loops.
 //! - [`tm`], [`tm_probe_excess`], [`bound_fraction`]: two-state melting temperature and
 //!   occupancy.
+//! - LNA nucleotides in one strand of a DNA/DNA duplex (Owczarzy 2011): an optional mask per
+//!   strand, [`Engine::evaluate_lna`] with [`LnaColumns`] and [`Engine::best_duplex_lna`].
+//!   Without a mask every result is the DNA one.
 //!
 //! Every [`Energy`] lists its terms (set and key of each parameter, so [`params::db`] gives its
 //! source) and [`Flags`] naming every stand-in or approximation used.
@@ -27,6 +30,7 @@ mod dp;
 mod energy;
 mod envelope;
 mod hairpin;
+mod lna;
 mod model;
 pub mod params;
 pub mod validation;
@@ -36,6 +40,7 @@ pub use dp::Duplex;
 pub use energy::{Alignment, Energy, Flags, Term, TermKind};
 pub use envelope::{Envelope, SeedShape};
 pub use hairpin::Hairpin;
+pub use lna::{parse_lna, LnaColumns, LNA_MISMATCH_SET, LNA_NN_SET};
 pub use model::{
     Bulge1, DnaSet, Engine, FormamideModel, HybridMismatches, HybridSet, Model, SaltModel, Spec,
     Target,
@@ -66,6 +71,8 @@ pub enum ThermoError {
     NotDna,
     /// Conditions outside what the equations accept (e.g. no cations at all).
     BadConditions(String),
+    /// An LNA mask that does not fit its strand or alignment.
+    LnaMask(String),
 }
 
 impl std::fmt::Display for ThermoError {
@@ -81,6 +88,7 @@ impl std::fmt::Display for ThermoError {
             ),
             ThermoError::NotDna => write!(f, "hairpins need a DNA/DNA model"),
             ThermoError::BadConditions(m) => write!(f, "conditions: {m}"),
+            ThermoError::LnaMask(m) => write!(f, "LNA mask: {m}"),
         }
     }
 }

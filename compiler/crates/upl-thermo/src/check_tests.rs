@@ -119,7 +119,7 @@ fn every_parameter_check_reproduces() {
             n += 1;
         }
     }
-    assert_eq!(n, 61, "number of parameter checks");
+    assert_eq!(n, 95, "number of parameter checks");
     failing.sort();
     // The recorded paper errors and model errors (MISSING.md), still failing.
     assert_eq!(

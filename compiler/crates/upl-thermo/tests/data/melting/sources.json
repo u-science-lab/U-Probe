@@ -37,5 +37,17 @@
     "url": "https://pmc-oa-opendata.s3.amazonaws.com/PMC1904262.1/nar_gkm210_1.pdf",
     "sha256": "3939d2d470ea2a781e9af8b53fc0355a99d85fa42e9b056f02a7818647d9171d",
     "tsv_sha256": "885f73c436a43c40c61826ae85e13813b693a5a1f328a9411e54c3d5eb807fb6"
+  },
+  "bi200904e": {
+    "source_and_licence": "Owczarzy, You, Groth & Tataurov (2011), Biochemistry 10.1021/bi200904e, supporting information Tables S2 and S4 (PMC3201676). ACS AuthorChoice article in the PMC open-access subset, no explicit reuse licence found for the supplement, so it is treated like the CC BY-NC supplements. LNA in one strand ('+' before each LNA nucleotide) with complementary DNA.",
+    "method": [
+      "pdftotext -layout. S2: rows led by VAL-nn, experimental Tm and the paper's predicted Tm, 1 M Na+, 4 uM total strands (footnote a). Omit the Exiqon predictions and the error columns.",
+      "S4: rows led by (S1)-(S4), numbered in order, Ct in uM and Na+ (M to mM) per row, experimental Tm and the paper's predicted Tm.",
+      "tm_pred_C is not a measurement. It is the regression target of the transcription of Tables 1 and 2 (thermo.md 18.5)."
+    ],
+    "columns": "panel\tid\tlna_strand_5to3\tct_uM\tmono_mM\ttm_C\ttm_pred_C",
+    "url": "https://pmc-oa-opendata.s3.amazonaws.com/PMC3201676.1/bi200904e_si_001.pdf",
+    "sha256": "f364e77d36e5e11805c6147f471a5bf46cb88d656086e848f4915fda184f14d0",
+    "tsv_sha256": "30ae02a2bc6efafcbee8b18a568f8740e801ecea3bf1da2b9202f6f866561d77"
   }
 }

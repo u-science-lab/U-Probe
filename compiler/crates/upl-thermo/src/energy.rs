@@ -2,6 +2,7 @@
 //! [`crate::Engine::evaluate`], the duplex search and the hairpin search.
 
 use crate::conditions::SaltInput;
+use crate::lna::{slot, LnaColumns};
 use crate::model::{ix3, ix4, Bulge1, Engine, HybridMismatches, Init, Target, P};
 use crate::{base, wc, ThermoError, GAP, T37};
 
@@ -55,8 +56,26 @@ impl Flags {
     /// A complex of identical sites: one partner strand holds one site; a strand that
     /// bridges two carriers, or two sites of one, is not a state.
     pub const COMPLEX_BRIDGING_NOT_MODELLED: Flags = Flags(1 << 17);
+    /// An LNA.LNA base pair, or LNAs on both strands of one stack: no parameter (Owczarzy
+    /// 2011 has LNA in one strand only). The stack is the DNA one.
+    pub const LNA_PAIR_STANDIN: Flags = Flags(1 << 18);
+    /// An LNA in a terminal pair of the helix: the initiation and the dangling ends are the
+    /// DNA ones (as Owczarzy 2011 assume; their parameters were measured with LNAs at least
+    /// five nucleotides from the ends).
+    pub const LNA_TERMINAL_STANDIN: Flags = Flags(1 << 19);
+    /// An LNA in or next to a mismatch outside three consecutive LNAs, a tandem mismatch, a
+    /// bulge, an internal loop or a dangling end: that term is the DNA one.
+    pub const LNA_CONTEXT_AS_DNA: Flags = Flags(1 << 20);
+    /// An LNA parameter used away from 1 M Na+ (or with Mg2+): the salt term is the one of
+    /// DNA duplexes.
+    pub const LNA_SALT_STANDIN: Flags = Flags(1 << 21);
+    /// An LNA parameter used on a DNA set other than SantaLucia 1998, on which the LNA
+    /// increments are defined.
+    pub const LNA_BASE_SET_DIFFERS: Flags = Flags(1 << 22);
+    /// An LNA in an RNA/DNA duplex: no parameter; scored as the DNA nucleotide.
+    pub const LNA_HYBRID_STANDIN: Flags = Flags(1 << 23);
 
-    const NAMES: [&'static str; 18] = [
+    const NAMES: [&'static str; 24] = [
         "hybrid_mismatch_standin",
         "hybrid_loop_standin",
         "hybrid_salt_standin",
@@ -75,6 +94,12 @@ impl Flags {
         "complex_independent_sites",
         "complex_equilibrium_steps",
         "complex_bridging_not_modelled",
+        "lna_pair_standin",
+        "lna_terminal_standin",
+        "lna_context_as_dna",
+        "lna_salt_standin",
+        "lna_base_set_differs",
+        "lna_hybrid_standin",
     ];
 
     pub fn contains(self, other: Flags) -> bool {
@@ -242,6 +267,8 @@ pub(crate) struct Acc {
     pub stacks: f64,
     pub flags: Flags,
     pub terms: Option<Vec<Term>>,
+    /// An LNA parameter was used (for the salt flag).
+    pub lna: bool,
 }
 
 impl Acc {
@@ -256,6 +283,7 @@ impl Acc {
             } else {
                 None
             },
+            lna: false,
         }
     }
 
@@ -299,6 +327,93 @@ impl Engine<'_> {
         let p = t[ix4(a, b, c, d)].expect("every Watson-Crick stack is tabulated");
         acc.add(TermKind::Stack, &p, 0, false);
         acc.stacks += 1.0;
+    }
+
+    /// An LNA that no parameter describes where it is, scored as the DNA nucleotide.
+    #[inline]
+    fn lna_as_dna(&self, acc: &mut Acc, terminal: bool) {
+        acc.flags |= if self.hybrid() {
+            Flags::LNA_HYBRID_STANDIN
+        } else if terminal {
+            Flags::LNA_TERMINAL_STANDIN
+        } else {
+            Flags::LNA_CONTEXT_AS_DNA
+        };
+    }
+
+    #[inline]
+    fn lna_used(&self, acc: &mut Acc) {
+        acc.lna = true;
+        if !self.model.spec.lna_on_reference_set() {
+            acc.flags |= Flags::LNA_BASE_SET_DIFFERS;
+        }
+    }
+
+    /// [`Engine::stack`] with LNA marks: bit 0 `a`, bit 1 `b`, bit 2 `c`, bit 3 `d`. With LNA
+    /// in one strand only the doublet of Owczarzy 2011 Table 2 (as an increment on the DNA
+    /// stack of the model); with LNA in both strands, or in an RNA/DNA duplex, the stack
+    /// without LNA and a flag.
+    #[inline]
+    pub(crate) fn stack_lna(&self, acc: &mut Acc, a: u8, b: u8, c: u8, d: u8, l: u8) {
+        if l == 0 {
+            return self.stack(acc, a, b, c, d);
+        }
+        let (top, bottom) = (l & 3, l >> 2);
+        if self.hybrid() || (top != 0 && bottom != 0) {
+            acc.flags |= if self.hybrid() {
+                Flags::LNA_HYBRID_STANDIN
+            } else {
+                Flags::LNA_PAIR_STANDIN
+            };
+            return self.stack(acc, a, b, c, d);
+        }
+        // The LNA strand 5'->3': a b on top, d c on the bottom.
+        let k = if top != 0 {
+            slot(top & 1 != 0, top & 2 != 0, a, b)
+        } else {
+            slot(bottom & 2 != 0, bottom & 1 != 0, d, c)
+        };
+        let p = self.model.lna.stack[k].expect("every LNA doublet is tabulated");
+        acc.add(TermKind::Stack, &p, 0, false);
+        acc.stacks += 1.0;
+        self.lna_used(acc);
+    }
+
+    /// [`Engine::mismatch`] with LNA marks: bits 0-2 `a x b`, bits 3-5 `c y d`. Three LNAs in
+    /// one strand around the mismatch and none in the other: the two doublets of Owczarzy
+    /// 2011 Table 3. Any other LNA among the six: the mismatch without LNA and a flag.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn mismatch_lna(
+        &self,
+        acc: &mut Acc,
+        a: u8,
+        x: u8,
+        b: u8,
+        c: u8,
+        y: u8,
+        d: u8,
+        l: u8,
+    ) {
+        if l == 0 {
+            return self.mismatch(acc, a, x, b, c, y, d);
+        }
+        let t = &self.model.lna.mismatch;
+        let doublets = match (self.hybrid(), l & 7, l >> 3) {
+            (false, 7, 0) => Some((t[ix4(a, x, c, y)], t[ix4(x, b, y, d)])),
+            // The bottom strand 5'->3' is d y c, over b x a.
+            (false, 0, 7) => Some((t[ix4(d, y, b, x)], t[ix4(y, c, x, a)])),
+            _ => None,
+        };
+        let Some((p, q)) = doublets else {
+            self.lna_as_dna(acc, false);
+            return self.mismatch(acc, a, x, b, c, y, d);
+        };
+        let p = p.expect("every LNA mismatch doublet is tabulated");
+        let q = q.expect("every LNA mismatch doublet is tabulated");
+        acc.add(TermKind::MismatchStack, &p, 0, false);
+        acc.add(TermKind::MismatchStack, &q, 0, false);
+        acc.stacks += 2.0;
+        self.lna_used(acc);
     }
 
     /// A single mismatch x/y between pairs a/c and b/d.
@@ -557,6 +672,9 @@ impl Engine<'_> {
         }
         let (ds_salt, salt_term, f) = self.model.salt(&self.cond, &salt, acc.dh, duplex);
         acc.flags |= f;
+        if acc.lna && ds_salt != 0.0 {
+            acc.flags |= Flags::LNA_SALT_STANDIN;
+        }
         if let (Some(t), Some(s)) = (&mut acc.terms, salt_term) {
             t.push(s);
         }
@@ -597,20 +715,56 @@ impl Engine<'_> {
 
     /// The energy of a given alignment, with its terms.
     pub fn evaluate(&self, aln: &Alignment) -> Result<Energy, ThermoError> {
-        self.evaluate_with(aln, true)
+        self.evaluate_with(aln, true, None)
     }
 
     /// [`Engine::evaluate`] without the list of terms (faster).
     pub fn evaluate_dg(&self, aln: &Alignment) -> Result<Energy, ThermoError> {
-        self.evaluate_with(aln, false)
+        self.evaluate_with(aln, false, None)
     }
 
-    fn evaluate_with(&self, aln: &Alignment, terms: bool) -> Result<Energy, ThermoError> {
+    /// [`Engine::evaluate`] of a duplex with LNA nucleotides (`thermo.md` 18). A matched
+    /// stack with LNA in one strand, and a single mismatch in the centre of three LNAs of one
+    /// strand, take the parameters of Owczarzy 2011; every other LNA is scored as the DNA
+    /// nucleotide and flagged (`LNA_PAIR_STANDIN`, `LNA_TERMINAL_STANDIN`,
+    /// `LNA_CONTEXT_AS_DNA`, `LNA_HYBRID_STANDIN`), as are the salt term away from 1 M Na+
+    /// (`LNA_SALT_STANDIN`) and a DNA set other than SantaLucia 1998
+    /// (`LNA_BASE_SET_DIFFERS`). With no LNA in `lna` the result is that of
+    /// [`Engine::evaluate`].
+    pub fn evaluate_lna(&self, aln: &Alignment, lna: &LnaColumns) -> Result<Energy, ThermoError> {
+        self.evaluate_with(aln, true, Some(lna))
+    }
+
+    /// [`Engine::evaluate_lna`] without the list of terms (faster).
+    pub fn evaluate_dg_lna(
+        &self,
+        aln: &Alignment,
+        lna: &LnaColumns,
+    ) -> Result<Energy, ThermoError> {
+        self.evaluate_with(aln, false, Some(lna))
+    }
+
+    fn evaluate_with(
+        &self,
+        aln: &Alignment,
+        terms: bool,
+        lna: Option<&LnaColumns>,
+    ) -> Result<Energy, ThermoError> {
         let (t, b) = (&aln.top, &aln.bottom);
         let n = t.len();
         if b.len() != n {
             return Err(ThermoError::Unaligned);
         }
+        if let Some(l) = lna {
+            l.check(aln)?;
+        }
+        // LNA marks by column; all false without masks.
+        let lt = |i: usize| lna.is_some_and(|l| l.top[i]);
+        let lb = |i: usize| lna.is_some_and(|l| l.bottom[i]);
+        // LNA among the unpaired bases since the previous pair, by strand, and of the last
+        // unpaired base of each strand.
+        let (mut ut_lna, mut ub_lna) = (0u32, 0u32);
+        let (mut last_top_lna, mut last_bot_lna) = (false, false);
         let mut acc = Acc::new(terms);
         let mut first = None;
         let mut prev: Option<usize> = None;
@@ -629,10 +783,14 @@ impl Engine<'_> {
                 if t[i] != GAP {
                     ut.push(t[i]);
                     last_top = Some(t[i]);
+                    last_top_lna = lt(i);
+                    ut_lna += last_top_lna as u32;
                 }
                 if b[i] != GAP {
                     ub.push(b[i]);
                     last_bot = Some(b[i]);
+                    last_bot_lna = lb(i);
+                    ub_lna += last_bot_lna as u32;
                 }
                 continue;
             }
@@ -644,11 +802,21 @@ impl Engine<'_> {
                 None => {
                     first = Some(i);
                     self.left_end(&mut acc, t[i], b[i], last_top, last_bot);
+                    if lt(i) || lb(i) {
+                        self.lna_as_dna(&mut acc, true);
+                    }
+                    if last_top_lna || last_bot_lna {
+                        self.lna_as_dna(&mut acc, false);
+                    }
                 }
                 Some(p) => {
                     let (a, c, bb, d) = (t[p], b[p], t[i], b[i]);
+                    // The LNA marks of the two pairs: a, b on top, c, d below.
+                    let l =
+                        lt(p) as u8 | (lt(i) as u8) << 1 | (lb(p) as u8) << 2 | (lb(i) as u8) << 3;
+                    let unpaired_lna = ut_lna + ub_lna > 0;
                     match (ut.len(), ub.len()) {
-                        (0, 0) => self.stack(&mut acc, a, bb, c, d),
+                        (0, 0) => self.stack_lna(&mut acc, a, bb, c, d, l),
                         (1, 1) => {
                             if wc(ut[0], ub[0]) {
                                 return Err(ThermoError::UnpairedComplement(i));
@@ -658,17 +826,39 @@ impl Engine<'_> {
                                 acc.flags |= Flags::PENULTIMATE_MISMATCH;
                             }
                             mismatch_close = Some(i);
-                            self.mismatch(&mut acc, a, ut[0], bb, c, ub[0], d);
+                            // a x b on top (bits 0-2), c y d below (bits 3-5).
+                            let l6 = (l & 1)
+                                | ((ut_lna as u8) << 1)
+                                | ((l & 2) << 1)
+                                | ((l & 4) << 1)
+                                | ((ub_lna as u8) << 4)
+                                | ((l & 8) << 2);
+                            self.mismatch_lna(&mut acc, a, ut[0], bb, c, ub[0], d, l6);
                         }
                         (2, 2)
                             if self
                                 .tandem_gt(&mut acc, a, ut[0], ut[1], bb, c, ub[0], ub[1], d) =>
                         {
                             mismatch_cols += 2;
+                            if l != 0 || unpaired_lna {
+                                self.lna_as_dna(&mut acc, false);
+                            }
                         }
-                        (u, 0) => self.bulge(&mut acc, u, a, c, bb, d, Some((ut[0], true))),
-                        (0, u) => self.bulge(&mut acc, u, a, c, bb, d, Some((ub[0], false))),
+                        (u, 0) | (0, u) => {
+                            let bulged = if ub.is_empty() {
+                                (ut[0], true)
+                            } else {
+                                (ub[0], false)
+                            };
+                            self.bulge(&mut acc, u, a, c, bb, d, Some(bulged));
+                            if l != 0 || unpaired_lna {
+                                self.lna_as_dna(&mut acc, false);
+                            }
+                        }
                         (u1, u2) => {
+                            if l != 0 || unpaired_lna {
+                                self.lna_as_dna(&mut acc, false);
+                            }
                             mismatch_cols += u1.min(u2);
                             self.internal(
                                 &mut acc,
@@ -690,6 +880,7 @@ impl Engine<'_> {
             prev = Some(i);
             ut.clear();
             ub.clear();
+            (ut_lna, ub_lna) = (0, 0);
         }
         let Some(last) = prev else {
             return Err(ThermoError::NoPair);
@@ -701,8 +892,19 @@ impl Engine<'_> {
         let right_top = t[last + 1..].iter().copied().find(|&c| c != GAP);
         let right_bot = b[last + 1..].iter().copied().find(|&c| c != GAP);
         self.right_end(&mut acc, t[last], b[last], right_top, right_bot);
+        if lna.is_some() {
+            if lt(last) || lb(last) {
+                self.lna_as_dna(&mut acc, true);
+            }
+            // The overhanging base next to the helix on each strand.
+            let next = |row: &[u8]| (last + 1..n).find(|&i| row[i] != GAP);
+            if next(t).is_some_and(lt) || next(b).is_some_and(lb) {
+                self.lna_as_dna(&mut acc, false);
+            }
+        }
         self.init(&mut acc, t[first], t[last]);
-        let self_comp = !self.hybrid() && aln.symmetric();
+        // Two strands with different LNAs are two different molecules.
+        let self_comp = !self.hybrid() && aln.symmetric() && lna.is_none_or(LnaColumns::symmetric);
         let salt = SaltInput {
             stacks: acc.stacks,
             pairs: pairs as f64,

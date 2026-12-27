@@ -1,0 +1,909 @@
+schema = "upl-thermo-params/1"
+id = "lna_dna_nn_owczarzy2011"
+kind = "nn"
+duplex = "lna-dna/dna"
+conditions = "1 M NaCl, 3.87 mM NaH2PO4, 6.13 mM Na2HPO4, 1 mM Na2EDTA, pH 7.0"
+reference_temperature_C = 37.0
+description = """Watson-Crick nearest-neighbour parameters for LNA nucleotides in ONE strand of a duplex whose other
+strand is all DNA. 16 doublets of two consecutive LNAs: the differential values of Table 1 (LNA.DNA minus DNA.DNA;
+ddH, ddS, ddG37 with standard errors) and the full values of Table 2 (dH, dS, dG37 = Table 1 + the SantaLucia 1998
+stack, Eq. 14), in one row per doublet. 32 doublets of an LNA next to a DNA nucleotide in the same strand
+('isolated'): full values only, AS REPRINTED IN OWCZARZY 2011 TABLE 2, whose footnote b says 'calculated from the
+32NN set of ref 21' (McTigue, Peterson & Kahn 2004, Table 4); NOT COMPARED WITH THE ORIGINAL, which was not
+accessible (MISSING.md).
+Total = DNA initiation (SantaLucia 1998, by terminal pair) + sum of doublets, each doublet taken from this table
+when its top strand carries an LNA and from the DNA set otherwise (Eq. 13-15). +C is 5-methylcytosine LNA.
+Not covered: LNA.LNA base pairs (LNA in both strands at one pair), LNA at a duplex terminus (the paper assumes
+DNA initiation), LNA opposite RNA, bulges, hairpin loops, tandem mismatches, mismatches next to an isolated LNA."""
+notation = "key = top 5'->3' / bottom 3'->5' as printed; '+' before a base marks an LNA nucleotide; the top strand carries the LNA, the bottom strand is DNA (Table 1 footnote a: '5'-LNA-3'/3'-DNA-5''). No rotation symmetry: +A+C/TG and +G+T/CA are different parameters. '+AC/TG' is an LNA followed 3' by a DNA nucleotide, 'A+C/TG' a DNA nucleotide followed 3' by an LNA."
+
+[transcription]
+date = "2026-12-26"
+status = "complete"
+accessed = [
+  { ref = "Owczarzy2011", url = "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC3201676/fullTextXML", form = "Europe PMC JATS XML, tables as text (sha256 f473a128de2b0074a97f6b96cd2f96dfb5d24861eb61ae9ea627c4a8700ca90d)" },
+  { ref = "Owczarzy2011", url = "https://pmc-oa-opendata.s3.amazonaws.com/PMC3201676.1/PMC3201676.1.pdf", form = "PMC open-access publisher PDF (sha256 34e4ecfa0db5ea95638fe41583f33eab48e3443543966c51b253842a08202ec3)" },
+]
+first_pass = "Tables 1 and 2 parsed by script from the cell text of the Europe PMC JATS XML."
+second_pass = "Tables 1 and 2 re-parsed by a second script from `pdftotext -layout` of the PMC PDF and compared with this file: all 112 + 144 numbers agree. Both tables were also read from 200 dpi renderings of PDF pages 6 and 7; no difference seen. Consistency: every Table 2 consecutive dH and dS equals the Table 1 value plus the SantaLucia 1998 stack (the 32 checks below)."
+notes = [
+  "This set is used as dH and dS, not as dH and dG37 like the other sets: the paper's predictions (Eq. 13-15, Supporting Information Tables S2 and S4) are sums of dH and of dS, the dG37 column of Table 2 has two decimals and that of Table 1 one, and Table 1's ddG37 come from a separate fit that agrees with ddH - 310.15 ddS only 'within 0.09 kcal/mol' (text). Taking dS from dH and the printed dG37 would move predicted Tm by up to 1.7 C.",
+  "Base set of the increments: SantaLucia 1998 (ref 16 of the paper; Eq. 14 and the worked Eq. 15 use its Table 2 values, e.g. TA/AT -7.2, GG/CC -8.0, initiation 2.3 and 0.1). The paper states that Table 1 of SantaLucia & Hicks 2004 'seems to have typographical errors, so we used parameters from Table 2 of ref 16 instead'.",
+  "Table 1 footnote b / Table 2 footnote a: significant figures are shown beyond the error estimates to suppress rounding errors.",
+  "The 32 isolated rows are a secondary tabulation of McTigue 2004. Whether they are the sums of its increments and the SantaLucia 1998 stacks is inferred from the consecutive rows and from Table 3 (both are), not stated row by row. The model derives their increments as (Table 2 value - SantaLucia 1998 stack) when it loads the file.",
+  "Validation by the authors: 53 duplexes (Supporting Information Table S2), average Tm error 2.1 C; less accurate when a strand is >= 50 % LNA.",
+  "The licence of the article is 'ACS AuthorChoice' (free to read). The tables are reproduced here with attribution, like the other parameter tables from journal articles; the measured duplexes of the Supporting Information are not in the repository (thermo.md 18.5).",
+]
+
+[[references]]
+id = "Owczarzy2011"
+citation = "Owczarzy R, You Y, Groth CL, Tataurov AV (2011). Stability and mismatch discrimination of locked nucleic acid-DNA duplexes. Biochemistry 50(43):9352-9367."
+doi = "10.1021/bi200904e"
+pmid = "21928795"
+pmcid = "PMC3201676"
+
+[[references]]
+id = "McTigue2004"
+citation = "McTigue PM, Peterson RJ, Kahn JD (2004). Sequence-dependent thermodynamic parameters for locked nucleic acid (LNA)-DNA duplex formation. Biochemistry 43(18):5388-5405."
+doi = "10.1021/bi035976d"
+pmid = "15122905"
+note = "NOT ACCESSED (subscription only). Source of the 32NN set behind the 32 isolated-LNA rows of Owczarzy 2011 Table 2 (MISSING.md)."
+
+[[values]]
+key = "+A+A/TT"
+type = "lna_stack"
+ddH = -2.091
+ddH_err = 0.8
+ddS = -4.975
+ddS_err = 2.3
+ddG37 = -0.6
+ddG37_err = 0.1
+minus_310_15_ddS = 1.5
+dH = -9.991
+dS = -27.175
+dG37 = -1.57
+source = { ref = "Owczarzy2011", table = "Table 1 (ddH, ddS, ddG37 with errors, -310.15 ddS) and Table 2, Consecutive LNA Modifications (dH, dS, dG37)", row = "+A+A/TT" }
+
+[[values]]
+key = "+A+C/TG"
+type = "lna_stack"
+ddH = -2.989
+ddH_err = 2.0
+ddS = -6.563
+ddS_err = 5.3
+ddG37 = -1.0
+ddG37_err = 0.4
+minus_310_15_ddS = 2.0
+dH = -11.389
+dS = -28.963
+dG37 = -2.44
+source = { ref = "Owczarzy2011", table = "Table 1 (ddH, ddS, ddG37 with errors, -310.15 ddS) and Table 2, Consecutive LNA Modifications (dH, dS, dG37)", row = "+A+C/TG" }
+
+[[values]]
+key = "+A+G/TC"
+type = "lna_stack"
+ddH = -4.993
+ddH_err = 1.5
+ddS = -10.607
+ddS_err = 4.2
+ddG37 = -1.8
+ddG37_err = 0.3
+minus_310_15_ddS = 3.3
+dH = -12.793
+dS = -31.607
+dG37 = -3.07
+source = { ref = "Owczarzy2011", table = "Table 1 (ddH, ddS, ddG37 with errors, -310.15 ddS) and Table 2, Consecutive LNA Modifications (dH, dS, dG37)", row = "+A+G/TC" }
+
+[[values]]
+key = "+A+T/TA"
+type = "lna_stack"
+ddH = -7.503
+ddH_err = 1.7
+ddS = -20.350
+ddS_err = 4.5
+ddG37 = -1.2
+ddG37_err = 0.3
+minus_310_15_ddS = 6.3
+dH = -14.703
+dS = -40.750
+dG37 = -2.12
+source = { ref = "Owczarzy2011", table = "Table 1 (ddH, ddS, ddG37 with errors, -310.15 ddS) and Table 2, Consecutive LNA Modifications (dH, dS, dG37)", row = "+A+T/TA" }
+
+[[values]]
+key = "+C+A/GT"
+type = "lna_stack"
+ddH = -5.677
+ddH_err = 2.0
+ddS = -12.798
+ddS_err = 5.4
+ddG37 = -1.7
+ddG37_err = 0.4
+minus_310_15_ddS = 4.0
+dH = -14.177
+dS = -35.498
+dG37 = -3.11
+source = { ref = "Owczarzy2011", table = "Table 1 (ddH, ddS, ddG37 with errors, -310.15 ddS) and Table 2, Consecutive LNA Modifications (dH, dS, dG37)", row = "+C+A/GT" }
+
+[[values]]
+key = "+C+C/GG"
+type = "lna_stack"
+ddH = -7.399
+ddH_err = 2.6
+ddS = -16.475
+ddS_err = 6.5
+ddG37 = -2.3
+ddG37_err = 0.5
+minus_310_15_ddS = 5.1
+dH = -15.399
+dS = -36.375
+dG37 = -4.15
+source = { ref = "Owczarzy2011", table = "Table 1 (ddH, ddS, ddG37 with errors, -310.15 ddS) and Table 2, Consecutive LNA Modifications (dH, dS, dG37)", row = "+C+C/GG" }
+
+[[values]]
+key = "+C+G/GC"
+type = "lna_stack"
+ddH = -3.958
+ddH_err = 2.7
+ddS = -8.039
+ddS_err = 7.4
+ddG37 = -1.5
+ddG37_err = 0.4
+minus_310_15_ddS = 2.5
+dH = -14.558
+dS = -35.239
+dG37 = -3.65
+source = { ref = "Owczarzy2011", table = "Table 1 (ddH, ddS, ddG37 with errors, -310.15 ddS) and Table 2, Consecutive LNA Modifications (dH, dS, dG37)", row = "+C+G/GC" }
+
+[[values]]
+key = "+C+T/GA"
+type = "lna_stack"
+ddH = -7.937
+ddH_err = 2.3
+ddS = -20.218
+ddS_err = 6.0
+ddG37 = -1.6
+ddG37_err = 0.5
+minus_310_15_ddS = 6.3
+dH = -15.737
+dS = -41.218
+dG37 = -2.92
+source = { ref = "Owczarzy2011", table = "Table 1 (ddH, ddS, ddG37 with errors, -310.15 ddS) and Table 2, Consecutive LNA Modifications (dH, dS, dG37)", row = "+C+T/GA" }
+
+[[values]]
+key = "+G+A/CT"
+type = "lna_stack"
+ddH = -5.759
+ddH_err = 1.6
+ddS = -12.897
+ddS_err = 4.4
+ddG37 = -1.7
+ddG37_err = 0.3
+minus_310_15_ddS = 4.0
+dH = -13.959
+dS = -35.097
+dG37 = -3.03
+source = { ref = "Owczarzy2011", table = "Table 1 (ddH, ddS, ddG37 with errors, -310.15 ddS) and Table 2, Consecutive LNA Modifications (dH, dS, dG37)", row = "+G+A/CT" }
+
+[[values]]
+key = "+G+C/CG"
+type = "lna_stack"
+ddH = -6.309
+ddH_err = 2.5
+ddS = -16.338
+ddS_err = 7.0
+ddG37 = -1.2
+ddG37_err = 0.4
+minus_310_15_ddS = 5.1
+dH = -16.109
+dS = -40.738
+dG37 = -3.48
+source = { ref = "Owczarzy2011", table = "Table 1 (ddH, ddS, ddG37 with errors, -310.15 ddS) and Table 2, Consecutive LNA Modifications (dH, dS, dG37)", row = "+G+C/CG" }
+
+[[values]]
+key = "+G+G/CC"
+type = "lna_stack"
+ddH = -5.022
+ddH_err = 1.5
+ddS = -9.773
+ddS_err = 4.2
+ddG37 = -2.0
+ddG37_err = 0.3
+minus_310_15_ddS = 3.0
+dH = -13.022
+dS = -29.673
+dG37 = -3.82
+source = { ref = "Owczarzy2011", table = "Table 1 (ddH, ddS, ddG37 with errors, -310.15 ddS) and Table 2, Consecutive LNA Modifications (dH, dS, dG37)", row = "+G+G/CC" }
+
+[[values]]
+key = "+G+T/CA"
+type = "lna_stack"
+ddH = -8.961
+ddH_err = 1.7
+ddS = -23.458
+ddS_err = 4.7
+ddG37 = -1.7
+ddG37_err = 0.3
+minus_310_15_ddS = 7.3
+dH = -17.361
+dS = -45.858
+dG37 = -3.12
+source = { ref = "Owczarzy2011", table = "Table 1 (ddH, ddS, ddG37 with errors, -310.15 ddS) and Table 2, Consecutive LNA Modifications (dH, dS, dG37)", row = "+G+T/CA" }
+
+[[values]]
+key = "+T+A/AT"
+type = "lna_stack"
+ddH = -3.118
+ddH_err = 1.8
+ddS = -4.808
+ddS_err = 4.9
+ddG37 = -1.6
+ddG37_err = 0.4
+minus_310_15_ddS = 1.5
+dH = -10.318
+dS = -26.108
+dG37 = -2.19
+source = { ref = "Owczarzy2011", table = "Table 1 (ddH, ddS, ddG37 with errors, -310.15 ddS) and Table 2, Consecutive LNA Modifications (dH, dS, dG37)", row = "+T+A/AT" }
+
+[[values]]
+key = "+T+C/AG"
+type = "lna_stack"
+ddH = -0.966
+ddH_err = 2.2
+ddS = 0.665
+ddS_err = 5.8
+ddG37 = -1.2
+ddG37_err = 0.5
+minus_310_15_ddS = -0.2
+dH = -9.166
+dS = -21.535
+dG37 = -2.48
+source = { ref = "Owczarzy2011", table = "Table 1 (ddH, ddS, ddG37 with errors, -310.15 ddS) and Table 2, Consecutive LNA Modifications (dH, dS, dG37)", row = "+T+C/AG" }
+
+[[values]]
+key = "+T+G/AC"
+type = "lna_stack"
+ddH = -1.546
+ddH_err = 1.6
+ddS = 0.109
+ddS_err = 4.4
+ddG37 = -1.6
+ddG37_err = 0.3
+minus_310_15_ddS = 0.0
+dH = -10.046
+dS = -22.591
+dG37 = -3.08
+source = { ref = "Owczarzy2011", table = "Table 1 (ddH, ddS, ddG37 with errors, -310.15 ddS) and Table 2, Consecutive LNA Modifications (dH, dS, dG37)", row = "+T+G/AC" }
+
+[[values]]
+key = "+T+T/AA"
+type = "lna_stack"
+ddH = -2.519
+ddH_err = 1.4
+ddS = -5.483
+ddS_err = 3.5
+ddG37 = -0.8
+ddG37_err = 0.3
+minus_310_15_ddS = 1.7
+dH = -10.419
+dS = -27.683
+dG37 = -1.83
+source = { ref = "Owczarzy2011", table = "Table 1 (ddH, ddS, ddG37 with errors, -310.15 ddS) and Table 2, Consecutive LNA Modifications (dH, dS, dG37)", row = "+T+T/AA" }
+
+[[values]]
+key = "+AA/TT"
+type = "lna_stack_isolated"
+dH = -7.193
+dS = -19.723
+dG37 = -1.09
+source = { ref = "Owczarzy2011", table = "Table 2, Isolated LNA Modifications", row = "+AA/TT", location = "as reprinted in Owczarzy 2011 Table 2 (footnote b: calculated from the 32NN set of McTigue 2004); not compared with the original" }
+
+[[values]]
+key = "+AC/TG"
+type = "lna_stack_isolated"
+dH = -7.269
+dS = -18.336
+dG37 = -1.56
+source = { ref = "Owczarzy2011", table = "Table 2, Isolated LNA Modifications", row = "+AC/TG", location = "as reprinted in Owczarzy 2011 Table 2 (footnote b: calculated from the 32NN set of McTigue 2004); not compared with the original" }
+
+[[values]]
+key = "+AG/TC"
+type = "lna_stack_isolated"
+dH = -7.536
+dS = -18.387
+dG37 = -1.84
+source = { ref = "Owczarzy2011", table = "Table 2, Isolated LNA Modifications", row = "+AG/TC", location = "as reprinted in Owczarzy 2011 Table 2 (footnote b: calculated from the 32NN set of McTigue 2004); not compared with the original" }
+
+[[values]]
+key = "+AT/TA"
+type = "lna_stack_isolated"
+dH = -4.918
+dS = -12.943
+dG37 = -0.89
+source = { ref = "Owczarzy2011", table = "Table 2, Isolated LNA Modifications", row = "+AT/TA", location = "as reprinted in Owczarzy 2011 Table 2 (footnote b: calculated from the 32NN set of McTigue 2004); not compared with the original" }
+
+[[values]]
+key = "+CA/GT"
+type = "lna_stack_isolated"
+dH = -7.451
+dS = -18.380
+dG37 = -1.72
+source = { ref = "Owczarzy2011", table = "Table 2, Isolated LNA Modifications", row = "+CA/GT", location = "as reprinted in Owczarzy 2011 Table 2 (footnote b: calculated from the 32NN set of McTigue 2004); not compared with the original" }
+
+[[values]]
+key = "+CC/GG"
+type = "lna_stack_isolated"
+dH = -5.904
+dS = -11.904
+dG37 = -2.30
+source = { ref = "Owczarzy2011", table = "Table 2, Isolated LNA Modifications", row = "+CC/GG", location = "as reprinted in Owczarzy 2011 Table 2 (footnote b: calculated from the 32NN set of McTigue 2004); not compared with the original" }
+
+[[values]]
+key = "+CG/GC"
+type = "lna_stack_isolated"
+dH = -9.815
+dS = -23.491
+dG37 = -2.50
+source = { ref = "Owczarzy2011", table = "Table 2, Isolated LNA Modifications", row = "+CG/GC", location = "as reprinted in Owczarzy 2011 Table 2 (footnote b: calculated from the 32NN set of McTigue 2004); not compared with the original" }
+
+[[values]]
+key = "+CT/GA"
+type = "lna_stack_isolated"
+dH = -7.092
+dS = -16.825
+dG37 = -1.95
+source = { ref = "Owczarzy2011", table = "Table 2, Isolated LNA Modifications", row = "+CT/GA", location = "as reprinted in Owczarzy 2011 Table 2 (footnote b: calculated from the 32NN set of McTigue 2004); not compared with the original" }
+
+[[values]]
+key = "+GA/CT"
+type = "lna_stack_isolated"
+dH = -5.038
+dS = -11.656
+dG37 = -1.37
+source = { ref = "Owczarzy2011", table = "Table 2, Isolated LNA Modifications", row = "+GA/CT", location = "as reprinted in Owczarzy 2011 Table 2 (footnote b: calculated from the 32NN set of McTigue 2004); not compared with the original" }
+
+[[values]]
+key = "+GC/CG"
+type = "lna_stack_isolated"
+dH = -10.160
+dS = -24.651
+dG37 = -2.65
+source = { ref = "Owczarzy2011", table = "Table 2, Isolated LNA Modifications", row = "+GC/CG", location = "as reprinted in Owczarzy 2011 Table 2 (footnote b: calculated from the 32NN set of McTigue 2004); not compared with the original" }
+
+[[values]]
+key = "+GG/CC"
+type = "lna_stack_isolated"
+dH = -10.844
+dS = -26.580
+dG37 = -2.54
+source = { ref = "Owczarzy2011", table = "Table 2, Isolated LNA Modifications", row = "+GG/CC", location = "as reprinted in Owczarzy 2011 Table 2 (footnote b: calculated from the 32NN set of McTigue 2004); not compared with the original" }
+
+[[values]]
+key = "+GT/CA"
+type = "lna_stack_isolated"
+dH = -8.612
+dS = -22.327
+dG37 = -1.63
+source = { ref = "Owczarzy2011", table = "Table 2, Isolated LNA Modifications", row = "+GT/CA", location = "as reprinted in Owczarzy 2011 Table 2 (footnote b: calculated from the 32NN set of McTigue 2004); not compared with the original" }
+
+[[values]]
+key = "+TA/AT"
+type = "lna_stack_isolated"
+dH = -7.246
+dS = -19.738
+dG37 = -1.14
+source = { ref = "Owczarzy2011", table = "Table 2, Isolated LNA Modifications", row = "+TA/AT", location = "as reprinted in Owczarzy 2011 Table 2 (footnote b: calculated from the 32NN set of McTigue 2004); not compared with the original" }
+
+[[values]]
+key = "+TC/AG"
+type = "lna_stack_isolated"
+dH = -6.307
+dS = -15.515
+dG37 = -1.51
+source = { ref = "Owczarzy2011", table = "Table 2, Isolated LNA Modifications", row = "+TC/AG", location = "as reprinted in Owczarzy 2011 Table 2 (footnote b: calculated from the 32NN set of McTigue 2004); not compared with the original" }
+
+[[values]]
+key = "+TG/AC"
+type = "lna_stack_isolated"
+dH = -10.040
+dS = -25.744
+dG37 = -2.00
+source = { ref = "Owczarzy2011", table = "Table 2, Isolated LNA Modifications", row = "+TG/AC", location = "as reprinted in Owczarzy 2011 Table 2 (footnote b: calculated from the 32NN set of McTigue 2004); not compared with the original" }
+
+[[values]]
+key = "+TT/AA"
+type = "lna_stack_isolated"
+dH = -6.372
+dS = -16.902
+dG37 = -1.13
+source = { ref = "Owczarzy2011", table = "Table 2, Isolated LNA Modifications", row = "+TT/AA", location = "as reprinted in Owczarzy 2011 Table 2 (footnote b: calculated from the 32NN set of McTigue 2004); not compared with the original" }
+
+[[values]]
+key = "A+A/TT"
+type = "lna_stack_isolated"
+dH = -6.908
+dS = -18.135
+dG37 = -1.40
+source = { ref = "Owczarzy2011", table = "Table 2, Isolated LNA Modifications", row = "A+A/TT", location = "as reprinted in Owczarzy 2011 Table 2 (footnote b: calculated from the 32NN set of McTigue 2004); not compared with the original" }
+
+[[values]]
+key = "A+C/TG"
+type = "lna_stack_isolated"
+dH = -5.510
+dS = -11.824
+dG37 = -1.83
+source = { ref = "Owczarzy2011", table = "Table 2, Isolated LNA Modifications", row = "A+C/TG", location = "as reprinted in Owczarzy 2011 Table 2 (footnote b: calculated from the 32NN set of McTigue 2004); not compared with the original" }
+
+[[values]]
+key = "A+G/TC"
+type = "lna_stack_isolated"
+dH = -9.000
+dS = -22.826
+dG37 = -1.88
+source = { ref = "Owczarzy2011", table = "Table 2, Isolated LNA Modifications", row = "A+G/TC", location = "as reprinted in Owczarzy 2011 Table 2 (footnote b: calculated from the 32NN set of McTigue 2004); not compared with the original" }
+
+[[values]]
+key = "A+T/TA"
+type = "lna_stack_isolated"
+dH = -5.384
+dS = -13.537
+dG37 = -1.19
+source = { ref = "Owczarzy2011", table = "Table 2, Isolated LNA Modifications", row = "A+T/TA", location = "as reprinted in Owczarzy 2011 Table 2 (footnote b: calculated from the 32NN set of McTigue 2004); not compared with the original" }
+
+[[values]]
+key = "C+A/GT"
+type = "lna_stack_isolated"
+dH = -7.142
+dS = -18.333
+dG37 = -1.40
+source = { ref = "Owczarzy2011", table = "Table 2, Isolated LNA Modifications", row = "C+A/GT", location = "as reprinted in Owczarzy 2011 Table 2 (footnote b: calculated from the 32NN set of McTigue 2004); not compared with the original" }
+
+[[values]]
+key = "C+C/GG"
+type = "lna_stack_isolated"
+dH = -5.937
+dS = -12.335
+dG37 = -2.24
+source = { ref = "Owczarzy2011", table = "Table 2, Isolated LNA Modifications", row = "C+C/GG", location = "as reprinted in Owczarzy 2011 Table 2 (footnote b: calculated from the 32NN set of McTigue 2004); not compared with the original" }
+
+[[values]]
+key = "C+G/GC"
+type = "lna_stack_isolated"
+dH = -10.876
+dS = -27.918
+dG37 = -2.17
+source = { ref = "Owczarzy2011", table = "Table 2, Isolated LNA Modifications", row = "C+G/GC", location = "as reprinted in Owczarzy 2011 Table 2 (footnote b: calculated from the 32NN set of McTigue 2004); not compared with the original" }
+
+[[values]]
+key = "C+T/GA"
+type = "lna_stack_isolated"
+dH = -9.471
+dS = -25.070
+dG37 = -1.69
+source = { ref = "Owczarzy2011", table = "Table 2, Isolated LNA Modifications", row = "C+T/GA", location = "as reprinted in Owczarzy 2011 Table 2 (footnote b: calculated from the 32NN set of McTigue 2004); not compared with the original" }
+
+[[values]]
+key = "G+A/CT"
+type = "lna_stack_isolated"
+dH = -7.756
+dS = -19.302
+dG37 = -1.74
+source = { ref = "Owczarzy2011", table = "Table 2, Isolated LNA Modifications", row = "G+A/CT", location = "as reprinted in Owczarzy 2011 Table 2 (footnote b: calculated from the 32NN set of McTigue 2004); not compared with the original" }
+
+[[values]]
+key = "G+C/CG"
+type = "lna_stack_isolated"
+dH = -10.725
+dS = -25.511
+dG37 = -2.78
+source = { ref = "Owczarzy2011", table = "Table 2, Isolated LNA Modifications", row = "G+C/CG", location = "as reprinted in Owczarzy 2011 Table 2 (footnote b: calculated from the 32NN set of McTigue 2004); not compared with the original" }
+
+[[values]]
+key = "G+G/CC"
+type = "lna_stack_isolated"
+dH = -8.943
+dS = -20.833
+dG37 = -2.51
+source = { ref = "Owczarzy2011", table = "Table 2, Isolated LNA Modifications", row = "G+G/CC", location = "as reprinted in Owczarzy 2011 Table 2 (footnote b: calculated from the 32NN set of McTigue 2004); not compared with the original" }
+
+[[values]]
+key = "G+T/CA"
+type = "lna_stack_isolated"
+dH = -9.035
+dS = -22.742
+dG37 = -1.96
+source = { ref = "Owczarzy2011", table = "Table 2, Isolated LNA Modifications", row = "G+T/CA", location = "as reprinted in Owczarzy 2011 Table 2 (footnote b: calculated from the 32NN set of McTigue 2004); not compared with the original" }
+
+[[values]]
+key = "T+A/AT"
+type = "lna_stack_isolated"
+dH = -5.609
+dS = -16.019
+dG37 = -0.58
+source = { ref = "Owczarzy2011", table = "Table 2, Isolated LNA Modifications", row = "T+A/AT", location = "as reprinted in Owczarzy 2011 Table 2 (footnote b: calculated from the 32NN set of McTigue 2004); not compared with the original" }
+
+[[values]]
+key = "T+C/AG"
+type = "lna_stack_isolated"
+dH = -7.591
+dS = -19.031
+dG37 = -1.70
+source = { ref = "Owczarzy2011", table = "Table 2, Isolated LNA Modifications", row = "T+C/AG", location = "as reprinted in Owczarzy 2011 Table 2 (footnote b: calculated from the 32NN set of McTigue 2004); not compared with the original" }
+
+[[values]]
+key = "T+G/AC"
+type = "lna_stack_isolated"
+dH = -6.335
+dS = -15.537
+dG37 = -1.56
+source = { ref = "Owczarzy2011", table = "Table 2, Isolated LNA Modifications", row = "T+G/AC", location = "as reprinted in Owczarzy 2011 Table 2 (footnote b: calculated from the 32NN set of McTigue 2004); not compared with the original" }
+
+[[values]]
+key = "T+T/AA"
+type = "lna_stack_isolated"
+dH = -5.574
+dS = -14.149
+dG37 = -1.21
+source = { ref = "Owczarzy2011", table = "Table 2, Isolated LNA Modifications", row = "T+T/AA", location = "as reprinted in Owczarzy 2011 Table 2 (footnote b: calculated from the 32NN set of McTigue 2004); not compared with the original" }
+
+[[checks]]
+id = "owczarzy2011_eq15_TAcaGG_dH"
+description = "Worked example Eq. 15: dH of 5'-TA+C+AGG-3' = init(A.T end) + TA/AT + A+C/TG + +C+A/GT + +AG/TC + GG/CC + init(G.C end), printed as 2.3 - 7.2 - 5.5 - 14.2 - 7.5 - 8.0 + 0.1 = -40.0 kcal/mol."
+source = { ref = "Owczarzy2011", location = "Eq. 15" }
+quantity = "dH"
+terms = [ { set = "dna_nn_santalucia1998", key = "init_AT", count = 1 }, { set = "dna_nn_santalucia1998", key = "TA/AT", count = 1 }, { key = "A+C/TG", count = 1 }, { key = "+C+A/GT", count = 1 }, { key = "+AG/TC", count = 1 }, { set = "dna_nn_santalucia1998", key = "GG/CC", count = 1 }, { set = "dna_nn_santalucia1998", key = "init_GC", count = 1 } ]
+expected = -40.0
+tolerance = 0.05
+computed = -40.023
+status = "pass"
+
+[[checks]]
+id = "owczarzy2011_table2_lAlA_TT_dH"
+description = "Eq. 14: Table 2 dH of +A+A/TT = Table 1 ddH + SantaLucia 1998 dH of AA/TT."
+source = { ref = "Owczarzy2011", location = "Tables 1 and 2, Eq. 14" }
+quantity = "dH"
+terms = [ { key = "+A+A/TT", field = "ddH", count = 1 }, { set = "dna_nn_santalucia1998", key = "AA/TT", count = 1 } ]
+expected = -9.991
+tolerance = 0.0005
+computed = -9.991
+status = "pass"
+
+[[checks]]
+id = "owczarzy2011_table2_lAlA_TT_dS"
+description = "Eq. 14: Table 2 dS of +A+A/TT = Table 1 ddS + SantaLucia 1998 dS of AA/TT."
+source = { ref = "Owczarzy2011", location = "Tables 1 and 2, Eq. 14" }
+quantity = "dS"
+terms = [ { key = "+A+A/TT", field = "ddS", count = 1 }, { set = "dna_nn_santalucia1998", key = "AA/TT", count = 1 } ]
+expected = -27.175
+tolerance = 0.0005
+computed = -27.175
+status = "pass"
+
+[[checks]]
+id = "owczarzy2011_table2_lAlC_TG_dH"
+description = "Eq. 14: Table 2 dH of +A+C/TG = Table 1 ddH + SantaLucia 1998 dH of GT/CA."
+source = { ref = "Owczarzy2011", location = "Tables 1 and 2, Eq. 14" }
+quantity = "dH"
+terms = [ { key = "+A+C/TG", field = "ddH", count = 1 }, { set = "dna_nn_santalucia1998", key = "GT/CA", count = 1 } ]
+expected = -11.389
+tolerance = 0.0005
+computed = -11.389
+status = "pass"
+
+[[checks]]
+id = "owczarzy2011_table2_lAlC_TG_dS"
+description = "Eq. 14: Table 2 dS of +A+C/TG = Table 1 ddS + SantaLucia 1998 dS of GT/CA."
+source = { ref = "Owczarzy2011", location = "Tables 1 and 2, Eq. 14" }
+quantity = "dS"
+terms = [ { key = "+A+C/TG", field = "ddS", count = 1 }, { set = "dna_nn_santalucia1998", key = "GT/CA", count = 1 } ]
+expected = -28.963
+tolerance = 0.0005
+computed = -28.963
+status = "pass"
+
+[[checks]]
+id = "owczarzy2011_table2_lAlG_TC_dH"
+description = "Eq. 14: Table 2 dH of +A+G/TC = Table 1 ddH + SantaLucia 1998 dH of CT/GA."
+source = { ref = "Owczarzy2011", location = "Tables 1 and 2, Eq. 14" }
+quantity = "dH"
+terms = [ { key = "+A+G/TC", field = "ddH", count = 1 }, { set = "dna_nn_santalucia1998", key = "CT/GA", count = 1 } ]
+expected = -12.793
+tolerance = 0.0005
+computed = -12.793
+status = "pass"
+
+[[checks]]
+id = "owczarzy2011_table2_lAlG_TC_dS"
+description = "Eq. 14: Table 2 dS of +A+G/TC = Table 1 ddS + SantaLucia 1998 dS of CT/GA."
+source = { ref = "Owczarzy2011", location = "Tables 1 and 2, Eq. 14" }
+quantity = "dS"
+terms = [ { key = "+A+G/TC", field = "ddS", count = 1 }, { set = "dna_nn_santalucia1998", key = "CT/GA", count = 1 } ]
+expected = -31.607
+tolerance = 0.0005
+computed = -31.607
+status = "pass"
+
+[[checks]]
+id = "owczarzy2011_table2_lAlT_TA_dH"
+description = "Eq. 14: Table 2 dH of +A+T/TA = Table 1 ddH + SantaLucia 1998 dH of AT/TA."
+source = { ref = "Owczarzy2011", location = "Tables 1 and 2, Eq. 14" }
+quantity = "dH"
+terms = [ { key = "+A+T/TA", field = "ddH", count = 1 }, { set = "dna_nn_santalucia1998", key = "AT/TA", count = 1 } ]
+expected = -14.703
+tolerance = 0.0005
+computed = -14.703
+status = "pass"
+
+[[checks]]
+id = "owczarzy2011_table2_lAlT_TA_dS"
+description = "Eq. 14: Table 2 dS of +A+T/TA = Table 1 ddS + SantaLucia 1998 dS of AT/TA."
+source = { ref = "Owczarzy2011", location = "Tables 1 and 2, Eq. 14" }
+quantity = "dS"
+terms = [ { key = "+A+T/TA", field = "ddS", count = 1 }, { set = "dna_nn_santalucia1998", key = "AT/TA", count = 1 } ]
+expected = -40.75
+tolerance = 0.0005
+computed = -40.750
+status = "pass"
+
+[[checks]]
+id = "owczarzy2011_table2_lClA_GT_dH"
+description = "Eq. 14: Table 2 dH of +C+A/GT = Table 1 ddH + SantaLucia 1998 dH of CA/GT."
+source = { ref = "Owczarzy2011", location = "Tables 1 and 2, Eq. 14" }
+quantity = "dH"
+terms = [ { key = "+C+A/GT", field = "ddH", count = 1 }, { set = "dna_nn_santalucia1998", key = "CA/GT", count = 1 } ]
+expected = -14.177
+tolerance = 0.0005
+computed = -14.177
+status = "pass"
+
+[[checks]]
+id = "owczarzy2011_table2_lClA_GT_dS"
+description = "Eq. 14: Table 2 dS of +C+A/GT = Table 1 ddS + SantaLucia 1998 dS of CA/GT."
+source = { ref = "Owczarzy2011", location = "Tables 1 and 2, Eq. 14" }
+quantity = "dS"
+terms = [ { key = "+C+A/GT", field = "ddS", count = 1 }, { set = "dna_nn_santalucia1998", key = "CA/GT", count = 1 } ]
+expected = -35.498
+tolerance = 0.0005
+computed = -35.498
+status = "pass"
+
+[[checks]]
+id = "owczarzy2011_table2_lClC_GG_dH"
+description = "Eq. 14: Table 2 dH of +C+C/GG = Table 1 ddH + SantaLucia 1998 dH of GG/CC."
+source = { ref = "Owczarzy2011", location = "Tables 1 and 2, Eq. 14" }
+quantity = "dH"
+terms = [ { key = "+C+C/GG", field = "ddH", count = 1 }, { set = "dna_nn_santalucia1998", key = "GG/CC", count = 1 } ]
+expected = -15.399
+tolerance = 0.0005
+computed = -15.399
+status = "pass"
+
+[[checks]]
+id = "owczarzy2011_table2_lClC_GG_dS"
+description = "Eq. 14: Table 2 dS of +C+C/GG = Table 1 ddS + SantaLucia 1998 dS of GG/CC."
+source = { ref = "Owczarzy2011", location = "Tables 1 and 2, Eq. 14" }
+quantity = "dS"
+terms = [ { key = "+C+C/GG", field = "ddS", count = 1 }, { set = "dna_nn_santalucia1998", key = "GG/CC", count = 1 } ]
+expected = -36.375
+tolerance = 0.0005
+computed = -36.375
+status = "pass"
+
+[[checks]]
+id = "owczarzy2011_table2_lClG_GC_dH"
+description = "Eq. 14: Table 2 dH of +C+G/GC = Table 1 ddH + SantaLucia 1998 dH of CG/GC."
+source = { ref = "Owczarzy2011", location = "Tables 1 and 2, Eq. 14" }
+quantity = "dH"
+terms = [ { key = "+C+G/GC", field = "ddH", count = 1 }, { set = "dna_nn_santalucia1998", key = "CG/GC", count = 1 } ]
+expected = -14.558
+tolerance = 0.0005
+computed = -14.558
+status = "pass"
+
+[[checks]]
+id = "owczarzy2011_table2_lClG_GC_dS"
+description = "Eq. 14: Table 2 dS of +C+G/GC = Table 1 ddS + SantaLucia 1998 dS of CG/GC."
+source = { ref = "Owczarzy2011", location = "Tables 1 and 2, Eq. 14" }
+quantity = "dS"
+terms = [ { key = "+C+G/GC", field = "ddS", count = 1 }, { set = "dna_nn_santalucia1998", key = "CG/GC", count = 1 } ]
+expected = -35.239
+tolerance = 0.0005
+computed = -35.239
+status = "pass"
+
+[[checks]]
+id = "owczarzy2011_table2_lClT_GA_dH"
+description = "Eq. 14: Table 2 dH of +C+T/GA = Table 1 ddH + SantaLucia 1998 dH of CT/GA."
+source = { ref = "Owczarzy2011", location = "Tables 1 and 2, Eq. 14" }
+quantity = "dH"
+terms = [ { key = "+C+T/GA", field = "ddH", count = 1 }, { set = "dna_nn_santalucia1998", key = "CT/GA", count = 1 } ]
+expected = -15.737
+tolerance = 0.0005
+computed = -15.737
+status = "pass"
+
+[[checks]]
+id = "owczarzy2011_table2_lClT_GA_dS"
+description = "Eq. 14: Table 2 dS of +C+T/GA = Table 1 ddS + SantaLucia 1998 dS of CT/GA."
+source = { ref = "Owczarzy2011", location = "Tables 1 and 2, Eq. 14" }
+quantity = "dS"
+terms = [ { key = "+C+T/GA", field = "ddS", count = 1 }, { set = "dna_nn_santalucia1998", key = "CT/GA", count = 1 } ]
+expected = -41.218
+tolerance = 0.0005
+computed = -41.218
+status = "pass"
+
+[[checks]]
+id = "owczarzy2011_table2_lGlA_CT_dH"
+description = "Eq. 14: Table 2 dH of +G+A/CT = Table 1 ddH + SantaLucia 1998 dH of GA/CT."
+source = { ref = "Owczarzy2011", location = "Tables 1 and 2, Eq. 14" }
+quantity = "dH"
+terms = [ { key = "+G+A/CT", field = "ddH", count = 1 }, { set = "dna_nn_santalucia1998", key = "GA/CT", count = 1 } ]
+expected = -13.959
+tolerance = 0.0005
+computed = -13.959
+status = "pass"
+
+[[checks]]
+id = "owczarzy2011_table2_lGlA_CT_dS"
+description = "Eq. 14: Table 2 dS of +G+A/CT = Table 1 ddS + SantaLucia 1998 dS of GA/CT."
+source = { ref = "Owczarzy2011", location = "Tables 1 and 2, Eq. 14" }
+quantity = "dS"
+terms = [ { key = "+G+A/CT", field = "ddS", count = 1 }, { set = "dna_nn_santalucia1998", key = "GA/CT", count = 1 } ]
+expected = -35.097
+tolerance = 0.0005
+computed = -35.097
+status = "pass"
+
+[[checks]]
+id = "owczarzy2011_table2_lGlC_CG_dH"
+description = "Eq. 14: Table 2 dH of +G+C/CG = Table 1 ddH + SantaLucia 1998 dH of GC/CG."
+source = { ref = "Owczarzy2011", location = "Tables 1 and 2, Eq. 14" }
+quantity = "dH"
+terms = [ { key = "+G+C/CG", field = "ddH", count = 1 }, { set = "dna_nn_santalucia1998", key = "GC/CG", count = 1 } ]
+expected = -16.109
+tolerance = 0.0005
+computed = -16.109
+status = "pass"
+
+[[checks]]
+id = "owczarzy2011_table2_lGlC_CG_dS"
+description = "Eq. 14: Table 2 dS of +G+C/CG = Table 1 ddS + SantaLucia 1998 dS of GC/CG."
+source = { ref = "Owczarzy2011", location = "Tables 1 and 2, Eq. 14" }
+quantity = "dS"
+terms = [ { key = "+G+C/CG", field = "ddS", count = 1 }, { set = "dna_nn_santalucia1998", key = "GC/CG", count = 1 } ]
+expected = -40.738
+tolerance = 0.0005
+computed = -40.738
+status = "pass"
+
+[[checks]]
+id = "owczarzy2011_table2_lGlG_CC_dH"
+description = "Eq. 14: Table 2 dH of +G+G/CC = Table 1 ddH + SantaLucia 1998 dH of GG/CC."
+source = { ref = "Owczarzy2011", location = "Tables 1 and 2, Eq. 14" }
+quantity = "dH"
+terms = [ { key = "+G+G/CC", field = "ddH", count = 1 }, { set = "dna_nn_santalucia1998", key = "GG/CC", count = 1 } ]
+expected = -13.022
+tolerance = 0.0005
+computed = -13.022
+status = "pass"
+
+[[checks]]
+id = "owczarzy2011_table2_lGlG_CC_dS"
+description = "Eq. 14: Table 2 dS of +G+G/CC = Table 1 ddS + SantaLucia 1998 dS of GG/CC."
+source = { ref = "Owczarzy2011", location = "Tables 1 and 2, Eq. 14" }
+quantity = "dS"
+terms = [ { key = "+G+G/CC", field = "ddS", count = 1 }, { set = "dna_nn_santalucia1998", key = "GG/CC", count = 1 } ]
+expected = -29.673
+tolerance = 0.0005
+computed = -29.673
+status = "pass"
+
+[[checks]]
+id = "owczarzy2011_table2_lGlT_CA_dH"
+description = "Eq. 14: Table 2 dH of +G+T/CA = Table 1 ddH + SantaLucia 1998 dH of GT/CA."
+source = { ref = "Owczarzy2011", location = "Tables 1 and 2, Eq. 14" }
+quantity = "dH"
+terms = [ { key = "+G+T/CA", field = "ddH", count = 1 }, { set = "dna_nn_santalucia1998", key = "GT/CA", count = 1 } ]
+expected = -17.361
+tolerance = 0.0005
+computed = -17.361
+status = "pass"
+
+[[checks]]
+id = "owczarzy2011_table2_lGlT_CA_dS"
+description = "Eq. 14: Table 2 dS of +G+T/CA = Table 1 ddS + SantaLucia 1998 dS of GT/CA."
+source = { ref = "Owczarzy2011", location = "Tables 1 and 2, Eq. 14" }
+quantity = "dS"
+terms = [ { key = "+G+T/CA", field = "ddS", count = 1 }, { set = "dna_nn_santalucia1998", key = "GT/CA", count = 1 } ]
+expected = -45.858
+tolerance = 0.0005
+computed = -45.858
+status = "pass"
+
+[[checks]]
+id = "owczarzy2011_table2_lTlA_AT_dH"
+description = "Eq. 14: Table 2 dH of +T+A/AT = Table 1 ddH + SantaLucia 1998 dH of TA/AT."
+source = { ref = "Owczarzy2011", location = "Tables 1 and 2, Eq. 14" }
+quantity = "dH"
+terms = [ { key = "+T+A/AT", field = "ddH", count = 1 }, { set = "dna_nn_santalucia1998", key = "TA/AT", count = 1 } ]
+expected = -10.318
+tolerance = 0.0005
+computed = -10.318
+status = "pass"
+
+[[checks]]
+id = "owczarzy2011_table2_lTlA_AT_dS"
+description = "Eq. 14: Table 2 dS of +T+A/AT = Table 1 ddS + SantaLucia 1998 dS of TA/AT."
+source = { ref = "Owczarzy2011", location = "Tables 1 and 2, Eq. 14" }
+quantity = "dS"
+terms = [ { key = "+T+A/AT", field = "ddS", count = 1 }, { set = "dna_nn_santalucia1998", key = "TA/AT", count = 1 } ]
+expected = -26.108
+tolerance = 0.0005
+computed = -26.108
+status = "pass"
+
+[[checks]]
+id = "owczarzy2011_table2_lTlC_AG_dH"
+description = "Eq. 14: Table 2 dH of +T+C/AG = Table 1 ddH + SantaLucia 1998 dH of GA/CT."
+source = { ref = "Owczarzy2011", location = "Tables 1 and 2, Eq. 14" }
+quantity = "dH"
+terms = [ { key = "+T+C/AG", field = "ddH", count = 1 }, { set = "dna_nn_santalucia1998", key = "GA/CT", count = 1 } ]
+expected = -9.166
+tolerance = 0.0005
+computed = -9.166
+status = "pass"
+
+[[checks]]
+id = "owczarzy2011_table2_lTlC_AG_dS"
+description = "Eq. 14: Table 2 dS of +T+C/AG = Table 1 ddS + SantaLucia 1998 dS of GA/CT."
+source = { ref = "Owczarzy2011", location = "Tables 1 and 2, Eq. 14" }
+quantity = "dS"
+terms = [ { key = "+T+C/AG", field = "ddS", count = 1 }, { set = "dna_nn_santalucia1998", key = "GA/CT", count = 1 } ]
+expected = -21.535
+tolerance = 0.0005
+computed = -21.535
+status = "pass"
+
+[[checks]]
+id = "owczarzy2011_table2_lTlG_AC_dH"
+description = "Eq. 14: Table 2 dH of +T+G/AC = Table 1 ddH + SantaLucia 1998 dH of CA/GT."
+source = { ref = "Owczarzy2011", location = "Tables 1 and 2, Eq. 14" }
+quantity = "dH"
+terms = [ { key = "+T+G/AC", field = "ddH", count = 1 }, { set = "dna_nn_santalucia1998", key = "CA/GT", count = 1 } ]
+expected = -10.046
+tolerance = 0.0005
+computed = -10.046
+status = "pass"
+
+[[checks]]
+id = "owczarzy2011_table2_lTlG_AC_dS"
+description = "Eq. 14: Table 2 dS of +T+G/AC = Table 1 ddS + SantaLucia 1998 dS of CA/GT."
+source = { ref = "Owczarzy2011", location = "Tables 1 and 2, Eq. 14" }
+quantity = "dS"
+terms = [ { key = "+T+G/AC", field = "ddS", count = 1 }, { set = "dna_nn_santalucia1998", key = "CA/GT", count = 1 } ]
+expected = -22.591
+tolerance = 0.0005
+computed = -22.591
+status = "pass"
+
+[[checks]]
+id = "owczarzy2011_table2_lTlT_AA_dH"
+description = "Eq. 14: Table 2 dH of +T+T/AA = Table 1 ddH + SantaLucia 1998 dH of AA/TT."
+source = { ref = "Owczarzy2011", location = "Tables 1 and 2, Eq. 14" }
+quantity = "dH"
+terms = [ { key = "+T+T/AA", field = "ddH", count = 1 }, { set = "dna_nn_santalucia1998", key = "AA/TT", count = 1 } ]
+expected = -10.419
+tolerance = 0.0005
+computed = -10.419
+status = "pass"
+
+[[checks]]
+id = "owczarzy2011_table2_lTlT_AA_dS"
+description = "Eq. 14: Table 2 dS of +T+T/AA = Table 1 ddS + SantaLucia 1998 dS of AA/TT."
+source = { ref = "Owczarzy2011", location = "Tables 1 and 2, Eq. 14" }
+quantity = "dS"
+terms = [ { key = "+T+T/AA", field = "ddS", count = 1 }, { set = "dna_nn_santalucia1998", key = "AA/TT", count = 1 } ]
+expected = -27.683
+tolerance = 0.0005
+computed = -27.683
+status = "pass"

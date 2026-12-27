@@ -1,0 +1,1102 @@
+schema = "upl-thermo-params/1"
+id = "lna_dna_mismatch_owczarzy2011"
+kind = "mismatch"
+duplex = "lna-dna/dna"
+conditions = "1 M NaCl, 3.87 mM NaH2PO4, 6.13 mM Na2HPO4, 1 mM Na2EDTA, pH 7.0"
+reference_temperature_C = 37.0
+description = """Doublet parameters for one LNA.DNA mismatch (+X.Y, the LNA is the mismatched nucleotide of the top
+strand) in the centre of three consecutive LNAs: 8 doublets for each of the 12 mismatch types, differential
+(relative to the matched DNA.DNA doublet with the top-strand bases) and full (differential + SantaLucia 1998
+stack). The 8 doublets of a mismatch type are not unique (Eq. 11): only sums over the two doublets flanking a
+mismatch are determined; the 7 unique triplets are in Supporting Information Table S3 (not transcribed).
+The paper gives no dG37 column for these; none is stored here."""
+notation = "key = top 5'->3' / bottom 3'->5' as printed, '+' marks LNA; both top nucleotides are LNA. `mismatch_column` (1 or 2) is the column the paper underlines, i.e. the column whose two letters do not pair. `mismatch` is the block heading (+X.Y: LNA X in the top strand opposite DNA Y)."
+
+[transcription]
+date = "2026-12-26"
+status = "complete"
+accessed = [
+  { ref = "Owczarzy2011", url = "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC3201676/fullTextXML", form = "Europe PMC JATS XML, tables as text (sha256 f473a128de2b0074a97f6b96cd2f96dfb5d24861eb61ae9ea627c4a8700ca90d)" },
+  { ref = "Owczarzy2011", url = "https://pmc-oa-opendata.s3.amazonaws.com/PMC3201676.1/PMC3201676.1.pdf", form = "PMC open-access publisher PDF (sha256 34e4ecfa0db5ea95638fe41583f33eab48e3443543966c51b253842a08202ec3)" },
+]
+first_pass = "Table 3 parsed by script from the Europe PMC JATS XML; the mismatched column taken from the <underline> markup."
+second_pass = "Table 3 re-parsed by a second script from `pdftotext -layout` of the PMC PDF: the 96 rows (384 numbers) agree as a multiset keyed by sequence. For every row the underlined column is the non-pairing one, and full - differential equals the SantaLucia 1998 dH and dS of the matched DNA doublet of the top-strand bases (asserted for all 96 rows by the crate's test `lna::tests::table3_is_differential_plus_santalucia1998`)."
+notes = [
+  "Used as dH and dS (see lna_dna_nn_owczarzy2011).",
+  "Valid only for an internal mismatch with LNA on both sides in the same strand; the paper states the values will not be accurate at a terminus, and mismatches adjacent to a single LNA are not parameterised.",
+  "Differential parameters: 'difference between LNA mismatches and matched DNA.DNA pairs' (footnote b).",
+]
+
+[[references]]
+id = "Owczarzy2011"
+citation = "Owczarzy R, You Y, Groth CL, Tataurov AV (2011). Stability and mismatch discrimination of locked nucleic acid-DNA duplexes. Biochemistry 50(43):9352-9367."
+doi = "10.1021/bi200904e"
+pmid = "21928795"
+pmcid = "PMC3201676"
+
+[[values]]
+key = "+A+A/AT"
+type = "lna_mismatch_stack"
+mismatch = "+A.A"
+mismatch_column = 1
+ddH = 4.074
+ddS = 9.091
+dH = -3.826
+dS = -13.109
+source = { ref = "Owczarzy2011", table = "Table 3, +A.A Mismatch", row = "+A+A/AT" }
+
+[[values]]
+key = "+A+C/AG"
+type = "lna_mismatch_stack"
+mismatch = "+A.A"
+mismatch_column = 1
+ddH = 6.033
+ddS = 15.078
+dH = -2.367
+dS = -7.322
+source = { ref = "Owczarzy2011", table = "Table 3, +A.A Mismatch", row = "+A+C/AG" }
+
+[[values]]
+key = "+A+G/AC"
+type = "lna_mismatch_stack"
+mismatch = "+A.A"
+mismatch_column = 1
+ddH = 2.951
+ddS = 7.993
+dH = -4.849
+dS = -13.007
+source = { ref = "Owczarzy2011", table = "Table 3, +A.A Mismatch", row = "+A+G/AC" }
+
+[[values]]
+key = "+A+T/AA"
+type = "lna_mismatch_stack"
+mismatch = "+A.A"
+mismatch_column = 1
+ddH = 2.151
+ddS = 2.886
+dH = -5.049
+dS = -17.514
+source = { ref = "Owczarzy2011", table = "Table 3, +A.A Mismatch", row = "+A+T/AA" }
+
+[[values]]
+key = "+A+A/TA"
+type = "lna_mismatch_stack"
+mismatch = "+A.A"
+mismatch_column = 2
+ddH = 3.671
+ddS = 7.040
+dH = -4.229
+dS = -15.160
+source = { ref = "Owczarzy2011", table = "Table 3, +A.A Mismatch", row = "+A+A/TA" }
+
+[[values]]
+key = "+C+A/GA"
+type = "lna_mismatch_stack"
+mismatch = "+A.A"
+mismatch_column = 2
+ddH = 2.622
+ddS = 5.037
+dH = -5.878
+dS = -17.663
+source = { ref = "Owczarzy2011", table = "Table 3, +A.A Mismatch", row = "+C+A/GA" }
+
+[[values]]
+key = "+G+A/CA"
+type = "lna_mismatch_stack"
+mismatch = "+A.A"
+mismatch_column = 2
+ddH = -0.358
+ddS = -1.776
+dH = -8.558
+dS = -23.976
+source = { ref = "Owczarzy2011", table = "Table 3, +A.A Mismatch", row = "+G+A/CA" }
+
+[[values]]
+key = "+T+A/AA"
+type = "lna_mismatch_stack"
+mismatch = "+A.A"
+mismatch_column = 2
+ddH = 9.274
+ddS = 24.746
+dH = 2.074
+dS = 3.446
+source = { ref = "Owczarzy2011", table = "Table 3, +A.A Mismatch", row = "+T+A/AA" }
+
+[[values]]
+key = "+C+A/CT"
+type = "lna_mismatch_stack"
+mismatch = "+C.C"
+mismatch_column = 1
+ddH = 10.718
+ddS = 27.450
+dH = 2.218
+dS = 4.750
+source = { ref = "Owczarzy2011", table = "Table 3, +C.C Mismatch", row = "+C+A/CT" }
+
+[[values]]
+key = "+C+C/CG"
+type = "lna_mismatch_stack"
+mismatch = "+C.C"
+mismatch_column = 1
+ddH = 9.127
+ddS = 21.726
+dH = 1.127
+dS = 1.826
+source = { ref = "Owczarzy2011", table = "Table 3, +C.C Mismatch", row = "+C+C/CG" }
+
+[[values]]
+key = "+C+G/CC"
+type = "lna_mismatch_stack"
+mismatch = "+C.C"
+mismatch_column = 1
+ddH = -0.303
+ddS = -4.825
+dH = -10.903
+dS = -32.025
+source = { ref = "Owczarzy2011", table = "Table 3, +C.C Mismatch", row = "+C+G/CC" }
+
+[[values]]
+key = "+C+T/CA"
+type = "lna_mismatch_stack"
+mismatch = "+C.C"
+mismatch_column = 1
+ddH = 5.747
+ddS = 10.483
+dH = -2.053
+dS = -10.517
+source = { ref = "Owczarzy2011", table = "Table 3, +C.C Mismatch", row = "+C+T/CA" }
+
+[[values]]
+key = "+A+C/TC"
+type = "lna_mismatch_stack"
+mismatch = "+C.C"
+mismatch_column = 2
+ddH = 9.465
+ddS = 20.997
+dH = 1.065
+dS = -1.403
+source = { ref = "Owczarzy2011", table = "Table 3, +C.C Mismatch", row = "+A+C/TC" }
+
+[[values]]
+key = "+C+C/GC"
+type = "lna_mismatch_stack"
+mismatch = "+C.C"
+mismatch_column = 2
+ddH = -1.522
+ddS = -7.124
+dH = -9.522
+dS = -27.024
+source = { ref = "Owczarzy2011", table = "Table 3, +C.C Mismatch", row = "+C+C/GC" }
+
+[[values]]
+key = "+G+C/CC"
+type = "lna_mismatch_stack"
+mismatch = "+C.C"
+mismatch_column = 2
+ddH = 5.033
+ddS = 9.503
+dH = -4.767
+dS = -14.897
+source = { ref = "Owczarzy2011", table = "Table 3, +C.C Mismatch", row = "+G+C/CC" }
+
+[[values]]
+key = "+T+C/AC"
+type = "lna_mismatch_stack"
+mismatch = "+C.C"
+mismatch_column = 2
+ddH = 12.314
+ddS = 31.458
+dH = 4.114
+dS = 9.258
+source = { ref = "Owczarzy2011", table = "Table 3, +C.C Mismatch", row = "+T+C/AC" }
+
+[[values]]
+key = "+G+A/GT"
+type = "lna_mismatch_stack"
+mismatch = "+G.G"
+mismatch_column = 1
+ddH = 5.280
+ddS = 12.813
+dH = -2.920
+dS = -9.387
+source = { ref = "Owczarzy2011", table = "Table 3, +G.G Mismatch", row = "+G+A/GT" }
+
+[[values]]
+key = "+G+C/GG"
+type = "lna_mismatch_stack"
+mismatch = "+G.G"
+mismatch_column = 1
+ddH = 1.661
+ddS = 2.616
+dH = -8.139
+dS = -21.784
+source = { ref = "Owczarzy2011", table = "Table 3, +G.G Mismatch", row = "+G+C/GG" }
+
+[[values]]
+key = "+G+G/GC"
+type = "lna_mismatch_stack"
+mismatch = "+G.G"
+mismatch_column = 1
+ddH = 2.851
+ddS = 7.392
+dH = -5.149
+dS = -12.508
+source = { ref = "Owczarzy2011", table = "Table 3, +G.G Mismatch", row = "+G+G/GC" }
+
+[[values]]
+key = "+G+T/GA"
+type = "lna_mismatch_stack"
+mismatch = "+G.G"
+mismatch_column = 1
+ddH = -0.591
+ddS = -4.911
+dH = -8.991
+dS = -27.311
+source = { ref = "Owczarzy2011", table = "Table 3, +G.G Mismatch", row = "+G+T/GA" }
+
+[[values]]
+key = "+A+G/TG"
+type = "lna_mismatch_stack"
+mismatch = "+G.G"
+mismatch_column = 2
+ddH = 2.820
+ddS = 5.574
+dH = -4.980
+dS = -15.426
+source = { ref = "Owczarzy2011", table = "Table 3, +G.G Mismatch", row = "+A+G/TG" }
+
+[[values]]
+key = "+C+G/GG"
+type = "lna_mismatch_stack"
+mismatch = "+G.G"
+mismatch_column = 2
+ddH = 6.159
+ddS = 15.042
+dH = -4.441
+dS = -12.158
+source = { ref = "Owczarzy2011", table = "Table 3, +G.G Mismatch", row = "+C+G/GG" }
+
+[[values]]
+key = "+G+G/CG"
+type = "lna_mismatch_stack"
+mismatch = "+G.G"
+mismatch_column = 2
+ddH = -5.505
+ddS = -16.121
+dH = -13.505
+dS = -36.021
+source = { ref = "Owczarzy2011", table = "Table 3, +G.G Mismatch", row = "+G+G/CG" }
+
+[[values]]
+key = "+T+G/AG"
+type = "lna_mismatch_stack"
+mismatch = "+G.G"
+mismatch_column = 2
+ddH = 5.725
+ddS = 13.414
+dH = -2.775
+dS = -9.286
+source = { ref = "Owczarzy2011", table = "Table 3, +G.G Mismatch", row = "+T+G/AG" }
+
+[[values]]
+key = "+T+A/TT"
+type = "lna_mismatch_stack"
+mismatch = "+T.T"
+mismatch_column = 1
+ddH = 3.456
+ddS = 9.151
+dH = -3.744
+dS = -12.149
+source = { ref = "Owczarzy2011", table = "Table 3, +T.T Mismatch", row = "+T+A/TT" }
+
+[[values]]
+key = "+T+C/TG"
+type = "lna_mismatch_stack"
+mismatch = "+T.T"
+mismatch_column = 1
+ddH = 3.813
+ddS = 8.680
+dH = -4.387
+dS = -13.520
+source = { ref = "Owczarzy2011", table = "Table 3, +T.T Mismatch", row = "+T+C/TG" }
+
+[[values]]
+key = "+T+G/TC"
+type = "lna_mismatch_stack"
+mismatch = "+T.T"
+mismatch_column = 1
+ddH = 2.154
+ddS = 6.071
+dH = -6.346
+dS = -16.629
+source = { ref = "Owczarzy2011", table = "Table 3, +T.T Mismatch", row = "+T+G/TC" }
+
+[[values]]
+key = "+T+T/TA"
+type = "lna_mismatch_stack"
+mismatch = "+T.T"
+mismatch_column = 1
+ddH = 0.203
+ddS = -2.849
+dH = -7.697
+dS = -25.049
+source = { ref = "Owczarzy2011", table = "Table 3, +T.T Mismatch", row = "+T+T/TA" }
+
+[[values]]
+key = "+A+T/TT"
+type = "lna_mismatch_stack"
+mismatch = "+T.T"
+mismatch_column = 2
+ddH = 2.993
+ddS = 6.093
+dH = -4.207
+dS = -14.307
+source = { ref = "Owczarzy2011", table = "Table 3, +T.T Mismatch", row = "+A+T/TT" }
+
+[[values]]
+key = "+C+T/GT"
+type = "lna_mismatch_stack"
+mismatch = "+T.T"
+mismatch_column = 2
+ddH = -0.376
+ddS = -1.962
+dH = -8.176
+dS = -22.962
+source = { ref = "Owczarzy2011", table = "Table 3, +T.T Mismatch", row = "+C+T/GT" }
+
+[[values]]
+key = "+G+T/CT"
+type = "lna_mismatch_stack"
+mismatch = "+T.T"
+mismatch_column = 2
+ddH = 1.159
+ddS = 1.778
+dH = -7.241
+dS = -20.622
+source = { ref = "Owczarzy2011", table = "Table 3, +T.T Mismatch", row = "+G+T/CT" }
+
+[[values]]
+key = "+T+T/AT"
+type = "lna_mismatch_stack"
+mismatch = "+T.T"
+mismatch_column = 2
+ddH = 5.849
+ddS = 15.145
+dH = -2.051
+dS = -7.055
+source = { ref = "Owczarzy2011", table = "Table 3, +T.T Mismatch", row = "+T+T/AT" }
+
+[[values]]
+key = "+A+A/CT"
+type = "lna_mismatch_stack"
+mismatch = "+A.C"
+mismatch_column = 1
+ddH = 6.538
+ddS = 16.649
+dH = -1.362
+dS = -5.551
+source = { ref = "Owczarzy2011", table = "Table 3, +A.C Mismatch", row = "+A+A/CT" }
+
+[[values]]
+key = "+A+C/CG"
+type = "lna_mismatch_stack"
+mismatch = "+A.C"
+mismatch_column = 1
+ddH = 6.641
+ddS = 15.889
+dH = -1.759
+dS = -6.511
+source = { ref = "Owczarzy2011", table = "Table 3, +A.C Mismatch", row = "+A+C/CG" }
+
+[[values]]
+key = "+A+G/CC"
+type = "lna_mismatch_stack"
+mismatch = "+A.C"
+mismatch_column = 1
+ddH = 1.251
+ddS = 2.927
+dH = -6.549
+dS = -18.073
+source = { ref = "Owczarzy2011", table = "Table 3, +A.C Mismatch", row = "+A+G/CC" }
+
+[[values]]
+key = "+A+T/CA"
+type = "lna_mismatch_stack"
+mismatch = "+A.C"
+mismatch_column = 1
+ddH = 3.637
+ddS = 6.295
+dH = -3.563
+dS = -14.105
+source = { ref = "Owczarzy2011", table = "Table 3, +A.C Mismatch", row = "+A+T/CA" }
+
+[[values]]
+key = "+A+A/TC"
+type = "lna_mismatch_stack"
+mismatch = "+A.C"
+mismatch_column = 2
+ddH = 5.822
+ddS = 12.112
+dH = -2.078
+dS = -10.088
+source = { ref = "Owczarzy2011", table = "Table 3, +A.C Mismatch", row = "+A+A/TC" }
+
+[[values]]
+key = "+C+A/GC"
+type = "lna_mismatch_stack"
+mismatch = "+A.C"
+mismatch_column = 2
+ddH = 2.632
+ddS = 5.748
+dH = -5.868
+dS = -16.952
+source = { ref = "Owczarzy2011", table = "Table 3, +A.C Mismatch", row = "+C+A/GC" }
+
+[[values]]
+key = "+G+A/CC"
+type = "lna_mismatch_stack"
+mismatch = "+A.C"
+mismatch_column = 2
+ddH = -0.277
+ddS = -2.365
+dH = -8.477
+dS = -24.565
+source = { ref = "Owczarzy2011", table = "Table 3, +A.C Mismatch", row = "+G+A/CC" }
+
+[[values]]
+key = "+T+A/AC"
+type = "lna_mismatch_stack"
+mismatch = "+A.C"
+mismatch_column = 2
+ddH = 9.890
+ddS = 26.265
+dH = 2.690
+dS = 4.965
+source = { ref = "Owczarzy2011", table = "Table 3, +A.C Mismatch", row = "+T+A/AC" }
+
+[[values]]
+key = "+C+A/AT"
+type = "lna_mismatch_stack"
+mismatch = "+C.A"
+mismatch_column = 1
+ddH = -1.344
+ddS = -6.973
+dH = -9.844
+dS = -29.673
+source = { ref = "Owczarzy2011", table = "Table 3, +C.A Mismatch", row = "+C+A/AT" }
+
+[[values]]
+key = "+C+C/AG"
+type = "lna_mismatch_stack"
+mismatch = "+C.A"
+mismatch_column = 1
+ddH = 4.239
+ddS = 8.696
+dH = -3.761
+dS = -11.204
+source = { ref = "Owczarzy2011", table = "Table 3, +C.A Mismatch", row = "+C+C/AG" }
+
+[[values]]
+key = "+C+G/AC"
+type = "lna_mismatch_stack"
+mismatch = "+C.A"
+mismatch_column = 1
+ddH = 0.755
+ddS = -0.116
+dH = -9.845
+dS = -27.316
+source = { ref = "Owczarzy2011", table = "Table 3, +C.A Mismatch", row = "+C+G/AC" }
+
+[[values]]
+key = "+C+T/AA"
+type = "lna_mismatch_stack"
+mismatch = "+C.A"
+mismatch_column = 1
+ddH = 4.411
+ddS = 8.483
+dH = -3.389
+dS = -12.517
+source = { ref = "Owczarzy2011", table = "Table 3, +C.A Mismatch", row = "+C+T/AA" }
+
+[[values]]
+key = "+A+C/TA"
+type = "lna_mismatch_stack"
+mismatch = "+C.A"
+mismatch_column = 2
+ddH = 9.153
+ddS = 21.897
+dH = 0.753
+dS = -0.503
+source = { ref = "Owczarzy2011", table = "Table 3, +C.A Mismatch", row = "+A+C/TA" }
+
+[[values]]
+key = "+C+C/GA"
+type = "lna_mismatch_stack"
+mismatch = "+C.A"
+mismatch_column = 2
+ddH = -4.714
+ddS = -15.655
+dH = -12.714
+dS = -35.555
+source = { ref = "Owczarzy2011", table = "Table 3, +C.A Mismatch", row = "+C+C/GA" }
+
+[[values]]
+key = "+G+C/CA"
+type = "lna_mismatch_stack"
+mismatch = "+C.A"
+mismatch_column = 2
+ddH = -2.858
+ddS = -11.329
+dH = -12.658
+dS = -35.729
+source = { ref = "Owczarzy2011", table = "Table 3, +C.A Mismatch", row = "+G+C/CA" }
+
+[[values]]
+key = "+T+C/AA"
+type = "lna_mismatch_stack"
+mismatch = "+C.A"
+mismatch_column = 2
+ddH = 6.481
+ddS = 15.177
+dH = -1.719
+dS = -7.023
+source = { ref = "Owczarzy2011", table = "Table 3, +C.A Mismatch", row = "+T+C/AA" }
+
+[[values]]
+key = "+A+A/GT"
+type = "lna_mismatch_stack"
+mismatch = "+A.G"
+mismatch_column = 1
+ddH = 10.093
+ddS = 26.574
+dH = 2.193
+dS = 4.374
+source = { ref = "Owczarzy2011", table = "Table 3, +A.G Mismatch", row = "+A+A/GT" }
+
+[[values]]
+key = "+A+C/GG"
+type = "lna_mismatch_stack"
+mismatch = "+A.G"
+mismatch_column = 1
+ddH = -0.053
+ddS = -0.272
+dH = -8.453
+dS = -22.672
+source = { ref = "Owczarzy2011", table = "Table 3, +A.G Mismatch", row = "+A+C/GG" }
+
+[[values]]
+key = "+A+G/GC"
+type = "lna_mismatch_stack"
+mismatch = "+A.G"
+mismatch_column = 1
+ddH = 6.636
+ddS = 18.468
+dH = -1.164
+dS = -2.532
+source = { ref = "Owczarzy2011", table = "Table 3, +A.G Mismatch", row = "+A+G/GC" }
+
+[[values]]
+key = "+A+T/GA"
+type = "lna_mismatch_stack"
+mismatch = "+A.G"
+mismatch_column = 1
+ddH = -0.218
+ddS = -3.666
+dH = -7.418
+dS = -24.066
+source = { ref = "Owczarzy2011", table = "Table 3, +A.G Mismatch", row = "+A+T/GA" }
+
+[[values]]
+key = "+A+A/TG"
+type = "lna_mismatch_stack"
+mismatch = "+A.G"
+mismatch_column = 2
+ddH = 5.937
+ddS = 13.187
+dH = -1.963
+dS = -9.013
+source = { ref = "Owczarzy2011", table = "Table 3, +A.G Mismatch", row = "+A+A/TG" }
+
+[[values]]
+key = "+C+A/GG"
+type = "lna_mismatch_stack"
+mismatch = "+A.G"
+mismatch_column = 2
+ddH = -0.212
+ddS = -1.079
+dH = -8.712
+dS = -23.779
+source = { ref = "Owczarzy2011", table = "Table 3, +A.G Mismatch", row = "+C+A/GG" }
+
+[[values]]
+key = "+G+A/CG"
+type = "lna_mismatch_stack"
+mismatch = "+A.G"
+mismatch_column = 2
+ddH = 0.325
+ddS = 0.539
+dH = -7.875
+dS = -21.661
+source = { ref = "Owczarzy2011", table = "Table 3, +A.G Mismatch", row = "+G+A/CG" }
+
+[[values]]
+key = "+T+A/AG"
+type = "lna_mismatch_stack"
+mismatch = "+A.G"
+mismatch_column = 2
+ddH = 10.407
+ddS = 28.456
+dH = 3.207
+dS = 7.156
+source = { ref = "Owczarzy2011", table = "Table 3, +A.G Mismatch", row = "+T+A/AG" }
+
+[[values]]
+key = "+G+A/AT"
+type = "lna_mismatch_stack"
+mismatch = "+G.A"
+mismatch_column = 1
+ddH = 5.286
+ddS = 12.798
+dH = -2.914
+dS = -9.402
+source = { ref = "Owczarzy2011", table = "Table 3, +G.A Mismatch", row = "+G+A/AT" }
+
+[[values]]
+key = "+G+C/AG"
+type = "lna_mismatch_stack"
+mismatch = "+G.A"
+mismatch_column = 1
+ddH = 0.669
+ddS = -0.947
+dH = -9.131
+dS = -25.347
+source = { ref = "Owczarzy2011", table = "Table 3, +G.A Mismatch", row = "+G+C/AG" }
+
+[[values]]
+key = "+G+G/AC"
+type = "lna_mismatch_stack"
+mismatch = "+G.A"
+mismatch_column = 1
+ddH = 5.846
+ddS = 16.029
+dH = -2.154
+dS = -3.871
+source = { ref = "Owczarzy2011", table = "Table 3, +G.A Mismatch", row = "+G+G/AC" }
+
+[[values]]
+key = "+G+T/AA"
+type = "lna_mismatch_stack"
+mismatch = "+G.A"
+mismatch_column = 1
+ddH = -0.115
+ddS = -3.913
+dH = -8.515
+dS = -26.313
+source = { ref = "Owczarzy2011", table = "Table 3, +G.A Mismatch", row = "+G+T/AA" }
+
+[[values]]
+key = "+A+G/TA"
+type = "lna_mismatch_stack"
+mismatch = "+G.A"
+mismatch_column = 2
+ddH = 1.109
+ddS = -0.148
+dH = -6.691
+dS = -21.148
+source = { ref = "Owczarzy2011", table = "Table 3, +G.A Mismatch", row = "+A+G/TA" }
+
+[[values]]
+key = "+C+G/GA"
+type = "lna_mismatch_stack"
+mismatch = "+G.A"
+mismatch_column = 2
+ddH = 6.640
+ddS = 16.612
+dH = -3.960
+dS = -10.588
+source = { ref = "Owczarzy2011", table = "Table 3, +G.A Mismatch", row = "+C+G/GA" }
+
+[[values]]
+key = "+G+G/CA"
+type = "lna_mismatch_stack"
+mismatch = "+G.A"
+mismatch_column = 2
+ddH = -4.898
+ddS = -14.756
+dH = -12.898
+dS = -34.656
+source = { ref = "Owczarzy2011", table = "Table 3, +G.A Mismatch", row = "+G+G/CA" }
+
+[[values]]
+key = "+T+G/AA"
+type = "lna_mismatch_stack"
+mismatch = "+G.A"
+mismatch_column = 2
+ddH = 8.834
+ddS = 22.260
+dH = 0.334
+dS = -0.440
+source = { ref = "Owczarzy2011", table = "Table 3, +G.A Mismatch", row = "+T+G/AA" }
+
+[[values]]
+key = "+C+A/TT"
+type = "lna_mismatch_stack"
+mismatch = "+C.T"
+mismatch_column = 1
+ddH = 8.882
+ddS = 22.121
+dH = 0.382
+dS = -0.579
+source = { ref = "Owczarzy2011", table = "Table 3, +C.T Mismatch", row = "+C+A/TT" }
+
+[[values]]
+key = "+C+C/TG"
+type = "lna_mismatch_stack"
+mismatch = "+C.T"
+mismatch_column = 1
+ddH = 5.284
+ddS = 11.900
+dH = -2.716
+dS = -8.000
+source = { ref = "Owczarzy2011", table = "Table 3, +C.T Mismatch", row = "+C+C/TG" }
+
+[[values]]
+key = "+C+G/TC"
+type = "lna_mismatch_stack"
+mismatch = "+C.T"
+mismatch_column = 1
+ddH = 0.237
+ddS = -2.115
+dH = -10.363
+dS = -29.315
+source = { ref = "Owczarzy2011", table = "Table 3, +C.T Mismatch", row = "+C+G/TC" }
+
+[[values]]
+key = "+C+T/TA"
+type = "lna_mismatch_stack"
+mismatch = "+C.T"
+mismatch_column = 1
+ddH = 2.017
+ddS = 0.827
+dH = -5.783
+dS = -20.173
+source = { ref = "Owczarzy2011", table = "Table 3, +C.T Mismatch", row = "+C+T/TA" }
+
+[[values]]
+key = "+A+C/TT"
+type = "lna_mismatch_stack"
+mismatch = "+C.T"
+mismatch_column = 2
+ddH = 7.708
+ddS = 17.122
+dH = -0.692
+dS = -5.278
+source = { ref = "Owczarzy2011", table = "Table 3, +C.T Mismatch", row = "+A+C/TT" }
+
+[[values]]
+key = "+C+C/GT"
+type = "lna_mismatch_stack"
+mismatch = "+C.T"
+mismatch_column = 2
+ddH = -2.299
+ddS = -8.603
+dH = -10.299
+dS = -28.503
+source = { ref = "Owczarzy2011", table = "Table 3, +C.T Mismatch", row = "+C+C/GT" }
+
+[[values]]
+key = "+G+C/CT"
+type = "lna_mismatch_stack"
+mismatch = "+C.T"
+mismatch_column = 2
+ddH = 0.738
+ddS = -1.956
+dH = -9.062
+dS = -26.356
+source = { ref = "Owczarzy2011", table = "Table 3, +C.T Mismatch", row = "+G+C/CT" }
+
+[[values]]
+key = "+T+C/AT"
+type = "lna_mismatch_stack"
+mismatch = "+C.T"
+mismatch_column = 2
+ddH = 10.273
+ddS = 26.168
+dH = 2.073
+dS = 3.968
+source = { ref = "Owczarzy2011", table = "Table 3, +C.T Mismatch", row = "+T+C/AT" }
+
+[[values]]
+key = "+T+A/CT"
+type = "lna_mismatch_stack"
+mismatch = "+T.C"
+mismatch_column = 1
+ddH = 1.715
+ddS = 3.953
+dH = -5.485
+dS = -17.347
+source = { ref = "Owczarzy2011", table = "Table 3, +T.C Mismatch", row = "+T+A/CT" }
+
+[[values]]
+key = "+T+C/CG"
+type = "lna_mismatch_stack"
+mismatch = "+T.C"
+mismatch_column = 1
+ddH = 9.651
+ddS = 23.756
+dH = 1.451
+dS = 1.556
+source = { ref = "Owczarzy2011", table = "Table 3, +T.C Mismatch", row = "+T+C/CG" }
+
+[[values]]
+key = "+T+G/CC"
+type = "lna_mismatch_stack"
+mismatch = "+T.C"
+mismatch_column = 1
+ddH = 1.287
+ddS = 2.572
+dH = -7.213
+dS = -20.128
+source = { ref = "Owczarzy2011", table = "Table 3, +T.C Mismatch", row = "+T+G/CC" }
+
+[[values]]
+key = "+T+T/CA"
+type = "lna_mismatch_stack"
+mismatch = "+T.C"
+mismatch_column = 1
+ddH = 5.503
+ddS = 10.829
+dH = -2.397
+dS = -11.371
+source = { ref = "Owczarzy2011", table = "Table 3, +T.C Mismatch", row = "+T+T/CA" }
+
+[[values]]
+key = "+A+T/TC"
+type = "lna_mismatch_stack"
+mismatch = "+T.C"
+mismatch_column = 2
+ddH = 6.567
+ddS = 14.599
+dH = -0.633
+dS = -5.801
+source = { ref = "Owczarzy2011", table = "Table 3, +T.C Mismatch", row = "+A+T/TC" }
+
+[[values]]
+key = "+C+T/GC"
+type = "lna_mismatch_stack"
+mismatch = "+T.C"
+mismatch_column = 2
+ddH = 0.932
+ddS = 0.000
+dH = -6.868
+dS = -21.000
+source = { ref = "Owczarzy2011", table = "Table 3, +T.C Mismatch", row = "+C+T/GC" }
+
+[[values]]
+key = "+G+T/CC"
+type = "lna_mismatch_stack"
+mismatch = "+T.C"
+mismatch_column = 2
+ddH = 2.547
+ddS = 5.757
+dH = -5.853
+dS = -16.643
+source = { ref = "Owczarzy2011", table = "Table 3, +T.C Mismatch", row = "+G+T/CC" }
+
+[[values]]
+key = "+T+T/AC"
+type = "lna_mismatch_stack"
+mismatch = "+T.C"
+mismatch_column = 2
+ddH = 8.111
+ddS = 20.754
+dH = 0.211
+dS = -1.446
+source = { ref = "Owczarzy2011", table = "Table 3, +T.C Mismatch", row = "+T+T/AC" }
+
+[[values]]
+key = "+G+A/TT"
+type = "lna_mismatch_stack"
+mismatch = "+G.T"
+mismatch_column = 1
+ddH = 2.649
+ddS = 6.802
+dH = -5.551
+dS = -15.398
+source = { ref = "Owczarzy2011", table = "Table 3, +G.T Mismatch", row = "+G+A/TT" }
+
+[[values]]
+key = "+G+C/TG"
+type = "lna_mismatch_stack"
+mismatch = "+G.T"
+mismatch_column = 1
+ddH = -5.143
+ddS = -15.748
+dH = -14.943
+dS = -40.148
+source = { ref = "Owczarzy2011", table = "Table 3, +G.T Mismatch", row = "+G+C/TG" }
+
+[[values]]
+key = "+G+G/TC"
+type = "lna_mismatch_stack"
+mismatch = "+G.T"
+mismatch_column = 1
+ddH = -0.110
+ddS = 1.551
+dH = -8.110
+dS = -18.349
+source = { ref = "Owczarzy2011", table = "Table 3, +G.T Mismatch", row = "+G+G/TC" }
+
+[[values]]
+key = "+G+T/TA"
+type = "lna_mismatch_stack"
+mismatch = "+G.T"
+mismatch_column = 1
+ddH = -5.813
+ddS = -17.641
+dH = -14.213
+dS = -40.041
+source = { ref = "Owczarzy2011", table = "Table 3, +G.T Mismatch", row = "+G+T/TA" }
+
+[[values]]
+key = "+A+G/TT"
+type = "lna_mismatch_stack"
+mismatch = "+G.T"
+mismatch_column = 2
+ddH = 0.670
+ddS = 0.214
+dH = -7.130
+dS = -20.786
+source = { ref = "Owczarzy2011", table = "Table 3, +G.T Mismatch", row = "+A+G/TT" }
+
+[[values]]
+key = "+C+G/GT"
+type = "lna_mismatch_stack"
+mismatch = "+G.T"
+mismatch_column = 2
+ddH = -4.262
+ddS = -12.230
+dH = -14.862
+dS = -39.430
+source = { ref = "Owczarzy2011", table = "Table 3, +G.T Mismatch", row = "+C+G/GT" }
+
+[[values]]
+key = "+G+G/CT"
+type = "lna_mismatch_stack"
+mismatch = "+G.T"
+mismatch_column = 2
+ddH = -6.622
+ddS = -17.610
+dH = -14.622
+dS = -37.510
+source = { ref = "Owczarzy2011", table = "Table 3, +G.T Mismatch", row = "+G+G/CT" }
+
+[[values]]
+key = "+T+G/AT"
+type = "lna_mismatch_stack"
+mismatch = "+G.T"
+mismatch_column = 2
+ddH = 1.797
+ddS = 4.589
+dH = -6.703
+dS = -18.111
+source = { ref = "Owczarzy2011", table = "Table 3, +G.T Mismatch", row = "+T+G/AT" }
+
+[[values]]
+key = "+T+A/GT"
+type = "lna_mismatch_stack"
+mismatch = "+T.G"
+mismatch_column = 1
+ddH = 2.588
+ddS = 7.261
+dH = -4.612
+dS = -14.039
+source = { ref = "Owczarzy2011", table = "Table 3, +T.G Mismatch", row = "+T+A/GT" }
+
+[[values]]
+key = "+T+C/GG"
+type = "lna_mismatch_stack"
+mismatch = "+T.G"
+mismatch_column = 1
+ddH = -1.598
+ddS = -4.206
+dH = -9.798
+dS = -26.406
+source = { ref = "Owczarzy2011", table = "Table 3, +T.G Mismatch", row = "+T+C/GG" }
+
+[[values]]
+key = "+T+G/GC"
+type = "lna_mismatch_stack"
+mismatch = "+T.G"
+mismatch_column = 1
+ddH = 3.981
+ddS = 11.635
+dH = -4.519
+dS = -11.065
+source = { ref = "Owczarzy2011", table = "Table 3, +T.G Mismatch", row = "+T+G/GC" }
+
+[[values]]
+key = "+T+T/GA"
+type = "lna_mismatch_stack"
+mismatch = "+T.G"
+mismatch_column = 1
+ddH = 3.377
+ddS = 6.507
+dH = -4.523
+dS = -15.693
+source = { ref = "Owczarzy2011", table = "Table 3, +T.G Mismatch", row = "+T+T/GA" }
+
+[[values]]
+key = "+A+T/TG"
+type = "lna_mismatch_stack"
+mismatch = "+T.G"
+mismatch_column = 2
+ddH = 4.836
+ddS = 11.566
+dH = -2.364
+dS = -8.834
+source = { ref = "Owczarzy2011", table = "Table 3, +T.G Mismatch", row = "+A+T/TG" }
+
+[[values]]
+key = "+C+T/GG"
+type = "lna_mismatch_stack"
+mismatch = "+T.G"
+mismatch_column = 2
+ddH = -3.596
+ddS = -9.732
+dH = -11.396
+dS = -30.732
+source = { ref = "Owczarzy2011", table = "Table 3, +T.G Mismatch", row = "+C+T/GG" }
+
+[[values]]
+key = "+G+T/CG"
+type = "lna_mismatch_stack"
+mismatch = "+T.G"
+mismatch_column = 2
+ddH = 2.167
+ddS = 6.467
+dH = -6.233
+dS = -15.933
+source = { ref = "Owczarzy2011", table = "Table 3, +T.G Mismatch", row = "+G+T/CG" }
+
+[[values]]
+key = "+T+T/AG"
+type = "lna_mismatch_stack"
+mismatch = "+T.G"
+mismatch_column = 2
+ddH = 4.940
+ddS = 12.895
+dH = -2.960
+dS = -9.305
+source = { ref = "Owczarzy2011", table = "Table 3, +T.G Mismatch", row = "+T+T/AG" }
+
+[[checks]]
+id = "owczarzy2011_least_stable_triplet_ACT_TCA"
+description = "Text: 'The least stable LNA mismatch is +A+C+T/TCA (dG37 = 2.7 kcal/mol)': dH - 310.15 dS of the two doublets +A+C/TC and +C+T/CA, initiation not counted."
+source = { ref = "Owczarzy2011", location = "Results, mismatch discrimination (text below Table 3)" }
+quantity = "dG37"
+terms = [ { key = "+A+C/TC", field = "dH", count = 1 }, { key = "+C+T/CA", field = "dH", count = 1 }, { key = "+A+C/TC", field = "dS", count = -0.31015 }, { key = "+C+T/CA", field = "dS", count = -0.31015 } ]
+expected = 2.7
+tolerance = 0.05
+computed = 2.709
+status = "pass"

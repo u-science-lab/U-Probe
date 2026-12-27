@@ -144,6 +144,24 @@ impl Spec {
         }
     }
 
+    /// The parameter set ids an evaluation with LNA masks adds to [`Spec::set_ids`]
+    /// (`thermo.md` 18): the two LNA sets and the DNA set their increments are defined on.
+    /// Nothing without a mask uses them, so [`Spec::set_ids`] does not list them.
+    pub fn lna_set_ids(&self) -> Vec<&'static str> {
+        vec![
+            crate::lna::LNA_NN_SET,
+            crate::lna::LNA_MISMATCH_SET,
+            "dna_nn_santalucia1998",
+        ]
+    }
+
+    /// True when the DNA/DNA Watson-Crick set is the one the LNA increments are defined on
+    /// (SantaLucia 1998); otherwise an energy that uses an LNA parameter is flagged
+    /// `LNA_BASE_SET_DIFFERS`.
+    pub fn lna_on_reference_set(&self) -> bool {
+        self.dna == DnaSet::SantaLucia1998
+    }
+
     /// The parameter set ids this spec uses, for the lock file.
     pub fn set_ids(&self) -> Vec<&'static str> {
         let mut v = vec![];
@@ -294,6 +312,8 @@ pub struct Model {
     pub(crate) salt_ds: P,
     pub(crate) owczarzy: Owczarzy,
     pub(crate) formamide_m: P,
+    /// LNA in one strand of a DNA/DNA duplex (`lna.rs`); read only when a mask is given.
+    pub(crate) lna: crate::lna::LnaTables,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -491,6 +511,7 @@ impl Model {
         };
         let (set, key) = spec.formamide.parameter();
         let formamide_m = P::scalar(set, key);
+        let lna = crate::lna::LnaTables::new(&dna);
         Model {
             spec,
             dna,
@@ -513,6 +534,7 @@ impl Model {
             salt_ds: P::scalar(SH, "salt_dS_coef"),
             owczarzy,
             formamide_m,
+            lna,
         }
     }
 
