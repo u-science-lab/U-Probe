@@ -144,7 +144,7 @@ junctions (`junction_distance`, `junction_overhang`, section 9.2; `min_intron` o
 reference, `W0607`; not on a reference registered from a transcriptome FASTA, `E0614`;
 examples `examples/isoform_specific.upl`, `isoform_padlock.upl`), modifications by chemical
 kind and position (`modify`, section 7.1: column `OLIGO.modifications`; `W0026`, `W0033`;
-example `examples/modified_probes.upl`), codebooks, imaging plans and a standard library of
+examples `examples/modified_probes.upl` and `examples/lna_probes.upl`: LNA is scored where both strands are DNA), codebooks, imaging plans and a standard library of
 published readouts and amplifiers (`spec/encoding.md`), and design-level oligos: an
 amplifier, bridge or readout probe that exists once per design, per target or per table row
 (`oligo NAME per design | per target | per row of TABLE`, `spec/upl.md` 21; example

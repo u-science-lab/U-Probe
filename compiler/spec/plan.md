@@ -95,6 +95,27 @@ agree on them have the same result, so one evaluation per distinct tuple suffice
 measurement derived from other measurements, i.e. `spread` and `arith`), `backend` and
 `batch`.
 
+A measurement that reads a sequence with `nucleotide("LNA")` (`upl.md` 7.2) has one or two
+more keys, absent from every other measurement, so that a plan without LNA is byte for
+byte the plan it was:
+
+- `lna`: per sequence argument (`s`, `with`) that has LNA on it or opposite it, the
+  recipe of its mask: `plain` (a sequence expression without LNA), `piece` (`oligo`: where
+  the positions come from; `seq`: the piece; `items`: its rules, each `at` a position rule
+  as `modify` holds it, counted from the first base of the piece, with `region`: the
+  inclusive range of `operands` it counts in, when it is not the whole piece), `concat`,
+  `rc`, `slice`, `if`. The columns a mask reads are in the `dedup_key`, and common
+  subexpression merging keeps two measurements apart that differ only in their mask.
+- `lna_as_dna`: the measurement reads LNA and scores it as DNA: `rna_target` (with `lna`:
+  evaluated with the mask for the flag), `hairpin`, `formula`, `search`, `complex`,
+  `not_placed` (`W0040`).
+
+A `dimer_limit` step has `lna`: per emitted oligo with LNA, its column and the recipe.
+The text form marks such a measurement `LNA of OLIGO placed` or `LNA scored as DNA
+(reason)`. An unnamed build that equals a named part takes its name (pass `cse`): a
+measurement of `rc(site)` next to `part binding = rc(site)` prints as a measurement of
+`binding`, and only the one that named the part carries its LNA.
+
 A **measure expression** (`upl.md` section 22) is a measurement with function `arith`,
 backend `derived`, cost `cheap` and one argument `value`, an `arith` tree: `{"operand": X}`
 (`X` an operand as in a condition: a column, a parameter or a constant in base units),

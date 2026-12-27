@@ -34,7 +34,10 @@ the protocol (`complex_fraction`, `complex_dg`; `upl.md` 23) are not swept eithe
 command says so (`W0037`): the recommendation is from the two-strand quantities alone.
 `strands:` of a `conditions` declaration (a concentration per strand, `upl.md` 23.5) is
 read by the complex measurements only: the command ignores it and says so (`W0039`), and
-the sweep varies `probe`.
+the sweep varies `probe`. The sweep has no LNA terms (`upl.md` 7.2, `thermo.md` 18.6: its
+off-target recall bound holds for DNA-scored energies): for a protocol that reads an oligo
+with `nucleotide("LNA")` every oligo is scored as unmodified DNA and the command says so
+(`W0026`); the recommendation is that of the unmodified oligos.
 
 ## 1. Input
 

@@ -7,8 +7,8 @@ use crate::{RunError, RUNTIME};
 use std::collections::HashMap;
 use std::rc::Rc;
 use upl_plan::{
-    Arith, BoolExpr, Build, Cmp, Cond, Extract, Filter, IntExpr, Measure, Operand, Plan, SeqExpr,
-    Type, Value,
+    Arith, BoolExpr, Build, Cmp, Cond, Extract, Filter, IntExpr, LnaMask, Measure, Operand, Plan,
+    SeqExpr, Type, Value,
 };
 use upl_seq::{Bases, Pattern, Positions, TmMethod};
 
@@ -451,6 +451,135 @@ impl Ctx<'_> {
                 }
             }
         })
+    }
+}
+
+/// The LNA nucleotides of one measured sequence (`upl.md` 7.2), 5'->3' along it: `own` marks
+/// its own nucleotides, `partner` the nucleotides opposite them on the complementary strand
+/// (`rc(x)` of a piece `x` with LNA is unmodified DNA whose complement carries them).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+pub struct Marks {
+    pub own: Vec<bool>,
+    pub partner: Vec<bool>,
+}
+
+impl Marks {
+    pub fn any(&self) -> bool {
+        self.own.iter().chain(&self.partner).any(|l| *l)
+    }
+}
+
+impl Ctx<'_> {
+    fn marks(&self, m: &LnaMask, row: usize) -> Result<Marks, RunError> {
+        Ok(match m {
+            LnaMask::Plain(s) => {
+                let n = self.seq(s, row)?.len();
+                Marks {
+                    own: vec![false; n],
+                    partner: vec![false; n],
+                }
+            }
+            LnaMask::Piece {
+                oligo,
+                seq,
+                operands,
+                items,
+            } => {
+                let s = self.seq(seq, row)?;
+                let mut starts = vec![0];
+                for operand in operands {
+                    let n = self.seq(operand, row)?.len();
+                    starts.push(starts.last().copied().unwrap_or(0) + n);
+                }
+                if !operands.is_empty() && starts.last() != Some(&s.len()) {
+                    return Err(err(format!(
+                        "the parts of a piece of `{oligo}` do not add up to its length; its \
+                         LNA positions cannot be placed"
+                    )));
+                }
+                let mut own = vec![false; s.len()];
+                for item in items {
+                    for site in crate::modify::lna_sites(item, &s, &starts) {
+                        own[site - 1] = true;
+                    }
+                }
+                Marks {
+                    partner: vec![false; own.len()],
+                    own,
+                }
+            }
+            LnaMask::Concat(items) => {
+                let mut out = Marks::default();
+                for i in items {
+                    let m = self.marks(i, row)?;
+                    out.own.extend(m.own);
+                    out.partner.extend(m.partner);
+                }
+                out
+            }
+            LnaMask::Rc(a) => {
+                let m = self.marks(a, row)?;
+                Marks {
+                    own: m.partner.into_iter().rev().collect(),
+                    partner: m.own.into_iter().rev().collect(),
+                }
+            }
+            LnaMask::Slice { base, from, to } => {
+                let m = self.marks(base, row)?;
+                let n = m.own.len() as i64;
+                let (a, b) = (self.int(from, row)?, self.int(to, row)?);
+                let resolve = |p: i64| if p < 0 { n + p + 1 } else { p };
+                let (ra, rb) = (resolve(a), resolve(b));
+                if a == 0 || b == 0 || ra < 1 || rb > n || ra > rb {
+                    return Err(err(format!(
+                        "the slice `[{a} .. {b}]` does not lie inside a sequence of {n} nt"
+                    )));
+                }
+                let range = (ra - 1) as usize..rb as usize;
+                Marks {
+                    own: m.own[range.clone()].to_vec(),
+                    partner: m.partner[range].to_vec(),
+                }
+            }
+            LnaMask::If {
+                cond,
+                then,
+                otherwise,
+            } => {
+                if self.bool(cond, row)? {
+                    self.marks(then, row)?
+                } else {
+                    self.marks(otherwise, row)?
+                }
+            }
+        })
+    }
+}
+
+/// The LNA marks of a mask for every row; `None` for a row without LNA.
+pub fn marks_of(plan: &Plan, table: &Table, m: &LnaMask) -> Result<Vec<Option<Marks>>, RunError> {
+    let ctx = Ctx {
+        plan,
+        table,
+        index: index_of(plan, table),
+        keep_case: false,
+        before: Default::default(),
+    };
+    (0..table.rows())
+        .map(|row| Ok(Some(ctx.marks(m, row)?).filter(Marks::any)))
+        .collect()
+}
+
+/// [`marks_of`] for the argument `name` of a measurement; `None` when it has no mask.
+pub fn marks_arg(
+    plan: &Plan,
+    table: &Table,
+    lna: &[(String, LnaMask)],
+    name: &str,
+) -> Result<Option<Vec<Option<Marks>>>, RunError> {
+    match lna.iter().find(|(n, _)| n == name) {
+        Some((_, m)) => marks_of(plan, table, m).map(Some),
+        None => Ok(None),
     }
 }
 

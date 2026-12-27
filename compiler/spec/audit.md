@@ -27,6 +27,10 @@ of the candidates are computed as in `run`, by the same code, and are columns of
 audit table; they carry the same `W0035`, and `W0038` where they are evaluated as
 identical sites (`upl.md` 23.5).
 
+LNA (`upl.md` 7.2) is scored as in `run`: the plan of the protocol holds the masks, and
+the audit evaluates them on the given probes (tested: the values of a design equal those
+of the run that made it).
+
 ## 1. Input
 
 `PROBES` is FASTA or a table.

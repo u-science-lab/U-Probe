@@ -614,7 +614,16 @@ impl Programs {
         let mut unit_of: Vec<usize> = Vec::with_capacity(table.rows());
         let mut spans: Vec<HashMap<ColumnId, Vec<(usize, usize)>>> = Vec::new();
         let mut texts: Vec<Vec<u8>> = Vec::new();
-        let mut text_ids: HashMap<Vec<u8>, usize> = HashMap::new();
+        // `dimer_limit`: the LNA of the emitted oligos (`upl.md` 7.2). The same letters with
+        // other LNAs are another molecule, so a text is its letters and its LNAs.
+        let mut owner_lna: HashMap<ColumnId, Vec<Option<crate::eval::Marks>>> = HashMap::new();
+        if dimer {
+            for (column, mask) in &step.lna {
+                owner_lna.insert(*column, crate::eval::marks_of(plan, table, mask)?);
+            }
+        }
+        let mut text_lna: Vec<Option<Vec<bool>>> = Vec::new();
+        let mut text_ids: HashMap<(Vec<u8>, Option<Vec<bool>>), usize> = HashMap::new();
         let mut copies: Vec<BTreeSet<(usize, ColumnId, usize)>> = Vec::new();
         for row in 0..table.rows() {
             let key = (
@@ -651,11 +660,20 @@ impl Programs {
                 for &(start, end) in mine.get(name).map_or(&[][..], |v| v) {
                     if start < end {
                         let text = seq_of(owner, row)[start..end].to_vec();
-                        let id = *text_ids.entry(text.clone()).or_insert_with(|| {
-                            texts.push(text);
-                            copies.push(BTreeSet::new());
-                            texts.len() - 1
-                        });
+                        let lna = owner_lna
+                            .get(&owner)
+                            .and_then(|rows| rows[row].as_ref())
+                            .map(|m| m.own[start..end].to_vec())
+                            .filter(|m| m.contains(&true));
+                        let id =
+                            *text_ids
+                                .entry((text.clone(), lna.clone()))
+                                .or_insert_with(|| {
+                                    texts.push(text);
+                                    text_lna.push(lna);
+                                    copies.push(BTreeSet::new());
+                                    texts.len() - 1
+                                });
                         copies[id].insert((next, owner, start));
                     }
                 }
@@ -673,7 +691,7 @@ impl Programs {
         let mut allowed: HashSet<[(usize, ColumnId, usize, usize); 2]> = HashSet::new();
         if !texts.is_empty() {
             let hits = if dimer {
-                self.dimer_hits(&texts, step)?
+                self.dimer_hits(&texts, &text_lna, step)?
             } else {
                 let program = if exhaustive(step) {
                     &self.exhaustive
@@ -753,7 +771,12 @@ impl Programs {
 
     /// The pairs of texts over `max_bound` as alignments in the form of blastn's HSPs (1-based,
     /// the second strand reversed), for the conflict search of `dimer_limit`.
-    fn dimer_hits(&mut self, texts: &[Vec<u8>], step: &Step) -> Result<Vec<Hsp>, RunError> {
+    fn dimer_hits(
+        &mut self,
+        texts: &[Vec<u8>],
+        lna: &[Option<Vec<bool>>],
+        step: &Step,
+    ) -> Result<Vec<Hsp>, RunError> {
         let at = crate::thermo::conditions(arg(&step.args, "at"), "dimer_limit")?;
         let wash = match arg(&step.args, "wash") {
             Some(v) => Some(crate::thermo::conditions(Some(v), "dimer_limit")?),
@@ -766,7 +789,7 @@ impl Programs {
             .thermo
             .as_mut()
             .ok_or_else(|| RunError::new(BACKEND_FAILED, "the thermodynamic model is not bound"))?;
-        let (pairs, evaluated) = thermo.dimer_pairs(texts, at, wash, max_bound)?;
+        let (pairs, evaluated) = thermo.dimer_pairs(texts, lna, at, wash, max_bound)?;
         self.dimer_evaluated = evaluated;
         Ok(pairs
             .into_iter()

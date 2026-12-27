@@ -208,6 +208,9 @@ pub(super) struct State {
     /// A measurement of the plan searches first-strand cDNA: the reverse strands of the
     /// transcripts. Known from the plan, before the run.
     pub cdna: bool,
+    /// The measurements that read an oligo with LNA: the search, its recall bound and the
+    /// energies of the sites are those of unmodified DNA (`thermo.md` 18.6).
+    pub lna_as_dna: BTreeMap<String, String>,
     threads: usize,
 }
 
@@ -266,6 +269,9 @@ impl State {
                 "own": "transcriptome: a transcript of the target's gene; genome: the first perfect full-length site",
             },
         });
+        if !self.lna_as_dna.is_empty() {
+            entry["parameters"]["lna_scored_as_dna"] = json!(self.lna_as_dna);
+        }
         if self.cdna {
             entry["parameters"]["cdna"] = json!(
                 "target cdna, transcriptome: the reverse strands of the transcripts (first-strand cDNA), DNA/DNA parameters"

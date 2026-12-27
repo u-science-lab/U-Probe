@@ -787,10 +787,10 @@ pub fn sweep(
             Ok(probes
                 .iter()
                 .map(|p| {
-                    let first = occupancy(&e, &d, &p.binding, c).map(|x| x.0);
+                    let first = occupancy(&e, &d, &p.binding, c, None).map(|x| x.0);
                     let theta = match (&w, first) {
                         (Some((ew, dw)), Some(t)) => {
-                            occupancy(ew, dw, &p.binding, &wash.unwrap()).map(|x| t.min(x.0))
+                            occupancy(ew, dw, &p.binding, &wash.unwrap(), None).map(|x| t.min(x.0))
                         }
                         (_, first) => first,
                     };

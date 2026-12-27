@@ -174,6 +174,21 @@ fn sites(e: &Entry<'_>, oligo: &[u8], starts: &[usize]) -> Vec<usize> {
     out
 }
 
+/// The LNA bases of one rule of a measured piece (`upl.md` 7.2), 1-based along `seq`: the
+/// resolver of the `modifications` column, so a mask and the column agree by construction.
+/// `starts`: the start of every operand of the piece and its length last.
+pub(crate) fn lna_sites(item: &upl_plan::LnaItem, seq: &[u8], starts: &[usize]) -> Vec<usize> {
+    let entry = Entry {
+        site: "internal",
+        kind: "nucleotide",
+        name: None,
+        position: Some(("at", &item.at)),
+        of: item.region.as_ref().map(|_| &item.at),
+        regions: item.region.as_slice(),
+    };
+    sites(&entry, seq, starts)
+}
+
 /// The name of an entry on a row.
 fn name<'a>(plan: &'a Plan, target: usize, v: &'a Value) -> Option<&'a str> {
     match v {

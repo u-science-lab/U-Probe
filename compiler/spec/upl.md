@@ -544,7 +544,7 @@ particular dye, label or group within a kind is free text:
 | `label(NAME)` | an end; a base (`at:`) | a label that is not a dye (a hapten, a click handle) | unmodified DNA |
 | `anchor(NAME)` | an end | a group that attaches the oligo to a gel, a surface or another molecule | unmodified DNA |
 | `blocker(NAME)` | the 3' end | a group that keeps the 3' end from being extended or ligated | unmodified DNA |
-| `nucleotide(NAME, at:)` | a base | a modified nucleotide in place of the one written (LNA, 2'-O-methyl); the sequence column keeps the base letter | unmodified DNA, which is wrong for it: `W0026` |
+| `nucleotide(NAME, at:)` | a base | a modified nucleotide in place of the one written (LNA, 2'-O-methyl); the sequence column keeps the base letter | `nucleotide("LNA")`: scored with LNA parameters where both strands are DNA (section 7.2), elsewhere unmodified DNA with `W0026`; any other name: unmodified DNA, which is wrong for it: `W0026` |
 | `spacer(NAME, after:)` | between two bases | a non-nucleotide spacer; it adds no base and no position | unmodified DNA, which is wrong for it: `W0026` |
 | `phosphorothioate(after:)`, `disulfide(after:)` | between two bases | the linkage between the two bases | unmodified DNA |
 
@@ -604,18 +604,90 @@ those inside the part (the bond after its last base is `boundary(PART, NEXT)`).
   not in `after:`, `boundary` not in `at:` and not with `of:`.
 - A `text` column is read only as a `NAME` (`E0558`).
 
-**Measurements.** Every measurement reads the sequence and nothing else: a modified oligo is
-measured as the unmodified DNA of the same sequence. For the kinds that attach something to
-an end, a base or a linkage this is the usual approximation and is not reported. For a
-`nucleotide` (LNA raises the melting temperature by several degrees per substitution) and a
-`spacer` (the duplex is interrupted) it is a real inaccuracy, and the compiler has no
-correction for either: a thermodynamic measurement (`tm`, `fold`, `rna_dna_dg37`,
-`duplex_dg`, `hairpin_dg`, `dimer_dg`, `bound_fraction`, `offtarget_dg`, `offtarget_load`,
-`specificity`, `subject_dg`, `subject_bound`) or the step `dimer_limit` that reads an oligo
-with one of them, or a part that carries one (the `of:` part, a part a literal position
-falls in), is reported with `W0026`. The value is still computed and still filters. The
-warning is not given for a part of the oligo that the modification does not touch, nor for
-another oligo that is built from the same part without a `modify`.
+**Measurements.** A measurement reads the sequence, and of the modifications only LNA
+(section 7.2). For the kinds that attach something to an end, a base or a linkage,
+measuring the unmodified DNA of the same sequence is the usual approximation and is not
+reported. For a `nucleotide` (LNA raises the melting temperature by several degrees per
+substitution) and a `spacer` (the duplex is interrupted) it is a real inaccuracy. The
+compiler has parameters for one case, `nucleotide("LNA")` in a duplex of two DNA strands,
+and no correction for anything else: a thermodynamic measurement (`tm`, `fold`,
+`rna_dna_dg37`, `duplex_dg`, `hairpin_dg`, `dimer_dg`, `bound_fraction`, `offtarget_dg`,
+`offtarget_load`, `specificity`, `subject_dg`, `subject_bound`, the complex measurements)
+or the step `dimer_limit` that reads an oligo with a `nucleotide` or a `spacer`, or a part
+that carries one (the `of:` part, a part a literal position falls in), and does not score
+it, is reported with `W0026`. The value is still computed and still filters. The warning
+is not given for a part of the oligo that the modification does not touch, nor for another
+oligo that is built from the same part without a `modify`.
+
+### 7.2 LNA in measurements
+
+`nucleotide("LNA", at: ...)`, with the name written as the literal `"LNA"`, is scored with
+the nearest-neighbour parameters of `thermo.md` 18 where they apply. Any other name, and a
+name read from a table column, is not LNA to the compiler.
+
+**Which positions a measured sequence carries.** A `modify` places LNA on an oligo; a
+measurement reads an expression. The LNA positions of the expression follow from what it
+names:
+
+| Measured expression | Its LNA |
+|---|---|
+| an `oligo` | the positions of its own `modify`; none without one, also when it concatenates a modified oligo (section 7.1) |
+| a `part` that oligos concatenate (a region in the sense of `of:`: directly or inside another part, an operand of `repeat` or `join`) | the positions of each such oligo that fall inside the part, counted from the part's first base. Every occurrence in every declared `oligo` (emitted or design-level), with a `modify` or without, must give the same positions; otherwise the part has none that can be stated (`W0040`) |
+| a `part` that no oligo concatenates | those of its own expression, by these rules |
+| `a + b`, `repeat(a, n)` | those of the operands, each in its place |
+| `a[i .. j]` | those of `a` that fall inside the slice |
+| `if c then a else b` | those of the branch taken |
+| `rc(a)` | none of its own: it is the complementary strand, another molecule. The LNAs of `a` are then *opposite* its bases, and a measurement that pairs the sequence with its perfect complement (`duplex_dg`, `bound_fraction`) scores them on that complement: `duplex_dg(rc(a))` is the duplex `duplex_dg(a)` is, and has its value. `rc(rc(a))` is `a` |
+| `reverse(a)`, any other function of a sequence with LNA | not defined: `W0040` |
+| a literal, a table cell, `site`, a site part | none |
+
+"The same positions" is decided before the run, on the rules: each rule (`N`, `[N, ...]`,
+`every(n, start)`, `each("...")`) is moved to the first base of the part (`at: [3, 25]`
+along an oligo whose first part has 20 bases is base 3 of that part and base 5 of the
+next), and two occurrences agree when they are left with the same rules. A rule that
+counts from before the part (positions along the oligo, or `of:` a part that contains the
+measured one) can be moved only over operands of static length; behind an operand of
+variable length the positions cannot be placed in the part alone (`W0040`: state them with
+`of:` the part, or measure the oligo). `each` needs no place and is never unplaced. The
+positions are evaluated per row with the rules the `modifications` column is written
+from, so the mask of an oligo and its column agree.
+
+A measurement whose LNA cannot be placed is scored as unmodified DNA, as before, and says
+so (`W0040`); the compiler does not choose one of the oligos.
+
+**Where the LNA is scored.**
+
+| Measurement | With LNA on a measured sequence |
+|---|---|
+| `duplex_dg`, `bound_fraction` with `target: dna` or `cdna` | the duplex is scored with the LNA parameters. `bound_fraction` sets it against the DNA hairpin of the probe, as before (flag `lna_hairpin_as_dna` when the probe carries LNA) |
+| `dimer_dg`, `cross_dg`, `cross_bound` | the best duplex of the two strands, each with its own LNA; the search ranks with the LNA terms |
+| `dimer_limit` | the emitted oligos it reads, each with the positions of its own `modify`; a listed part is its stretch of that oligo. The same letters with other LNAs are another molecule |
+| `duplex_dg`, `bound_fraction` with `target: rna` | no parameters exist for LNA opposite RNA: the value is that of unmodified DNA, the flag `lna_hybrid_standin` is recorded, `W0026` says so |
+| `hairpin_dg`, `fold` | scored as DNA; `W0026` |
+| `tm`, `rna_dna_dg37` | their own formulas, without an LNA term; `W0026` |
+| `offtarget_dg`, `offtarget_load`, `specificity` | the search, its recall bound and the energies of the sites are those of unmodified DNA (`thermo.md` 18.6); `W0026` |
+| `subject_dg`, `subject_bound` | scored with the model of the off-target search: unmodified DNA; `W0026` |
+| `complex_fraction`, `complex_dg`, `complex_occupancy` | every helix as unmodified DNA; `W0026` (D144) |
+
+A measurement that scores its LNA draws no warning. What the parameters do not cover
+depends on the candidate (an LNA in a terminal pair, next to a loop, opposite another LNA)
+and on the conditions (salt away from 1 M Na+, the default DNA set): it is recorded per
+measurement as `lna_*` flags in the lock file (`thermo.md` 18.3), as every other
+approximation is. A sequence that is no piece of an oligo with LNA is measured as it was,
+bit for bit, and a protocol without `nucleotide("LNA")` has the plan, the lock and the
+table it had.
+
+**Limits of the model** (`thermo.md` 18.7): the parameters are those of Owczarzy et al.
+2011 for 1 M Na+, validated on 8 and 10 bp duplexes; their accuracy drops when a strand
+is 50 % LNA or more; the salt and formamide terms are the stand-ins of DNA duplexes.
+
+**Tools.** `plan` marks each measurement that carries a mask (`LNA of OLIGO placed`) or
+reads LNA as DNA (`LNA scored as DNA (reason)`), and `plan --json` holds the masks
+(`plan.md`). The lock records the parameter sets, the measurements and the flags
+(`lock.md`). `audit` evaluates the measurements as a run does, masks included.
+`conditions` has no LNA terms: it scores every oligo as unmodified DNA and prints `W0026`
+when the protocol reads an oligo with LNA. `explain` shows the `modify` as declared and
+says nothing about scoring.
 
 **Output** (section 11): a modified oligo has the column `OLIGO.modifications` after its
 sequence column.
@@ -1382,7 +1454,7 @@ measurements undefined). A literal of `N` only is not reported: it is the placeh
 spacer convention of the examples (`"NNNNNNNNNNNNNNNNNNNN"` for a primer to be filled in,
 `repeat("N", 3)`), to be replaced before ordering. Sequences read from table cells are not
 judged. A thermodynamic measurement of an oligo or part that carries a `nucleotide` or a
-`spacer` is reported (`W0026`, section 7.1: it is measured as unmodified DNA). An emitted or
+`spacer` and does not score it is reported (`W0026`, sections 7.1 and 7.2: it is measured as unmodified DNA); a measurement whose LNA positions cannot be placed is reported (`W0040`). An emitted or
 design-level oligo without a `modify` that concatenates an oligo with one is reported
 (`W0033`, section 7.1: a `modify` is not carried into another oligo).
 
@@ -1738,7 +1810,7 @@ Where the strawman (DESIGN.md 3.2-3.4) was ambiguous or could not express 0.7.0:
 | D77 | A position is `at:` (a base) or `after:` (a bond), a literal, a list or a rule (`every(n, start = 1)`, `each("T")`, `boundary(A, B)`), optionally inside a part named by `of:`; the part is found in the oligo's concatenation, not searched for in the sequence. | A dye track or an LNA pattern is a rule in every paper that has one, and enumerating it by hand breaks when a part changes length. Rules stay static where the old literal was: a region is an operand of the concatenation, so its place and length are static lengths (D42), and a rule is inside its region by construction. `each` depends on the sequence, which the checker knows for a literal or a table column and not for a window; there the number of sites is a property of the candidate, as `gc` is. `start` has the constant default 1 (not `n`) because a default never depends on another argument. |
 | D78 | Two modifications that the checker cannot show to fall on different sites are an error (`E0557`), not a run-time finding. | A collision found per candidate would either drop candidates for a reason no `require` states or write a table with two groups on one base. The undecidable case is narrow (an `each` rule on a window-derived sequence next to another rule on the same region with a common letter) and has an obvious rewriting (different letters, or different parts). |
 | D79 | A `text` column of a table is the only new type: one string per row, read only as the name of a modification. | The dye per target is a per-target parameter like a count or a Tm floor (D31), and the plan already has the parameter table. A general string type in expressions would need string operations nobody asked for; a name that is only passed through needs none. Kinds and positions stay constants of the protocol, so every target has the same structure and the static checks are made once. |
-| D80 | Measurements treat a modified oligo as unmodified DNA; no stability correction is built in. A thermodynamic measurement that reads an oligo or part with a `nucleotide` or a `spacer` gets a warning (`W0026`); the other kinds do not. The table gets one column per modified oligo, `OLIGO.modifications`, with the records U-Probe writes for the `modifications` of a probe and `at_base` next to `after_base`; it is written at `emit`, and the plan of a protocol that uses none of the new forms is unchanged. | Published corrections exist for some LNA contexts and for few dyes, each for one parameter set; applying one silently would give numbers that look exact and are not comparable between kinds. A warning where the error is known to be large, and silence where the unmodified value is the customary approximation, is what can be stated honestly. The Python tool already has this column, under this name, as JSON records per site; a second notation for the same fact would have to be kept equal to it, and a reader of one table could not read the other. One record per site (not per rule) keeps `after_base` and `at_base` plain numbers. The sequence column, every other column and every existing plan and lock file stay as they were. |
+| D80 | Measurements treat a modified oligo as unmodified DNA, with one exception since D146: `nucleotide("LNA")` in a duplex of two DNA strands. A thermodynamic measurement that reads an oligo or part with a `nucleotide` or a `spacer` and does not score it gets a warning (`W0026`); the other kinds do not. The table gets one column per modified oligo, `OLIGO.modifications`, with the records U-Probe writes for the `modifications` of a probe and `at_base` next to `after_base`; it is written at `emit`, and the plan of a protocol that uses none of the new forms is unchanged. | Published corrections exist for some LNA contexts and for few dyes, each for one parameter set; applying one silently would give numbers that look exact and are not comparable between kinds. A warning where the error is known to be large, and silence where the unmodified value is the customary approximation, is what can be stated honestly. The Python tool already has this column, under this name, as JSON records per site; a second notation for the same fact would have to be kept equal to it, and a reader of one table could not read the other. One record per site (not per rule) keeps `after_base` and `at_base` plain numbers. The sequence column, every other column and every existing plan and lock file stay as they were. |
 | D81 | A design-level oligo is an `oligo` with a multiplicity clause between its name and `=`: `per design`, `per target`, `per row of TABLE`. No new declaration keyword, no reserved word. | It is an oligo in every other respect: a sequence expression that is synthesised, with `modify` and `from`. The clause sits where nothing but `=` could stand, so no existing file changes meaning; a keyword of its own would repeat the whole of `oligo`. |
 | D82 | `per row of TABLE` builds one oligo for **every** row of the table, bound by a target or not; the `targets` column of the result says who binds it. | The reagents of a design are a function of the protocol text. A readout or channel table is often bound by no target at all (a codebook assigns it), and a list that changes with which targets survive selection cannot be ordered in advance. An unbound row of a table the targets do bind still shows as an empty `targets` cell. |
 | D83 | Design-level oligos are not emitted and not columns of the probe table: they go to a second table, `<protocol>_design_oligos.tsv`, one row per oligo and instance. A part that only they read leaves the probe table too. | The probe table stays one row per unit, byte-identical for every existing protocol. Repeating a reagent on every probe row is the workaround this replaces. |
@@ -1803,6 +1875,11 @@ Where the strawman (DESIGN.md 3.2-3.4) was ambiguous or could not express 0.7.0:
 | D142 | A run that stops with status `error` leaves `summary.json` (status `error`, `stopped_at`, `error`) and nothing else: no probe table, no table of design-level oligos, no lock file, and those of an earlier run in the output directory are removed. The line that names the written summary says that the run failed. `output_files.lock` is `null`. | The summary is the record of a failed run and says so; a lock pins a result, and a failed run has none. A lock with `output.table: null` next to a `wrote ...` line read as a run that had worked (found with `E0568`, the same for every error that stops a started run). |
 | D143 | `pM` is a concentration unit, next to `M`, `mM`, `uM`, `nM`. Values are printed back in the units they were printed in before (down to `nM`). | A scarce strand at a readout step is picomolar; `0.001 nM` was the only way to write it. Printing is unchanged so that no plan text or output of an existing protocol moves. |
 | D144 | `W0026` of a complex measurement is reported at the measurement, names it and lists every strand of the complex that carries a modification; `W0035` of a measurement evaluated as identical sites says so, without the junction energy and `without:` that do not apply to it; both forms of `W0035` say that the value is not comparable with `bound_fraction` of one helix. | A complex is declared once and read by several measurements: a warning at the declaration repeated per measurement read as a duplicate and named only the first carrier. The two evaluations (D137) are different models and a warning that describes the other one misleads. |
+| D146 | `nucleotide("LNA")` is scored with the parameters of `thermo.md` 18 in the measurements that pair two DNA strands (`duplex_dg` and `bound_fraction` with `target: dna` or `cdna`, `dimer_dg`, `cross_dg`, `cross_bound`, `dimer_limit`), and such a measurement draws no `W0026`. Only the literal name `"LNA"` counts. | The parameters exist for exactly this case; a warning on a value that is scored would teach the reader to ignore it. A name from a table is not known when the protocol is checked, and another spelling may be another chemistry. |
+| D147 | A measured expression carries the LNA of the oligos it is a piece of, by name: an oligo its own `modify`, a part the positions of every oligo that concatenates it, moved to the part's first base; slices, concatenations and conditionals take the positions that fall in them. A part whose occurrences do not all give the same positions, counting every declared oligo with or without a `modify`, and positions that count from before the part over an operand of variable length, are not placed: the measurement is scored as DNA and reported (`W0040`). | `modify` is on the oligo and measurements read parts; the part is the same DNA in every oligo but not the same molecule. Where two oligos disagree, any choice would be a guess about which molecule the user meant, and the unmodified value with a warning is the behaviour there was. A warning, not an error: such a protocol compiled before and its values do not move. |
+| D148 | `rc(a)` of a piece with LNA is the complementary strand and carries none; the LNAs are opposite it, and `duplex_dg` / `bound_fraction`, which pair a sequence with its perfect complement, score them on that complement. In a measurement of two given strands (`dimer_dg`, `cross_dg`, `dimer_limit`) each strand has only its own. | `rc(a)` is not the modified oligo (D80, section 7.1), but the duplex of `rc(a)` with its complement is physically the duplex of `a`: with the LNA mirrored onto `rc(a)` the doublets would be those of the wrong strand, with none the same duplex would have two values. |
+| D149 | With an RNA target, in hairpins and folds, in `tm` and `rna_dna_dg37`, in complexes, and in the off-target and subject searches a sequence with LNA is scored as unmodified DNA and `W0026` says why. The off-target recall is not given LNA terms. The RNA case is evaluated with the mask, so that the lock carries `lna_hybrid_standin`; the value is the unmasked one, bit for bit. | No LNA/RNA or LNA hairpin parameters are in the compiler. The recall bound of `thermo.md` 12 is derived for DNA-scored energies and is not a bound of LNA-scored ones (`thermo.md` 18.6): keeping envelope and scoring both DNA keeps the stated guarantee, and an LNA-scored energy is never compared with a DNA-derived bound. Complexes locate their helices by pieces, not by names, and are left for a later step. |
+| D150 | What the LNA parameters do not cover in a scored measurement is reported at run time, as `lna_*` flags of the measurement in the lock (`flags_used`), not as a warning; the lock states the LNA parameter sets under `parameters.lna` when the plan has a mask, and the measurements that read LNA as DNA under `parameters.lna_scored_as_dna`. The plan holds the masks only for measurements that read LNA: every other plan, lock and table is unchanged. | Whether an LNA ends up in a terminal pair or next to a loop depends on the candidate and, in a dimer, on the alignment found; the salt and base-set stand-ins hold for nearly every protocol and would be a warning on every line. The lock is where every other approximation of a value is recorded. |
 
 ## 15. External measurements and selection steps
 

@@ -55,6 +55,23 @@ those of `thermo.md` 16.5. The complexes themselves, with the junction energy an
 source, are in the plan (`plan.md` 12) and so under `plan.sha256`: another junction energy
 is another plan.
 
+When the plan has a measurement or a `dimer_limit` with an LNA mask (`upl.md` 7.2) the
+`parameters` have the key `lna`: `sets` (the parameter sets an evaluation with a mask adds:
+the two LNA sets of Owczarzy 2011 and the DNA set their increments are defined on,
+`thermo.md` 18.2), `on_reference_set` (whether the DNA/DNA set in use is that set; `false`
+means every LNA-scored value carries `lna_base_set_differs`), `measures` (per measurement
+or step, the oligos whose positions it reads), `model` and `not_scored` (one line each:
+what is scored, and what stays DNA). A measurement of a `thermo`, `thermo/recall` or
+`subject` entry that reads LNA and scores it as DNA is listed under
+`parameters.lna_scored_as_dna` of that entry with the reason (`rna_target`, `hairpin`,
+`search`, `complex`, `not_placed`). Both keys are known from the plan, so `--locked`
+compares them before the run, and both are absent from the lock of a protocol without
+`nucleotide("LNA")`, which is byte for byte the lock it was. The flags of an LNA-scored
+value (`lna_pair_standin`, `lna_terminal_standin`, `lna_context_as_dna`,
+`lna_salt_standin`, `lna_base_set_differs`, `lna_hybrid_standin`, `lna_hairpin_as_dna`;
+`thermo.md` 18.3) are in `flags_used` like every other flag. The masks themselves are in
+the plan and so under `plan.sha256`.
+
 A complex measurement evaluated as identical sites (`upl.md` 23.5) has its own key,
 `complex_sites`: a line that states that model (independent sites with the two-state
 constant of the helix, the mass balance of both strands, `occupancy^copies`, the lowest

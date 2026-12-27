@@ -872,6 +872,7 @@ impl Context {
             recall: recall::State::default(),
         };
         ctx.recall.salt = crate::thermo::SaltUsage::new(plan, true);
+        ctx.recall.lna_as_dna = crate::thermo::lna_as_dna(plan, recall::FUNCTIONS);
         ctx.recall.cdna = plan
             .measures()
             .into_iter()

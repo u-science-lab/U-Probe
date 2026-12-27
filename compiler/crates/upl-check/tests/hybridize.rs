@@ -404,6 +404,10 @@ fn a_missing_rc_in_a_bundled_protocol_is_reported() {
         "examples/design_oligos.upl",
         "examples/encoding/orthogonal.upl",
         "examples/import_demo.upl",
+        // The probe, and the two measurements of its binding part.
+        "examples/lna_probes.upl",
+        "examples/lna_probes.upl",
+        "examples/lna_probes.upl",
         "examples/modified_probes.upl",
         "examples/soft_score.upl",
         // Two oligos, one removal each.
@@ -475,5 +479,5 @@ fn a_missing_rc_in_a_bundled_protocol_is_reported() {
     expected.sort();
     missed.sort();
     assert_eq!(missed, expected);
-    assert_eq!((removals, reported), (48, 26));
+    assert_eq!((removals, reported), (51, 26));
 }

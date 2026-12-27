@@ -181,8 +181,11 @@ modify OLIGO(five_prime?: END, three_prime?: END, internal?: [ITEM, ...])      o
   P:    n | [n, m, ...] | every(n, start = 1) | each("T") (at: only) | boundary(A, B) (after: only)
         1-based; `after: 3` is the bond between bases 3 and 4; of: PART counts inside a part the
         oligo concatenates; every(4) = 1, 5, 9, ...; each("T") = every T
-  measurements treat a modified oligo as unmodified DNA; nucleotide and spacer draw W0026 on a
-  thermodynamic measurement; output column `OLIGO.modifications`: JSON records, one per site,
+  measurements treat a modified oligo as unmodified DNA, except nucleotide("LNA") in a duplex of
+  two DNA strands (duplex_dg / bound_fraction with target dna or cdna, dimer_dg, cross_dg,
+  cross_bound, dimer_limit: scored with LNA parameters, upl.md 7.2); a nucleotide or spacer
+  that is not scored draws W0026 on a thermodynamic measurement, LNA that cannot be placed
+  in the measured part W0040; output column `OLIGO.modifications`: JSON records, one per site,
   {"probe", "type", "position": "5prime" | "3prime" | "internal", "name"?, "at_base"? | "after_base"?}
 rc(s)  reverse(s)                                            -> seq
 list[i]  cycle(list, k)                                      -> element (1-based; cycle wraps round)

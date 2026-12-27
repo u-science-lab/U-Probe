@@ -31,6 +31,7 @@ mod externs;
 pub mod hir;
 pub mod import;
 mod lints;
+pub mod lna;
 pub mod modify;
 pub mod relax;
 mod subject;

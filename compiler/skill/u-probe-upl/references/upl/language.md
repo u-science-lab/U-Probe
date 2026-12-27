@@ -296,10 +296,22 @@ modify probe(
 Checked before the run, for every target: a position within the shortest oligo or part
 (`E0409`), one modification per site (`E0408`), a rule that names at least one site (`E0556`),
 two rules whose sites can be told apart whatever the sequence (`E0557`). Measurements treat
-the oligo as unmodified DNA: `tm`, `dg`, `fold` and the other thermodynamic measurements of a
-sequence that carries a `nucleotide` or a `spacer` are warned (`W0026`), because those kinds
-change duplex stability and no correction is applied; an LNA probe's real Tm is higher than
-the reported one. Example: `compiler/examples/modified_probes.upl`.
+the oligo as unmodified DNA, with one exception: `nucleotide("LNA")` (that literal name) is
+scored with nearest-neighbour parameters where both strands are DNA, i.e. in `duplex_dg` and
+`bound_fraction` with `target: dna` or `cdna`, `dimer_dg`, `cross_dg`, `cross_bound` and
+`dimer_limit`. A measured part carries the LNA of the oligos that concatenate it; a slice or
+a concatenation takes the positions that fall in it; `rc(x)` is the complementary strand
+(no LNA of its own, `duplex_dg(rc(x))` is the same duplex as `duplex_dg(x)`). If two oligos
+concatenate the part with different LNA, or the positions count from before the part over a
+part of variable length, the measurement is scored as DNA and warned (`W0040`): measure the
+oligo or a slice of it. Everything else that reads a `nucleotide` or a `spacer` is scored as
+unmodified DNA and warned (`W0026`): an RNA target (no LNA/RNA parameters exist), `tm`,
+`fold`, `hairpin_dg`, the complex measurements, the off-target and subject measurements, any
+other `nucleotide` name, a `spacer`; there an LNA probe's real Tm is higher than the reported
+one. The LNA parameters were validated on 8-10 bp duplexes, lose accuracy at 50 % LNA or
+more, and use the DNA salt and formamide terms; what they did not cover in a run is in the
+lock as `lna_*` flags. Examples: `compiler/examples/modified_probes.upl`,
+`compiler/examples/lna_probes.upl`.
 
 #### Design-level oligos: `oligo NAME per ...`
 

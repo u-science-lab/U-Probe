@@ -1,0 +1,65 @@
+// LNA in a probe against a DNA target, scored with nearest-neighbour parameters
+// (spec/upl.md 7.2, spec/thermo.md 18), on two literal targets.
+//
+// One short probe per site: a 16-nt binding region with an LNA at every fourth base, and a
+// DNA tail. The LNA is declared in `modify`, never written into a sequence; a measurement of
+// the oligo, or of the part that carries the LNA, is scored with it when both strands are
+// DNA (`target: dna` or `cdna`, and oligo against oligo).
+//
+// What is modelled (Owczarzy et al. 2011, Biochemistry 50:9352): a matched stack with LNA
+// in one strand opposite DNA, and a single mismatch at the centre of three consecutive
+// LNAs. What is not:
+//   - the parameters were validated on 8 and 10 bp duplexes with 20-60 % LNA (mean error of
+//     the predicted Tm 2.1 C); the accuracy drops when a strand is 50 % LNA or more, and no
+//     duplex as long as the one here was checked;
+//   - they are 1 M Na+ values: the salt term is the one of DNA duplexes (flag
+//     `lna_salt_standin`), and the formamide term is the linear DNA stand-in
+//     (`formamide_linear`); neither was measured with LNA;
+//   - an LNA at the end of a helix, next to a loop or a mismatch outside three LNAs, or
+//     opposite another LNA is scored as DNA and flagged in the lock (`lna_*`);
+//   - against an RNA target no parameters exist: the value is that of unmodified DNA
+//     (W0026, flag `lna_hybrid_standin`);
+//   - hairpins (`hairpin_dg`, and the competitor inside `bound_fraction`: flag
+//     `lna_hairpin_as_dna`), `tm`, complexes and the off-target search are scored as DNA.
+//
+// The targets and the tail are placeholders that show the syntax: this is not a published
+// probe design.
+protocol lna_probes "Short LNA/DNA probes on a DNA target: LNA scored where both strands are DNA"
+
+targets {
+  sequence locus_a = "ATGGCGTTCAGGCTAAGCTTGGACTCAGGATCCGATTACGGCTAAGCTTCGGATCCAAGG"
+  sequence locus_b = "TTGACCGTAGCATCGGATACCTGAAGCTTGCATGCCTGCAGGTCGACTCTAGAGGATCCC"
+}
+
+conditions hyb(temperature: 47 C, sodium: 390 mM, probe: 5 nM, formamide: 30 %)
+
+site = windows(literal(), length: 16 nt)
+
+part binding = rc(site)
+part tail = "TTATCCTCCTTCAATACATCCC"
+
+oligo probe = binding + tail
+
+// Every fourth base of the binding region from its second: bases 2, 6, 10 and 14 (25 %),
+// none at an end of the helix.
+modify probe(internal: [nucleotide("LNA", at: every(4, start: 2), of: binding)])
+
+measure target_gc = gc(site)
+// Scored with the LNA: `binding` is a part of `probe` and carries its LNA.
+measure dg_lna = duplex_dg(binding, at: hyb, target: dna)
+measure bound_lna = bound_fraction(binding, at: hyb, target: dna)
+// The same sequence as unmodified DNA, for comparison: `rc(site)` is not a piece of a
+// modified oligo, so it is scored as DNA.
+measure dg_dna = duplex_dg(rc(site), at: hyb, target: dna)
+measure bound_dna = bound_fraction(rc(site), at: hyb, target: dna)
+// The whole oligo against itself: both strands carry their LNA.
+measure self_dimer = dimer_dg(probe, at: hyb)
+
+require target_gc in 0.40 .. 0.65
+require bound_lna >= 0.9
+
+select {
+  spacing(2 nt)
+}
+
+emit probe

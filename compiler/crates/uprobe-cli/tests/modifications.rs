@@ -436,7 +436,7 @@ fn a_thermodynamic_measurement_of_a_modified_sequence_is_warned() {
     assert!(
         shown.contains("`tm` measures `probe` as unmodified DNA")
             && shown.contains("`tm` measures `binding` as unmodified DNA")
-            && shown.contains("no correction is applied"),
+            && shown.contains("`tm` has no term for LNA"),
         "{shown}"
     );
     // Not for the part the modification does not touch, and not for `gc`.

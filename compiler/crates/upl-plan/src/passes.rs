@@ -658,7 +658,9 @@ fn build_key(b: &Build) -> String {
 }
 
 fn measure_key(m: &Measure) -> String {
-    serde_json::to_string(&(&m.function, &m.args, &m.external, &m.on_error))
+    // With the LNA of its sequences: the same columns measured with and without a mask are
+    // two measurements (`upl.md` 7.2).
+    serde_json::to_string(&(&m.function, &m.args, &m.external, &m.on_error, &m.lna))
         .expect("a measurement serialises")
 }
 

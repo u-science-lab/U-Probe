@@ -10,6 +10,7 @@
 use crate::builtins;
 use crate::codes;
 use crate::hir::{self, Call, DeclRef, Expr, ExprKind, Len, Pos, Protocol, Record, Value};
+use crate::lna::{self, Decline, Lna, Scoring};
 use std::collections::{BTreeMap, BTreeSet};
 use upl_syntax::{Diagnostic, Span};
 
@@ -891,7 +892,7 @@ impl<'p> Checker<'p> {
 
 /// The sequences that carry a kind a thermodynamic measurement cannot treat as unmodified
 /// DNA: `index into Protocol::sequences -> (oligo, kind as written)`.
-fn carriers(p: &Protocol) -> BTreeMap<usize, (String, String)> {
+fn carriers(p: &Protocol, keep: &dyn Fn(&Call) -> bool) -> BTreeMap<usize, (String, String)> {
     let mut out = BTreeMap::new();
     for m in &p.modifications {
         let Some(oligo) = p.sequences.iter().position(|s| s.oligo && s.name == m.name) else {
@@ -905,7 +906,7 @@ fn carriers(p: &Protocol) -> BTreeMap<usize, (String, String)> {
         let mut found: Option<Vec<Leaf<'_>>> = None;
         for item in items {
             let Some(c) = item.call() else { continue };
-            if !builtins::MOD_CHANGES_STABILITY.contains(&c.name) {
+            if !builtins::MOD_CHANGES_STABILITY.contains(&c.name) || !keep(c) {
                 continue;
             }
             let written = match c.args.first() {
@@ -1007,11 +1008,74 @@ fn value_carrier<'p>(
     }
 }
 
+/// What `W0026` says after the common part when the function does not score the LNA it
+/// reads (`upl.md` 7.2).
+fn not_scored(function: &str, how: Scoring) -> String {
+    match how {
+        Scoring::Rna => "no nearest-neighbour parameters exist for LNA opposite RNA, so the \
+            value is that of the unmodified oligo and carries the flag `lna_hybrid_standin`; \
+            against a `dna` or `cdna` target the LNA is scored"
+            .into(),
+        Scoring::Hairpin => "a hairpin or fold is scored as DNA, because the LNA parameters \
+            cover a duplex of two DNA strands only: the value is not that of the modified oligo"
+            .into(),
+        Scoring::Formula => format!(
+            "`{function}` has no term for LNA: the value is not that of the modified oligo \
+             (`duplex_dg` and `bound_fraction` with `target: dna` or `cdna` score the LNA)"
+        ),
+        _ => "the search and its recall bound are scored as DNA, because that bound does not \
+            hold for energies scored with LNA parameters (`thermo.md` 18.6): the value is not \
+            that of the modified oligo"
+            .into(),
+    }
+}
+
+/// `W0040`: why the LNA of a measured sequence is not placed.
+fn not_placed(function: &str, d: &Decline) -> String {
+    let list = |names: &[String]| {
+        names
+            .iter()
+            .map(|n| format!("`{n}`"))
+            .collect::<Vec<_>>()
+            .join(" and ")
+    };
+    match d {
+        Decline::Ambiguous { part, oligos } if oligos.len() == 1 => format!(
+            "`{function}` measures `{part}` as unmodified DNA: `{part}` occurs more than once \
+             in {} and does not carry the same LNA at each place, so its LNA positions are not \
+             determined; measure the oligo or a slice of it",
+            list(oligos)
+        ),
+        Decline::Ambiguous { part, oligos } => format!(
+            "`{function}` measures `{part}` as unmodified DNA: `{part}` is a piece of {} and \
+             does not carry the same LNA in each, so its LNA positions are not determined; \
+             measure the oligo that is meant, or a slice of it",
+            list(oligos)
+        ),
+        Decline::Unplaced { part, oligo } => format!(
+            "`{function}` measures `{part}` as unmodified DNA: the LNA positions of `{oligo}` \
+             count from before `{part}`, over a part of variable length, so they cannot be \
+             placed in `{part}` alone; state them with `of: {part}`, or measure `{oligo}`"
+        ),
+        Decline::Unsupported {
+            function: inner,
+            oligo,
+        } => format!(
+            "`{function}` measures its sequence as unmodified DNA: `{inner}(...)` of a \
+             sequence with the LNA of `{oligo}` has no defined LNA positions"
+        ),
+    }
+}
+
 fn stability(p: &Protocol, out: &mut Vec<Diagnostic>) {
-    let carriers = carriers(p);
-    if carriers.is_empty() {
+    let all = carriers(p, &|_| true);
+    if all.is_empty() {
         return;
     }
+    // A kind other than LNA is never scored; LNA is where the parameters apply and its
+    // positions in the measured sequence are determined.
+    let other = carriers(p, &|c| !lna::is_lna(c));
+    let placed = Lna::new(p);
     let calls = p
         .measures
         .iter()
@@ -1022,30 +1086,59 @@ fn stability(p: &Protocol, out: &mut Vec<Diagnostic>) {
             continue;
         }
         if hir::COMPLEX_MEASURES.contains(&call.name) {
-            complex_stability(p, measure, call, &carriers, out);
+            complex_stability(p, measure, call, &all, out);
             continue;
         }
-        let Some((name, i, span)) = call
-            .args
-            .iter()
-            .find_map(|a| value_carrier(p, &a.value, &carriers))
-        else {
+        let read = |set: &BTreeMap<usize, (String, String)>| {
+            call.args
+                .iter()
+                .find_map(|a| value_carrier(p, &a.value, set))
+        };
+        let how = lna::scoring(call);
+        let masks = placed.as_ref().map(|l| l.masks(call));
+        let warn = |out: &mut Vec<Diagnostic>,
+                    (name, i, span): (&str, usize, Span),
+                    set: &BTreeMap<usize, (String, String)>,
+                    tail: &str| {
+            let (oligo, kind) = &set[&i];
+            let whose = if name == oligo {
+                format!("`{name}` carries `{kind}`")
+            } else {
+                format!("`{oligo}` carries `{kind}` in `{name}`")
+            };
+            out.push(Diagnostic::warning(
+                codes::MODIFIED_AS_DNA,
+                span,
+                format!(
+                    "`{}` measures `{name}` as unmodified DNA, but {whose}, which changes the stability of a duplex: {tail}",
+                    call.name
+                ),
+            ));
+        };
+        if let Some(found) = read(&other) {
+            let scored = how == Scoring::Lna
+                && (call.name == "dimer_limit" || matches!(&masks, Some(Ok(m)) if !m.is_empty()));
+            let tail = if scored {
+                "the value is not that of the modified oligo, and no correction is applied for it (the LNA of the sequence is scored)"
+            } else {
+                "the value is not that of the modified oligo, and no correction is applied"
+            };
+            warn(out, found, &other, tail);
             continue;
-        };
-        let (oligo, kind) = &carriers[&i];
-        let whose = if name == oligo {
-            format!("`{name}` carries `{kind}`")
-        } else {
-            format!("`{oligo}` carries `{kind}` in `{name}`")
-        };
-        out.push(Diagnostic::warning(
-            codes::MODIFIED_AS_DNA,
-            span,
-            format!(
-                "`{}` measures `{name}` as unmodified DNA, but {whose}, which changes the stability of a duplex: the value is not that of the modified oligo, and no correction is applied",
-                call.name
-            ),
-        ));
+        }
+        let Some(found) = read(&all) else { continue };
+        match (how, masks) {
+            // Scored with the LNA parameters.
+            (Scoring::Lna, Some(Ok(_)) | None) => {}
+            (Scoring::Lna, Some(Err(d))) => out.push(Diagnostic::warning(
+                codes::LNA_NOT_PLACED,
+                found.2,
+                not_placed(call.name, &d),
+            )),
+            // Read where it carries no LNA.
+            (_, Some(Ok(m))) if m.is_empty() => {}
+            (how, _) => warn(out, found, &all, &not_scored(call.name, how)),
+        }
     }
 }
 

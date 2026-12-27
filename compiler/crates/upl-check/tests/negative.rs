@@ -1315,6 +1315,17 @@ const CASES: &[Case] = &[
         &[(PS, "[spacer(\"C3\", after: 20)]"), ("", "measure whole = hairpin_dg(probe_a, at: hyb)")],
         "probe_a",
     ),
+    // The part is a piece of two oligos, with LNA in one: scored as DNA.
+    c(
+        "W0040",
+        &[
+            (PS, "[nucleotide(\"LNA\", at: every(4), of: left_binding)]"),
+            ("emit probe_a, probe_b", "emit probe_a, probe_b, helper"),
+            ("", "oligo helper = \"TT\" + left_binding"),
+            ("", "measure own_dimer = dimer_dg(left_binding, at: hyb)"),
+        ],
+        "left_binding",
+    ),
 ];
 
 /// The `internal:` list of the base protocol's `modify`.

@@ -356,6 +356,14 @@ impl Plan {
             Some(OnError::Fail) => notes.push("on_error: fail".into()),
             None => {}
         }
+        if !m.lna.is_empty() {
+            let mut oligos = Vec::new();
+            m.lna.iter().for_each(|(_, l)| l.oligos(&mut oligos));
+            notes.push(format!("LNA of {} placed", oligos.join(", ")));
+        }
+        if let Some(reason) = &m.lna_as_dna {
+            notes.push(format!("LNA scored as DNA ({reason})"));
+        }
         if !m.details.is_empty() {
             let d: Vec<&str> = m.details.iter().map(|c| self.col(*c)).collect();
             notes.push(format!("details {}", d.join(", ")));

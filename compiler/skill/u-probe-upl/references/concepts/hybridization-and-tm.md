@@ -184,10 +184,15 @@ gives `target:` and `wash:`):
 - The same duplex model off target: `offtarget_dg`, `offtarget_load`, `specificity` (over the
   reference), `subject_mismatches`, `subject_dg`, `subject_bound` (against a named sequence or
   transcript); `references/concepts/specificity.md`.
-- Modified oligos (`modify`): every measurement, `tm` and `fold` included, is computed for the
-  unmodified DNA sequence. No correction exists; for an oligo with a `nucleotide` (LNA) or
-  a `spacer`, `check` says so (`W0026`): measure a part the modification does not touch, or report
-  the value as that of the unmodified oligo.
+- Modified oligos (`modify`): measurements are computed for the unmodified DNA sequence, with
+  one exception. `nucleotide("LNA")` is scored with nearest-neighbour parameters (Owczarzy 2011)
+  where both strands are DNA: `duplex_dg` and `bound_fraction` with `target: dna` or `cdna`,
+  `dimer_dg`, `cross_dg`, `cross_bound`, `dimer_limit`. Those parameters were validated on
+  8-10 bp duplexes, are less accurate at 50 % LNA or more, and take the salt and formamide
+  terms of DNA. Against RNA (the usual FISH target) no LNA parameters exist, and `tm`, `fold`,
+  hairpins, complexes and the off-target measurements have no LNA terms either: for an oligo
+  with a `nucleotide` or a `spacer`, `check` says so there (`W0026`): measure a part the
+  modification does not touch, or report the value as that of the unmodified oligo.
 - These are model values, not the published rule of any method here: a method's Tm window, GC range
   or dG rule stays the requirement (SKILL.md rule 10).
 

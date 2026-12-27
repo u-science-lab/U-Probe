@@ -74,8 +74,11 @@ impl Flags {
     pub const LNA_BASE_SET_DIFFERS: Flags = Flags(1 << 22);
     /// An LNA in an RNA/DNA duplex: no parameter; scored as the DNA nucleotide.
     pub const LNA_HYBRID_STANDIN: Flags = Flags(1 << 23);
+    /// Set by the caller, not by an energy: the hairpin of a strand with LNA was scored as
+    /// DNA next to a duplex scored with LNA parameters (the competitor of `bound_fraction`).
+    pub const LNA_HAIRPIN_AS_DNA: Flags = Flags(1 << 24);
 
-    const NAMES: [&'static str; 24] = [
+    const NAMES: [&'static str; 25] = [
         "hybrid_mismatch_standin",
         "hybrid_loop_standin",
         "hybrid_salt_standin",
@@ -100,6 +103,7 @@ impl Flags {
         "lna_salt_standin",
         "lna_base_set_differs",
         "lna_hybrid_standin",
+        "lna_hairpin_as_dna",
     ];
 
     pub fn contains(self, other: Flags) -> bool {
