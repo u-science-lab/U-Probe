@@ -1332,10 +1332,11 @@ Plainly, so that no value is read for more than it is:
   wash after the probes were hybridised. (Section 17 follows one helix between two
   oligos through later steps, at equilibrium.)
 - **Kinetics.** Equilibrium only.
-- **Modified nucleotides.** A strand is scored as DNA (`W0026` at the measurement, naming
+- **Modified nucleotides.** A strand is scored as DNA, LNA included (section 18 applies to
+  measurements of two strands only; `W0026` at the measurement, naming
   every strand that carries one). The helix energies of a complex come from the caller, so
-  LNA masks (section 18) reach a complex through the helix evaluations once the
-  measurements pass them.
+  LNA masks (section 18) can reach a complex through the helix evaluations; the complex
+  measurements do not pass them yet (`upl.md` D149).
 - **Comparison with `bound_fraction` of one helix.** A complex value is not comparable
   with `bound_fraction` of one of its helices measured as a part of its own, and the two
   can differ by orders of magnitude for the same docking event in one run. The complex
@@ -1541,11 +1542,12 @@ section 16 (`lock.md`).
 
 ## 18. LNA nucleotides in one strand
 
-Status: library only. `Engine::evaluate_lna` and `Engine::best_duplex_lna` score LNA when the
-caller passes a mask. No UPL measurement passes one yet: a strand with
-`modify(... nucleotide("LNA") ...)` is still scored as DNA and still draws `W0026`
-(`upl.md` 7.1, D80). Every call without a mask, and every call with a mask that marks nothing,
-returns what it returned before, bit for bit (tested).
+Status: `Engine::evaluate_lna` and `Engine::best_duplex_lna` score LNA when the caller
+passes a mask, and the measurements of two DNA strands pass one for a sequence that carries
+`nucleotide("LNA")`: `duplex_dg` and `bound_fraction` with `target: dna` or `cdna`,
+`dimer_dg`, `cross_dg`, `cross_bound` and `dimer_limit` (`upl.md` 7.2, D146-D150; 18.8
+below). Every call without a mask, and every call with a mask that marks nothing, returns
+what it returned before, bit for bit (tested).
 
 Source: Owczarzy, You, Groth & Tataurov 2011, *Biochemistry* 50:9352
 ([10.1021/bi200904e](https://doi.org/10.1021/bi200904e), PMC3201676), 1 M Na+, pH 7. +C is
@@ -1633,8 +1635,8 @@ Everything else stays the DNA term (the hybrid term for an RNA target) and sets 
 | LNA opposite RNA (`Target::Rna`), anywhere in the duplex | hybrid terms | `lna_hybrid_standin` |
 | an LNA parameter used away from 1 M Na+ or with Mg2+ (a non-zero salt term) | salt term of DNA duplexes | `lna_salt_standin` |
 | an LNA parameter used on a DNA set other than SantaLucia 1998 | increment on that set (18.2) | `lna_base_set_differs` |
-| hairpins (`Engine::hairpin`, `eval_structure`) | DNA; they take no mask | none: the caller reports it |
-| the recall envelope (`Engine::envelope`, `run_bound`, `window_bound`) | DNA; they take no mask (18.6) | none: the caller reports it |
+| hairpins (`Engine::hairpin`, `eval_structure`) | DNA; they take no mask | none from the engine. The caller reports it: `W0026` for `hairpin_dg` and `fold`, and `lna_hairpin_as_dna` on a `bound_fraction` whose probe carries LNA (its competitor is the DNA hairpin) |
+| the recall envelope (`Engine::envelope`, `run_bound`, `window_bound`) | DNA; they take no mask (18.6) | none: the off-target measurements score the sites as DNA too and draw `W0026` (18.6) |
 
 A flag about a stack does not stop the next stack from being scored: in `GAC+TGAC` over
 `CTGACT+G` the terminal `+G` sets `lna_terminal_standin` and its stack, like the two around
@@ -1737,6 +1739,17 @@ use, so the bound of 12.2 carries over with those values; a mismatch inside thre
 must take the lower of the DNA and the Table 3 value), or it must keep recall DNA-scored and
 say so.
 
+**What the measurements do** (`upl.md` 7.2, D149): the second. `offtarget_dg`,
+`offtarget_load` and `specificity` of a sequence with LNA keep the envelope, the seeds,
+the exact scoring of every site and the on-target term as they are for unmodified DNA, so
+every statement of section 12 holds for the numbers they return; `subject_dg` and
+`subject_bound`, which share that model, do the same, and so does `uprobe-upl conditions`.
+The measurement is reported (`W0026`, which names the reason), the plan marks it
+(`lna_as_dna: "search"`) and the lock lists it under `parameters.lna_scored_as_dna` of its
+back end. No LNA-scored energy is compared with a bound derived for DNA anywhere: the
+measurements that score LNA (18.8) evaluate one given duplex or search two given strands
+exhaustively, without an envelope.
+
 ### 18.7 Limits
 
 - One strand of a stack, opposite DNA, DNA/DNA duplexes. No LNA.LNA pairs, no LNA opposite
@@ -1746,5 +1759,33 @@ say so.
 - The paper's validation covers 8 and 10 bp duplexes; its average error is 2.1 C and rises
   with LNA content. No longer LNA duplex was checked here.
 - Only +C as 5-methylcytosine LNA was measured.
-- Not connected to the UPL surface: `modify` does not produce masks, `W0026` is unchanged,
-  the lock does not list the LNA sets.
+- In the language (18.8): not for RNA targets, hairpins, `tm`, complexes, the off-target and
+  subject searches or `conditions`.
+
+### 18.8 In the measurements
+
+`upl.md` 7.2 defines which nucleotides of a measured expression are LNA; the plan holds the
+recipe per measurement (`plan.md`) and the run evaluates it per row with the site resolver
+of the `modifications` column. A measured sequence has two masks, 5'->3' along it: its own
+LNAs, and the LNAs opposite it (`rc(x)` of a piece `x` with LNA: unmodified DNA whose
+perfect complement is `x`).
+
+| Measurement | Call |
+|---|---|
+| `duplex_dg(s, target: dna \| cdna)` | `evaluate_dg_lna(Alignment::perfect(s), LnaColumns::antiparallel(opposite reversed, own))` |
+| `bound_fraction` (same targets) | that energy against `hairpin(s)` scored as DNA; `lna_hairpin_as_dna` when `s` has LNA of its own |
+| `dimer_dg(s, with: t)`, `cross_dg`, `cross_bound` | `best_duplex_lna(t, s, own of t, own of s)`; `dimer_dg(s)`: `s` with itself, both with its LNA |
+| `dimer_limit` | `best_duplex_lna` for every pair of texts; a text is its letters and its LNAs |
+| `duplex_dg`, `bound_fraction` with `target: rna` | the same call on the RNA/DNA model: the hybrid value, bit for bit that of the unmasked call (tested), with `lna_hybrid_standin` |
+
+Rows without LNA, and every measurement without a mask, take the calls they took before.
+Tested (`upl-exec/tests/lna.rs`, `uprobe-cli/tests/lna.rs`): each value against the direct
+call with a mask written by hand, for a part, `rc(part)`, slices from both ends, a
+concatenation, the oligo, positions along the oligo moved into its parts, and `each`; that
+`duplex_dg(rc(part))` equals `duplex_dg(part)`; the RNA, hairpin, ambiguous and unplaced
+fall-backs with their warnings; `dimer_limit` against `best_duplex_lna` of every kept pair;
+the lock with `--locked` and `lock verify`; `audit` against the run.
+
+The lock (`lock.md`) names the sets of `Spec::lna_set_ids()` and
+`Spec::lna_on_reference_set()` under `parameters.lna` of the `thermo` entry when the plan
+has a mask, and the flags of 18.3 per measurement in `flags_used`.

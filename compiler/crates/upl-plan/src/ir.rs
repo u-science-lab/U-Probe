@@ -680,6 +680,119 @@ pub enum Key {
     Strand(String),
 }
 
+/// One LNA rule of a piece (`upl.md` 7.2): `at` is a position rule as `modify` holds it (a
+/// list of bases, `every(n, start)` or `each(bases)`), counted from the first base of the
+/// piece; with `region` inside these operands of the piece (inclusive), else along it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct LnaItem {
+    pub at: Value,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub region: Option<(usize, usize)>,
+}
+
+/// Where the LNA nucleotides of a measured sequence are (`upl.md` 7.2): the recipe the run
+/// evaluates per row. A plan has one only for a measurement that reads a piece of an oligo
+/// with `nucleotide("LNA")`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LnaMask {
+    /// No LNA, as long as the sequence.
+    Plain(SeqExpr),
+    /// A modified oligo or a part of one: its sequence, the operands it is concatenated
+    /// from (empty when no rule names a region) and its rules.
+    Piece {
+        oligo: String,
+        seq: SeqExpr,
+        operands: Vec<SeqExpr>,
+        items: Vec<LnaItem>,
+    },
+    Concat(Vec<LnaMask>),
+    /// The complementary strand: its own nucleotides are DNA, those opposite are the LNAs.
+    Rc(Box<LnaMask>),
+    Slice {
+        base: Box<LnaMask>,
+        from: IntExpr,
+        to: IntExpr,
+    },
+    If {
+        cond: BoolExpr,
+        then: Box<LnaMask>,
+        otherwise: Box<LnaMask>,
+    },
+}
+
+impl LnaMask {
+    pub fn columns(&self, out: &mut Vec<ColumnId>) {
+        match self {
+            LnaMask::Plain(s) => s.columns(out),
+            LnaMask::Piece { seq, operands, .. } => {
+                seq.columns(out);
+                operands.iter().for_each(|o| o.columns(out));
+            }
+            LnaMask::Concat(items) => items.iter().for_each(|i| i.columns(out)),
+            LnaMask::Rc(a) => a.columns(out),
+            LnaMask::Slice { base, from, to } => {
+                base.columns(out);
+                from.columns(out);
+                to.columns(out);
+            }
+            LnaMask::If {
+                cond,
+                then,
+                otherwise,
+            } => {
+                cond.columns(out);
+                then.columns(out);
+                otherwise.columns(out);
+            }
+        }
+    }
+    pub fn map_columns(&mut self, f: &dyn Fn(ColumnId) -> ColumnId) {
+        match self {
+            LnaMask::Plain(s) => s.map_columns(f),
+            LnaMask::Piece { seq, operands, .. } => {
+                seq.map_columns(f);
+                operands.iter_mut().for_each(|o| o.map_columns(f));
+            }
+            LnaMask::Concat(items) => items.iter_mut().for_each(|i| i.map_columns(f)),
+            LnaMask::Rc(a) => a.map_columns(f),
+            LnaMask::Slice { base, from, to } => {
+                base.map_columns(f);
+                from.map_columns(f);
+                to.map_columns(f);
+            }
+            LnaMask::If {
+                cond,
+                then,
+                otherwise,
+            } => {
+                cond.map_columns(f);
+                then.map_columns(f);
+                otherwise.map_columns(f);
+            }
+        }
+    }
+    /// The oligos the positions are taken from, in the order read.
+    pub fn oligos<'a>(&'a self, out: &mut Vec<&'a str>) {
+        match self {
+            LnaMask::Plain(_) => {}
+            LnaMask::Piece { oligo, .. } => {
+                if !out.contains(&oligo.as_str()) {
+                    out.push(oligo)
+                }
+            }
+            LnaMask::Concat(items) => items.iter().for_each(|i| i.oligos(out)),
+            LnaMask::Rc(a) | LnaMask::Slice { base: a, .. } => a.oligos(out),
+            LnaMask::If {
+                then, otherwise, ..
+            } => {
+                then.oligos(out);
+                otherwise.oligos(out);
+            }
+        }
+    }
+}
+
 /// A resolved argument of a measurement, a select step, a source or a record.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -927,6 +1040,15 @@ pub struct Measure {
     /// Set by the batching pass.
     pub batch: Option<BatchId>,
     pub from: Vec<String>,
+    /// The LNA positions of its sequence arguments, by argument name (`upl.md` 7.2): the
+    /// measurement is evaluated with them. Empty, and absent from the serialisation, for
+    /// every measurement that reads no LNA.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub lna: Vec<(String, LnaMask)>,
+    /// The measurement reads LNA and scores it as DNA: the reason (`rna_target`, `hairpin`,
+    /// `formula`, `search`, `complex`, `not_placed`). Absent otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lna_as_dna: Option<String>,
 }
 
 impl Measure {
@@ -953,6 +1075,7 @@ impl Measure {
     pub fn reads(&self) -> Vec<ColumnId> {
         let mut out = Vec::new();
         self.args.iter().for_each(|(_, v)| v.columns(&mut out));
+        self.lna.iter().for_each(|(_, m)| m.columns(&mut out));
         out
     }
 }
@@ -1255,12 +1378,20 @@ pub struct Step {
     /// Columns the step adds (`avoid_clusters`).
     pub adds: Vec<ColumnId>,
     pub from: Vec<String>,
+    /// `dimer_limit`: the LNA positions of the emitted oligos it reads, by oligo column
+    /// (`upl.md` 7.2). Empty, and absent from the serialisation, without LNA.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub lna: Vec<(ColumnId, LnaMask)>,
 }
 
 impl Step {
     pub fn reads(&self) -> Vec<ColumnId> {
         let mut out = Vec::new();
         self.args.iter().for_each(|(_, v)| v.columns(&mut out));
+        for (c, m) in &self.lna {
+            out.push(*c);
+            m.columns(&mut out);
+        }
         out
     }
 }
@@ -1467,6 +1598,7 @@ impl Op {
             m.args.iter_mut().for_each(|(_, v)| v.map_columns(f));
             m.details.iter_mut().for_each(|c| *c = f(*c));
             m.dedup_key.iter_mut().for_each(|c| *c = f(*c));
+            m.lna.iter_mut().for_each(|(_, l)| l.map_columns(f));
         };
         let build = |b: &mut Build| {
             b.out = f(b.out);
@@ -1491,6 +1623,10 @@ impl Op {
             Op::Select(s) => {
                 s.args.iter_mut().for_each(|(_, v)| v.map_columns(f));
                 s.adds.iter_mut().for_each(|c| *c = f(*c));
+                for (c, l) in s.lna.iter_mut() {
+                    *c = f(*c);
+                    l.map_columns(f);
+                }
             }
             Op::Finalize(x) => {
                 x.index = f(x.index);

@@ -1285,6 +1285,35 @@ pub(crate) fn design_note(plan: &upl_plan::Plan, command: &str) {
     }
 }
 
+/// `W0026` of `uprobe-upl conditions`: its sweep (bound fraction, off-target load, dimers)
+/// scores every oligo as unmodified DNA, also where `run` scores LNA (`upl.md` 7.2).
+pub(crate) fn lna_note(plan: &upl_plan::Plan) {
+    let mut names: Vec<&str> = plan
+        .measures()
+        .into_iter()
+        .filter(|m| !m.lna.is_empty() || m.lna_as_dna.is_some())
+        .map(|m| plan.columns[m.out].name.as_str())
+        .collect();
+    for n in &plan.nodes {
+        if let upl_plan::Op::Select(s) = &n.op {
+            if !s.lna.is_empty() {
+                names.push(s.function.as_str());
+            }
+        }
+    }
+    if !names.is_empty() {
+        eprintln!(
+            "warning[{}]: `conditions` scores every oligo as unmodified DNA: the protocol \
+             reads oligos with `nucleotide(\"LNA\")` ({}), and the sweep has no LNA terms \
+             (its off-target recall bound holds for DNA-scored energies only); its \
+             recommendation is that of the unmodified oligos, while `uprobe-upl run` and \
+             `audit` score the LNA where `upl.md` 7.2 says they do",
+            upl_check::codes::MODIFIED_AS_DNA,
+            names.join(", ")
+        );
+    }
+}
+
 /// `W0037`: `conditions` sweeps the two-strand quantities (on-target bound fraction,
 /// off-target load, dimers); the complex measurements of the protocol (`upl.md` 23) keep
 /// the conditions they were declared at and are not part of the sweep.

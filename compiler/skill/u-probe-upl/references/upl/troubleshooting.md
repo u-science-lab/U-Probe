@@ -354,8 +354,15 @@ lengths of the same start only; it does not move starts (see "Overlapping or clu
   `modify` belongs to the oligo it names; an oligo that concatenates a modified oligo is written
   unmodified. **Fix:** a `modify` of its own.
 - **Symptom:** `warning[W0026]` on a Tm or dG. **Cause:** the measured sequence carries a
-  `nucleotide` (LNA, 2'-O-methyl) or a `spacer`; the value is that of unmodified DNA. **Fix:**
-  none in U-Probe; report the value as such.
+  `nucleotide` (LNA, 2'-O-methyl) or a `spacer` and the value is that of unmodified DNA: an
+  RNA target, `tm`, a hairpin, a complex, an off-target or subject measurement, a name other
+  than `"LNA"`, a spacer. **Fix:** for LNA against a DNA or cDNA target, `duplex_dg` /
+  `bound_fraction` with `target: dna` or `cdna` score it; otherwise none in U-Probe, report
+  the value as such.
+- **Symptom:** `warning[W0040]`. **Cause:** the measured part is in several oligos with
+  different LNA, or its LNA positions count from outside it over a part of variable length;
+  it was scored as DNA. **Fix:** measure the oligo or a slice of it, or state the positions
+  with `of:` the part.
 
 ## Output files
 

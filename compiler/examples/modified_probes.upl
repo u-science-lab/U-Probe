@@ -47,8 +47,9 @@ modify probe(
 
 measure target_gc = gc(site)
 // Measured on the binding region, which carries no modification. `tm(probe, at: hyb)` or
-// `tm(arm, at: hyb)` would be reported with W0026: every measurement treats the oligo as
-// unmodified DNA, which is wrong for LNA and for a spacer.
+// `tm(arm, at: hyb)` would be reported with W0026: `tm` treats the oligo as unmodified DNA,
+// which is wrong for LNA and for a spacer. LNA is scored in a duplex of two DNA strands
+// (spec/upl.md 7.2, lna_probes.upl); a spacer never is.
 measure binding_tm = tm(binding, at: hyb)
 
 require target_gc in 0.40 .. 0.65

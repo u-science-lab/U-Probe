@@ -237,7 +237,12 @@ struct Lowerer<'a> {
     /// Lowering the design-level oligos of this level (`design_groups`); `None`: the plan
     /// of the candidates.
     design: Option<hir::Per>,
+    /// The LNA placements of the protocol (`upl.md` 7.2); `None` when no oligo carries LNA.
+    lna: Option<std::rc::Rc<upl_check::lna::Lna<'a>>>,
 }
+
+/// The masks of a measurement by argument, and why it scores LNA as DNA when it does.
+type LnaOf = (Vec<(String, LnaMask)>, Option<String>);
 
 /// Where the declarations are in the source, for the diagnostics of a run.
 fn source_spans(p: &Protocol) -> Spans {
@@ -584,6 +589,7 @@ fn lowerer(p: &Protocol) -> Lowerer<'_> {
         shadow_seqs: vec![None; p.sequences.len()],
         shadow_measures: vec![None; p.measures.len()],
         design: None,
+        lna: upl_check::lna::Lna::new(p).map(std::rc::Rc::new),
     }
 }
 
@@ -1154,6 +1160,130 @@ impl Lowerer<'_> {
         Ok(())
     }
 
+    /// The plan form of a position rule of an LNA piece: the shape `modify` holds.
+    fn lna_rule(rule: &upl_check::lna::Rule) -> Value {
+        use upl_check::lna::Rule;
+        let record = |function: &str, fields: Vec<(String, Value)>| Value::Record {
+            function: function.into(),
+            name: None,
+            fields,
+        };
+        match rule {
+            Rule::Positions(list) => {
+                Value::List(list.iter().map(|n| Value::Int(*n as i64)).collect())
+            }
+            Rule::Every { n, start } => record(
+                "every",
+                vec![
+                    ("n".into(), Value::Int(*n as i64)),
+                    ("start".into(), Value::Int(*start as i64)),
+                ],
+            ),
+            Rule::Each(bases) => record("each", vec![("bases".into(), Value::Str(bases.clone()))]),
+        }
+    }
+
+    fn lna_piece(
+        &mut self,
+        oligo: &str,
+        seq: SeqExpr,
+        operands: &[&hir::Expr],
+        items: &[upl_check::lna::Item],
+    ) -> Res<LnaMask> {
+        // The operands are read only by a rule that counts inside a region.
+        let operands = if items.iter().any(|i| i.region.is_some()) {
+            operands
+                .iter()
+                .map(|e| self.seq_expr(e))
+                .collect::<Res<Vec<_>>>()?
+        } else {
+            Vec::new()
+        };
+        Ok(LnaMask::Piece {
+            oligo: oligo.to_string(),
+            seq,
+            operands,
+            items: items
+                .iter()
+                .map(|i| LnaItem {
+                    at: Self::lna_rule(&i.rule),
+                    region: i.region,
+                })
+                .collect(),
+        })
+    }
+
+    fn lna_mask(&mut self, m: &upl_check::lna::Mask<'_>) -> Res<LnaMask> {
+        use upl_check::lna::Mask;
+        Ok(match m {
+            Mask::Plain(e) => LnaMask::Plain(self.seq_expr(e)?),
+            Mask::Piece {
+                expr,
+                oligo,
+                operands,
+                items,
+            } => {
+                let seq = self.seq_expr(expr)?;
+                self.lna_piece(oligo, seq, operands, items)?
+            }
+            Mask::Concat(items) => LnaMask::Concat(
+                items
+                    .iter()
+                    .map(|i| self.lna_mask(i))
+                    .collect::<Res<Vec<_>>>()?,
+            ),
+            Mask::Rc(a) => LnaMask::Rc(Box::new(self.lna_mask(a)?)),
+            Mask::Slice(base, a, b) => LnaMask::Slice {
+                base: Box::new(self.lna_mask(base)?),
+                from: self.pos(a)?,
+                to: self.pos(b)?,
+            },
+            Mask::If(c, a, b) => LnaMask::If {
+                cond: self.if_cond(c)?,
+                then: Box::new(self.lna_mask(a)?),
+                otherwise: Box::new(self.lna_mask(b)?),
+            },
+        })
+    }
+
+    /// The LNA masks of a built-in thermodynamic measurement, and why it scores LNA as DNA
+    /// when it does (`upl.md` 7.2). The checker reports from the same analysis.
+    fn lna_of(&mut self, c: &hir::Call) -> Res<LnaOf> {
+        use upl_check::lna::{scoring, Mask, Scoring};
+        let none = (Vec::new(), None);
+        let Some(l) = self.lna.clone() else {
+            return Ok(none);
+        };
+        if c.is_external() || !upl_check::builtins::is_thermodynamic(c.name) {
+            return Ok(none);
+        }
+        let how = scoring(c);
+        if how == Scoring::Complex {
+            let strands = c.arg(hir::COMPLEX_STRANDS).map(|a| a.value.list());
+            let carried = strands.unwrap_or_default().iter().any(|v| {
+                v.expr()
+                    .is_some_and(|e| !matches!(l.mask(e), Ok(m) if m.plain()))
+            });
+            return Ok((Vec::new(), carried.then(|| "complex".to_string())));
+        }
+        let lower = |lw: &mut Self, masks: &[(&'static str, Mask<'_>)]| {
+            masks
+                .iter()
+                .map(|(name, m)| Ok((name.to_string(), lw.lna_mask(m)?)))
+                .collect::<Res<Vec<_>>>()
+        };
+        Ok(match (how, l.masks(c)) {
+            (Scoring::Lna, Ok(m)) => (lower(self, &m)?, None),
+            (Scoring::Lna, Err(_)) => (Vec::new(), Some("not_placed".into())),
+            (_, Ok(m)) if m.is_empty() => none,
+            (Scoring::Rna, Ok(m)) => (lower(self, &m)?, Some("rna_target".into())),
+            (Scoring::Rna, Err(_)) => (Vec::new(), Some("rna_target".into())),
+            (Scoring::Hairpin, _) => (Vec::new(), Some("hairpin".into())),
+            (Scoring::Formula, _) => (Vec::new(), Some("formula".into())),
+            (_, _) => (Vec::new(), Some("search".into())),
+        })
+    }
+
     /// The column holding a sequence argument: a named column, or a new unnamed build.
     fn seq_column(&mut self, e: &hir::Expr) -> Res<ColumnId> {
         match self.seq_expr(e)? {
@@ -1421,6 +1551,7 @@ impl Lowerer<'_> {
         let m = &p.measures[i];
         let c = &m.call;
         let args = self.args(c)?;
+        let (lna, lna_as_dna) = self.lna_of(c)?;
         let ty = scalar_type(&m.ty)?;
         let shadow = self.provisional && m.index_dependent;
         let index_dependent = m.index_dependent && !shadow;
@@ -1483,6 +1614,14 @@ impl Lowerer<'_> {
             }
         }
         let derived = reads.iter().any(|c| !is_seq(c));
+        // The value depends on the LNA of the sequences too: the columns a mask reads.
+        let mut masked = Vec::new();
+        lna.iter().for_each(|(_, l)| l.columns(&mut masked));
+        for c in masked.iter().filter(|c| is_seq(c)) {
+            if !dedup_key.contains(c) {
+                dedup_key.push(*c);
+            }
+        }
         let word = |name: &str| match args.iter().find(|(n, _)| n == name) {
             Some((_, Value::Word(w))) => w.clone(),
             Some((_, Value::Quantity { value, .. })) => value.to_string(),
@@ -1528,6 +1667,8 @@ impl Lowerer<'_> {
             backend,
             batch: None,
             from: m.from.clone(),
+            lna,
+            lna_as_dna,
         });
         Ok(())
     }
@@ -1645,6 +1786,28 @@ impl Lowerer<'_> {
                 .collect();
             args.push(("unit".to_string(), Value::List(unit)));
         }
+        // `dimer_limit` scores the LNA of the emitted oligos it reads (`upl.md` 7.2).
+        let mut lna = Vec::new();
+        if let (Some(l), false, "dimer_limit") = (self.lna.clone(), c.is_external(), c.name) {
+            let p = self.p;
+            for &i in &p.emit {
+                let Some(column) = self.seq_cols[i] else {
+                    continue;
+                };
+                if self.plan.columns[column].index_dependent {
+                    continue;
+                }
+                if let Some((operands, items)) = l.oligo(i) {
+                    let piece = self.lna_piece(
+                        &p.sequences[i].name,
+                        SeqExpr::Column(column),
+                        &operands,
+                        &items,
+                    )?;
+                    lna.push((column, piece));
+                }
+            }
+        }
         let scope = match (&c.external, c.name) {
             (Some(x), _) if x.per_target => Scope::PerTarget,
             (Some(_), _)
@@ -1681,6 +1844,7 @@ impl Lowerer<'_> {
             external: c.external.as_deref().map(Self::external),
             adds,
             from: s.from.clone(),
+            lna,
         })
     }
 

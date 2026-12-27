@@ -163,8 +163,8 @@ uprobe-upl plan protocol.upl
   `W0005` (sort direction), `W0009` (concentration unit), `W0004` (a sample nothing names),
   `W0023` / `W0024` (the hybridised oligo or the search has the wrong strand for an RNA or cDNA
   target), `W0033` (a modification not carried over) change results silently; `W0022` (an
-  ambiguity code in an oligo) and `W0026` (a thermodynamic value of a modified oligo) go into
-  the report.
+  ambiguity code in an oligo) and `W0026` (a thermodynamic value of a modified oligo scored as unmodified DNA) and `W0040` (LNA
+  that could not be placed in the measured part) go into the report.
 - `check` does not know the reference: gene names, transcript ids and their versions, transcript
   tags, introns (junction measurements), region bounds, indexes, programs and the expression
   table are checked when `run` binds the protocol, before any search (`E0600`-`E0614`,

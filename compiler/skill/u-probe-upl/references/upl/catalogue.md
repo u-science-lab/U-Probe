@@ -53,8 +53,12 @@ The three `offtarget_*` / `specificity` measurements are the thermodynamic count
 model whose thresholds are not calibrated; the methods' published rule stays `mapped_genes`
 (SKILL.md rules 4-5). They count by gene: for "this molecule" use `subject_*` below.
 
-An oligo with a `modify` is measured as unmodified DNA; with a `nucleotide` or a `spacer` in the
-measured sequence every thermodynamic function of this page and `dimer_limit` warn (`W0026`).
+An oligo with a `modify` is measured as unmodified DNA, except `nucleotide("LNA")`, which
+`duplex_dg` / `bound_fraction` (with `target: dna` or `cdna`), `dimer_dg`, `cross_dg`,
+`cross_bound` and `dimer_limit` score with LNA parameters. With a `nucleotide` or a `spacer` in
+the measured sequence every other thermodynamic function of this page warns (`W0026`), and
+these do for another `nucleotide` name, a `spacer`, an RNA target, or (`W0040`) a part whose
+LNA positions are not determined.
 
 A measurement on a sequence with an `N` or other ambiguity code may be undefined (empty cell); an
 undefined value fails every comparison.

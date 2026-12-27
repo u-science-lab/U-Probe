@@ -20,8 +20,9 @@ dye, Raj et al. 2008), not part of the designed sequence. In UPL it is declared 
 and position (a 5' phosphate, an end label, an internal dye on chosen bases, LNA bases, a non-nucleotide
 spacer, an anchoring group, a blocked 3' end, phosphorothioate or disulfide bonds; a closed list of
 kinds, the name is free text; `references/upl/language.md`), and reported in the column
-`<oligo>.modifications` and in `summary.json`; every measurement still reads the unmodified DNA
-(`W0026` on a thermodynamic one when the oligo carries a `nucleotide` or a `spacer`). A `modify`
+`<oligo>.modifications` and in `summary.json`; measurements still read the unmodified DNA
+(`W0026` on a thermodynamic one when the oligo carries a `nucleotide` or a `spacer`), except
+that `nucleotide("LNA")` is scored in duplexes of two DNA strands (`references/upl/language.md`). A `modify`
 belongs to the oligo it names: an oligo that concatenates a modified one is written unmodified (`W0033`).
 
 Sources: Raj A et al. 2008 Nat Methods 5:877, doi:10.1038/nmeth.1253 (smFISH, 48 x 20-nt singly

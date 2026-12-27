@@ -99,6 +99,8 @@ fn hand_built() -> Plan {
         backend: "native".into(),
         batch: None,
         from: Vec::new(),
+        lna: Vec::new(),
+        lna_as_dna: None,
     }));
     plan.push(Op::Filter(Filter {
         cond: Cond::Compare {
@@ -130,6 +132,7 @@ fn hand_built() -> Plan {
         external: None,
         adds: Vec::new(),
         from: Vec::new(),
+        lna: Vec::new(),
     }));
     plan.push(Op::Finalize(Finalize {
         index: 5,

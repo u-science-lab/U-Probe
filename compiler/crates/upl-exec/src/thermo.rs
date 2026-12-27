@@ -8,13 +8,13 @@
 //! parameter sets, model choices and the approximation flags each measurement used go to the
 //! lock file (`thermo` entry of `backends`).
 
-use crate::eval::arg;
+use crate::eval::{arg, marks_arg, Marks};
 use crate::table::{Cells, Seq, Table};
 use crate::{RunError, RUNTIME};
 use serde_json::{json, Map, Value as Json};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use upl_plan::{Measure, Plan, Value};
-use upl_thermo::{Alignment, Conditions, Flags, Model, SaltModel, Spec, Target};
+use upl_thermo::{Alignment, Conditions, Flags, LnaColumns, Model, SaltModel, Spec, Target};
 
 /// The measurements answered here.
 pub const MEASURES: &[&str] = &[
@@ -177,6 +177,11 @@ pub struct Thermo {
     complex_used: bool,
     /// The plan has a complex measurement evaluated as identical independent sites.
     sites_used: bool,
+    /// The measurements and steps evaluated with LNA masks (`upl.md` 7.2), with the oligos
+    /// the positions come from.
+    lna: BTreeMap<String, Vec<String>>,
+    /// The measurements of this back end that read LNA and score it as DNA, with the reason.
+    lna_as_dna: BTreeMap<String, String>,
 }
 
 /// Conditions of a `conditions` record, in the units of `upl-thermo` (mol/L, C, % v/v).
@@ -278,7 +283,38 @@ impl Thermo {
             .into_iter()
             .collect();
         let salt = SaltUsage::new(plan, false);
+        let mut lna = BTreeMap::new();
+        let mut lna_as_dna = BTreeMap::new();
+        let oligos = |masks: &mut dyn Iterator<Item = &upl_plan::LnaMask>| {
+            let mut out = Vec::new();
+            masks.for_each(|m| m.oligos(&mut out));
+            out.into_iter().map(String::from).collect::<Vec<_>>()
+        };
+        for m in plan.measures() {
+            if m.external.is_some() || !MEASURES.contains(&m.function.as_str()) {
+                continue;
+            }
+            let name = plan.columns[m.out].name.clone();
+            if let Some(reason) = &m.lna_as_dna {
+                lna_as_dna.insert(name.clone(), reason.clone());
+            }
+            if !m.lna.is_empty() {
+                lna.insert(name, oligos(&mut m.lna.iter().map(|(_, l)| l)));
+            }
+        }
+        for n in &plan.nodes {
+            if let upl_plan::Op::Select(s) = &n.op {
+                if !s.lna.is_empty() {
+                    lna.insert(
+                        s.function.clone(),
+                        oligos(&mut s.lna.iter().map(|(_, l)| l)),
+                    );
+                }
+            }
+        }
         Thermo {
+            lna,
+            lna_as_dna,
             dna: Model::new(Spec {
                 salt: salt.policy(),
                 ..Spec::dna()
@@ -350,6 +386,8 @@ impl Thermo {
             }
         };
         let (own, others) = (column("s")?, column("with")?);
+        let own_lna = marks_arg(plan, table, &m.lna, "s")?;
+        let others_lna = marks_arg(plan, table, &m.lna, "with")?;
         let at = conditions(arg(&m.args, "at"), function)?;
         let eng = self
             .dna
@@ -365,7 +403,13 @@ impl Thermo {
                 if j == i {
                     continue;
                 }
-                let (dg, f) = dimer(&eng, own[i], other)?;
+                let (dg, f) = dimer(
+                    &eng,
+                    own[i],
+                    other,
+                    marks_at(&own_lna, i),
+                    marks_at(&others_lna, j),
+                )?;
                 flags |= f;
                 if worst.is_none_or(|(w, _)| dg < w) {
                     worst = Some((dg, j));
@@ -506,7 +550,7 @@ impl Thermo {
                     .at(*cond)
                     .map_err(|e| runtime(format!("`{name}`: {e}")))?;
                 let dg: Vec<Scored> = par_map(&helix_keys, self.threads, |s| {
-                    duplex(&eng, s).unwrap_or((f64::NAN, Flags::NONE))
+                    duplex(&eng, s, None).unwrap_or((f64::NAN, Flags::NONE))
                 });
                 // The strand that binds a site is set against its own hairpin, as the
                 // probe of `bound_fraction` is; the strand that carries the sites is not.
@@ -584,7 +628,7 @@ impl Thermo {
                 &dna_at
             };
             let scored: Vec<Scored> = par_map(&keys, self.threads, |s| {
-                duplex(eng, s).unwrap_or((f64::NAN, Flags::NONE))
+                duplex(eng, s, None).unwrap_or((f64::NAN, Flags::NONE))
             });
             scored.iter().for_each(|(_, f)| flags |= *f);
             helix_dg.push((scored.into_iter().map(|(v, _)| v).collect(), of));
@@ -670,12 +714,25 @@ impl Thermo {
             Some(v) => Some(seq_of(Some(v))?),
             None => None,
         };
-        // Distinct keys: the sequence, or (sequence, partner) for `dimer_dg(with:)`.
-        let mut index: HashMap<(&[u8], &[u8]), usize> = HashMap::new();
-        let mut keys: Vec<(&[u8], &[u8])> = Vec::new();
+        // The LNA of the sequences, where the plan has a mask (`upl.md` 7.2).
+        let lna_s = marks_arg(plan, table, &m.lna, "s")?;
+        let lna_with = marks_arg(plan, table, &m.lna, "with")?;
+        // Distinct keys: the sequence, or (sequence, partner) for `dimer_dg(with:)`, each
+        // with its LNA.
+        type Key<'a> = (&'a [u8], &'a [u8], Option<&'a Marks>, Option<&'a Marks>);
+        let mut index: HashMap<Key, usize> = HashMap::new();
+        let mut keys: Vec<Key> = Vec::new();
         let rows: Vec<usize> = (0..seqs.len())
             .map(|r| {
-                let key = (&seqs[r][..], partner.map_or(&seqs[r][..], |p| &p[r][..]));
+                let key = (
+                    &seqs[r][..],
+                    partner.map_or(&seqs[r][..], |p| &p[r][..]),
+                    marks_at(&lna_s, r),
+                    match partner {
+                        Some(_) => marks_at(&lna_with, r),
+                        None => marks_at(&lna_s, r),
+                    },
+                );
                 *index.entry(key).or_insert_with(|| {
                     keys.push(key);
                     keys.len() - 1
@@ -696,16 +753,16 @@ impl Thermo {
             )),
             None => None,
         };
-        let scored: Vec<Scored> = par_map(&keys, self.threads, |(s, other)| {
+        let scored: Vec<Scored> = par_map(&keys, self.threads, |(s, other, lna, other_lna)| {
             let r = match function {
-                "duplex_dg" => duplex(&eng_at, s),
+                "duplex_dg" => duplex(&eng_at, s, *lna),
                 "hairpin_dg" => hairpin(&dna_at, s),
-                "dimer_dg" => dimer(&dna_at, s, other),
+                "dimer_dg" => dimer(&dna_at, s, other, *lna, *other_lna),
                 _ => {
-                    let first = occupancy(&eng_at, &dna_at, s, &at);
+                    let first = occupancy(&eng_at, &dna_at, s, &at, *lna);
                     match (&washed, first) {
                         (Some((eng_w, dna_w, w)), Some((theta, flags))) => {
-                            occupancy(eng_w, dna_w, s, w)
+                            occupancy(eng_w, dna_w, s, w, *lna)
                                 .map(|(t2, f2)| (worst_step(theta, t2), flags | f2))
                         }
                         (_, first) => first,
@@ -738,6 +795,7 @@ impl Thermo {
     pub fn dimer_pairs(
         &mut self,
         texts: &[Vec<u8>],
+        lna: &[Option<Vec<bool>>],
         at: Conditions,
         wash: Option<Conditions>,
         max_bound: f64,
@@ -755,6 +813,19 @@ impl Thermo {
             None => None,
         };
         let n = texts.len();
+        // The best duplex of texts `i` and `j`, with their LNA when either carries one.
+        let best = |e: &upl_thermo::Engine, i: usize, j: usize| match (&lna[i], &lna[j]) {
+            (None, None) => e.best_duplex(&texts[i], &texts[j]),
+            (a, b) => {
+                let plain = |n: usize| vec![false; n];
+                e.best_duplex_lna(
+                    &texts[i],
+                    &texts[j],
+                    a.as_ref().unwrap_or(&plain(texts[i].len())),
+                    b.as_ref().unwrap_or(&plain(texts[j].len())),
+                )
+            }
+        };
         // Row i holds the pairs (i, j >= i). Rows are of unequal length: long and short rows
         // alternate (0, n-1, 1, n-2, ...) so that the contiguous chunks of the workers carry
         // about the same number of pairs; the pairs are sorted afterwards.
@@ -765,7 +836,7 @@ impl Thermo {
             let mut out = Vec::new();
             let mut flags = Flags::NONE;
             for j in i..n {
-                let Ok(Some(d)) = eng.best_duplex(&texts[i], &texts[j]) else {
+                let Ok(Some(d)) = best(&eng, i, j) else {
                     continue;
                 };
                 let theta = |dg: f64, c: &Conditions| {
@@ -775,7 +846,7 @@ impl Thermo {
                 let mut f = d.energy.flags;
                 if bound >= max_bound {
                     if let (Some(e), Some(w)) = (&eng_w, &wash) {
-                        bound = match e.best_duplex(&texts[i], &texts[j]) {
+                        bound = match best(e, i, j) {
                             Ok(Some(dw)) => {
                                 f |= dw.energy.flags;
                                 bound.min(theta(dw.energy.dg, w))
@@ -859,6 +930,26 @@ impl Thermo {
             },
             "flags_used": flags,
         });
+        if !self.lna.is_empty() {
+            entry["parameters"]["lna"] = json!({
+                "sets": self.dna.spec.lna_set_ids(),
+                "on_reference_set": self.dna.spec.lna_on_reference_set(),
+                "measures": self.lna,
+                "model": "nucleotide(\"LNA\") of the measured sequence scored with the \
+                    increments of Owczarzy 2011 on the DNA/DNA stacks: a matched stack with \
+                    LNA in one strand opposite DNA, and a single mismatch at the centre of \
+                    three consecutive LNAs; every other context is the DNA term and sets an \
+                    `lna_*` flag; 1 M Na+ parameters with the salt and formamide terms of \
+                    DNA duplexes; +C is 5-methylcytosine LNA",
+                "not_scored": "RNA targets (flag lna_hybrid_standin), hairpins and folds \
+                    (the competitor of bound_fraction: flag lna_hairpin_as_dna), complexes, \
+                    tm, and the off-target and subject searches with their recall bound \
+                    are scored as DNA",
+            });
+        }
+        if !self.lna_as_dna.is_empty() {
+            entry["parameters"]["lna_scored_as_dna"] = json!(self.lna_as_dna);
+        }
         if self.complex_used {
             entry["parameters"]["complex"] = json!(
                 "partition function over the declared assembly states: every subset of strands \
@@ -889,6 +980,21 @@ impl Thermo {
     }
 }
 
+/// The built-in measurements among `functions` that read LNA and score it as DNA, by column
+/// name, with the reason the plan gives (`upl.md` 7.2): for the lock entry of their back end.
+pub(crate) fn lna_as_dna(plan: &Plan, functions: &[&str]) -> BTreeMap<String, String> {
+    plan.measures()
+        .into_iter()
+        .filter(|m| m.external.is_none() && functions.contains(&m.function.as_str()))
+        .filter_map(|m| Some((plan.columns[m.out].name.clone(), m.lna_as_dna.clone()?)))
+        .collect()
+}
+
+/// The LNA marks of one row of an argument; `None` without a mask or without LNA there.
+fn marks_at(of: &Option<Vec<Option<Marks>>>, row: usize) -> Option<&Marks> {
+    of.as_ref().and_then(|v| v[row].as_ref())
+}
+
 /// The distinct sequences of one column, and for every row the index of its sequence.
 fn distinct(cells: &[Seq]) -> (Vec<&[u8]>, Vec<usize>) {
     let mut index: HashMap<&[u8], usize> = HashMap::new();
@@ -916,9 +1022,19 @@ pub struct DimerPair {
     pub bound: f64,
 }
 
-/// dG of `s` with its perfect complement.
-fn duplex(eng: &upl_thermo::Engine, s: &[u8]) -> Option<Scored> {
-    let e = eng.evaluate_dg(&Alignment::perfect(s).ok()?).ok()?;
+/// dG of `s` with its perfect complement. With `lna`: the LNAs of `s` on its row and those
+/// of the complementary strand on the other (`thermo.md` 18).
+fn duplex(eng: &upl_thermo::Engine, s: &[u8], lna: Option<&Marks>) -> Option<Scored> {
+    let aln = Alignment::perfect(s).ok()?;
+    let e = match lna {
+        None => eng.evaluate_dg(&aln).ok()?,
+        Some(m) => {
+            // `Alignment::perfect` is `antiparallel(rc(s), s)`: the complement 5'->3'.
+            let complement: Vec<bool> = m.partner.iter().rev().copied().collect();
+            eng.evaluate_dg_lna(&aln, &LnaColumns::antiparallel(&complement, &m.own))
+                .ok()?
+        }
+    };
     Some((e.dg, e.flags))
 }
 
@@ -930,10 +1046,24 @@ pub(crate) fn hairpin(eng: &upl_thermo::Engine, s: &[u8]) -> Option<Scored> {
 
 /// The most stable duplex of `s` with `other` (itself for a self-dimer): 0 when none is more
 /// stable than the free strands.
-fn dimer(eng: &upl_thermo::Engine, s: &[u8], other: &[u8]) -> Option<Scored> {
+///
+/// Each strand is the molecule written: with LNA, its own (`Marks::own`).
+fn dimer(
+    eng: &upl_thermo::Engine,
+    s: &[u8],
+    other: &[u8],
+    lna: Option<&Marks>,
+    other_lna: Option<&Marks>,
+) -> Option<Scored> {
     upl_thermo::encode(s).ok()?;
     upl_thermo::encode(other).ok()?;
-    match eng.best_duplex(other, s).ok()? {
+    let own = |m: Option<&Marks>, n: usize| m.map_or_else(|| vec![false; n], |m| m.own.clone());
+    let best = if lna.is_none() && other_lna.is_none() {
+        eng.best_duplex(other, s)
+    } else {
+        eng.best_duplex_lna(other, s, &own(other_lna, other.len()), &own(lna, s.len()))
+    };
+    match best.ok()? {
         Some(d) => Some((d.energy.dg.min(0.0), d.energy.flags)),
         None => Some((0.0, Flags::NONE)),
     }
@@ -945,11 +1075,19 @@ pub(crate) fn occupancy(
     dna: &upl_thermo::Engine,
     s: &[u8],
     c: &Conditions,
+    lna: Option<&Marks>,
 ) -> Option<Scored> {
-    let (dg, f1) = duplex(eng, s)?;
+    let (dg, f1) = duplex(eng, s, lna)?;
     let (fold, f2) = hairpin(dna, s)?;
+    // The competitor is the DNA hairpin also for a strand with LNA: no mask exists for it.
+    let unmasked = match lna {
+        Some(m) if m.own.contains(&true) && !f1.contains(Flags::LNA_HYBRID_STANDIN) => {
+            Flags::LNA_HAIRPIN_AS_DNA
+        }
+        _ => Flags::NONE,
+    };
     Some((
         upl_thermo::bound_fraction(dg, fold, c.temperature_c, c.strand_m),
-        f1 | f2,
+        f1 | f2 | unmasked,
     ))
 }

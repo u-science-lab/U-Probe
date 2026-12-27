@@ -723,6 +723,8 @@ pub struct State {
     subjects: Subjects,
     threads: usize,
     measures: Vec<String>,
+    /// The measurements that read an oligo with LNA and score it as DNA (`upl.md` 7.2).
+    lna_as_dna: BTreeMap<String, String>,
 }
 
 impl State {
@@ -730,6 +732,7 @@ impl State {
         State {
             subjects: Subjects::default(),
             threads: threads.max(1),
+            lna_as_dna: crate::thermo::lna_as_dna(plan, MEASURES),
             measures: measures(plan)
                 .iter()
                 .map(|m| plan.columns[m.out].name.clone())
@@ -757,7 +760,7 @@ impl State {
                 "max_loop": s.max_loop,
             })
         };
-        json!({
+        let mut entry = json!({
             "backend": "subject",
             "measures": self.measures,
             "program": PROGRAM,
@@ -774,7 +777,11 @@ impl State {
                 "aggregate": "over the subjects of the candidate's target: fewest mismatches, lowest dG, highest bound fraction",
                 "mismatches": "ungapped, the shorter of the oligo's reverse complement and the subject strand over its whole length",
             },
-        })
+        });
+        if !self.lna_as_dna.is_empty() {
+            entry["parameters"]["lna_scored_as_dna"] = json!(self.lna_as_dna);
+        }
+        entry
     }
 
     /// Evaluates one subject measurement into its column (module documentation).

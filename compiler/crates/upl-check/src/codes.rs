@@ -239,7 +239,7 @@ codes! {
     AMBIGUOUS_BASE = "W0022", "emitted or design-level oligo with an ambiguity code from a literal";
     HYBRIDIZED_STRAND = "W0023", "hybridised oligo of the same strand as its target";
     CDNA_SEARCH_STRAND = "W0024", "antisense sequence searched on the sense strand for a cDNA target";
-    MODIFIED_AS_DNA = "W0026", "thermodynamic measurement of a sequence with a modified nucleotide or a spacer";
+    MODIFIED_AS_DNA = "W0026", "thermodynamic measurement that scores a modified nucleotide or a spacer as unmodified DNA";
     DESIGN_LEVEL_CONSTANT = "W0031", "design-level oligo declared per target or per row with the same sequence everywhere";
     DESIGN_NOT_AUDITED = "W0032", "design-level oligos are not part of `audit` or `conditions`";
     MODIFY_NOT_CARRIED = "W0033", "oligo without a `modify` that concatenates an oligo with one";
@@ -249,6 +249,7 @@ codes! {
     COMPLEX_NOT_SWEPT = "W0037", "complex measurements are not swept by `conditions`";
     COMPLEX_SITES_EQUILIBRIUM = "W0038", "complex measurement: equilibrium of independent sites; kinetics, modified nucleotides and bridging not modelled";
     CONDITIONS_STRANDS_IGNORED = "W0039", "`strands:` of the conditions is ignored by `conditions`";
+    LNA_NOT_PLACED = "W0040", "the LNA positions of a measured sequence cannot be determined: scored as DNA";
 }
 
 /// Binding an `extern` block to an installed plugin (`uprobe-upl plugin check`, later `run`).
